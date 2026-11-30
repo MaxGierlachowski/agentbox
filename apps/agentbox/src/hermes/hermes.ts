@@ -4,6 +4,22 @@ import { type ExecOptions, exec, execOk } from "../exec"
 
 export const HERMES_BIN = "/usr/local/bin/hermes"
 
+/** argv of an isolated one-shot `hermes chat` (flags of Hermes v0.23.3, see Hermes.chat). */
+export function chatArgs(prompt: string, profile?: string) {
+  return [
+    ...(profile ? ["-p", profile] : []),
+    "chat",
+    "-Q",
+    "--ignore-rules",
+    "--max-turns",
+    "1",
+    "--source",
+    "tool",
+    "-q",
+    prompt,
+  ]
+}
+
 /**
  * Every Hermes change goes through this adapter (CLI verbs pinned to Hermes v0.23.3; see
  * docs/spikes/S2.md). Secrets are passed on stdin, never in argv.
@@ -78,10 +94,17 @@ export class Hermes {
     return this.runOk(["plugins", "enable", id], { timeoutMs: 60_000 })
   }
 
-  /** One-shot prompt; returns the reply text. */
+  /**
+   * One-shot prompt for the box itself (READY check, profile drafts); returns the reply text.
+   * Isolated from the user's Hermes persona (agentbox #34): no SOUL.md, AGENTS.md, memory or
+   * preloaded skills (`--ignore-rules`), one model turn (`--max-turns 1`, no tool loop), quiet output,
+   * and source "tool", so these runs never show up as chats on the board. The user's model and
+   * provider settings (config.yaml) still apply.
+   */
   async chat(prompt: string, opts: { profile?: string; timeoutMs?: number } = {}) {
-    const args = [...(opts.profile ? ["-p", opts.profile] : []), "chat", "-q", prompt]
-    const r = await this.runOk(args, { timeoutMs: opts.timeoutMs ?? 180_000 })
+    const r = await this.runOk(chatArgs(prompt, opts.profile), {
+      timeoutMs: opts.timeoutMs ?? 180_000,
+    })
     return r.stdout.trim()
   }
 

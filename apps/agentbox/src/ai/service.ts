@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto"
 import { existsSync } from "node:fs"
 import { mkdir, rm } from "node:fs/promises"
 import { join } from "node:path"
@@ -296,13 +297,14 @@ export class AiService {
 
   async probe() {
     try {
+      // Language-independent: the reply must echo a one-time token (a persona that answers in
+      // another language still copies it); a plain READY in any case counts too.
+      const nonce = randomBytes(4).toString("hex")
       const reply = await this.deps.hermes.chat(
-        "Reply with the single word READY and nothing else.",
-        {
-          timeoutMs: 120_000,
-        },
+        `Reply with exactly this text and nothing else: READY-${nonce}`,
+        { timeoutMs: 120_000 },
       )
-      const ok = /READY/i.test(reply)
+      const ok = readyReply(reply, nonce)
       this.deps.kv.set("ai.hermesReady", ok)
       return {
         ok,
@@ -314,4 +316,9 @@ export class AiService {
       return { ok: false, reply: null, message: (err as Error).message.slice(0, 400) }
     }
   }
+}
+
+/** READY check of the box's model connection: the echoed token, or a bare READY (any case). */
+export function readyReply(reply: string, nonce: string) {
+  return reply.toLowerCase().includes(nonce.toLowerCase()) || /\bready\b/i.test(reply)
 }
