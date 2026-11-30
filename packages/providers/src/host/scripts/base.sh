@@ -26,6 +26,8 @@ install -d -m 0755 /opt/agentbox /opt/agentbox/vendor /opt/agentbox/releases /et
 install -d -m 0755 /var/lib/agentbox
 install -d -o agentbox -g agentbox -m 0700 /var/lib/agentbox/state /var/lib/agentbox/secrets \
   /var/lib/agentbox/chrome-profile /var/lib/agentbox/hermes-ui /var/lib/agentbox/cache
+# Hermes UI's SQLite temp dir (SQLITE_TMPDIR in its unit; ProtectSystem=strict leaves no other).
+install -d -o agentbox -g agentbox -m 0700 /var/lib/agentbox/hermes-ui/tmp
 install -d -o agentbox -g agentbox -m 0750 /var/lib/agentbox/iroh-access
 install -d -o agentbox-edge -g agentbox-edge -m 0700 /var/lib/agentbox/iroh /var/lib/agentbox/caddy
 install -d -o agentbox -g agentbox -m 0755 /home/agentbox/work
