@@ -5,6 +5,7 @@ import { dirname, join } from "node:path"
 import { SOUL_GENERATED_END, SOUL_GENERATED_START, type SoulPlaceholder } from "@workspace/contract"
 import { writeFileAtomic } from "@workspace/infra/fs"
 import type { CatalogData } from "../catalog/service"
+import { isStockOrEmptySoul } from "./hermes-stock"
 
 export type SoulValues = Record<SoulPlaceholder, string>
 
@@ -81,10 +82,23 @@ export class SoulService {
     return text.startsWith(SOUL_MARKER) ? text : null
   }
 
+  /**
+   * The user's own SOUL: one agentbox did not write and that is not Hermes' stock text (e.g. an
+   * imported Hermes home). Null otherwise. agentbox never replaces it without an explicit reset.
+   */
+  private foreign(profile: string | null = null) {
+    const file = this.file(profile)
+    if (!existsSync(file)) return null
+    const text = readFileSync(file, "utf8")
+    return text.startsWith(SOUL_MARKER) || isStockOrEmptySoul(text) ? null : text
+  }
+
   async get() {
     const values = await this.deps.values()
     const generated = generatedBlock(this.deps.templates, values)
-    const markdown = this.ours() ?? compose(this.deps.templates, this.deps.role(), values)
+    // A foreign SOUL is shown as it is, so saving from the editor keeps the user's text.
+    const markdown =
+      this.ours() ?? this.foreign() ?? compose(this.deps.templates, this.deps.role(), values)
     return { markdown, generated }
   }
 
@@ -95,18 +109,40 @@ export class SoulService {
     return this.get()
   }
 
-  /** Re-renders the generated blocks (or composes from scratch when there is no SOUL yet). */
+  /**
+   * Explicit reset (SOUL step: Reset / Rewrite): re-renders the generated blocks of our SOUL, or
+   * composes one. A replaced file is kept next to it: Hermes' stock text as SOUL.md.hermes-default,
+   * the user's own SOUL as SOUL.md.before-agentbox (never overwriting an earlier backup).
+   */
   async regenerate(_ai: boolean) {
     const values = await this.deps.values()
     const current = this.ours()
     const file = this.file()
-    // Hermes writes a stock SOUL on first start: keep it next to ours, then take over.
-    if (!current && existsSync(file))
-      await writeFileAtomic(`${file}.hermes-default`, readFileSync(file, "utf8"), 0o644)
+    if (!current && existsSync(file)) {
+      const text = readFileSync(file, "utf8")
+      if (!isStockOrEmptySoul(text)) await writeFileAtomic(this.freeBackup(file), text, 0o644)
+      else if (text.trim()) await writeFileAtomic(`${file}.hermes-default`, text, 0o644)
+    }
     const markdown = current
       ? refreshGenerated(current, generatedBlock(this.deps.templates, values))
       : compose(this.deps.templates, this.deps.role(), values)
     return this.save(markdown)
+  }
+
+  /**
+   * End of onboarding, without an explicit reset: refreshes our SOUL, or takes over a missing, empty
+   * or stock SOUL. A foreign SOUL stays exactly as it is. With `skipped` (the SOUL step was skipped)
+   * the root SOUL is not written at all.
+   */
+  async ensure({ skipped = false }: { skipped?: boolean } = {}) {
+    if (skipped || this.foreign()) return { ...(await this.get()), written: false }
+    return { ...(await this.regenerate(false)), written: true }
+  }
+
+  private freeBackup(file: string) {
+    const base = `${file}.before-agentbox`
+    if (!existsSync(base)) return base
+    for (let i = 2; ; i++) if (!existsSync(`${base}.${i}`)) return `${base}.${i}`
   }
 
   /** Composes a profile SOUL (agent profiles on onboarding screen 8). */

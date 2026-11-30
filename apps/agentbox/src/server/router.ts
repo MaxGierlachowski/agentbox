@@ -68,8 +68,9 @@ export function createRouter(s: Services) {
       save: a.onboarding.save.handler(({ input }) => guard(() => s.onboarding.save(input))),
       complete: a.onboarding.complete.handler(() =>
         guard(async () => {
-          // Skipped the SOUL step? Hermes still gets one that knows the user and the box.
-          await s.soul.regenerate(false)
+          // Our SOUL gets fresh box facts and a missing / stock SOUL is replaced; a SOUL the user
+          // brought (imported Hermes home) is never touched, and a skipped SOUL step writes nothing.
+          await s.soul.ensure({ skipped: s.onboarding.get().skipped.includes("soul") })
           return s.onboarding.complete()
         }),
       ),
