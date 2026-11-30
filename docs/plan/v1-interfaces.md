@@ -56,7 +56,9 @@ Tarballs are written to `dist/` in the repo, filename versions from package.json
 - `?compose=<urlencoded text>` on the app URL prefills the composer of a new chat (not sent automatically).
 - PWA over iroh (phone): pairing link `<ui_url>/#iroh=<endpointId>&pair=<code>&base=/hermes[&relay=<url>]`. The PWA uses a persistent iroh identity, calls `POST {base}/api/pair/redeem {code,name}` through iroh-fetch (agentbox's Caddy maps that path to agentbox's device registry and returns `{ok:true}`), then prefixes every API call with `{base}`. Without `base`, behaviour is unchanged (standalone hermes-ui).
 - Health: `GET /api/health` (unauthenticated, loopback) keeps working.
-- Env used by agentbox's unit: `HERMES_UI_PORT=8787 HERMES_UI_HOST=127.0.0.1 HERMES_UI_REMOTE=off HERMES_UI_AUTH=proxy HERMES_UI_PROXY_SECRET HERMES_UI_BASE_PATH=/hermes HERMES_UI_DATA_DIR=/var/lib/agentbox/hermes-ui HERMES_UI_PAIRING_URL=/devices?pair=1 PASEO_MCP_URL PASEO_MCP_TOKEN HERMES_HOME`.
+- Env used by agentbox's unit: `HERMES_UI_PORT=8787 HERMES_UI_HOST=127.0.0.1 HERMES_UI_REMOTE=off HERMES_UI_AUTH=proxy HERMES_UI_PROXY_SECRET HERMES_UI_BASE_PATH=/hermes HERMES_UI_DATA_DIR=/var/lib/agentbox/hermes-ui HERMES_UI_PAIRING_URL=/devices/?pair=1 HERMES_UI_NOTIFY_TOKEN PASEO_MCP_URL PASEO_MCP_TOKEN HERMES_HOME SQLITE_TMPDIR=TMPDIR=/var/lib/agentbox/hermes-ui/tmp` (hermes-ui ≥ 0.4.0-rc.1, the universal-spike line).
+- Scripts on the box: `POST http://127.0.0.1:8787/api/notify` with `Authorization: Bearer $HERMES_UI_NOTIFY_TOKEN` (loopback only; both values are in `$HERMES_HOME/.env`).
+- Native apps (desktop, phone) pair with the same link as the PWA (`base=/hermes`) and prefix every request with `{base}` over iroh.
 - Remove remote modes `tailscale-funnel`, `tailscale-serve`, `cloudflare`; keep `off | iroh`.
 
 ## Paseo daemon (agentbox-paseo.service)

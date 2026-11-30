@@ -3,7 +3,7 @@
 Everything needed to pick up Agentbox on any machine, by a human or by an AI agent. Read this first,
 then `AGENTS.md` (code rules) and the pinned [Roadmap issue #28](https://github.com/MaxGierlachowski/agentbox/issues/28).
 
-Last updated: 2026-11-23 · Current release: **v0.1.0-rc.3** (pre-release)
+Last updated: 2026-11-30 · Current release: **v0.1.0-rc.4** (pre-release)
 
 ---
 
@@ -38,8 +38,8 @@ Last updated: 2026-11-23 · Current release: **v0.1.0-rc.3** (pre-release)
 
 | Repo | Role | Release |
 |---|---|---|
-| [agentbox](https://github.com/MaxGierlachowski/agentbox) | Installer, config UI, onboarding, catalog, iroh gateway, `agentbox connect` | v0.1.0-rc.3 |
-| [hermes-ui](https://github.com/MaxGierlachowski/hermes-ui) | Workspace UI (Kanban, chat, PWA, iroh pairing) | v0.3.x |
+| [agentbox](https://github.com/MaxGierlachowski/agentbox) | Installer, config UI, onboarding, catalog, iroh gateway, `agentbox connect` | v0.1.0-rc.4 |
+| [hermes-ui](https://github.com/MaxGierlachowski/hermes-ui) | Workspace UI (Kanban, chat, inbox + automations, PWA, desktop and phone app, iroh pairing). The box pins the `hermes/universal-spike` line | v0.4.0-rc.1 |
 | [paseo-mcp](https://github.com/MaxGierlachowski/paseo-mcp) | MCP server: orchestrator agents start/steer Paseo agents | v0.5.0-rc.1 |
 | [paseo-multi-account](https://github.com/MaxGierlachowski/paseo-multi-account) | Paseo plugin: several Claude accounts | v1.1.0 |
 | [hermes-paseo-bridge](https://github.com/MaxGierlachowski/hermes-paseo-bridge) | Hermes plugin: Paseo agent events continue the Hermes session that started them | v0.1.0 |
@@ -88,6 +88,19 @@ Last updated: 2026-11-23 · Current release: **v0.1.0-rc.3** (pre-release)
 4. Hermes with a Claude subscription needs its own OAuth paste-code step; an Anthropic API key is the
    alternative (#8).
 
+**Since rc.4 (2026-11-30)**
+- The box serves the current Hermes UI line (0.4.0-rc.1: board, inbox, automations, `/api/notify`,
+  desktop and phone app) in proxy mode below `/hermes`. hermes-ui still runs standalone by default.
+- Native apps ↔ box: Devices → Pair a device → **App** tab (or the Phone tab's QR for the phone app).
+  The link carries `base=/hermes`; the app redeems at `/hermes/api/pair/redeem` (agentbox answers)
+  and then talks to `/hermes/api/…` over iroh. Steps: `docs/vm-test.md` §8, §8b.
+- Upgrade of an existing box: `docs/vm-test.md` §12. Verified with `e2e/upgrade/run.sh` (rc.3 box,
+  foreign 1.2 GB Hermes home → rc.4: nothing overwritten, Hermes UI keeps its data).
+- Fixed: #31 (SQLite temp dir under `ProtectSystem=strict`), #32 (a SOUL the user brought is never
+  overwritten; a skipped SOUL step writes nothing), #34 (box-internal Hermes calls run with
+  `--ignore-rules --max-turns 1 --source tool`, language-independent READY check). #33 and #35 are open.
+- Box scripts: `HERMES_UI_NOTIFY_TOKEN` / `HERMES_UI_NOTIFY_URL` in `$HERMES_HOME/.env` (kept if present).
+
 ## 5. Next steps
 
 Order: **v0.1.0** (VM test → signing → launch) → **Cloud plan** in parallel with **v0.2 hardening** →
@@ -125,6 +138,11 @@ Order: **v0.1.0** (VM test → signing → launch) → **Cloud plan** in paralle
   "E2E install (x64)" for x64 (`gh workflow run e2e-install.yml --ref main`).
 - Container recipe, local release build and the real-UI smoke test: see `e2e/vm/` and
   `e2e/video/README.md`.
+- Upgrade E2E: build the new release into `<dir>/v<version>/` (`agentbox-linux-arm64`, `install.sh`
+  with the version baked in, `SHA256SUMS`), then `e2e/upgrade/run.sh <dir>` (fresh container, previous
+  release from GitHub, `fixture-home.py` makes the Hermes home large and foreign, `check.py` compares).
+- Apps ↔ box: `BOX=https://127.0.0.1:<port> APP_DIST=<hermes-ui>/desktop-app/dist-web E2E_PASSWORD=…
+  EXPECT=<card title> bun e2e/vm/app-pairing.ts` (real iroh pairing of the app's web build).
 - Build/test: `bun install && bunx turbo typecheck lint test`.
 
 ## 8. Rules for anyone (or any agent) continuing

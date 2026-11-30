@@ -1,10 +1,10 @@
-# VM-TEST — Agentbox v0.1.0-rc.3 on a clean Proxmox VM
+# VM-TEST — Agentbox v0.1.0-rc.4 on a clean Proxmox VM
 
 Goal: from an empty Ubuntu 24.04 VM to a first task that a Paseo agent executes, with one install
 command, the onboarding, and your phone/laptop paired over iroh. About 30–45 minutes, most of it
 logins only you can do.
 
-Release: https://github.com/MaxGierlachowski/agentbox/releases/tag/v0.1.0-rc.3 (pre-release). Installer: https://maxgierlachowski.github.io/agentbox/install.sh
+Release: https://github.com/MaxGierlachowski/agentbox/releases/tag/v0.1.0-rc.4 (pre-release). Installer: https://maxgierlachowski.github.io/agentbox/install.sh
 
 ---
 
@@ -35,15 +35,15 @@ curl -fsSL https://maxgierlachowski.github.io/agentbox/install.sh | sudo AGENTBO
 What you should see (≈5–8 minutes on a fresh VM; Hermes is the longest step):
 
 ```
-agentbox 0.1.0-rc.3 (linux-x64)
+agentbox 0.1.0-rc.4 (linux-x64)
   downloading …/agentbox-linux-x64
   sha256 ok
   installed /usr/local/bin/agentbox
 
-agentbox up 0.1.0-rc.3 · Ubuntu 24.04.x LTS · amd64
+agentbox up 0.1.0-rc.4 · Ubuntu 24.04.x LTS · amd64
 
   ✔ Base packages, users, directories            done (…)
-  ✔ agentbox 0.1.0-rc.3                          done
+  ✔ agentbox 0.1.0-rc.4                          done
   ✔ Node.js 24.22.3                              done
   ✔ Paseo 0.17.3                                 done
   ✔ Claude Code 2.1.330                          done
@@ -118,9 +118,25 @@ Config UI → Settings → AI accounts → "Make default" on the 2nd account. Ne
 ## 8. Pair your phone
 
 a) **LAN (works now):** open `https://<vm-ip>:8443/hermes/` on the phone, accept the certificate, sign in.
-b) **iroh:** Devices → Pair a device → scan the QR with the phone →
+b) **iroh, browser:** Devices → Pair a device → scan the QR with the phone's camera →
    the Hermes UI PWA opens and pairs → "Add to Home Screen". Works from anywhere (mobile data).
    Send a task from the phone.
+c) **iroh, Hermes UI phone app:** Devices → Pair a device (Phone tab) → in the app's pairing screen
+   **Scan QR code** and scan it (or copy the link from the **App** tab and paste it, **Connect**).
+
+## 8b. Pair the Hermes UI desktop app (macOS)
+
+Needs the desktop app from hermes-ui `desktop-spike-12` / `v0.4.0-rc.1` or newer (older builds ignore
+the box's base path).
+
+1. Config UI → Devices → **Pair a device** → **App** tab → copy the link
+   (`https://…/#iroh=…&pair=…&base=/hermes`). It is valid for 10 minutes and once.
+2. Desktop app: if it is connected to a local backend, Settings → **Forget connection** (this also
+   stops its built-in backend; nothing on the Mac is deleted).
+3. Paste the link into **Paste pairing link** → **Connect**. Expected: "Device paired", then the box's
+   board. The device shows up in Devices as "Desktop app · Hermes UI".
+4. Back to the local backend at any time: Forget connection → **Backend on this machine** or
+   **Start built-in backend**.
 
 ## 9. Automatic checks (optional)
 
@@ -147,11 +163,22 @@ VM=max@<vm-ip> ./e2e/vm/acceptance.sh health claim browser idempotent iroh reboo
 | gh card never turns green | Approve on github.com/login/device within 15 min; retry the card |
 | Box browser blank | `systemctl restart agentbox-kasmvnc` (Chrome follows); Chrome crashing under AppArmor → `journalctl -u agentbox-chrome` |
 | `agentbox connect` hangs | Box offline from the relay? `curl -s 127.0.0.1:8090/status` on the VM shows `online`; corporate networks may block UDP (relay still works over HTTPS) |
-| Phone pairing link opens an old app | Reload the PWA (it caches); Pages serves Hermes UI 0.3.0 |
+| Phone pairing link opens an old app | Reload the PWA (it caches) |
+| App pairs but the board stays empty / 404 | The app is older than hermes-ui 0.4.0-rc.1 (no `base` support): update it |
+| `/hermes/` shows "disk I/O error" (rc.3 with a large state.db) | Fixed in rc.4 (#31): `sudo agentbox up` after updating |
 
 ## 11. What was verified before you got this (and what only you can verify)
 
-Verified automatically before you got this (v0.1.0-rc.3; see STATUS.md):
+Verified automatically for v0.1.0-rc.4 (arm64 systemd container, see `e2e/upgrade/`, `e2e/vm/app-pairing.ts`):
+- Upgrade rc.3 → rc.4 with a foreign 1.2 GB Hermes home (own SOUL, 6 profiles, 70 cron jobs,
+  150 000 cron/webhook runs, Hermes UI board/inbox/media): rc.3 answers `/hermes/api/sessions` with
+  "disk I/O error" (#31); after `agentbox up` nothing of the home changed, the board shows the chats
+  (no cron runs), hand-moved cards, drafts and the inbox survived, notify works from box scripts,
+  a second `up` is a noop.
+- The Hermes UI app (web build of the desktop app) paired over iroh with the box's App link in
+  Chromium and WebKit, desktop and phone size, and showed the box's board; revoke removes them.
+
+Earlier (v0.1.0-rc.3):
 - The exact one-liner from the GitHub release on a clean Ubuntu 24.04 arm64 systemd container:
   9/9 healthy, then the real config UI driven end to end (`e2e/vm/ui-smoke.ts`) up to Hermes UI with
   the first task, and a laptop paired over iroh with the released macOS binary.
@@ -167,3 +194,27 @@ Only you can verify (needs your accounts/devices):
 - Site logins in the streamed Chrome (incl. Google from a datacenter/LAN IP), Gmail/Slack MCP OAuth.
 - Phone pairing over iroh, latency on mobile data.
 - Proxmox-specific bits: real VM firewall/AppArmor, DHCP, reboot behaviour (`acceptance.sh reboot`).
+
+## 12. Upgrade an existing box (rc.3 → rc.4)
+
+Nothing of your Hermes home is replaced: SOUL.md, profiles, cron jobs, memories, sessions and Hermes
+UI's data (`/var/lib/agentbox/hermes-ui`: board, inbox, automations, media) stay as they are.
+
+```sh
+ssh <you>@<box>
+curl -fsSL https://maxgierlachowski.github.io/agentbox/install.sh | sudo AGENTBOX_UP=1 sh
+```
+
+Expected: `hermes-ui 0.4.0-rc.1 … done`, `Hermes (config, MCP, bridge, skills) … done`,
+`✔ Agentbox is running (9/9 services healthy)`, `(already claimed)`. Then:
+
+- `https://<box>/hermes/` shows the board with your chats (not only cron runs), Inbox and Automations.
+- Drop-ins from an rc.3 hotfix (`/etc/systemd/system/agentbox-hermes-ui.service.d/*.conf` with
+  `SQLITE_TMPDIR`) are no longer needed; remove them with `sudo rm -r …service.d && sudo systemctl
+  daemon-reload && sudo systemctl restart agentbox-hermes-ui`. The same goes for a patched hermes-ui
+  0.3.0 store (the new version is a separate directory under `/opt/agentbox/vendor/hermes-ui/`).
+- Scripts and cron jobs on the box can post to the inbox: `$HERMES_HOME/.env` now has
+  `HERMES_UI_NOTIFY_TOKEN` and `HERMES_UI_NOTIFY_URL` (an existing token there is kept), e.g.
+  `curl -H "Authorization: Bearer $HERMES_UI_NOTIFY_TOKEN" -d '{"title":"Backup done"}' "$HERMES_UI_NOTIFY_URL"`.
+- Onboarding (if you run it again) never overwrites your own SOUL.md; Reset keeps it as
+  `SOUL.md.before-agentbox`.
