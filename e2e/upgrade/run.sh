@@ -24,14 +24,18 @@ docker run -d --name "$C" --hostname agentbox --privileged --cgroupns=host \
 until box 'systemctl is-system-running 2>/dev/null | grep -qE "running|degraded"'; do sleep 1; done
 docker cp "$HERE/fixture-home.py" "$C:/tmp/fixture-home.py"
 docker cp "$HERE/check.py" "$C:/tmp/check.py"
+docker cp "$HERE/wait-state.py" "$C:/tmp/wait-state.py"
 
 step "install the previous release ($OLD)"
 box "curl -fsSL https://github.com/MaxGierlachowski/agentbox/releases/download/v$OLD/install.sh -o /tmp/install-old.sh \
-  && AGENTBOX_UP=1 AGENTBOX_LISTEN=lan sh /tmp/install-old.sh" >"$OUT/old.log" 2>&1
+  && AGENTBOX_UP=1 AGENTBOX_LISTEN=lan sh /tmp/install-old.sh" >"$OUT/old.log" 2>&1 \
+  || box "agentbox up" >>"$OUT/old.log" 2>&1 # one retry: `up` resumes (e.g. after a network hiccup)
 grep -q 'services healthy' "$OUT/old.log" || { tail -20 "$OUT/old.log"; exit 1; }
 grep 'services healthy' "$OUT/old.log"
 
 step "make the Hermes home large and foreign"
+# Hermes creates state.db with its schema on its first start; wait for it.
+box "python3 /tmp/wait-state.py"
 box "systemctl stop agentbox-hermes-ui agentbox-hermes && sudo -u agentbox python3 /tmp/fixture-home.py \
   --home /home/agentbox/.hermes --ui-data /var/lib/agentbox/hermes-ui --runs ${RUNS:-150000} --pad-kb ${PAD_KB:-2} >/tmp/manifest.json \
   && systemctl start agentbox-hermes agentbox-hermes-ui && ls -la /home/agentbox/.hermes/state.db"
@@ -42,7 +46,8 @@ box 'S=$(grep PROXY_SECRET /etc/agentbox/env/hermes-ui.env | cut -d= -f2); curl 
 
 step "snapshot, then upgrade to $NEW"
 box "python3 /tmp/check.py snapshot /tmp/before.json"
-box "AGENTBOX_BASE_URL=file:///rel AGENTBOX_UP=1 AGENTBOX_LISTEN=lan sh /rel/v$NEW/install.sh" >"$OUT/new.log" 2>&1
+box "AGENTBOX_BASE_URL=file:///rel AGENTBOX_UP=1 AGENTBOX_LISTEN=lan sh /rel/v$NEW/install.sh" >"$OUT/new.log" 2>&1 \
+  || box "agentbox up" >>"$OUT/new.log" 2>&1
 grep -E 'hermes-ui|Hermes UI|services healthy' "$OUT/new.log" | sed 's/^.*  ✔/  ✔/'
 grep -q 'services healthy' "$OUT/new.log" || { tail -20 "$OUT/new.log"; exit 1; }
 
