@@ -22,9 +22,9 @@
   },
   {
     "name": "hermes-ui",
-    "version": "0.3.0",
-    "url": "https://github.com/MaxGierlachowski/hermes-ui/releases/download/v0.3.0/hermes-ui-0.3.0.tgz",
-    "sha256": "f44528c254e34d80c0cf29d4c2991f410f29a07e4099a3a0274b21491942c050",
+    "version": "0.4.0-rc.1",
+    "url": "https://github.com/MaxGierlachowski/hermes-ui/releases/download/v0.4.0-rc.1/hermes-ui-0.4.0-rc.1.tgz",
+    "sha256": "6f524e8de7af0694721fdc2615b5aa489dd1086b289ba7dc795fec7f6b1d7f5f",
     "dir": "hermes-ui"
   }
 ]
