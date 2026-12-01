@@ -160,7 +160,8 @@ export class ProfileService {
       `Repos: ${ctx.repos.join(", ") || "none yet"}.`,
       `Installed skills and MCP servers (use only these ids): ${[...installed].join(", ") || "none"}.`,
       `Allowed roles: ${SoulRole.options.join(", ")}.`,
-      "Propose 1 to 3 profiles that complement the main orchestrator. Reply with JSON only:",
+      "Propose 1 to 3 profiles that complement the main orchestrator. Keep every purpose under 200 characters.",
+      "Reply in English with one line of compact JSON only, no prose, no code fence:",
       '{"profiles":[{"slug":"lowercase-dashes","name":"Short name","role":"<allowed role>","purpose":"one or two sentences","skills":["skill.x"],"mcps":["mcp.y"]}]}',
     ].join("\n")
     for (let attempt = 0; attempt < 2; attempt++) {

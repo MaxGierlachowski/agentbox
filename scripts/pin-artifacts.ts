@@ -20,7 +20,7 @@ const PINS = [
     file: "hermes-paseo-bridge-0.1.0.tar.gz",
     dir: "hermes-paseo-bridge",
   },
-  { name: "hermes-ui", tag: "v0.3.0", file: "hermes-ui-0.3.0.tgz", dir: "hermes-ui" },
+  { name: "hermes-ui", tag: "v0.4.0-rc.1", file: "hermes-ui-0.4.0-rc.1.tgz", dir: "hermes-ui" },
 ] as const
 
 const out = []

@@ -18,8 +18,13 @@ Environment=HERMES_UI_BASE_PATH=/hermes
 Environment=HERMES_UI_DATA_DIR=/var/lib/agentbox/hermes-ui
 Environment=HERMES_UI_PAIRING_URL=/devices/?pair=1
 Environment=PASEO_MCP_URL=http://127.0.0.1:6790/mcp
-# HERMES_UI_PROXY_SECRET, PASEO_MCP_TOKEN
+# SQLite spills large sorts (a big state.db) to a temp file; ProtectSystem=strict leaves no writable
+# default temp dir, so it gets one below the data dir (agentbox #31).
+Environment=SQLITE_TMPDIR=/var/lib/agentbox/hermes-ui/tmp
+Environment=TMPDIR=/var/lib/agentbox/hermes-ui/tmp
+# HERMES_UI_PROXY_SECRET, HERMES_UI_NOTIFY_TOKEN, PASEO_MCP_TOKEN
 EnvironmentFile=/etc/agentbox/env/hermes-ui.env
+ExecStartPre=/usr/bin/mkdir -p -m 0700 /var/lib/agentbox/hermes-ui/tmp
 ExecStart=/usr/local/bin/node @HERMES_UI_DIR@/bin/hermes-ui.mjs serve
 Restart=always
 RestartSec=3

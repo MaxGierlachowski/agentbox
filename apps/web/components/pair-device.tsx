@@ -15,12 +15,20 @@ import { Skeleton } from "@workspace/ui/components/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs"
 import { CopyField } from "@workspace/ui/composites/copy-field"
 import { QrCode } from "@workspace/ui/composites/qr-code"
-import { CircleCheckIcon, LaptopIcon, RefreshCwIcon, SmartphoneIcon } from "lucide-react"
+import {
+  AppWindowIcon,
+  CircleCheckIcon,
+  LaptopIcon,
+  RefreshCwIcon,
+  SmartphoneIcon,
+} from "lucide-react"
 import { useEffect, useState } from "react"
 import { errorMessage } from "@/lib/errors"
 import { orpc } from "@/lib/orpc"
 
-type Kind = "phone" | "laptop"
+/** "app": the Hermes UI desktop or phone app (pairs with the same link as the phone browser). */
+type Kind = "phone" | "laptop" | "app"
+const apiKind = (k: Kind) => (k === "app" ? "other" : k)
 
 function useCountdown(expiresAt: string | undefined) {
   const [now, setNow] = useState(() => Date.now())
@@ -56,7 +64,7 @@ export function PairPanel({ initialKind = "phone" }: { initialKind?: Kind }) {
   // One window serves both kinds; open it once when the panel mounts.
   const { mutate } = start
   useEffect(() => {
-    mutate({ kind: initialKind })
+    mutate({ kind: apiKind(initialKind) })
   }, [mutate, initialKind])
 
   const ids = devices.data?.map((d) => d.id)
@@ -80,7 +88,7 @@ export function PairPanel({ initialKind = "phone" }: { initialKind?: Kind }) {
       <Alert variant="destructive">
         <AlertDescription className="space-y-2">
           <p>Could not open a pairing window: {errorMessage(start.error)}</p>
-          <Button size="sm" variant="outline" onClick={() => start.mutate({ kind })}>
+          <Button size="sm" variant="outline" onClick={() => start.mutate({ kind: apiKind(kind) })}>
             Try again
           </Button>
         </AlertDescription>
@@ -95,6 +103,10 @@ export function PairPanel({ initialKind = "phone" }: { initialKind?: Kind }) {
           <SmartphoneIcon />
           Phone
         </TabsTrigger>
+        <TabsTrigger value="app">
+          <AppWindowIcon />
+          App
+        </TabsTrigger>
         <TabsTrigger value="laptop">
           <LaptopIcon />
           Laptop
@@ -108,7 +120,7 @@ export function PairPanel({ initialKind = "phone" }: { initialKind?: Kind }) {
           <Button
             onClick={() => {
               setWindow(null)
-              start.mutate({ kind })
+              start.mutate({ kind: apiKind(kind) })
             }}
           >
             <RefreshCwIcon />
@@ -128,6 +140,24 @@ export function PairPanel({ initialKind = "phone" }: { initialKind?: Kind }) {
             <ol className="list-decimal space-y-1 pl-5 text-muted-foreground text-sm">
               <li>Scan the code with your phone's camera.</li>
               <li>Hermes UI opens and pairs with this box. Add it to your home screen.</li>
+            </ol>
+            <CopyField value={window_.pwaLink} />
+          </TabsContent>
+          <TabsContent value="app" className="space-y-3">
+            <p className="text-muted-foreground text-sm">
+              The Hermes UI apps pair with this link. Your board, inbox and chats then come from
+              this box.
+            </p>
+            <ol className="list-decimal space-y-1 pl-5 text-muted-foreground text-sm">
+              <li>
+                Desktop app: Settings → <strong>Forget connection</strong> (if it is connected
+                elsewhere), then paste the link into <strong>Paste pairing link</strong> and press{" "}
+                <strong>Connect</strong>.
+              </li>
+              <li>
+                Phone app: <strong>Scan QR code</strong> and scan the code on the Phone tab, or
+                paste the link.
+              </li>
             </ol>
             <CopyField value={window_.pwaLink} />
           </TabsContent>

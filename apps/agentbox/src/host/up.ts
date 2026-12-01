@@ -557,7 +557,7 @@ async function start(ctx: Ctx) {
       await saveState(ctx.state)
       changed = true
     }
-    if (paseoMcp) changed = (await configurePaseoMcp(paseoMcp)) || changed
+    if (paseoMcp) changed = (await configurePaseoMcp(ctx, paseoMcp)) || changed
     return changed ? "changed" : "noop"
   })
 
@@ -598,8 +598,28 @@ async function start(ctx: Ctx) {
   })
 }
 
+/**
+ * Token scripts on the box use for Hermes UI's `POST /api/notify` (loopback only; there is no board
+ * token in proxy mode). An imported Hermes home may already carry one in its .env (scripts that used
+ * it on a laptop): that value is kept, so those scripts keep working on the box.
+ */
+async function hermesUiNotifyToken() {
+  const file = `${ETC}/secrets/hermes-ui-notify`
+  const envPath = `${HERMES_HOME}/.env`
+  const fromEnv = existsSync(envPath)
+    ? readFileSync(envPath, "utf8").match(
+        /^\s*(?:export\s+)?HERMES_UI_NOTIFY_TOKEN\s*=\s*["']?([^"'\s]+)["']?\s*$/m,
+      )?.[1]
+    : undefined
+  if (fromEnv && fromEnv.length >= 16) {
+    await writeIfChanged(file, `${fromEnv}\n`, { mode: 0o600 })
+    return fromEnv
+  }
+  return persistentSecret(file)
+}
+
 /** paseo-mcp: HTTP endpoint on loopback, a token for Hermes UI, the bridge webhook, stdio config. */
-async function configurePaseoMcp(a: Artifact) {
+async function configurePaseoMcp(ctx: Ctx, a: Artifact) {
   let changed = false
   const token = await persistentSecret(`${ETC}/secrets/paseo-mcp-hermes-ui`)
   const hash = (
@@ -661,8 +681,12 @@ async function configurePaseoMcp(a: Artifact) {
       { mode: 0o600, owner: "agentbox" },
     )) || changed
   const proxySecret = readFileSync(`${ETC}/proxy-secret`, "utf8").trim()
-  const uiEnv = `HERMES_UI_PROXY_SECRET=${proxySecret}\nPASEO_MCP_TOKEN=${token}\n`
+  const notifyToken = await hermesUiNotifyToken()
+  const uiEnv = `HERMES_UI_PROXY_SECRET=${proxySecret}\nHERMES_UI_NOTIFY_TOKEN=${notifyToken}\nPASEO_MCP_TOKEN=${token}\n`
   if (await writeIfChanged(`${ETC}/env/hermes-ui.env`, uiEnv, { mode: 0o600 })) {
+    // systemd reads the env file only on start.
+    ctx.state["unit.agentbox-hermes-ui.service"] = "restart"
+    await saveState(ctx.state)
     changed = true
   }
   return changed
@@ -740,7 +764,7 @@ async function configureHermes(ctx: Ctx, paseoMcp: Artifact, bridge: Artifact | 
       )
       changed = true
     }
-    const env = {
+    const env: Record<string, string> = {
       HERMES_PASEO_BRIDGE_SECRET: await bridgeWebhookSecret(),
       HERMES_PASEO_BRIDGE_PASEO_MCP_TOKEN: readFileSync(
         `${ETC}/secrets/paseo-mcp-bridge`,
@@ -748,6 +772,14 @@ async function configureHermes(ctx: Ctx, paseoMcp: Artifact, bridge: Artifact | 
       ).trim(),
     }
     const current = existsSync(files.envPath) ? readFileSync(files.envPath, "utf8") : ""
+    // Hermes UI notify for scripts Hermes runs (cron jobs): only added when missing, an existing
+    // value (imported home) is the token itself (hermesUiNotifyToken).
+    if (!/^\s*(?:export\s+)?HERMES_UI_NOTIFY_TOKEN\s*=/m.test(current)) {
+      Object.assign(env, { HERMES_UI_NOTIFY_TOKEN: await hermesUiNotifyToken() })
+    }
+    if (!/^\s*(?:export\s+)?HERMES_UI_NOTIFY_URL\s*=/m.test(current)) {
+      Object.assign(env, { HERMES_UI_NOTIFY_URL: "http://127.0.0.1:8787/api/notify" })
+    }
     if (Object.entries(env).some(([k, v]) => !current.includes(`${k}=${quoteEnv(v)}`))) {
       await files.setEnv(env)
       changed = true
