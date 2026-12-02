@@ -1,16 +1,14 @@
-Release candidate 4 of agentbox v1: your own agent box on one Ubuntu 24.04 VM.
+Release candidate 5 of agentbox v1: your own agent box on one Ubuntu 24.04 VM, and now the same agent
+stack on a Mac.
 
-Changes since rc.3:
-- **Current Hermes UI:** the box serves hermes-ui v0.4.0-rc.1 (board, inbox with automations,
-  `/api/notify`, desktop and phone app) behind `/hermes`.
-- **Native apps ↔ box:** Devices → Pair a device has an **App** tab; the Hermes UI desktop app and
-  phone app pair with the box's link over iroh (desktop app from hermes-ui `desktop-spike-12`).
-- **Upgrade of an existing box keeps everything:** a large, imported Hermes home (own SOUL, profiles,
-  cron jobs, multi-GB `state.db`) and Hermes UI's data survive `agentbox up` (tested rc.3 → rc.4).
-- Fixed: Hermes UI "disk I/O error" on a large `state.db` (SQLite temp dir, #31); onboarding no longer
-  overwrites a SOUL.md you brought, and a skipped SOUL step writes nothing (#32); the box's own AI
-  checks run without your persona, memory and tools and pass in any language (#34).
-- Scripts on the box can post to Hermes UI's inbox (`HERMES_UI_NOTIFY_TOKEN`/`_URL` in `$HERMES_HOME/.env`).
+Changes since rc.4:
+- **The stack on a Mac:** `scripts/bootstrap-mac.sh` sets up Paseo with paseo-mcp, Hermes with its
+  gateway, hermes-paseo-bridge in every Hermes profile and Hermes UI as a LaunchAgent, for your own user
+  and without a VM. Every step checks first; `--check` only reports, and a run on a Mac that already
+  has everything changes nothing. CI runs it on macOS. Details: `docs/mac.md`.
+- The Mac path uses the zero-config bridge (hermes-paseo-bridge 0.3.3 finds paseo-mcp 0.8 through its
+  local discovery file; no token, no `.env`).
+- The box itself is unchanged from rc.4: same pinned companions, only the version number moved.
 
 Upgrade an existing box:
 

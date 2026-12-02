@@ -3,7 +3,7 @@
 Everything needed to pick up Agentbox on any machine, by a human or by an AI agent. Read this first,
 then `AGENTS.md` (code rules) and the pinned [Roadmap issue #28](https://github.com/MaxGierlachowski/agentbox/issues/28).
 
-Last updated: 2026-11-30 · Current release: **v0.1.0-rc.4** (pre-release)
+Last updated: 2026-12-02 · Current release: **v0.1.0-rc.5** (pre-release)
 
 ---
 
