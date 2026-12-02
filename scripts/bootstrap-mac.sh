@@ -154,8 +154,8 @@ if [[ -n $HERMES ]]; then
     for d in "$HERMES_HOME"/profiles/*/; do [[ -f $d/config.yaml ]] && profiles+=("$(basename "$d")"); done
   fi
   for p in "${profiles[@]}"; do
-    line=$("$HERMES" -p "$p" plugins list --plain --no-bundled 2>/dev/null | awk '$4 == "hermes-paseo-bridge"' || true)
-    state=$(awk '{print $1}' <<<"$line") version=$(awk '{print $3}' <<<"$line")
+    line=$("$HERMES" -p "$p" plugins list --plain --no-bundled 2>/dev/null | awk '$NF == "hermes-paseo-bridge"' || true)
+    state=$(awk '{print $1}' <<<"$line") version=$(awk '{print $(NF-1)}' <<<"$line")
     install=("$HERMES" -p "$p" plugins install "$BRIDGE_REPO")
     [[ -n $bridge_sha ]] && install+=(--ref "$bridge_sha")
     if [[ -z $line ]]; then
@@ -206,7 +206,7 @@ if [[ $UI == 1 ]]; then
 
   # The Mails companion (a Hermes plugin that ships with Hermes UI), in the default profile
   if [[ -n $HERMES ]]; then
-    companion=$("$HERMES" plugins list --plain --no-bundled 2>/dev/null | awk '$4 == "hermes-ui-mail" && $1 == "enabled"' || true)
+    companion=$("$HERMES" plugins list --plain --no-bundled 2>/dev/null | awk '$NF == "hermes-ui-mail" && $1 == "enabled"' || true)
     if [[ -n $companion ]]; then
       ok "hermes-ui-mail companion enabled"
     elif [[ -d $ui_dir/hermes-plugins/hermes-ui-mail ]]; then
