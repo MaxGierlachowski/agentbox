@@ -39,7 +39,7 @@ Last updated: 2026-12-02 · Current release: **v0.1.0-rc.5** (pre-release)
 | Repo | Role | Release |
 |---|---|---|
 | [agentbox](https://github.com/MaxGierlachowski/agentbox) | Installer, config UI, onboarding, catalog, iroh gateway, `agentbox connect` | v0.1.0-rc.4 |
-| [hermes-ui](https://github.com/MaxGierlachowski/hermes-ui) | Workspace UI (Kanban, chat, inbox + automations, PWA, desktop and phone app, iroh pairing). The box pins the `hermes/universal-spike` line | v0.4.0-rc.1 |
+| [hermes-ui](https://github.com/MaxGierlachowski/hermes-ui) | Workspace UI (Kanban, chat, inbox + automations, PWA, desktop and phone app, iroh pairing). The box pins a `main` release | v0.4.0 |
 | [paseo-mcp](https://github.com/MaxGierlachowski/paseo-mcp) | MCP server: orchestrator agents start/steer Paseo agents | v0.5.0-rc.1 |
 | [paseo-multi-account](https://github.com/MaxGierlachowski/paseo-multi-account) | Paseo plugin: several Claude accounts | v1.1.0 |
 | [hermes-paseo-bridge](https://github.com/MaxGierlachowski/hermes-paseo-bridge) | Hermes plugin: Paseo agent events continue the Hermes session that started them | v0.1.0 |
@@ -89,7 +89,7 @@ Last updated: 2026-12-02 · Current release: **v0.1.0-rc.5** (pre-release)
    alternative (#8).
 
 **Since rc.4 (2026-11-30)**
-- The box serves the current Hermes UI line (0.4.0-rc.1: board, inbox, automations, `/api/notify`,
+- The box serves the current Hermes UI line (0.4.0, one codebase: board, inbox, automations, `/api/notify`,
   desktop and phone app) in proxy mode below `/hermes`. hermes-ui still runs standalone by default.
 - Native apps ↔ box: Devices → Pair a device → **App** tab (or the Phone tab's QR for the phone app).
   The link carries `base=/hermes`; the app redeems at `/hermes/api/pair/redeem` (agentbox answers)
