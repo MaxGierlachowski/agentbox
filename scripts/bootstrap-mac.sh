@@ -14,9 +14,9 @@
 # HERMES_UI_DIR (where a new Hermes UI checkout goes).
 set -euo pipefail
 
-PASEO_VERSION=${PASEO_VERSION:-0.17.4}
+PASEO_VERSION=${PASEO_VERSION:-0.19.1}
 PASEO_MCP_REPO=${PASEO_MCP_REPO:-MaxGierlachowski/paseo-mcp}
-PASEO_MCP_REF=${PASEO_MCP_REF:-v0.8.0}
+PASEO_MCP_REF=${PASEO_MCP_REF:-v0.8.1}
 BRIDGE_REPO=${BRIDGE_REPO:-MaxGierlachowski/hermes-paseo-bridge}
 BRIDGE_REF=${BRIDGE_REF:-v0.3.3}
 HERMES_UI_REPO=${HERMES_UI_REPO:-MaxGierlachowski/hermes-ui}
