@@ -20,7 +20,7 @@ PASEO_MCP_REF=${PASEO_MCP_REF:-v0.8.0}
 BRIDGE_REPO=${BRIDGE_REPO:-MaxGierlachowski/hermes-paseo-bridge}
 BRIDGE_REF=${BRIDGE_REF:-v0.3.3}
 HERMES_UI_REPO=${HERMES_UI_REPO:-MaxGierlachowski/hermes-ui}
-HERMES_UI_REF=${HERMES_UI_REF:-hermes/universal-spike}
+HERMES_UI_REF=${HERMES_UI_REF:-v0.4.0}
 HERMES_UI_DIR=${HERMES_UI_DIR:-$HOME/hermes-ui}
 HERMES_REF=${HERMES_REF:-v0.23.4}
 HERMES_INSTALLER=${HERMES_INSTALLER:-https://hermes-agent.nousresearch.com/install.sh}
@@ -198,7 +198,8 @@ if [[ $UI == 1 ]]; then
     ui_dir=$HERMES_UI_DIR
   fi
   if [[ -z $agent && -d $ui_dir ]]; then
-    act "build Hermes UI" bash -c "cd '$ui_dir' && npm ci --no-audit --no-fund && npm run build"
+    # The web app is Hermes UI's app (app/, its own npm project): its dependencies, then its web export.
+    act "build Hermes UI" bash -c "cd '$ui_dir' && npm ci --no-audit --no-fund && npm --prefix app ci --no-audit --no-fund && npm run build"
     plist=$HOME/Library/LaunchAgents/io.github.hermes-ui.plist
     act "install the LaunchAgent io.github.hermes-ui" bash -c \
       "cd '$ui_dir' && node server/scripts/launchd-plist.mjs > '$plist' && launchctl bootstrap gui/$(id -u) '$plist'"

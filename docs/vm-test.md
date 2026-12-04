@@ -205,7 +205,7 @@ ssh <you>@<box>
 curl -fsSL https://maxgierlachowski.github.io/agentbox/install.sh | sudo AGENTBOX_UP=1 sh
 ```
 
-Expected: `hermes-ui 0.4.0-rc.1 … done`, `Hermes (config, MCP, bridge, skills) … done`,
+Expected: `hermes-ui 0.4.0 … done`, `Hermes (config, MCP, bridge, skills) … done`,
 `✔ Agentbox is running (9/9 services healthy)`, `(already claimed)`. Then:
 
 - `https://<box>/hermes/` shows the board with your chats (not only cron runs), Inbox and Automations.
