@@ -42,9 +42,28 @@ program
       .default("auto" as const),
   )
   .option("--skip-install", "only render config and restart services")
+  .option("--claim-token <file>", "hosted box: file with the claim token (deleted after use)")
+  .option("--trusted-device <endpoint>", "hosted box: the cloud edge's iroh endpoint id")
   .action(async (opts) => {
     const { up } = await import("./host/up")
-    await up({ listen: opts.listen, skipInstall: Boolean(opts.skipInstall) }).catch(fail)
+    await up({
+      listen: opts.listen,
+      skipInstall: Boolean(opts.skipInstall),
+      claimToken: opts.claimToken,
+      trustedDevice: opts.trustedDevice,
+    }).catch(fail)
+  })
+
+program
+  .command("uninstall")
+  .description(
+    "Remove services, users, Caddy config and binaries; data stays unless --purge (root)",
+  )
+  .option("--purge", "also delete the data: /var/lib/agentbox, /etc/agentbox and /home/agentbox")
+  .option("-y, --yes", "do not ask for confirmation")
+  .action(async (opts) => {
+    const { uninstall } = await import("./host/uninstall")
+    await uninstall({ purge: Boolean(opts.purge), yes: Boolean(opts.yes) }).catch(fail)
   })
 
 program
@@ -62,6 +81,12 @@ program
   .description("Issue a new one-time code to claim this box (run as root)")
   .action(async () => {
     const config = loadConfig("production")
+    if (config.cloud)
+      fail(
+        new Error(
+          "This box is claimed through Agentbox Cloud. `sudo agentbox reset-owner` sets a password for the SSH tunnel.",
+        ),
+      )
     try {
       const res = await apiClient(config).admin.issueOtp({ purpose: "claim" })
       console.log(`\n${accessBlock(config, { ...res, path: "/setup/" })}\n`)

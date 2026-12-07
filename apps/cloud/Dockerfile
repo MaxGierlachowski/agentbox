@@ -1,7 +1,9 @@
 # The control plane image: one binary, started as `api`, `worker` or `edge` (ECS command).
 #   docker buildx build --platform linux/arm64 -f apps/cloud/Dockerfile -t agentbox-cloud .
 # Build context is the repository root. The binary is cross-compiled on the build platform, so an
-# ARM64 image builds on an x64 runner without emulation.
+# ARM64 image builds on an x64 runner without emulation. It embeds the target's iroh-fetch native
+# addon (the edge's iroh client; compile.ts fetches it from npm and checks bun.lock's hash), which
+# Bun unpacks to /tmp at start. Check an image with `docker run --rm <image> keys --check`.
 
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.4 AS build
 ARG TARGETARCH

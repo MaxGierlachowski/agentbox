@@ -1,7 +1,5 @@
-import { existsSync, readFileSync } from "node:fs"
-import { mkdir } from "node:fs/promises"
-import { dirname, join } from "node:path"
-import { writeFileAtomic } from "@workspace/infra/fs"
+import { join } from "node:path"
+import { agentFs } from "../agent"
 
 /**
  * Claude accounts are Paseo providers that extend `claude` with their own CLAUDE_CONFIG_DIR
@@ -43,13 +41,12 @@ export class PaseoConfig {
   }
 
   read(): Json {
-    if (!existsSync(this.file)) return {}
-    return JSON.parse(readFileSync(this.file, "utf8")) as Json
+    const text = agentFs.read(this.file)
+    return text === null ? {} : (JSON.parse(text) as Json)
   }
 
   async write(config: Json) {
-    await mkdir(dirname(this.file), { recursive: true, mode: 0o700 })
-    await writeFileAtomic(this.file, `${JSON.stringify(config, null, 2)}\n`, 0o600)
+    await agentFs.write(this.file, `${JSON.stringify(config, null, 2)}\n`, 0o600)
   }
 
   accounts(): AccountEntry[] {

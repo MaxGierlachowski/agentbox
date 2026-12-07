@@ -1,4 +1,3 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import {
   type Profile,
@@ -7,6 +6,7 @@ import {
   SoulRole,
 } from "@workspace/contract"
 import { z } from "zod"
+import { agentFs } from "../agent"
 import type { CatalogService } from "../catalog/service"
 import type { Hermes } from "../hermes/hermes"
 import type { Kv } from "../kv"
@@ -113,11 +113,7 @@ export class ProfileService {
 
   list(): Profile[] {
     const dir = join(this.d.hermes.home, "profiles")
-    const slugs = existsSync(dir)
-      ? readdirSync(dir, { withFileTypes: true })
-          .filter((e) => e.isDirectory())
-          .map((e) => e.name)
-      : []
+    const slugs = agentFs.dirs(dir)
     const meta = this.meta()
     return [
       {
@@ -211,7 +207,7 @@ export class ProfileService {
   async create(d: ProfileDraft): Promise<Profile> {
     if (RESERVED.has(d.slug)) throw new Error(`"${d.slug}" is reserved`)
     const dir = join(this.d.hermes.home, "profiles", d.slug)
-    if (!existsSync(dir)) {
+    if (!agentFs.exists(dir)) {
       await this.d.hermes.runOk(
         ["profile", "create", d.slug, "--no-alias", "--description", d.purpose.slice(0, 200)],
         {
@@ -255,6 +251,5 @@ export class ProfileService {
 }
 
 function readDescription(dir: string) {
-  const file = join(dir, "description.txt")
-  return existsSync(file) ? readFileSync(file, "utf8").trim() : ""
+  return agentFs.read(join(dir, "description.txt"))?.trim() ?? ""
 }

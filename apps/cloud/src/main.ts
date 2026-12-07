@@ -1,12 +1,15 @@
 // One binary, one role per process: `cloud api|worker|edge` (the container command), plus `dev`
-// (api and worker together on PGlite with the fake provider).
+// (api and worker together on PGlite with the fake provider) and `keys` (fresh key material).
 import { hostname } from "node:os"
 import { createDb } from "@workspace/cloud-db"
 import { createApi } from "./api/app"
 import { loadConfig, missingFor, ROLES, type Role } from "./config"
 import { type Deps, deriveKeys, fillDevSecrets } from "./deps"
 import { simulateBoxes } from "./dev"
-import { createEdge } from "./edge"
+import { createEdge } from "./edge/edge"
+import { irohEndpointId } from "./edge/iroh-key"
+import { irohTransport } from "./edge/transport"
+import { checkIroh, keysText } from "./keys"
 import { createLog, errorMessage } from "./log"
 import { resolvePanelRoot } from "./panel"
 import { FakeProvider } from "./provider/fake"
@@ -14,9 +17,16 @@ import { HetznerProvider } from "./provider/hetzner"
 import { randomIds, systemClock } from "./runtime"
 import { workerLoop } from "./worker"
 
+if (process.argv[2] === "keys") {
+  // `keys --check` only proves the binary's iroh addon loads (safe in CI logs: prints no key).
+  if (process.argv[3] !== "--check") process.stdout.write(await keysText())
+  process.stdout.write(await checkIroh())
+  process.exit(0)
+}
+
 const role = process.argv[2] as Role
 if (!ROLES.includes(role)) {
-  console.error(`usage: cloud <${ROLES.join("|")}>`)
+  console.error(`usage: cloud <${ROLES.join("|")}|keys [--check]>`)
   process.exit(2)
 }
 
@@ -48,10 +58,33 @@ if (missing.length) {
 const stop = new AbortController()
 const tasks: Promise<unknown>[] = []
 let close = async () => {}
-let fetch: (req: Request) => Response | Promise<Response>
+let server: { port?: number; stop(): Promise<void> }
 
 if (role === "edge") {
-  fetch = createEdge().fetch
+  const database = await createDb(config.database ?? {})
+  const secretKey = config.secrets.edgeIrohKey ?? ""
+  const endpointId = irohEndpointId(secretKey)
+  // Boxes trust EDGE_ENDPOINT_ID (cloud.toml); a key that does not match it reaches no box.
+  if (config.edgeEndpointId && config.edgeEndpointId !== endpointId)
+    log.error("edge.endpoint_mismatch", {
+      endpoint_id: endpointId,
+      expected: config.edgeEndpointId,
+    })
+  const transport = irohTransport({ secretKey, log })
+  close = async () => {
+    await transport.close()
+    await database.close()
+  }
+  const edge = createEdge({
+    config,
+    db: database.db,
+    clock: systemClock,
+    log,
+    signingKey: config.secrets.edgeSigningKey ?? "",
+    transport,
+  })
+  server = Bun.serve({ port: config.port, fetch: edge.fetch, websocket: edge.websocket })
+  log.info("edge.identity", { endpoint_id: endpointId })
 } else {
   const database = await createDb(config.database ?? {})
   close = database.close
@@ -75,13 +108,12 @@ if (role === "edge") {
   if (role === "worker" || role === "dev") tasks.push(workerLoop(d, worker, stop.signal))
   if (role === "dev" && provider instanceof FakeProvider) simulateBoxes(d, provider, stop.signal)
   // The worker has no ingress; it answers /healthz for the container health check only.
-  fetch =
-    role === "worker"
-      ? (req) => healthOnly(req)
-      : createApi(d, { panelRoot: resolvePanelRoot() }).fetch
+  server = Bun.serve({
+    port: config.port,
+    fetch: role === "worker" ? healthOnly : createApi(d, { panelRoot: resolvePanelRoot() }).fetch,
+  })
 }
 
-const server = Bun.serve({ port: config.port, fetch })
 log.info("started", {
   port: server.port,
   provider: role === "edge" ? undefined : config.provider,

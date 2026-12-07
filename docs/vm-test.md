@@ -144,9 +144,17 @@ From your laptop (needs ssh + passwordless sudo on the VM, `jq`, the agentbox bi
 
 ```sh
 git clone -b v1 https://github.com/MaxGierlachowski/agentbox && cd agentbox
-VM=max@<vm-ip> ./e2e/vm/acceptance.sh health claim browser idempotent iroh reboot
+VM=max@<vm-ip> ./e2e/vm/acceptance.sh health isolation claim browser idempotent iroh reboot
 ```
 (Run `install` too on a fresh snapshot; skip `claim` if you already claimed in the UI.)
+
+`isolation` runs `e2e/vm/isolation.sh` on the box (ADR 0019); by hand:
+`ssh max@<vm-ip> sudo bash -s < e2e/vm/isolation.sh`. It checks that Hermes, Hermes UI, Paseo, Chrome
+and KasmVNC run as `agentbox-agent`; that this user can read nothing in `/etc/agentbox`,
+`/var/lib/agentbox/{state,secrets}` or `/run/agentbox`; that 169.254.169.254 is refused for it; and
+that `agentbox api` as the agent gets only the agent procedures (`devices.list` → "Not available to
+agents"). Spot check yourself: `sudo -u agentbox-agent cat /var/lib/agentbox/state/agentbox.db` must
+fail with "Permission denied".
 
 ## 10. Troubleshooting
 
@@ -158,7 +166,7 @@ VM=max@<vm-ip> ./e2e/vm/acceptance.sh health claim browser idempotent iroh reboo
 | Forgot password | `sudo agentbox reset-owner` → open the printed `/reset/#otp=…` link |
 | Browser shows "connection refused" on :8443 | VM has a public IP → loopback mode; use the printed SSH tunnel, or `sudo agentbox up --listen lan` |
 | LAN IP changed (DHCP) | `sudo agentbox up` (new certificate, new fingerprint) — or give the VM a DHCP reservation |
-| Hermes test fails | Settings → AI: model and login; on the VM `sudo -iu agentbox hermes chat -q hi` |
+| Hermes test fails | Settings → AI: model and login; on the VM `sudo -iu agentbox-agent hermes chat -q hi` |
 | Claude login "code wasn't accepted" | Copy the full `code#state`, within a few minutes; start the login again |
 | gh card never turns green | Approve on github.com/login/device within 15 min; retry the card |
 | Box browser blank | `systemctl restart agentbox-kasmvnc` (Chrome follows); Chrome crashing under AppArmor → `journalctl -u agentbox-chrome` |
@@ -166,6 +174,8 @@ VM=max@<vm-ip> ./e2e/vm/acceptance.sh health claim browser idempotent iroh reboo
 | Phone pairing link opens an old app | Reload the PWA (it caches) |
 | App pairs but the board stays empty / 404 | The app is older than hermes-ui 0.4.0-rc.1 (no `base` support): update it |
 | `/hermes/` shows "disk I/O error" (rc.3 with a large state.db) | Fixed in rc.4 (#31): `sudo agentbox up` after updating |
+| An agent gets "Permission denied" on a file it needs | Files in `/home/agentbox` must belong to `agentbox-agent`: `sudo agentbox up` re-applies ownership. Files you copied in as root: `sudo chown -R agentbox-agent: /home/agentbox/<path>` |
+| `agentbox api` as an agent: "Not available to agents" | By design (ADR 0019): device pairing, codes, password and keys are for the owner in the config UI |
 
 ## 11. What was verified before you got this (and what only you can verify)
 
@@ -218,3 +228,60 @@ Expected: `hermes-ui 0.4.0 … done`, `Hermes (config, MCP, bridge, skills) … 
   `curl -H "Authorization: Bearer $HERMES_UI_NOTIFY_TOKEN" -d '{"title":"Backup done"}' "$HERMES_UI_NOTIFY_URL"`.
 - Onboarding (if you run it again) never overwrites your own SOUL.md; Reset keeps it as
   `SOUL.md.before-agentbox`.
+
+## 13. Try a pre-claimed (hosted) box
+
+What Agentbox Cloud does on a new server, by hand on any fresh Ubuntu 24.04 VM (ADR 0016). You
+need the repo with `bun install` somewhere (your laptop is fine) to play the control plane.
+
+```sh
+# Laptop, in the repo: keys, cloud.toml, a claim token for box_e2e and a callback token.
+mkdir -p /tmp/cloud && bun e2e/vm/cloud-fixture.ts init /tmp/cloud
+scp /tmp/cloud/{cloud.toml,claim.jwt,callback.token,edge.id} <you>@<vm>:
+```
+
+The callback URL in `cloud.toml` is `http://127.0.0.1:9999/…`: to see the reports, run
+`bun e2e/vm/cloud-fixture.ts serve /tmp/cloud` on the VM itself (or edit the URL before copying).
+
+```sh
+# VM: put the files where cloud-init writes them, install without `up`, then the cloud `up`.
+sudo install -D -m 0644 cloud.toml /etc/agentbox/cloud.toml
+sudo install -D -m 0600 claim.jwt /run/agentbox/claim.jwt
+sudo install -D -m 0600 callback.token /run/agentbox/callback.token
+curl -fsSL https://maxgierlachowski.github.io/agentbox/install.sh | sudo sh
+sudo agentbox up --claim-token /run/agentbox/claim.jwt --trusted-device "$(cat edge.id)"
+```
+
+Expected: `Cloud claim (owner, trusted edge) … done`, `Claimed through Agentbox Cloud`, no one-time
+code, nothing on `:8443` (`ss -tln`), `/setup/` answers 404, `/run/agentbox/claim.jwt` and
+`callback.token` are gone. The owner (`owner@example.org`) has no password: `sudo agentbox
+reset-owner` sets one for the SSH tunnel; `sudo agentbox otp` refuses. Without a running edge, the
+edge identity can be tried as the gateway's user on the iroh listener:
+
+```sh
+T=$(bun e2e/vm/cloud-fixture.ts edge /tmp/cloud)   # on the laptop; valid for 60 s
+sudo -u agentbox-edge curl -s -H "X-Iroh-Remote-Id: $(cat edge.id)" \
+  -H "X-Agentbox-Edge-Identity: $T" http://127.0.0.1:8081/api/rpc/auth/me
+```
+
+CI does all of this in the `cloud` job of `.github/workflows/e2e-install.yml`.
+
+## 14. Agents as their own user, uninstall (rc.6)
+
+From rc.6 the agents run as `agentbox-agent` (ADR 0019). Upgrading with the command from §12 moves
+everything over by itself: `agentbox up` stops the old services once, hands `/home/agentbox`, the
+browser profile and Hermes UI's data to `agentbox-agent`, moves `agentbox`'s home to
+`/var/lib/agentbox`, and starts the services again. Expected: 9/9 healthy, and a second `sudo agentbox
+up` is a noop. Then run the `isolation` check from §9. For a shell as the agents: `sudo -iu
+agentbox-agent` (before: `sudo -iu agentbox`).
+
+Remove agentbox:
+
+```sh
+sudo agentbox uninstall            # asks first; keeps /var/lib/agentbox, /etc/agentbox, /home/agentbox
+sudo agentbox uninstall --purge    # also deletes that data (owner account, Hermes home, repos)
+```
+
+Add `--yes` to skip the question. apt packages (KasmVNC, Chrome, gh, glab, base tools) stay. A
+reinstall with the one-liner over kept data picks it up again: same owner, same Hermes home, no new
+claim.

@@ -46,9 +46,14 @@ export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
   email: text("email").notNull(),
   name: text("name").notNull(),
-  /** argon2id hash. */
+  /** argon2id hash; empty while a cloud owner has not set a password (ADR 0016). */
   passwordHash: text("password_hash").notNull(),
   role: text("role", { enum: ["owner"] }).notNull(),
+  /** `cloud`: claimed with a claim token; `externalId` is the control plane's user id. */
+  authProvider: text("auth_provider", { enum: ["local", "cloud"] })
+    .notNull()
+    .default("local"),
+  externalId: text("external_id"),
   orgId: text("org_id"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 })

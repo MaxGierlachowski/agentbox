@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs"
-import { cp, mkdir, rm, writeFile } from "node:fs/promises"
-import { basename, dirname, join } from "node:path"
+import { mkdir } from "node:fs/promises"
+import { basename, join } from "node:path"
 import type { CatalogItem, LoginFlow, RunSummary, Selection } from "@workspace/contract"
 import type { SecretStore } from "@workspace/infra/secrets"
+import { agentExec, agentFs } from "../agent"
 import type { CatalogService } from "../catalog/service"
-import { exec, execOk } from "../exec"
+import { execOk } from "../exec"
 import type { FlowRegistry } from "../flows/flows"
 import type { HermesFiles } from "../hermes/config"
 import type { Hermes } from "../hermes/hermes"
@@ -160,10 +161,8 @@ export class ToolkitService {
       const files = this.d.catalog.data.skills[s.path]
       if (!files) throw new Error(`Skill files for ${item.id} are missing from this build`)
       for (const dir of this.skillTargets(item, name, category)) {
-        for (const [rel, content] of Object.entries(files)) {
-          await mkdir(dirname(join(dir, rel)), { recursive: true })
-          await writeFile(join(dir, rel), content, { mode: 0o644 })
-        }
+        for (const [rel, content] of Object.entries(files))
+          await agentFs.write(join(dir, rel), content, 0o644)
       }
       ctx.log(`installed ${name}\n`)
       return
@@ -176,10 +175,7 @@ export class ToolkitService {
       }
       const src = join(this.d.hermesSrc, s.path)
       if (!existsSync(src)) throw new Error(`${s.path} not found in the installed Hermes`)
-      for (const dir of this.skillTargets(item, name, category)) {
-        await rm(dir, { recursive: true, force: true })
-        await cp(src, dir, { recursive: true })
-      }
+      for (const dir of this.skillTargets(item, name, category)) await agentFs.copyDir(src, dir)
       ctx.log(`installed ${name} from Hermes optional skills\n`)
       return
     }
@@ -200,10 +196,8 @@ export class ToolkitService {
       await git(["fetch", "-q", "--depth", "1", "origin", s.sha])
       await git(["checkout", "-q", "FETCH_HEAD", "--", s.path])
     }
-    for (const dir of this.skillTargets(item, name, category)) {
-      await rm(dir, { recursive: true, force: true })
-      await cp(join(checkout, s.path), dir, { recursive: true })
-    }
+    for (const dir of this.skillTargets(item, name, category))
+      await agentFs.copyDir(join(checkout, s.path), dir)
     ctx.log(`installed ${name} @ ${s.sha.slice(0, 7)}\n`)
   }
 
@@ -213,8 +207,7 @@ export class ToolkitService {
     if (s.source === "hermes-builtin" && s.path.startsWith("skills/")) return
     const name = basename(s.path)
     const category = s.category ?? (s.source === "agentbox" ? "agentbox" : "imported")
-    for (const dir of this.skillTargets(item, name, category))
-      await rm(dir, { recursive: true, force: true })
+    for (const dir of this.skillTargets(item, name, category)) await agentFs.rm(dir)
   }
 
   // ---- MCP servers ---------------------------------------------------------------------------
@@ -230,7 +223,7 @@ export class ToolkitService {
     }
     for (const cli of ["gh", "glab"] as const) {
       if (!values.some((x) => x.includes(`\${${cli}.token}`))) continue
-      const r = await exec([cli, "auth", "token"], {
+      const r = await agentExec([cli, "auth", "token"], {
         env: { HOME: this.d.home },
         timeoutMs: 15_000,
       })

@@ -3,8 +3,8 @@
 #
 # Usage (as root):  install-hermes.sh [VERSION] [USER] [HERMES_HOME]
 #   VERSION      upstream tag, default v0.23.4
-#   USER         service user, default agentbox (created with uid $AGENTBOX_UID, default 10001)
-#   HERMES_HOME  default /home/<USER>/.hermes
+#   USER         agent user, default agentbox-agent (base.sh creates it)
+#   HERMES_HOME  default /home/agentbox/.hermes
 # Env:
 #   HERMES_EXTRAS   space-separated pm extras on top of [all] (default: "slack edge-tts stt-whisper anthropic")
 #   HERMES_COMMIT   optional expected commit SHA of VERSION (fails if the tag points elsewhere)
@@ -22,9 +22,8 @@
 set -euo pipefail
 
 VERSION="${1:-v0.23.4}"
-SVC_USER="${2:-agentbox}"
-HERMES_HOME="${3:-/home/${SVC_USER}/.hermes}"
-AGENTBOX_UID="${AGENTBOX_UID:-10001}"
+SVC_USER="${2:-agentbox-agent}"
+HERMES_HOME="${3:-/home/agentbox/.hermes}"
 EXTRAS="${HERMES_EXTRAS:-slack edge-tts stt-whisper anthropic}"
 REPO_URL="https://github.com/NousResearch/hermes-agent"
 BASE=/opt/agentbox/vendor/hermes-agent
@@ -58,10 +57,7 @@ if [ "${#missing[@]}" -gt 0 ]; then
 fi
 
 # ---------------------------------------------------------------- service user
-if ! id "$SVC_USER" >/dev/null 2>&1; then
-  log "creating user $SVC_USER (uid $AGENTBOX_UID)"
-  useradd --uid "$AGENTBOX_UID" --create-home --shell /bin/bash "$SVC_USER"
-fi
+id "$SVC_USER" >/dev/null 2>&1 || die "user $SVC_USER missing (base.sh creates it)"
 SVC_GROUP="$(id -gn "$SVC_USER")"
 install -d -o "$SVC_USER" -g "$SVC_GROUP" -m 0750 "$HERMES_HOME"
 
@@ -86,9 +82,11 @@ git config --system --get-all safe.directory 2>/dev/null | grep -qxF "$SRC" \
   || git config --system --add safe.directory "$SRC"
 
 # ---------------------------------------------------------------- dependency install via pm
-want="$(printf '{"version":"%s","commit":"%s","hermes_home":"%s","user":"%s","extras":"%s","target":"%s"}' \
-  "$VERSION" "$COMMIT" "$HERMES_HOME" "$SVC_USER" "$EXTRAS" "$TARGET")"
-if [ "${HERMES_FORCE:-0}" != 1 ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$want" ] \
+# The pm state is chowned to $SVC_USER below, so the user is not part of the stamp (stamps of
+# earlier releases carry it: ignored, so moving the agents to their own user needs no new pm run).
+want="$(printf '{"version":"%s","commit":"%s","hermes_home":"%s","extras":"%s","target":"%s"}' \
+  "$VERSION" "$COMMIT" "$HERMES_HOME" "$EXTRAS" "$TARGET")"
+if [ "${HERMES_FORCE:-0}" != 1 ] && [ -f "$STAMP" ] && [ "$(sed 's/,"user":"[^"]*"//' "$STAMP")" = "$want" ] \
    && [ -x "$SRC/.hermes/bin/hermes" ] \
    && runuser -u "$SVC_USER" -- env HOME="$(getent passwd "$SVC_USER" | cut -d: -f6)" HERMES_HOME="$HERMES_HOME" \
         "$SRC/.hermes/bin/hermes" --version >/dev/null 2>&1; then

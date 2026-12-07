@@ -20,6 +20,7 @@
     "@orpc/server": "^1.15.3",
     "@oslojs/crypto": "^1",
     "@oslojs/encoding": "^1",
+    "@workspace/box-cloud": "workspace:*",
     "@workspace/contract": "workspace:*",
     "@workspace/infra": "workspace:*",
     "commander": "^14",

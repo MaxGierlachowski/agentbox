@@ -43,6 +43,55 @@ const RunSummary = z.object({
   actor: z.string(),
 })
 
+/**
+ * What agents may call with their token (`agentbox api` as the agent user, ADR 0019): setting up
+ * the toolkit, repos, profiles and the SOUL, never the owner's account, devices, AI keys or OTPs.
+ * The agentbox-* skills may only use these (scripts/catalog-validate.ts).
+ */
+export const AGENT_PROCEDURES: ReadonlySet<string> = new Set([
+  "system.info",
+  "system.doctor",
+  "system.services",
+  "auth.me",
+  "onboarding.get",
+  "onboarding.save",
+  "guide.get",
+  "guide.show",
+  "ai.status",
+  "flows.get",
+  "flows.cancel",
+  "catalog.search",
+  "catalog.get",
+  "catalog.suggest",
+  "toolkit.get",
+  "toolkit.apply",
+  "toolkit.connect",
+  "soul.get",
+  "soul.save",
+  "soul.regenerate",
+  "clis.status",
+  "clis.authStart",
+  "git.identity",
+  "git.setIdentity",
+  "ssh.status",
+  "ssh.generate",
+  "ssh.register",
+  "repos.list",
+  "repos.local",
+  "repos.clone",
+  "profiles.list",
+  "profiles.draft",
+  "profiles.create",
+  "profiles.remove",
+  "browser.status",
+  "browser.setLock",
+  "browser.open",
+  "runs.list",
+  "runs.get",
+  "runs.cancel",
+  "runs.events",
+])
+
 const Ok = z.object({ ok: z.boolean(), message: z.string().nullable().optional() })
 const get = () => oc.route({ method: "GET" })
 
@@ -71,6 +120,16 @@ export const contract = {
     issueOtp: oc
       .input(z.object({ purpose: z.enum(["claim", "reset"]).default("claim") }))
       .output(z.object({ otp: z.string(), expiresAt: z.iso.datetime() })),
+    /** Hosted box: makes the claim token's user the owner and trusts the edge (ADR 0016). */
+    cloudClaim: oc
+      .input(
+        z.object({
+          claimToken: z.string().min(1).max(8192),
+          trustedDevice: z.string().regex(/^[0-9a-f]{64}$/, "expected a 64-character endpoint id"),
+          callbackToken: z.string().min(1).max(1024).optional(),
+        }),
+      )
+      .output(z.object({ email: z.string(), alreadyClaimed: z.boolean() })),
   },
   onboarding: {
     get: get().output(OnboardingState),

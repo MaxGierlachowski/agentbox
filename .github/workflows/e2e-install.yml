@@ -1,15 +1,17 @@
 # Installs agentbox end to end on a fresh GitHub-hosted Ubuntu 24.04 x64 VM (real systemd):
-# install.sh → agentbox up → health of every service → claim → idempotent re-run → doctor.
+# install.sh → agentbox up → health of every service → claim → agent isolation → idempotent re-run
+# → doctor → uninstall (data kept) → reinstall → uninstall --purge.
+# The `cloud` job boots a pre-claimed hosted box the same way (ADR 0016), isolation included.
 # Companions are installed from their pinned releases (what ships).
 name: E2E install (x64)
 
 on:
   workflow_dispatch:
   pull_request:
-    paths: [apps/agentbox/**, packages/**, scripts/**, catalog/**, .github/workflows/e2e-install.yml]
+    paths: [apps/agentbox/**, packages/**, scripts/**, catalog/**, e2e/vm/cloud-fixture.ts, e2e/vm/isolation.sh, .github/workflows/e2e-install.yml]
   push:
     branches: [main]
-    paths: [apps/agentbox/**, packages/**, scripts/**, catalog/**, .github/workflows/e2e-install.yml]
+    paths: [apps/agentbox/**, packages/**, scripts/**, catalog/**, e2e/vm/cloud-fixture.ts, e2e/vm/isolation.sh, .github/workflows/e2e-install.yml]
 
 permissions:
   contents: read
@@ -63,10 +65,141 @@ jobs:
           test "$(curl -sk -o /dev/null -w '%{http_code}' "https://$IP:8443/setup/")" = 404
           test "$(curl -sk -b jar -o /dev/null -w '%{http_code}' "https://$IP:8443/hermes/")" = 200
           curl -sk -b jar "https://$IP:8443/api/rpc/system/services" | jq .
+      - name: Agent isolation (ADR 0019)
+        run: sudo bash agentbox/e2e/vm/isolation.sh
       - name: Idempotent re-run
         run: sudo agentbox up | tee up2.log && grep -q noop up2.log
       - name: Doctor
         run: sudo agentbox doctor
+      - name: Uninstall keeps the data
+        run: |
+          sudo agentbox uninstall --yes
+          # `! cmd` never fails a bash -e step, so every check is a plain test.
+          for u in agentbox agentbox-agent agentbox-edge; do test -z "$(getent passwd $u)"; done
+          test -z "$(systemctl list-unit-files --no-legend 'agentbox*')"
+          test ! -e /usr/local/bin/agentbox -a ! -e /etc/sudoers.d/agentbox -a ! -e /etc/agentbox/Caddyfile
+          test -z "$(sudo iptables -S OUTPUT | grep 169.254.169.254 || true)"
+          sudo test -s /var/lib/agentbox/state/agentbox.db
+          sudo test -d /home/agentbox/.hermes
+      - name: Reinstall over the kept data
+        run: |
+          curl -fsSL file:///artifacts/install.sh | sudo AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_VERSION=$V \
+            AGENTBOX_UP=1 AGENTBOX_LISTEN=lan sh | tee up3.log
+          grep -q "Agentbox is running (9/9 services healthy)" up3.log
+          IP=$(grep -oP 'https://\K[0-9.]+(?=:8443)' up3.log | head -1)
+          test "$(curl -sk -o /dev/null -w '%{http_code}' "https://$IP:8443/setup/")" = 404 # still claimed
+          sudo bash agentbox/e2e/vm/isolation.sh
+          sudo agentbox up | tee up4.log && grep -q noop up4.log
+      - name: Uninstall --purge
+        run: |
+          sudo agentbox uninstall --purge --yes
+          for d in /var/lib/agentbox /etc/agentbox /home/agentbox /run/agentbox /usr/local/lib/agentbox; do test ! -e $d; done
+          for u in agentbox agentbox-agent agentbox-edge; do test -z "$(getent passwd $u; getent group $u)"; done
       - name: Logs on failure
         if: failure()
         run: sudo journalctl -u 'agentbox-*' --no-pager -n 300
+
+  # A hosted box (ADR 0016): cloud.toml and the tokens as cloud-init writes them, then
+  # `agentbox up --claim-token … --trusted-device …`. No OTP, no LAN listener, owner from the claim
+  # token, token copies deleted, edge identity only on the iroh listener, reports to the callback.
+  cloud:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: agentbox }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version-file: agentbox/package.json }
+      - name: Build release (companions from their pinned releases)
+        working-directory: agentbox
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          bun install --frozen-lockfile
+          bun scripts/release.ts --targets linux-x64
+      - name: Stage release files like GitHub Releases
+        run: |
+          V=$(jq -r .version agentbox/apps/agentbox/package.json)
+          sudo mkdir -p /artifacts /srv/rel/v$V
+          sudo cp agentbox/apps/agentbox/dist/release/* /artifacts/
+          sudo cp /artifacts/agentbox-linux-x64 /artifacts/SHA256SUMS /srv/rel/v$V/
+          echo "V=$V" >> "$GITHUB_ENV"
+      - name: First boot files and a fake control plane
+        run: |
+          mkdir cloud
+          bun agentbox/e2e/vm/cloud-fixture.ts init "$PWD/cloud"
+          echo "EDGE=$(cat cloud/edge.id)" >> "$GITHUB_ENV"
+          # What cloud-init's write_files leaves behind (renderUserData in packages/box-cloud).
+          sudo install -D -m 0644 cloud/cloud.toml /etc/agentbox/cloud.toml
+          sudo install -D -m 0600 cloud/claim.jwt /run/agentbox/claim.jwt
+          sudo install -D -m 0600 cloud/callback.token /run/agentbox/callback.token
+          sudo mkdir -p /var/lib/cloud/instance/scripts
+          for f in user-data.txt user-data.txt.i cloud-config.txt scripts/runcmd; do
+            sudo cp cloud/claim.jwt "/var/lib/cloud/instance/$f"
+          done
+          nohup bun agentbox/e2e/vm/cloud-fixture.ts serve "$PWD/cloud" > cloud/serve.log 2>&1 &
+      - name: Install and pre-claimed up
+        run: |
+          curl -fsSL file:///artifacts/install.sh | sudo AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_VERSION=$V \
+            AGENTBOX_UP=0 sh
+          sudo agentbox up --claim-token /run/agentbox/claim.jwt --trusted-device "$EDGE" | tee up.log
+          grep -q "Agentbox is running (9/9 services healthy)" up.log
+          grep -q "Claimed through Agentbox Cloud" up.log
+          if grep -qiE "#otp=|one-time code" up.log; then echo "printed a claim code"; exit 1; fi
+          if sudo test -e /var/lib/agentbox/first-run.txt; then echo "wrote first-run.txt"; exit 1; fi
+      - name: No LAN listener, no /setup, owner exists, token copies gone
+        run: |
+          if sudo ss -tlnH | grep -q ':8443 '; then echo ":8443 listens"; exit 1; fi
+          if grep -q '^https://:8443' /etc/agentbox/Caddyfile; then echo "LAN site rendered"; exit 1; fi
+          test "$(curl -s http://127.0.0.1:7777/api/setup/status | jq -r .claimed)" = true
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/setup/)" = 404
+          for f in /run/agentbox/claim.jwt /run/agentbox/callback.token /etc/agentbox/secrets/cloud-claim \
+            /var/lib/cloud/instance/user-data.txt /var/lib/cloud/instance/user-data.txt.i \
+            /var/lib/cloud/instance/cloud-config.txt /var/lib/cloud/instance/scripts/runcmd; do
+            if sudo test -e "$f"; then echo "still there: $f"; exit 1; fi
+          done
+          # Neither token appears in plain text on disk or in the journal (patterns from files, so
+          # sudo never logs them as arguments).
+          for t in cloud/callback.token cloud/claim.jwt; do
+            if sudo grep -rqF -f "$t" /etc/agentbox /var/lib/agentbox /run/agentbox; then echo "$t on disk"; exit 1; fi
+            if sudo journalctl --no-pager | grep -qF -f "$t"; then echo "$t in the journal"; exit 1; fi
+          done
+      - name: Edge identity counts only on the iroh listener from the trusted edge
+        run: |
+          me() { sudo -u agentbox-edge curl -s -o /dev/null -w '%{http_code}' "$@" ; }
+          T=$(bun agentbox/e2e/vm/cloud-fixture.ts edge "$PWD/cloud")
+          edge() { sudo -u agentbox-edge curl -s -H "X-Iroh-Remote-Id: $EDGE" -H "X-Agentbox-Edge-Identity: $T" "$@" ; }
+          edge http://127.0.0.1:8081/api/rpc/auth/me | jq -e '.json.login == "owner@example.org"'
+          edge -o /dev/null -D - http://127.0.0.1:8081/api/rpc/auth/me | grep -qi '^set-cookie: agentbox_session='
+          test "$(edge -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/hermes/)" = 200
+          test "$(me -H "X-Iroh-Remote-Id: $EDGE" http://127.0.0.1:8081/api/rpc/auth/me)" = 401
+          test "$(me -H "X-Iroh-Remote-Id: $(printf 'a%.0s' $(seq 64))" -H "X-Agentbox-Edge-Identity: $T" \
+            http://127.0.0.1:8081/api/rpc/auth/me)" = 401
+          test "$(me -H "X-Iroh-Remote-Id: $EDGE" -H "X-Agentbox-Edge-Identity: $T" \
+            http://127.0.0.1:8080/api/rpc/auth/me)" = 401
+      - name: The fake control plane receives reports
+        run: |
+          for i in $(seq 60); do
+            jq -e -s 'any(.[]; .healthy and .box_id == "box_e2e")' cloud/reports.jsonl >/dev/null 2>&1 && break
+            sleep 5
+          done
+          cat cloud/serve.log cloud/reports.jsonl
+          jq -e -s --arg v "$V" 'any(.[]; .healthy and .version == $v and .endpoint_id != ""
+            and .onboarding_complete == false)' cloud/reports.jsonl
+      - name: Agent isolation (ADR 0019)
+        run: sudo bash agentbox/e2e/vm/isolation.sh
+      - name: Idempotent re-run, break glass
+        run: |
+          sudo agentbox up --claim-token /run/agentbox/claim.jwt --trusted-device "$EDGE" | tee up2.log
+          grep -q noop up2.log
+          if grep -q "#otp=" up2.log; then exit 1; fi
+          if sudo agentbox otp; then echo "otp must refuse on a cloud box"; exit 1; fi
+          sudo agentbox reset-owner | grep -q "/reset/"
+          sudo agentbox doctor
+      - name: Logs on failure
+        if: failure()
+        run: |
+          sudo journalctl -u 'agentbox-*' --no-pager -n 300
+          cat cloud/serve.log || true
