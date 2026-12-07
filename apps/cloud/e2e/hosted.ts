@@ -104,8 +104,13 @@ try {
 
   step("sign in by mail link")
   await rpc("auth/requestLink", { email })
-  const token = await until("mail", async () => logs.api.match(/link\?token=([\w-]+)/)?.[1])
-  const signedIn = await get(`${appUrl}/api/auth/link?token=${token}`)
+  // The mail links to the panel's confirm page, which redeems the token on "Continue".
+  const token = await until("mail", async () => logs.api.match(/confirm\/\?token=([\w-]+)/)?.[1])
+  const signedIn = await fetch(`${appUrl}/api/rpc/auth/consumeLink`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: appUrl },
+    body: JSON.stringify({ json: { token } }),
+  })
   session = cookieFrom(signedIn, "agentbox_session") ?? ""
   if (!session) throw new Error(`no session cookie (${signedIn.status})`)
   const me = await rpc<{ email: string }>("auth/me")

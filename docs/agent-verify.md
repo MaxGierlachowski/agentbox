@@ -6,7 +6,8 @@ No Mac, VM or accounts needed for the first level.
 
 Runs in order and stops at the first failure, then prints a summary:
 biome check (no writes), typecheck, lint, unit tests, `bun run boundaries`, catalog validation,
-then the Playwright UI tests. `VERIFY_SKIP_E2E=1 bun run verify` skips the UI tests (about 25 s).
+then the Playwright UI tests of the box UI and the hosted panel. `VERIFY_SKIP_E2E=1 bun run verify`
+skips both (about 25 s).
 Fix formatting with `bun run format`.
 
 The UI tests (`e2e/browser`) build the static export of `apps/web`, serve it with
@@ -28,6 +29,12 @@ tests on PGlite with the fake provider and an injected clock. To run the same te
 Postgres driver, point `CLOUD_TEST_DATABASE_URL` at a throwaway database (the tests drop its
 tables) and run `bunx turbo test --force --concurrency=1 --filter=@workspace/cloud
 --filter=@workspace/cloud-db`; CI does this in the `cloud` job, which also builds the image.
+
+The panel tests (`e2e/cloud`, `bun run --cwd e2e test:cloud`, last step of verify) build the static
+export of `apps/cloud-web` and run the real control plane in its `dev` role on port 8798
+(`CLOUD_PORT`): PGlite in memory, the fake provider, fake boxes that report back. The api serves
+the panel itself; tests sign in through `/api/dev/login` and stub only procedures and pages that
+are not built or not reachable (magic link, Stripe, the box behind the edge).
 
 What this proves: types, lint, module rules, unit logic, the catalog, and every UI flow against the
 mock of the oRPC contract. It does not prove the real server wired to systemd, Caddy, iroh, Hermes,

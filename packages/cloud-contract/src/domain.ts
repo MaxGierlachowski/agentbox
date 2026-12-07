@@ -60,6 +60,25 @@ export const CreateBox = z.object({
 })
 export type CreateBox = z.infer<typeof CreateBox>
 
+/**
+ * Where to go after sign-in: a path on the panel's own origin (one leading "/", not "//", no
+ * scheme, backslash or control characters), e.g. `/api/edge/authorize?box=…` from the edge.
+ * Anything else is null, so callers fall back to "/".
+ */
+export function safeNext(next: string | null | undefined): string | null {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting them is the point
+  if (!next?.startsWith("/") || next.startsWith("//") || /[\\\u0000-\u001f\u007f]/.test(next))
+    return null
+  const base = "https://panel.invalid"
+  const url = new URL(next, base)
+  return url.origin === base ? `${url.pathname}${url.search}${url.hash}` : null
+}
+
+export const NextPath = z
+  .string()
+  .max(2048)
+  .refine((v) => safeNext(v) !== null, "not a path on this site")
+
 export const Me = z.object({
   id: z.string(),
   email: z.email(),

@@ -1,6 +1,7 @@
-// The sign-in redirects under /api/auth. Every flow ends on the panel: signed in at `next` (a
-// same-origin path, e.g. back to /api/edge/authorize) or `/`, else at `/?auth_error=<code>`
-// (link_invalid, github_unavailable, github_failed, github_conflict, email_blocked).
+// The GitHub sign-in redirects under /api/auth (mailed links go through the panel's
+// /sign-in/confirm/ page and `auth.consumeLink`). Every flow ends on the panel: signed in at
+// `next` (a same-origin path, e.g. back to /api/edge/authorize) or `/`, else at
+// `/?auth_error=<code>` (github_unavailable, github_failed, github_conflict, email_blocked).
 import { randomBytes } from "node:crypto"
 import { type Context, Hono } from "hono"
 import { deleteCookie, getSignedCookie, setCookie, setSignedCookie } from "hono/cookie"
@@ -17,7 +18,6 @@ import {
   githubIdentity,
   userForGithub,
 } from "./github"
-import { consumeLink } from "./link"
 
 const STATE_COOKIE = "agentbox_github_state"
 const STATE_TTL_S = 10 * 60
@@ -42,13 +42,6 @@ export function authRoutes(d: Deps, cookie: CookieOptions) {
     d.log.info("auth.signed_in", { user_id: userId, via })
     return c.redirect(safeNext(next) ?? "/")
   }
-
-  app.get("/link", async (c) => {
-    const token = c.req.query("token")
-    const user = token ? await consumeLink(d, token) : null
-    if (!user) return fail(c, "link_invalid")
-    return signIn(c, user.id, "link", c.req.query("next"))
-  })
 
   app.get("/github", async (c) => {
     const secret = d.config.secrets.sessionSecret

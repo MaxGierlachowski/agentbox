@@ -15,12 +15,16 @@ const Ok = z.object({ ok: z.boolean() })
 const ById = z.object({ id: z.string().min(1) })
 
 /**
- * The panel API on `app.<domain>/api/rpc`. Every procedure but `auth.requestLink` and
- * `auth.logout` needs a session cookie.
+ * The panel API on `app.<domain>/api/rpc`. Every procedure but `auth.requestLink`,
+ * `auth.consumeLink` and `auth.logout` needs a session cookie.
  *
  * Plain Hono routes outside this contract: `POST /api/box/callback` (boxes report with their
- * bearer token), `/healthz`, the sign-in redirects (`GET /api/auth/link?token=`,
- * `GET /api/auth/github`, `GET /api/auth/github/callback`) and `POST /api/stripe/webhook`.
+ * bearer token), `/healthz`, the edge login hop (`GET /api/edge/authorize`), the GitHub sign-in
+ * redirects (`GET /api/auth/github?next=`, `GET /api/auth/github/callback`) and
+ * `POST /api/stripe/webhook`.
+ *
+ * Sign-in starts on the panel's `/sign-in/?next=<path>` and ends on `next` (only a path on this
+ * origin, see `safeNext`; "/" otherwise). Failed sign-ins land on `/?auth_error=<code>`.
  */
 export const contract = {
   auth: {
@@ -37,6 +41,15 @@ export const contract = {
         }),
       )
       .output(Ok),
+    /**
+     * Uses a mailed link up and sets the session cookie. The mail points to the panel's
+     * `/sign-in/confirm/?token=&next=` page, which calls this after a click, so mail scanners that
+     * open links cannot burn it. Answers where to go (`next` if safe, else "/"); BAD_REQUEST when
+     * the link is unknown, used or expired.
+     */
+    consumeLink: oc
+      .input(z.object({ token: z.string().min(1).max(256), next: z.string().max(2048).optional() }))
+      .output(z.object({ next: z.string() })),
     me: get().output(Me),
     logout: oc.output(Ok),
   },

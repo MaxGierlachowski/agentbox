@@ -197,7 +197,9 @@ describe("edge login hop", () => {
     expect(denied.status).toBe(404)
     const anonymous = await t.api.request(url)
     expect(anonymous.status).toBe(302)
-    expect(anonymous.headers.get("location")).toStartWith("/sign-in?next=%2Fapi%2Fedge%2Fauthorize")
+    expect(anonymous.headers.get("location")).toStartWith(
+      "/sign-in/?next=%2Fapi%2Fedge%2Fauthorize",
+    )
   })
 
   test("a code works once, within 60 s, for its own box only", async () => {

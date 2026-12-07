@@ -10,7 +10,7 @@ import { page } from "../edge/pages"
 import { SESSION_COOKIE, userForSession } from "./session"
 
 /** The panel's sign-in page; it returns to `next` (a path on app.<domain>) afterwards. */
-export const SIGN_IN_PATH = "/sign-in"
+export const SIGN_IN_PATH = "/sign-in/"
 
 export async function authorizeEdge(d: Deps, c: Context) {
   const slug = c.req.query("box") ?? ""

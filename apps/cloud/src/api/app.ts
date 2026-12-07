@@ -1,10 +1,10 @@
-// The api role: panel API (oRPC), sign-in, Stripe webhooks, box callback and health on one Hono app.
+// The api role: the panel, its API (oRPC), sign-in, Stripe webhooks, box callback and health on
+// one Hono app.
 import { RPCHandler } from "@orpc/server/fetch"
 import { Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { getCookie, setCookie } from "hono/cookie"
 import { secureHeaders } from "hono/secure-headers"
-import { serialize } from "hono/utils/cookie"
 import { clientIp } from "../auth/link"
 import { authRoutes } from "../auth/routes"
 import { FakeBilling } from "../billing/fake"
@@ -14,19 +14,19 @@ import { handleReport } from "../boxes/callback"
 import { CALLBACK_PATH } from "../boxes/provision"
 import type { Deps } from "../deps"
 import { AUTHORIZE_PATH } from "../edge/login"
+import { createPanelHandler } from "../panel"
 import { authorizeEdge } from "./edge-authorize"
 import { createRouter } from "./router"
 import { createSession, SESSION_COOKIE, userByEmail, userForSession } from "./session"
 
 export const DEV_EMAIL = "dev@agentbox.localhost"
 
-export function createApi(d: Deps) {
+/** `panelRoot`: the panel's static export (see `resolvePanelRoot`); without it only the API. */
+export function createApi(d: Deps, { panelRoot }: { panelRoot?: string | null } = {}) {
   const app = new Hono()
   const secure = !d.config.dev || d.config.appUrl.startsWith("https://")
   const cookie = { httpOnly: true, secure, sameSite: "Lax" as const, path: "/" }
-  const rpc = new RPCHandler(
-    createRouter(d, serialize(SESSION_COOKIE, "", { ...cookie, maxAge: 0 })),
-  )
+  const rpc = new RPCHandler(createRouter(d, cookie))
   const appOrigin = new URL(d.config.appUrl).origin
 
   app.use(secureHeaders())
@@ -85,6 +85,11 @@ export function createApi(d: Deps) {
     for (const v of context.setCookies) response.headers.append("set-cookie", v)
     return response
   })
+
+  if (panelRoot) {
+    const panel = createPanelHandler(panelRoot)
+    app.get("*", (c, next) => (c.req.path.startsWith("/api/") ? next() : panel(c.req.path)))
+  }
 
   app.notFound((c) => c.json({ error: "not found" }, 404))
   app.onError((err, c) => {

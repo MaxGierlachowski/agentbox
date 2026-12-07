@@ -1,0 +1,31 @@
+    <!-- Inserted by scripts/build-pages.ts only when HOSTED_APP_URL is set. {{APP_URL}} and {{PRICE}} are filled in there. -->
+    <section id="hosted">
+      <div class="wrap">
+        <div class="kicker">Self-host or hosted</div>
+        <h2>Run it yourself, or let us run the VM.</h2>
+        <p class="sub">The hosted box is the same agentbox as the self-hosted one, on a server of its own in Germany or Finland. You open it in the browser; no SSH, no one-time code.</p>
+        <div class="two">
+          <div class="card reveal">
+            <h3>Self-host</h3>
+            <p class="price"><b>Free</b> <span>open source, MIT</span></p>
+            <ul>
+              <li><b>Any Ubuntu 24.04 VM</b> you run, at home or in a cloud.</li>
+              <li>One command installs everything; your server, your data.</li>
+              <li>No account with us.</li>
+            </ul>
+            <div class="actions"><a class="btn" href="#install">Install</a></div>
+          </div>
+          <div class="card ok reveal">
+            <h3>Hosted</h3>
+            <p class="price"><b>{{PRICE}}</b> <span>per box and month</span></p>
+            <ul>
+              <li><b>7 days free.</b> Card required, cancel any time before the trial ends.</li>
+              <li>Ready in about two minutes: 4 vCPU, 8 GB RAM, 80 GB disk.</li>
+              <li>Several boxes on one account; stop, start or delete them in the panel.</li>
+              <li>You bring your own Claude subscription or API key.</li>
+            </ul>
+            <div class="actions"><a class="btn primary" href="{{APP_URL}}/sign-in/">Start trial</a></div>
+          </div>
+        </div>
+      </div>
+    </section>

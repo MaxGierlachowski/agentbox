@@ -1,7 +1,9 @@
 import { implement, ORPCError } from "@orpc/server"
 import { contract } from "@workspace/cloud-contract"
+import type { CookieOptions } from "hono/utils/cookie"
+import { serialize } from "hono/utils/cookie"
 import { customerDetail, findCustomers, isAdmin, setSuspended } from "../admin"
-import { AuthError, requestLink } from "../auth/link"
+import { AuthError, consumeLink, requestLink } from "../auth/link"
 import { BillingError, billingStatus, openPortal, startCheckout } from "../billing/service"
 import {
   BoxError,
@@ -13,14 +15,15 @@ import {
   toBox,
 } from "../boxes/service"
 import type { Deps } from "../deps"
-import { revokeSession, type User } from "./session"
+import { safeNext } from "../edge/login"
+import { createSession, revokeSession, SESSION_COOKIE, type User } from "./session"
 
 export interface RpcContext {
   user: User | null
   sessionToken: string | undefined
   /** The client address (rate limits). */
   ip: string
-  /** Cookies to set on the response (logout). */
+  /** Cookies to set on the response (sign-in, logout). */
   setCookies: string[]
 }
 
@@ -42,12 +45,14 @@ async function guard<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export function createRouter(d: Deps, clearCookie: string) {
+/** `cookie`: the session cookie's attributes. */
+export function createRouter(d: Deps, cookie: CookieOptions) {
   const a = os.use(authed)
   const admin = a.use(({ context, next }) => {
     if (!isAdmin(d, context.user.email)) throw new ORPCError("FORBIDDEN")
     return next()
   })
+  const clearCookie = serialize(SESSION_COOKIE, "", { ...cookie, maxAge: 0 })
   return os.router({
     auth: {
       requestLink: os.auth.requestLink.handler(({ context, input }) =>
@@ -56,6 +61,19 @@ export function createRouter(d: Deps, clearCookie: string) {
           return { ok: true }
         }),
       ),
+      consumeLink: os.auth.consumeLink.handler(async ({ context, input }) => {
+        const user = await consumeLink(d, input.token)
+        if (!user)
+          throw new ORPCError("BAD_REQUEST", {
+            message: "This sign-in link is used up or has expired.",
+          })
+        const session = await createSession(d, user.id)
+        context.setCookies.push(
+          serialize(SESSION_COOKIE, session.token, { ...cookie, maxAge: session.maxAge }),
+        )
+        d.log.info("auth.signed_in", { user_id: user.id, via: "link" })
+        return { next: safeNext(input.next) ?? "/" }
+      }),
       me: a.auth.me.handler(({ context: { user } }) => ({
         id: user.id,
         email: user.email,

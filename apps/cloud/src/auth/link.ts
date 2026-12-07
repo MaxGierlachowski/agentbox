@@ -8,7 +8,11 @@ import type { Deps } from "../deps"
 import { safeNext } from "../edge/login"
 import { isDisposable, normalizeEmail } from "./email"
 
-export const LINK_PATH = "/api/auth/link"
+/**
+ * The panel page the mail links to. It signs in only after a click (`auth.consumeLink`), so mail
+ * scanners that open every link cannot use the token up.
+ */
+export const LINK_PATH = "/sign-in/confirm/"
 export const LINK_TTL_MS = 15 * 60_000
 const WINDOW_MS = 60 * 60_000
 /** Links per address and per client IP within an hour. */

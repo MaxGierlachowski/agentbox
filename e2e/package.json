@@ -9,12 +9,14 @@
     "mock:watch": "bun --watch mock-server/index.ts",
     "pretest": "bun run --cwd ../apps/web build",
     "test": "playwright test",
-    "test:ui": "playwright test --ui"
+    "test:ui": "playwright test --ui",
+    "test:cloud": "bun run --cwd ../apps/cloud-web build && playwright test -c playwright.cloud.config.ts"
   },
   "dependencies": {
     "@orpc/contract": "^1.15.3",
     "@orpc/server": "^1.15.3",
     "@workspace/box-cloud": "workspace:*",
+    "@workspace/cloud-contract": "workspace:*",
     "@workspace/contract": "workspace:*",
     "zod": "^4.6.0"
   },

@@ -22,6 +22,14 @@ const cookieOf = (res: Response, name: string) =>
   res.headers.getSetCookie().find((c) => c.startsWith(`${name}=`)) ?? ""
 const cookiePair = (setCookie: string) => setCookie.split(";")[0] ?? ""
 const me = (cookie: string) => t.rpcClient({ cookie }).auth.me()
+/** What the panel's /sign-in/confirm/ page does after the click: post the mailed token. */
+const confirm = (token: string, next?: string) =>
+  t.api.request("/api/rpc/auth/consumeLink", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: APP_URL },
+    body: JSON.stringify({ json: { token, ...(next ? { next } : {}) } }),
+  })
+const nextOf = async (res: Response) => ((await res.json()) as { json: { next: string } }).json.next
 
 describe("magic link", () => {
   test("mails a single-use link that signs in and creates the account", async () => {
@@ -29,7 +37,7 @@ describe("magic link", () => {
     expect(await anon().auth.requestLink({ email: " Grace@Example.org " })).toEqual({ ok: true })
     const mail = t.mailer.sent[0]
     expect(mail).toMatchObject({ to: "grace@example.org", subject: "Sign in to Agentbox" })
-    expect(mail?.text).toContain(`${APP_URL}/api/auth/link?token=`)
+    expect(mail?.text).toContain(`${APP_URL}/sign-in/confirm/?token=`)
     // No account before the link is used; only the token's hash is stored.
     expect(await t.db.select().from(users)).toEqual([])
     const token = linkToken()
@@ -37,9 +45,11 @@ describe("magic link", () => {
     expect(row?.tokenHash).not.toBe(token)
     expect(row?.ipHash).not.toContain("198.51")
 
-    const res = await t.api.request(`/api/auth/link?token=${token}`)
-    expect(res.status).toBe(302)
-    expect(res.headers.get("location")).toBe("/")
+    // Opening the link (a mail scanner) only loads the panel page; nothing is used up.
+    expect(await t.db.select().from(users)).toEqual([])
+    const res = await confirm(token)
+    expect(res.status).toBe(200)
+    expect(await nextOf(res)).toBe("/")
     const session = cookieOf(res, SESSION_COOKIE)
     expect(session).toContain("HttpOnly")
     expect(session).toContain("Secure")
@@ -48,8 +58,8 @@ describe("magic link", () => {
     expect(session).not.toContain("Domain")
     expect(await me(cookiePair(session))).toMatchObject({ email: "grace@example.org" })
 
-    const again = await t.api.request(`/api/auth/link?token=${token}`)
-    expect(again.headers.get("location")).toBe("/?auth_error=link_invalid")
+    const again = await confirm(token)
+    expect(again.status).toBe(400)
     expect(cookieOf(again, SESSION_COOKIE)).toBe("")
   })
 
@@ -58,11 +68,10 @@ describe("magic link", () => {
     const { user } = await t.client("ada@example.org")
     await anon().auth.requestLink({ email: "ada@example.org" })
     t.clock.advance(LINK_TTL_MS + 1)
-    const res = await t.api.request(`/api/auth/link?token=${linkToken()}`)
-    expect(res.headers.get("location")).toBe("/?auth_error=link_invalid")
+    expect((await confirm(linkToken())).status).toBe(400)
 
     await anon().auth.requestLink({ email: "ada@example.org" })
-    const ok = await t.api.request(`/api/auth/link?token=${linkToken()}`)
+    const ok = await confirm(linkToken())
     expect(await me(cookiePair(cookieOf(ok, SESSION_COOKIE)))).toMatchObject({ id: user.id })
   })
 
@@ -102,25 +111,19 @@ describe("magic link", () => {
     const next = "/api/edge/authorize?box=b1&next=%2Fchat"
     await anon().auth.requestLink({ email: "ada@example.org", next })
     expect(t.mailer.sent[0]?.text).toContain(`next=${encodeURIComponent(next)}`)
-    const back = await t.api.request(
-      `/api/auth/link?token=${linkToken()}&next=${encodeURIComponent(next)}`,
-    )
-    expect(back.headers.get("location")).toBe(next)
+    expect(await nextOf(await confirm(linkToken(), next))).toBe(next)
 
     for (const evil of ["//evil.example/x", "https://evil.example/", "/\\evil.example"]) {
       await anon().auth.requestLink({ email: "ada@example.org", next: evil })
       expect(t.mailer.sent.at(-1)?.text).not.toContain("next=")
-      const res = await t.api.request(
-        `/api/auth/link?token=${linkToken()}&next=${encodeURIComponent(evil)}`,
-      )
-      expect(res.headers.get("location")).toBe("/")
+      expect(await nextOf(await confirm(linkToken(), evil))).toBe("/")
     }
   })
 
   test("logout ends the session", async () => {
     t = await setup()
     await anon().auth.requestLink({ email: "ada@example.org" })
-    const res = await t.api.request(`/api/auth/link?token=${linkToken()}`)
+    const res = await confirm(linkToken())
     const cookie = cookiePair(cookieOf(res, SESSION_COOKIE))
     expect(await t.rpcClient({ cookie }).auth.logout()).toEqual({ ok: true })
     await expect(me(cookie)).rejects.toMatchObject({ code: "UNAUTHORIZED" })

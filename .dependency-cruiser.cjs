@@ -9,6 +9,13 @@ module.exports = {
       to: { path: "^packages/(infra|engine|providers)|^apps/agentbox" },
     },
     {
+      name: "cloud-web-only-uses-cloud-contract-ui",
+      comment: "The panel is a static export: it talks to the api only through the contract.",
+      severity: "error",
+      from: { path: "^apps/cloud-web" },
+      to: { path: "^apps/(?!cloud-web/)|^packages/(?!cloud-contract/|ui/|typescript-config/)" },
+    },
+    {
       name: "infra-knows-no-providers",
       severity: "error",
       from: { path: "^packages/infra" },

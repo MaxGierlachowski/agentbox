@@ -6,7 +6,7 @@ One binary, one role per process (ADR 0014, [cloud.md](../../docs/plan/cloud.md)
 
 | Role | Does | Port 8080 |
 |---|---|---|
-| `api` | panel API (oRPC, `packages/cloud-contract`) on `/api/rpc`, sign-in under `/api/auth`, Stripe webhooks `POST /api/stripe/webhook`, box callback `POST /api/box/callback`, edge login hop `GET /api/edge/authorize` | `/healthz` + API |
+| `api` | the panel at `/`, its API (oRPC, `packages/cloud-contract`) on `/api/rpc`, sign-in under `/api/auth`, Stripe webhooks `POST /api/stripe/webhook`, box callback `POST /api/box/callback`, edge login hop `GET /api/edge/authorize` | `/healthz` + panel + API |
 | `worker` | job queue: box reconciler (state machine, cloud.md §4), the janitor every 10 min, the billing sweep every 15 min, subscription quantity | `/healthz` only |
 | `edge` | `<slug>.<BOX_DOMAIN>` into that box over iroh: login hop, edge cookie, identity header, HTTP and WebSockets | `/healthz` (any host but a box's) |
 | `dev` | `api` + `worker` in one process, PGlite, fake provider, fake boxes that report back, fake Stripe, mails on stdout | 8787 |
@@ -32,6 +32,8 @@ One binary, one role per process (ADR 0014, [cloud.md](../../docs/plan/cloud.md)
   (`BoxTransport`: iroh in production, plain HTTP to a local stand-in box in tests),
   `iroh-key.ts`, `pages.ts` (starting, stopped, not found).
 - `src/keys.ts` `cloud keys`: fresh key material.
+- `src/panel.ts` serves the panel's static export: embedded in the binary, from
+  `apps/cloud-web/out` when run from source, or `CLOUD_PANEL_ROOT`.
 - Schema and migrations: `packages/cloud-db`. Box contracts: `packages/box-cloud`.
 
 ## The edge
@@ -76,7 +78,9 @@ that iroh-fetch loads and derives the same endpoint id. `cloud keys --check` run
 ## Sign-in
 
 - **Magic link:** `auth.requestLink { email, next? }` stores the SHA-256 of a random token in
-  `login_tokens` (15 min, single use) and mails `${APP_URL}/api/auth/link?token=…[&next=…]`. The
+  `login_tokens` (15 min, single use) and mails `${APP_URL}/sign-in/confirm/?token=…[&next=…]`, a
+  panel page that uses the token only when the person clicks Continue (`auth.consumeLink`, which
+  sets the session and answers `next`), so mail scanners that open links cannot burn it. The
   answer is the same for every address; the account is created when the link is used. Limits:
   5 links per address per hour (further requests are dropped quietly) and 20 per client IP
   (`TOO_MANY_REQUESTS`; the IP is the last `X-Forwarded-For` entry, stored as an HMAC with
@@ -88,9 +92,9 @@ that iroh-fetch loads and derives the same endpoint id. `cloud keys --check` run
   else created. Off while `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` are unset.
 - Both end with a session (random token, SHA-256 row id, 30 days) in `agentbox_session`:
   HttpOnly, Secure outside dev, SameSite=Lax, host-only on the app host. They redirect to `next`
-  when it is a same-origin path (the edge sends people to `/sign-in?next=…`; the panel's sign-in
-  page passes `next` on), else to `/`; failures go to `/?auth_error=<code>` (`link_invalid`,
-  `github_unavailable`, `github_failed`, `github_conflict`, `email_blocked`).
+  when it is a same-origin path (the edge sends people to `/sign-in/?next=…`; the panel's sign-in
+  page passes `next` on), else to `/`; GitHub failures go to `/?auth_error=<code>` (`github_unavailable`,
+  `github_failed`, `github_conflict`, `email_blocked`); the panel shows them on its sign-in page.
 - `auth.me`, `auth.logout`. In dev `/api/dev/login` still signs in as a dev user.
 
 ## Billing
@@ -123,6 +127,34 @@ Stripe behind `Billing` (`stripeBilling`, `FakeBilling`). One price per box size
   globally by `TRIAL_BOX_CAP`.
 - Dev: without `STRIPE_SECRET_KEY` Checkout goes to `/api/dev/checkout`, which completes it on the
   fake and applies `checkout.session.completed` (a 7 day trial).
+
+## Panel (`apps/cloud-web`)
+
+Next.js static export (no route handlers, server actions, `proxy.ts`, cookies or dynamic segments),
+built with `@workspace/ui`, talking to the api only through `packages/cloud-contract` (TanStack
+Query, nuqs for search params). It may import only `@workspace/cloud-contract` and `@workspace/ui`
+(dependency-cruiser). `scripts/compile.ts` builds it and embeds it (`--skip-web` reuses `out/`).
+
+| Page | Does |
+|---|---|
+| `/sign-in/?next=` | "Continue with GitHub" (`/api/auth/github?next=`) or a magic link (`auth.requestLink { email, next }`); `next` (a path on this origin, `safeNext` in the contract; set by the edge login hop and by expired panel sessions) is where both flows end; shows `auth_error` codes in plain words |
+| `/check-email/?email=` | after the link request |
+| `/sign-in/confirm/?token=&next=` | the mailed link: "Continue" calls `auth.consumeLink`, then goes to `next` |
+| `/` | boxes: state badge, setup progress (polls every 2 s while a box changes), create dialog (name, location, size), Open (`boxes.open`, then the edge's login hop), Stop, Start, Delete with confirmation, "Finish setup" until onboarding is complete, a trial callout while a trial is available |
+| `/billing/` | status, trial end or renewal date, boxes used; "Start 7-day trial" or "Subscribe" (`billing.checkout`) or "Manage billing" (`billing.portal`), both redirect to Stripe |
+| `/account/` | email, sign out |
+
+Every signed-in page shows a banner for `past_due` (with `suspendsAt`), `suspended` and `canceled`
+(with `deletesAt`) and the way out (Portal or Checkout).
+
+```sh
+bun run --cwd apps/cloud-web build && bun run --cwd apps/cloud dev   # panel on http://localhost:8787
+bun run --cwd apps/cloud dev & bun run --cwd apps/cloud-web dev      # with HMR on :3300 (/api → :8787)
+bun run --cwd e2e test:cloud                                         # Playwright against the dev role
+```
+
+Open http://localhost:8787/api/dev/login to sign in as the dev user, or sign in with any address:
+the dev role prints the mail with the link on stdout.
 
 ## Lifecycle
 

@@ -16,6 +16,7 @@ import { irohEndpointId } from "./edge/iroh-key"
 import { irohTransport } from "./edge/transport"
 import { checkIroh, keysText } from "./keys"
 import { createLog, errorMessage } from "./log"
+import { resolvePanelRoot } from "./panel"
 import { FakeProvider } from "./provider/fake"
 import { HetznerProvider } from "./provider/hetzner"
 import { LocalProvider } from "./provider/local"
@@ -154,7 +155,7 @@ if (role === "edge") {
   // The worker has no ingress; it answers /healthz for the container health check only.
   server = Bun.serve({
     port: config.port,
-    fetch: role === "worker" ? healthOnly : createApi(d).fetch,
+    fetch: role === "worker" ? healthOnly : createApi(d, { panelRoot: resolvePanelRoot() }).fetch,
   })
 }
 

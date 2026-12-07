@@ -1,4 +1,10 @@
 {
   "extends": "@workspace/typescript-config/bun.json",
-  "include": ["browser", "mock-server", "playwright.config.ts"]
+  "include": [
+    "browser",
+    "cloud",
+    "mock-server",
+    "playwright.config.ts",
+    "playwright.cloud.config.ts"
+  ]
 }
