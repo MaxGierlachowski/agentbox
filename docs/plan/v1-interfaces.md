@@ -4,10 +4,17 @@ Date: 2026-11-22. Derived from `00-master-plan.md`; where this file is more spec
 Private open-source project of Max Gierlachowski. No employer names, accounts or internal systems anywhere.
 
 ## Pins
+Source of truth: `packages/providers/src/host/components.ts` and `apps/agentbox/src/host/artifacts.json`
+(`bun scripts/pin-artifacts.ts`). Bump the Paseo minor, paseo-mcp and paseo-multi-account together.
+
 | Component | Version |
 |---|---|
-| Paseo (`@getpaseo/cli`, `@getpaseo/client`, `@getpaseo/plugin`, `@getpaseo/server`) | **0.17.3** exact (fallback 0.16.2 only if 0.17 breaks) |
-| Hermes agent | upstream NousResearch **v0.23.3** |
+| Paseo (`@getpaseo/cli`, `@getpaseo/client`, `@getpaseo/plugin`, `@getpaseo/server`) | **0.19.1** exact (paseo-mcp and paseo-multi-account require `>=0.19.0 <0.20.0`) |
+| Hermes agent | upstream NousResearch **v0.23.4** (commit `8fc0374`, checked at install) |
+| paseo-mcp | 0.8.1 (release tarball) |
+| paseo-multi-account | 1.1.1 (release tarball) |
+| hermes-paseo-bridge | 0.3.3 (release tarball; one per Hermes profile) |
+| hermes-ui | 0.4.0 (release tarball) |
 | Node.js | 24.22.3 |
 | iroh-gateway / iroh-fetch | 0.6.4 |
 | Caddy | 2.11.9 |

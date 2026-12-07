@@ -102,6 +102,8 @@ export class ProfileService {
       soul: SoulService
       /** Onboarding facts: roles, about, installed skills/MCPs, repos. */
       context: () => { roles: string[]; about: string; installed: string[]; repos: string[] }
+      /** Gives a new profile the box's wiring (paseo MCP server, bridge); `agentbox up` repairs it. */
+      wire?: (slug: string) => Promise<void>
     },
   ) {}
 
@@ -217,6 +219,14 @@ export class ProfileService {
         },
       )
     }
+    await this.d
+      .wire?.(d.slug)
+      .catch((err) =>
+        log.warn(
+          { slug: d.slug, err: (err as Error).message.slice(0, 200) },
+          "profile wiring failed",
+        ),
+      )
     const soul = d.soul.trim()
       ? d.soul
       : await this.d.soul.composeProfile(d.role, d.name, d.purpose)

@@ -14,6 +14,7 @@ import { basename, join } from "node:path"
 import { parseArgs } from "node:util"
 import { $ } from "bun"
 import pkg from "../apps/agentbox/package.json" with { type: "json" }
+import pinned from "../apps/agentbox/src/host/artifacts.json" with { type: "json" }
 
 const { values } = parseArgs({
   options: {
@@ -27,10 +28,8 @@ const { values } = parseArgs({
 const root = join(import.meta.dir, "..")
 const out = join(root, "apps/agentbox/dist/release")
 const siblings = join(root, "..")
-const PASEO_MCP = {
-  version: "0.5.0-rc.1",
-  url: "https://github.com/MaxGierlachowski/paseo-mcp/releases/download/v0.5.0-rc.1/paseo-mcp-0.5.0-rc.1.tgz",
-}
+// paseo-mcp always comes from its own GitHub release, at the version the box pins.
+const PASEO_MCP = pinned.find((a) => a.name === "paseo-mcp") as (typeof pinned)[number]
 
 const sha256 = async (file: string) =>
   createHash("sha256")

@@ -15,6 +15,8 @@ import { CliService } from "../git/clis"
 import { GitService } from "../git/git"
 import { HermesFiles } from "../hermes/config"
 import { Hermes } from "../hermes/hermes"
+import { boxWiring, wireProfile } from "../hermes/profiles"
+import { hostApply } from "../host/helper"
 import { Kv } from "../kv"
 import { log } from "../log"
 import { OnboardingService } from "../onboarding/service"
@@ -118,6 +120,13 @@ export async function startServer(config: Config, webRoot: string | null) {
         installed: [...installed()],
         repos: git.listLocal().map((r) => r.fullName),
       }
+    },
+    wire: async (slug) => {
+      const wiring = boxWiring()
+      if (!wiring || !hermes.installed()) return
+      const run = (args: string[]) => hermes.run(args, { timeoutMs: 120_000 })
+      if (await wireProfile(hermes.home, slug, wiring, run))
+        await hostApply({ action: "restart", unit: "hermes" })
     },
   })
   toolkit = new ToolkitService({

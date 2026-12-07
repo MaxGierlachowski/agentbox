@@ -11,7 +11,8 @@ import { loadConfig } from "../config"
 import { renderAccess } from "../devices/service"
 import { exec, execOk } from "../exec"
 import { HermesFiles, quoteEnv } from "../hermes/config"
-import { releaseArtifacts } from "../release"
+import { boxWiring, namedProfiles, wireProfile } from "../hermes/profiles"
+import { artifactDir, releaseArtifacts } from "../release"
 import {
   type Arch,
   asUser,
@@ -201,8 +202,13 @@ async function install(ctx: Ctx) {
     ),
   )
   await step(ctx, `Hermes ${C.hermes.version} (takes a few minutes)`, () =>
-    script(ctx, "hermes", "hermes", [C.hermes.version, "agentbox", HERMES_HOME], () =>
-      binOk(["/usr/local/bin/hermes", "--version"]),
+    script(
+      ctx,
+      "hermes",
+      "hermes",
+      [C.hermes.version, "agentbox", HERMES_HOME],
+      () => binOk(["/usr/local/bin/hermes", "--version"]),
+      { HERMES_COMMIT: C.hermes.commit },
     ),
   )
   for (const a of releaseArtifacts())
@@ -238,7 +244,6 @@ async function install(ctx: Ctx) {
 }
 
 const artifact = (name: Artifact["name"]) => releaseArtifacts().find((a) => a.name === name) ?? null
-const artifactDir = (a: Artifact) => `/opt/agentbox/vendor/${a.name}/${a.version}/${a.dir}`
 
 /** Copies the running binary to /opt/agentbox/releases/<v> and points /usr/local/bin/agentbox at it. */
 async function installSelf(): Promise<Outcome> {
@@ -563,7 +568,7 @@ async function start(ctx: Ctx) {
 
   await step(ctx, "Hermes (config, MCP, bridge, skills)", async () => {
     let changed = false
-    if (paseoMcp) changed = (await configureHermes(ctx, paseoMcp, bridge)) || changed
+    if (paseoMcp) changed = (await configureHermes(ctx, bridge)) || changed
     changed = (await restartIfChanged(ctx, "agentbox-hermes.service")) || changed
     return changed ? "changed" : "noop"
   })
@@ -692,18 +697,13 @@ async function configurePaseoMcp(ctx: Ctx, a: Artifact) {
   return changed
 }
 
-/** Hermes: the paseo MCP server, browser CDP, the bridge plugin and the agentbox skills. */
-async function configureHermes(ctx: Ctx, paseoMcp: Artifact, bridge: Artifact | null) {
+/** Hermes: the paseo MCP server and the bridge in every profile, browser CDP and the agentbox skills. */
+async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
   let changed = false
   const files = new HermesFiles(HERMES_HOME)
-  const paseoServer = {
-    command: "/usr/local/bin/node",
-    args: [`${artifactDir(paseoMcp)}/dist/index.js`],
-    env: { PASEO_MCP_CONFIG: `${SVC_HOME}/.config/paseo-mcp/config.json`, PASEO_HOME },
-    enabled: true,
-  }
-  if (JSON.stringify(files.mcpServers().paseo) !== JSON.stringify(paseoServer)) {
-    await files.setMcpServer("paseo", paseoServer)
+  const wiring = boxWiring()
+  if (wiring && JSON.stringify(files.mcpServers().paseo) !== JSON.stringify(wiring.paseoServer)) {
+    await files.setMcpServer("paseo", wiring.paseoServer)
     changed = true
   }
   // Files written here as root (atomic renames) must belong to the service user before Hermes
@@ -785,6 +785,10 @@ async function configureHermes(ctx: Ctx, paseoMcp: Artifact, bridge: Artifact | 
       changed = true
     }
   }
+  // Named profiles get the same paseo MCP server and their own bridge (zero-config, discovery).
+  if (wiring)
+    for (const profile of namedProfiles(HERMES_HOME))
+      changed = (await wireProfile(HERMES_HOME, profile, wiring, hermes)) || changed
   // agentbox-* skills: the box operates itself through these.
   for (const [path, entries] of Object.entries(CATALOG.skills)) {
     const name = path.split("/").pop() as string

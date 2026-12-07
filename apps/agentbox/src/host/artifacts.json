@@ -1,23 +1,23 @@
 [
   {
     "name": "paseo-mcp",
-    "version": "0.5.0-rc.1",
-    "url": "https://github.com/MaxGierlachowski/paseo-mcp/releases/download/v0.5.0-rc.1/paseo-mcp-0.5.0-rc.1.tgz",
-    "sha256": "e53231b4e56c5825e1901765c59ab9733258a28a588b832f2e9a410a2faade8c",
+    "version": "0.8.1",
+    "url": "https://github.com/MaxGierlachowski/paseo-mcp/releases/download/v0.8.1/paseo-mcp-0.8.1.tgz",
+    "sha256": "7a8926189981050ffab55ce7a8de3fbd8a2310d2134ff73bc9a83b2eec102a2e",
     "dir": "paseo-mcp"
   },
   {
     "name": "paseo-multi-account",
-    "version": "1.1.0",
-    "url": "https://github.com/MaxGierlachowski/paseo-multi-account/releases/download/v1.1.0/paseo-multi-account-1.1.0.tgz",
-    "sha256": "5c87fd49d3eeed0ab71f84ba9da6bf52bbfd943ee7bd97bb0c9733164236f43f",
+    "version": "1.1.1",
+    "url": "https://github.com/MaxGierlachowski/paseo-multi-account/releases/download/v1.1.1/paseo-multi-account-1.1.1.tgz",
+    "sha256": "0197b8b8aa94b63785e32ddfd673194530babf0a742d39954c5ecbb06b7b6fcd",
     "dir": "paseo-multi-account"
   },
   {
     "name": "hermes-paseo-bridge",
-    "version": "0.1.0",
-    "url": "https://github.com/MaxGierlachowski/hermes-paseo-bridge/releases/download/v0.1.0/hermes-paseo-bridge-0.1.0.tar.gz",
-    "sha256": "31d981b4aab3cc3c34767bc9c694f996ffbe62890d28008a98408e8a9bcb5c92",
+    "version": "0.3.3",
+    "url": "https://github.com/MaxGierlachowski/hermes-paseo-bridge/releases/download/v0.3.3/hermes-paseo-bridge-0.3.3.tar.gz",
+    "sha256": "ea47117dd67974951d23d797229ad0bb4fe7759928ff5f3f8ce5d94a4fd00154",
     "dir": "hermes-paseo-bridge"
   },
   {

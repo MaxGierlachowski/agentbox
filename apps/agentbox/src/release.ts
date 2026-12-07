@@ -23,3 +23,6 @@ export function releaseArtifacts(): Artifact[] {
       : a.url,
   }))
 }
+
+/** Where `agentbox up` unpacks a companion tarball. */
+export const artifactDir = (a: Artifact) => `/opt/agentbox/vendor/${a.name}/${a.version}/${a.dir}`

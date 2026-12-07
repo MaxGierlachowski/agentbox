@@ -2,7 +2,7 @@
 # install-hermes.sh — headless, pinned Hermes Agent install for agentbox (spike S2).
 #
 # Usage (as root):  install-hermes.sh [VERSION] [USER] [HERMES_HOME]
-#   VERSION      upstream tag, default v0.23.3
+#   VERSION      upstream tag, default v0.23.4
 #   USER         service user, default agentbox (created with uid $AGENTBOX_UID, default 10001)
 #   HERMES_HOME  default /home/<USER>/.hermes
 # Env:
@@ -21,7 +21,7 @@
 # Idempotent: re-running with the same arguments is a no-op apart from apt and config checks.
 set -euo pipefail
 
-VERSION="${1:-v0.23.3}"
+VERSION="${1:-v0.23.4}"
 SVC_USER="${2:-agentbox}"
 HERMES_HOME="${3:-/home/${SVC_USER}/.hermes}"
 AGENTBOX_UID="${AGENTBOX_UID:-10001}"
