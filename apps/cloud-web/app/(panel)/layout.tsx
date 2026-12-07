@@ -25,7 +25,9 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
   const signedOut = isUnauthorized(me.error)
 
   useEffect(() => {
-    if (signedOut) router.replace("/sign-in/")
+    if (!signedOut) return
+    const here = `${window.location.pathname}${window.location.search}`
+    router.replace(here === "/" ? "/sign-in/" : `/sign-in/?next=${encodeURIComponent(here)}`)
   }, [signedOut, router])
 
   if (me.isError && !signedOut) {

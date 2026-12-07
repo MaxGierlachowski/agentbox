@@ -83,7 +83,7 @@ Query, nuqs for search params). It may import only `@workspace/cloud-contract` a
 
 | Page | Does |
 |---|---|
-| `/sign-in/` | "Continue with GitHub" (`GET /api/auth/github/start`) or a magic link (`auth.requestLink`); `?error=` shows a failed link |
+| `/sign-in/?next=` | "Continue with GitHub" (`GET /api/auth/github/start?next=`) or a magic link (`auth.requestLink {email, next}`); `next` (a path on this origin, `safeNext` in the contract; the edge login hop and expired panel sessions set it) is where both flows end; `?error=` shows a failed sign-in |
 | `/check-email/?email=` | after the link request |
 | `/` | boxes: state badge, setup progress (polls every 2 s while a box changes), create dialog (name, location, size), Open (`boxes.open`, then the box behind the edge), Stop, Start, Delete with confirmation, "Finish setup" until onboarding is complete, a trial callout without subscription |
 | `/billing/` | subscription status, trial end, boxes used; "Start 7-day trial" (`billing.checkout`) or "Manage billing" (`billing.portal`), both redirect to Stripe |

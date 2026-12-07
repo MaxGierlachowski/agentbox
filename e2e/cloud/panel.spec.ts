@@ -69,6 +69,41 @@ test("signed out: sign in with a magic link or GitHub", async ({ page }) => {
   await expect(page.getByText(/The link may have expired/)).toBeVisible()
 })
 
+test("sign-in carries next through both flows, only as a path on this site", async ({ page }) => {
+  // The edge's login hop sends signed-out users here with the hop as `next`.
+  await page.goto("/api/edge/authorize?box=abc123&next=%2Fhermes%2F")
+  await expect(page).toHaveURL(/\/sign-in\/\?next=%2Fapi%2Fedge%2Fauthorize%3Fbox%3Dabc123/)
+  await expect(page.getByRole("heading", { name: "Sign in to agentbox Hosted" })).toBeVisible()
+  const hop = "/api/edge/authorize?box=abc123&next=%2Fhermes%2F"
+
+  let requested: unknown
+  await stubRpc(page, "auth/requestLink", { ok: true }, (body) => {
+    requested = body
+  })
+  await page.getByLabel("Email").fill("ada@example.org")
+  await page.getByRole("button", { name: "Email me a sign-in link" }).click()
+  await expect(page).toHaveURL(/\/check-email\//)
+  expect(requested).toEqual({ json: { email: "ada@example.org", next: hop } })
+
+  await stubExternal(page, /\/api\/auth\/github\/start/, "GitHub")
+  await page.goto(`/sign-in/?next=${encodeURIComponent(hop)}`)
+  await page.getByRole("button", { name: "Continue with GitHub" }).click()
+  await expect(page).toHaveURL(`/api/auth/github/start?next=${encodeURIComponent(hop)}`)
+
+  // Another origin is dropped, not followed.
+  await page.goto(`/sign-in/?next=${encodeURIComponent("//evil.example/x")}`)
+  await page.getByRole("button", { name: "Continue with GitHub" }).click()
+  await expect(page).toHaveURL(/\/api\/auth\/github\/start$/)
+
+  // A panel page the session ran out on comes back after sign-in.
+  await page.goto("/billing/")
+  await expect(page).toHaveURL(/\/sign-in\/\?next=%2Fbilling%2F$/)
+  await signIn(page)
+  await page.goto("/sign-in/?next=%2Fbilling%2F")
+  await expect(page).toHaveURL(/\/billing\/$/)
+  await expect(page.getByRole("heading", { name: "Billing" })).toBeVisible()
+})
+
 test("create a box, watch it come up, open, stop, start and delete it", async ({ page }) => {
   await signIn(page)
   await expect(page.getByRole("heading", { name: "Your boxes" })).toBeVisible()

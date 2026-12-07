@@ -1,6 +1,7 @@
 "use client"
 
 import { useMutation, useQuery } from "@tanstack/react-query"
+import { safeNext } from "@workspace/cloud-contract"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
 import { Field, FieldGroup, FieldLabel, FieldSeparator } from "@workspace/ui/components/field"
@@ -17,6 +18,9 @@ import { errorMessage, go, orpc } from "../../lib/orpc"
 export function SignInForm() {
   const router = useRouter()
   const [failed] = useQueryState("error", parseAsString)
+  // Where the user was going (the edge's login hop, a panel page); both flows carry it through.
+  const [nextParam] = useQueryState("next", parseAsString)
+  const next = safeNext(nextParam)
   const [email, setEmail] = useState("")
   const me = useQuery({ ...orpc.auth.me.queryOptions(), retry: false })
   const request = useMutation(
@@ -25,15 +29,19 @@ export function SignInForm() {
     }),
   )
 
-  // Already signed in: straight to the boxes.
+  // Already signed in: on to `next` (it may be an api route, so a full page load) or the boxes.
   useEffect(() => {
-    if (me.isSuccess) router.replace("/")
-  }, [me.isSuccess, router])
+    if (me.isSuccess) {
+      if (next) go(next)
+      else router.replace("/")
+    }
+  }, [me.isSuccess, next, router])
 
   function onSubmit(e: FormEvent) {
     e.preventDefault()
-    request.mutate({ email: email.trim() })
+    request.mutate({ email: email.trim(), ...(next ? { next } : {}) })
   }
+  const github = `/api/auth/github/start${next ? `?next=${encodeURIComponent(next)}` : ""}`
 
   const error = request.error
     ? errorMessage(request.error)
@@ -53,12 +61,7 @@ export function SignInForm() {
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : null}
-        <Button
-          variant="outline"
-          size="lg"
-          className="w-full"
-          onClick={() => go("/api/auth/github/start")}
-        >
+        <Button variant="outline" size="lg" className="w-full" onClick={() => go(github)}>
           <GitHubIcon />
           Continue with GitHub
         </Button>
