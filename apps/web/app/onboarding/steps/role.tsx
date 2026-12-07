@@ -102,7 +102,7 @@ export function RoleStep() {
   return (
     <StepLayout
       title="Who are you?"
-      description="Pick what describes your work. Your toolkit, SOUL and first task are suggested from it."
+      description="Pick what describes your work. Your toolkit, Hermes' instructions (SOUL) and first task are suggested from it."
       onContinue={onContinue}
       continueDisabled={roles.length === 0}
       pending={suggest.isPending}

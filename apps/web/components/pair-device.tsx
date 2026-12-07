@@ -77,7 +77,7 @@ export function PairPanel({ initialKind = "phone" }: { initialKind?: Kind }) {
         <CircleCheckIcon className="size-10 text-emerald-600" aria-hidden />
         <p className="font-medium">{paired.name} is paired</p>
         <p className="text-muted-foreground text-sm">
-          It reaches this box from anywhere now, end-to-end encrypted over iroh.
+          It reaches this box from anywhere now, end-to-end encrypted.
         </p>
       </div>
     )

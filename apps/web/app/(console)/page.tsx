@@ -16,8 +16,10 @@ import { StatusBadge } from "@workspace/ui/composites/status-badge"
 import { formatDistanceToNow } from "date-fns"
 import { ArrowUpRightIcon, MessageSquareIcon, MonitorIcon, SmartphoneIcon } from "lucide-react"
 import Link from "next/link"
+import { QueryError } from "@/components/query-error"
 import { RunsTable } from "@/components/runs-table"
 import { orpc } from "@/lib/orpc"
+import { serviceName } from "@/lib/services"
 
 export default function OverviewPage() {
   const info = useQuery(orpc.system.info.queryOptions())
@@ -36,7 +38,11 @@ export default function OverviewPage() {
         <div className="relative space-y-4">
           <div className="space-y-1">
             <div className="h-5 text-muted-foreground text-sm">
-              {info.data ? info.data.hostname : <Skeleton className="h-4 w-24" />}
+              {info.data ? (
+                info.data.hostname
+              ) : info.isError ? null : (
+                <Skeleton className="h-4 w-24" />
+              )}
             </div>
             <h1 className="font-semibold text-2xl tracking-tight sm:text-3xl">
               {me.data?.name
@@ -77,7 +83,11 @@ export default function OverviewPage() {
           <CardHeader>
             <CardTitle>Services</CardTitle>
             <CardDescription>
-              {services.data ? `${healthy} of ${services.data.length} healthy` : "Checking…"}
+              {services.data
+                ? `${healthy} of ${services.data.length} healthy`
+                : services.isError
+                  ? "Status unknown"
+                  : "Checking…"}
             </CardDescription>
             <CardAction>
               <Button variant="ghost" size="sm" asChild>
@@ -91,8 +101,10 @@ export default function OverviewPage() {
                 {services.data.map((s) => (
                   <li key={s.id} className="flex items-center gap-3 py-2">
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium text-sm">{s.label}</p>
-                      <p className="truncate font-mono text-muted-foreground text-xs">{s.unit}</p>
+                      <p className="font-medium text-sm">{serviceName(s).name}</p>
+                      <p className="truncate text-muted-foreground text-xs">
+                        {serviceName(s).description}
+                      </p>
                     </div>
                     <span className="hidden text-muted-foreground text-xs sm:inline">
                       {s.message}
@@ -104,6 +116,8 @@ export default function OverviewPage() {
                   </li>
                 ))}
               </ul>
+            ) : services.isError ? (
+              <QueryError query={services} title="Could not check the services" />
             ) : (
               <Skeleton className="h-40" />
             )}
@@ -127,7 +141,7 @@ export default function OverviewPage() {
                   ...(info.data.certFingerprint
                     ? [
                         {
-                          label: "TLS SHA-256",
+                          label: "Certificate fingerprint",
                           value: (
                             <span title={info.data.certFingerprint}>
                               {info.data.certFingerprint}
@@ -138,6 +152,8 @@ export default function OverviewPage() {
                     : []),
                 ]}
               />
+            ) : info.isError ? (
+              <QueryError query={info} title="Could not load the box details" />
             ) : (
               <Skeleton className="h-28" />
             )}
@@ -160,6 +176,8 @@ export default function OverviewPage() {
             <RunsTable runs={runs.data} />
           ) : runs.data ? (
             <p className="py-6 text-center text-muted-foreground text-sm">No runs yet.</p>
+          ) : runs.isError ? (
+            <QueryError query={runs} title="Could not load recent runs" />
           ) : (
             <Skeleton className="h-24" />
           )}

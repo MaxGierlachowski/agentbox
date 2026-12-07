@@ -28,7 +28,7 @@ export function CatalogSearch<T extends CatalogEntry>({
   search,
   selected,
   onToggle,
-  placeholder = "Search skills, MCP servers and CLIs…",
+  placeholder = "Search skills, connectors and CLIs…",
   debounceMs = 250,
   className,
 }: CatalogSearchProps<T>) {

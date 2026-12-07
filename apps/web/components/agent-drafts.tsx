@@ -114,7 +114,7 @@ export function AgentDraftCard({
             <Badge key={t} variant="outline" className="gap-1 font-normal">
               <PlugIcon className="size-3" aria-hidden />
               {short(t)}
-              <span className="sr-only">(MCP server)</span>
+              <span className="sr-only">(connector)</span>
             </Badge>
           ))}
         </div>

@@ -29,7 +29,7 @@ export function AgentsStep() {
   return (
     <StepLayout
       title="Your agents"
-      description="Besides Hermes, specialised agents with their own SOUL and a narrower toolset. Drafted from your roles; edit or discard freely."
+      description="Besides Hermes, specialised agents with their own instructions (SOUL) and a narrower toolset. Drafted from your roles; edit or discard freely."
       actions={
         open > 1 ? (
           <Button
