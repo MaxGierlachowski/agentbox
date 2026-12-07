@@ -29,6 +29,7 @@
         "@orpc/server": "^1.15.3",
         "@oslojs/crypto": "^1",
         "@oslojs/encoding": "^1",
+        "@workspace/box-cloud": "workspace:*",
         "@workspace/contract": "workspace:*",
         "@workspace/infra": "workspace:*",
         "@workspace/providers": "workspace:*",
@@ -88,6 +89,7 @@
       "dependencies": {
         "@orpc/contract": "^1.15.3",
         "@orpc/server": "^1.15.3",
+        "@workspace/box-cloud": "workspace:*",
         "@workspace/contract": "workspace:*",
         "zod": "^4.6.0",
       },

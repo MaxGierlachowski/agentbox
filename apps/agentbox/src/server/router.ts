@@ -42,7 +42,8 @@ export function createRouter(s: Services) {
       me: a.auth.me.handler(({ context }) => context.identity),
       changePassword: a.auth.changePassword.handler(({ input }) =>
         guard(async () => {
-          if (!(await s.auth.verifyPassword(input.current)))
+          // A cloud owner without a password may set a first one.
+          if (s.auth.hasPassword() && !(await s.auth.verifyPassword(input.current)))
             throw new Error("The current password is wrong")
           await s.auth.setPassword(input.next)
           return { ok: true }
@@ -62,6 +63,9 @@ export function createRouter(s: Services) {
         const { otp, expiresAt } = s.auth.issueOtp(input.purpose)
         return { otp, expiresAt: expiresAt.toISOString() }
       }),
+      cloudClaim: a.admin.cloudClaim
+        .use(cliOnly)
+        .handler(({ input }) => guard(() => s.cloudClaim(input))),
     },
     onboarding: {
       get: a.onboarding.get.handler(() => s.onboarding.get()),

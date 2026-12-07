@@ -74,6 +74,7 @@ http://:8080 {
 	route {
 		import strip
 		request_header -X-Iroh-Remote-Id
+		request_header -X-Agentbox-Edge-Identity
 		import edge local
 		import ws_same_origin
 		import apps
@@ -84,6 +85,7 @@ http://:8081 {
 	bind 127.0.0.1
 	route {
 		# X-Iroh-Remote-Id comes from iroh-gateway (which drops client copies): keep it here only.
+		# So does X-Agentbox-Edge-Identity: agentbox trusts it only from the cloud edge's id.
 		import strip
 		import edge iroh
 		# KasmVNC answers an upgrade without Origin with 404; iroh clients may send none.
@@ -103,6 +105,7 @@ https://:8443 {
 	route {
 		import strip
 		request_header -X-Iroh-Remote-Id
+		request_header -X-Agentbox-Edge-Identity
 		import edge lan
 		import ws_same_origin
 		import apps
