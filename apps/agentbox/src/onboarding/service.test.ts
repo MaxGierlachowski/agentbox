@@ -24,4 +24,6 @@ test("the hand-off run id survives a reload", () => {
   const s = service()
   s.save({ applyRunId: "run_123" })
   expect(s.get().applyRunId).toBe("run_123")
+  s.complete()
+  expect(s.get().applyRunId).toBeNull()
 })

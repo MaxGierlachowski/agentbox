@@ -5,6 +5,7 @@ import { ONBOARDING_STEPS, type OnboardingPatch, type OnboardingStep } from "@wo
 import { Button } from "@workspace/ui/components/button"
 import { toast } from "@workspace/ui/components/sonner"
 import { Spinner } from "@workspace/ui/components/spinner"
+import { ConfirmDialog } from "@workspace/ui/composites/confirm-dialog"
 import { StepRail } from "@workspace/ui/composites/step-rail"
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react"
 import Link from "next/link"
@@ -26,6 +27,7 @@ import { ReposStep } from "./steps/repos"
 import { RoleStep } from "./steps/role"
 import { SoulStep } from "./steps/soul"
 import { ToolkitStep } from "./steps/toolkit"
+import { items, usePendingToolkit } from "./use-pending-toolkit"
 
 const screens: Record<OnboardingStep, ComponentType> = {
   ai: AiStep,
@@ -47,6 +49,10 @@ export function Wizard() {
     parseAsStringLiteral(ONBOARDING_STEPS).withOptions({ history: "push", scroll: true }),
   )
   const [leaving, setLeaving] = useState(false)
+  const [confirmSkip, setConfirmSkip] = useState(false)
+  const { todo } = usePendingToolkit(
+    onboarding.data?.selection ?? { skills: [], mcps: [], clis: [] },
+  )
 
   const saveMutation = useMutation(
     orpc.onboarding.save.mutationOptions({
@@ -127,7 +133,7 @@ export function Wizard() {
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => void api.openHermes()}
+                onClick={() => setConfirmSkip(true)}
                 disabled={leaving}
                 data-testid="skip-to-hermes"
               >
@@ -164,6 +170,22 @@ export function Wizard() {
           </main>
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmSkip}
+        onOpenChange={setConfirmSkip}
+        title={rerun ? "Leave setup and open Hermes UI?" : "Skip the rest of setup?"}
+        description={
+          <>
+            {todo.length
+              ? `${items(todo.length)} you picked ${todo.length === 1 ? "is" : "are"} not installed yet, and the steps you have not done are skipped. `
+              : "The steps you have not done are skipped. "}
+            You can come back to any step under Settings → Setup steps.
+          </>
+        }
+        cancelLabel="Keep setting up"
+        confirmLabel="Open Hermes UI"
+        onConfirm={() => void api.openHermes()}
+      />
     </WizardContext>
   )
 }

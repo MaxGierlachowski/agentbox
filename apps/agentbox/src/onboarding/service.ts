@@ -66,7 +66,8 @@ export class OnboardingService {
 
   complete() {
     const state = this.get()
-    this.kv.set(KEY, { ...state, finishedAt: new Date().toISOString() })
+    // A later re-run from Settings starts with a fresh install log.
+    this.kv.set(KEY, { ...state, applyRunId: null, finishedAt: new Date().toISOString() })
     const compose = state.firstTask.trim()
     return { redirect: compose ? `/hermes/?compose=${encodeURIComponent(compose)}` : "/hermes/" }
   }

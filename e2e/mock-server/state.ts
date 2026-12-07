@@ -37,6 +37,8 @@ export interface RunEntry {
 }
 
 export interface MockState {
+  /** Delay per run log line; tests that act while a run is going slow it down. */
+  runLineDelayMs: number
   claimed: boolean
   owner: { name: string; email: string; password: string } | null
   sessions: Set<string>
@@ -76,6 +78,7 @@ export function createState(preset: Preset = "fresh"): MockState {
   const onboarded = preset === "onboarded"
   const tz = "Europe/Berlin"
   const state: MockState = {
+    runLineDelayMs: 120,
     claimed,
     owner: claimed
       ? { name: "Ada Example", email: "ada@example.org", password: DEMO_PASSWORD }

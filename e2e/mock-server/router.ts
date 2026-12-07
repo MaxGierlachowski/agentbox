@@ -100,7 +100,7 @@ export function createRouter(getState: () => MockState) {
         const started = Date.now()
         push({ type: "provider.started", provider: step.provider })
         for (const line of step.lines) {
-          await sleep(120)
+          await sleep(s().runLineDelayMs)
           if (entry.cancelled) break
           push({
             type: "provider.log",
@@ -372,6 +372,7 @@ export function createRouter(getState: () => MockState) {
       complete: a.onboarding.complete.handler(() => {
         const st = s()
         st.onboarding.finishedAt = now()
+        st.onboarding.applyRunId = null
         const task = st.onboarding.firstTask
         return { redirect: task ? `/hermes/?compose=${encodeURIComponent(task)}` : "/hermes/" }
       }),
