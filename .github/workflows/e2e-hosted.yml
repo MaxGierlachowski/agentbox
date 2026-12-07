@@ -8,7 +8,7 @@ on:
   pull_request:
     paths: [apps/agentbox/**, apps/cloud/**, packages/**, scripts/**, .github/workflows/e2e-hosted.yml]
   push:
-    branches: [main, ccr-8ce0fb29-ha9zhw]  # TEMP: test run before the workflow is on main
+    branches: [main]
     paths: [apps/agentbox/**, apps/cloud/**, packages/**, scripts/**, .github/workflows/e2e-hosted.yml]
 
 permissions:

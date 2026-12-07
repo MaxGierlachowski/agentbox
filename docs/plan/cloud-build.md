@@ -93,6 +93,9 @@ Work packages from cloud.md §8. "Owner" marks what needs the owner's accounts o
 
 ## 4. Status
 
+VM and hosted e2e on 2026-12-07: "E2E install (x64)" run 47940693791 (jobs install, cloud,
+update, bake) and "E2E hosted (x64)" run 47941814706 passed; `bun run verify` passes.
+
 | # | Package | Status |
 |---|---|---|
 | 1 | Merge to `main` | done (PR #41) |
