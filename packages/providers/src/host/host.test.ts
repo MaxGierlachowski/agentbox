@@ -25,6 +25,13 @@ test("the edge config binds loopback except the LAN block and strips spoofable h
   expect(CADDYFILE).toContain("request_header -X-Agentbox-User")
   expect(CADDYFILE).toContain("copy_headers X-Agentbox-User")
   expect(CADDYFILE).toContain("protocols h1 h2")
+  // The edge identity counts only on the iroh listener (ADR 0016): every other site drops it.
+  const sites = CADDYFILE.split(/^(?=https?:\/\/:)/m).slice(1)
+  expect(sites).toHaveLength(3)
+  for (const site of sites)
+    expect(site.includes("request_header -X-Agentbox-Edge-Identity"), site.split("\n")[0]).toBe(
+      !site.startsWith("http://:8081"),
+    )
 })
 
 test("install scripts are strict bash; helpers exist", () => {

@@ -140,6 +140,8 @@ export class DeviceService {
       .from(schema.devices)
       .where(eq(schema.devices.irohId, irohId))
       .get()
+    // The cloud edge never turns into a user device (it acts only with an edge identity).
+    if (existing?.kind === "edge") return null
     const label = name?.trim() || (window.kind === "laptop" ? "Laptop" : "Phone")
     let id: string
     if (existing) {
@@ -167,6 +169,32 @@ export class DeviceService {
     await this.sync()
     log.info({ device: id }, "device paired")
     return { id, name: label }
+  }
+
+  /** Hosted box: the cloud edge becomes the only device of kind `edge` (ADR 0016). Idempotent. */
+  async trustEdge(irohId: string, userId: string) {
+    const now = new Date()
+    this.db
+      .update(schema.devices)
+      .set({ revokedAt: now })
+      .where(and(eq(schema.devices.kind, "edge"), isNull(schema.devices.revokedAt)))
+      .run()
+    this.db
+      .insert(schema.devices)
+      .values({
+        id: crypto.randomUUID(),
+        userId,
+        name: "Agentbox Cloud",
+        kind: "edge",
+        irohId,
+        createdAt: now,
+      })
+      .onConflictDoUpdate({
+        target: schema.devices.irohId,
+        set: { userId, kind: "edge", name: "Agentbox Cloud", revokedAt: null },
+      })
+      .run()
+    await this.sync()
   }
 
   async revoke(id: string) {

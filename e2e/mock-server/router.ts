@@ -388,6 +388,9 @@ export function createRouter(getState: () => MockState) {
         otp: "mock-otp-code",
         expiresAt: new Date(Date.now() + 3600_000).toISOString(),
       })),
+      cloudClaim: a.admin.cloudClaim.handler(() => {
+        throw new ORPCError("BAD_REQUEST", { message: "The mock is not a cloud box" })
+      }),
     },
     onboarding: {
       get: a.onboarding.get.handler(() => s().onboarding),

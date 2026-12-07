@@ -3,6 +3,7 @@ import type { AiService } from "./ai/service"
 import type { Auth } from "./auth/auth"
 import type { BrowserService } from "./browser/service"
 import type { CatalogService } from "./catalog/service"
+import type { ClaimInput } from "./cloud/claim"
 import type { DeviceService } from "./devices/service"
 import type { FlowRegistry } from "./flows/flows"
 import type { CliService } from "./git/clis"
@@ -33,4 +34,6 @@ export interface Services {
   devices: DeviceService
   runs: RunService
   secrets: SecretStore
+  /** Hosted box: `agentbox up --claim-token` (cloud/claim.ts). */
+  cloudClaim: (input: ClaimInput) => Promise<{ email: string; alreadyClaimed: boolean }>
 }

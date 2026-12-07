@@ -71,6 +71,16 @@ export const contract = {
     issueOtp: oc
       .input(z.object({ purpose: z.enum(["claim", "reset"]).default("claim") }))
       .output(z.object({ otp: z.string(), expiresAt: z.iso.datetime() })),
+    /** Hosted box: makes the claim token's user the owner and trusts the edge (ADR 0016). */
+    cloudClaim: oc
+      .input(
+        z.object({
+          claimToken: z.string().min(1).max(8192),
+          trustedDevice: z.string().regex(/^[0-9a-f]{64}$/, "expected a 64-character endpoint id"),
+          callbackToken: z.string().min(1).max(1024).optional(),
+        }),
+      )
+      .output(z.object({ email: z.string(), alreadyClaimed: z.boolean() })),
   },
   onboarding: {
     get: get().output(OnboardingState),
