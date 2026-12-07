@@ -1,5 +1,7 @@
 import { generateKeyPair, publicKeyOf } from "@workspace/box-cloud"
 import type { Db } from "@workspace/cloud-db"
+import type { Mailer } from "./auth/mail"
+import type { Billing } from "./billing/billing"
 import type { Config } from "./config"
 import { irohEndpointId, newIrohKey } from "./edge/iroh-key"
 import type { Log } from "./log"
@@ -22,7 +24,13 @@ export interface Deps {
   log: Log
   provider: BoxProvider
   keys: Keys
+  mailer: Mailer
+  billing: Billing
+  /** Outbound HTTP to third parties (GitHub); tests pass a fake. */
+  fetch: Fetch
 }
+
+export type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 
 export async function deriveKeys(c: Config): Promise<Keys> {
   const s = c.secrets
@@ -45,6 +53,8 @@ export async function fillDevSecrets(c: Config, secret: () => string) {
   s.edgeSigningKey ??= (await generateKeyPair()).privateKey
   s.boxCallbackSecret ??= secret()
   s.sessionSecret ??= secret()
+  s.stripeWebhookSecret ??= `whsec_${secret()}`
+  c.prices.standard ??= "price_dev_standard"
   s.edgeIrohKey ??= newIrohKey().secretKey
   c.edgeEndpointId ??= irohEndpointId(s.edgeIrohKey)
 }

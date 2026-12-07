@@ -13,11 +13,12 @@ import { useRouter } from "next/navigation"
 import { parseAsString, useQueryState } from "nuqs"
 import { type FormEvent, useEffect, useState } from "react"
 import { GitHubIcon } from "../../components/github-icon"
+import { authErrorMessage } from "../../lib/auth"
 import { errorMessage, go, orpc } from "../../lib/orpc"
 
 export function SignInForm() {
   const router = useRouter()
-  const [failed] = useQueryState("error", parseAsString)
+  const [failed] = useQueryState("auth_error", parseAsString)
   // Where the user was going (the edge's login hop, a panel page); both flows carry it through.
   const [nextParam] = useQueryState("next", parseAsString)
   const next = safeNext(nextParam)
@@ -41,12 +42,12 @@ export function SignInForm() {
     e.preventDefault()
     request.mutate({ email: email.trim(), ...(next ? { next } : {}) })
   }
-  const github = `/api/auth/github/start${next ? `?next=${encodeURIComponent(next)}` : ""}`
+  const github = `/api/auth/github${next ? `?next=${encodeURIComponent(next)}` : ""}`
 
   const error = request.error
     ? errorMessage(request.error)
     : failed
-      ? "That sign-in did not work. The link may have expired; request a new one."
+      ? authErrorMessage(failed)
       : null
 
   return (

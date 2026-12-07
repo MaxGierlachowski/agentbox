@@ -1,8 +1,9 @@
 // Sessions: an opaque cookie whose SHA-256 is the row id. The sign-in flows that create sessions
-// (magic link, GitHub) are package C2; `bun run dev` signs in through /api/dev/login.
+// are in src/auth (magic link, GitHub); `bun run dev` also signs in through /api/dev/login.
 import { createHash } from "node:crypto"
 import { sessions, users } from "@workspace/cloud-db"
 import { and, eq, gt } from "drizzle-orm"
+import { normalizeEmail } from "../auth/email"
 import type { Deps } from "../deps"
 
 export const SESSION_COOKIE = "agentbox_session"
@@ -10,7 +11,8 @@ export const SESSION_DAYS = 30
 
 export type User = typeof users.$inferSelect
 
-const hash = (token: string) => createHash("sha256").update(token).digest("hex")
+export const sha256 = (value: string) => createHash("sha256").update(value).digest("hex")
+const hash = sha256
 
 export async function createSession(d: Deps, userId: string) {
   const token = d.ids.secret()
@@ -38,8 +40,9 @@ export async function revokeSession(d: Deps, token: string) {
   await d.db.delete(sessions).where(eq(sessions.id, hash(token)))
 }
 
+/** The user with this address, created on first sign-in. */
 export async function userByEmail(d: Deps, email: string) {
-  const normalized = email.trim().toLowerCase()
+  const normalized = normalizeEmail(email)
   await d.db
     .insert(users)
     .values({ id: d.ids.id("usr"), email: normalized, createdAt: d.clock.now() })

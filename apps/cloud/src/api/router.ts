@@ -1,25 +1,28 @@
 import { implement, ORPCError } from "@orpc/server"
 import { contract } from "@workspace/cloud-contract"
+import type { CookieOptions } from "hono/utils/cookie"
+import { serialize } from "hono/utils/cookie"
+import { AuthError, consumeLink, requestLink } from "../auth/link"
+import { BillingError, billingStatus, openPortal, startCheckout } from "../billing/service"
 import {
   BoxError,
-  boxesUsed,
-  boxQuota,
   createBox,
-  customerFor,
   listBoxes,
   openUrl,
   ownBox,
   setDesired,
-  subscriptionOf,
   toBox,
 } from "../boxes/service"
 import type { Deps } from "../deps"
-import { revokeSession, type User } from "./session"
+import { safeNext } from "../edge/login"
+import { createSession, revokeSession, SESSION_COOKIE, type User } from "./session"
 
 export interface RpcContext {
   user: User | null
   sessionToken: string | undefined
-  /** Cookies to set on the response (logout). */
+  /** The client address (rate limits). */
+  ip: string
+  /** Cookies to set on the response (sign-in, logout). */
   setCookies: string[]
 }
 
@@ -35,26 +38,42 @@ async function guard<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn()
   } catch (err) {
-    if (err instanceof BoxError) throw new ORPCError(err.code, { message: err.message })
+    if (err instanceof BoxError || err instanceof BillingError || err instanceof AuthError)
+      throw new ORPCError(err.code, { message: err.message })
     throw err
   }
 }
 
-/** Placeholder until sign-in (C2) and billing (C4) implement the procedure. */
-const notYet = () => {
-  throw new ORPCError("NOT_IMPLEMENTED", { status: 501, message: "Not available yet." })
-}
-
-export function createRouter(d: Deps, clearCookie: string) {
+/** `cookie`: the session cookie's attributes. */
+export function createRouter(d: Deps, cookie: CookieOptions) {
   const a = os.use(authed)
+  const clearCookie = serialize(SESSION_COOKIE, "", { ...cookie, maxAge: 0 })
   return os.router({
     auth: {
+      requestLink: os.auth.requestLink.handler(({ context, input }) =>
+        guard(async () => {
+          await requestLink(d, input.email, context.ip, input.next)
+          return { ok: true }
+        }),
+      ),
+      consumeLink: os.auth.consumeLink.handler(async ({ context, input }) => {
+        const user = await consumeLink(d, input.token)
+        if (!user)
+          throw new ORPCError("BAD_REQUEST", {
+            message: "This sign-in link is used up or has expired.",
+          })
+        const session = await createSession(d, user.id)
+        context.setCookies.push(
+          serialize(SESSION_COOKIE, session.token, { ...cookie, maxAge: session.maxAge }),
+        )
+        d.log.info("auth.signed_in", { user_id: user.id, via: "link" })
+        return { next: safeNext(input.next) ?? "/" }
+      }),
       me: a.auth.me.handler(({ context: { user } }) => ({
         id: user.id,
         email: user.email,
         name: user.name,
       })),
-      requestLink: os.auth.requestLink.handler(notYet),
       logout: os.auth.logout.handler(async ({ context }) => {
         if (context.sessionToken) await revokeSession(d, context.sessionToken)
         context.setCookies.push(clearCookie)
@@ -85,18 +104,13 @@ export function createRouter(d: Deps, clearCookie: string) {
       ),
     },
     billing: {
-      status: a.billing.status.handler(async ({ context }) => {
-        const customer = await customerFor(d, context.user.id)
-        const sub = await subscriptionOf(d, customer.id)
-        return {
-          subscription: sub?.status ?? null,
-          trialEndsAt: sub?.trialEnd?.toISOString() ?? null,
-          boxQuota: boxQuota(sub?.status ?? null),
-          boxesUsed: await boxesUsed(d.db, customer.id),
-        }
-      }),
-      checkout: a.billing.checkout.handler(notYet),
-      portal: a.billing.portal.handler(notYet),
+      status: a.billing.status.handler(({ context }) => billingStatus(d, context.user)),
+      checkout: a.billing.checkout.handler(({ context, input }) =>
+        guard(async () => ({ url: await startCheckout(d, context.user, input.size) })),
+      ),
+      portal: a.billing.portal.handler(({ context }) =>
+        guard(async () => ({ url: await openPortal(d, context.user.id) })),
+      ),
     },
   })
 }

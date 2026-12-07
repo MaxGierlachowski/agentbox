@@ -1,6 +1,7 @@
 "use client"
 
 import { useQuery } from "@tanstack/react-query"
+import { toast } from "@workspace/ui/components/sonner"
 import { Brand } from "@workspace/ui/composites/brand"
 import { ErrorState } from "@workspace/ui/composites/error-state"
 import { cn } from "@workspace/ui/lib/utils"
@@ -9,6 +10,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { type ReactNode, useEffect } from "react"
 import { BillingBanner } from "../../components/billing-banner"
 import { FullPageSpinner } from "../../components/full-page-spinner"
+import { authErrorMessage, signInPath } from "../../lib/auth"
 import { errorMessage, isUnauthorized, orpc } from "../../lib/orpc"
 
 const NAV = [
@@ -24,11 +26,19 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
   const me = useQuery(orpc.auth.me.queryOptions())
   const signedOut = isUnauthorized(me.error)
 
+  // Signed out: to sign-in, back here afterwards. A failed sign-in (`/?auth_error=`) is shown there;
+  // with a session still alive it is a toast.
   useEffect(() => {
-    if (!signedOut) return
-    const here = `${window.location.pathname}${window.location.search}`
-    router.replace(here === "/" ? "/sign-in/" : `/sign-in/?next=${encodeURIComponent(here)}`)
-  }, [signedOut, router])
+    const params = new URLSearchParams(window.location.search)
+    const authError = params.get("auth_error")
+    if (signedOut) {
+      if (authError) router.replace(`/sign-in/?auth_error=${encodeURIComponent(authError)}`)
+      else router.replace(signInPath(`${window.location.pathname}${window.location.search}`))
+    } else if (me.isSuccess && authError) {
+      toast.error(authErrorMessage(authError))
+      router.replace(window.location.pathname)
+    }
+  }, [signedOut, me.isSuccess, router])
 
   if (me.isError && !signedOut) {
     return (

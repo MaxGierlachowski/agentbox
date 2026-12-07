@@ -1,6 +1,7 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import type { BillingStatus } from "@workspace/cloud-contract"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -12,21 +13,24 @@ import {
   EmptyTitle,
 } from "@workspace/ui/components/empty"
 import { Skeleton } from "@workspace/ui/components/skeleton"
+import { toast } from "@workspace/ui/components/sonner"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { ErrorState } from "@workspace/ui/composites/error-state"
 import { PageHeader } from "@workspace/ui/composites/page-header"
 import { BoxIcon, GiftIcon, PlusIcon } from "lucide-react"
-import { useState } from "react"
+import { parseAsString, useQueryState } from "nuqs"
+import { Suspense, useEffect, useState } from "react"
 import { BoxCard } from "../../components/box-card"
 import { CreateBoxDialog } from "../../components/create-box-dialog"
-import { useCheckout } from "../../lib/billing"
+import { checkoutLabel, useCheckout } from "../../lib/billing"
 import { phaseOf } from "../../lib/boxes"
 import { errorMessage, orpc } from "../../lib/orpc"
 
 /** While a box changes state the list refreshes every few seconds. */
 const POLL_MS = 2_000
 
-export default function BoxesPage() {
+function Boxes() {
+  const queryClient = useQueryClient()
   const [creating, setCreating] = useState(false)
   const boxes = useQuery(
     orpc.boxes.list.queryOptions({
@@ -34,7 +38,18 @@ export default function BoxesPage() {
     }),
   )
   const billing = useQuery(orpc.billing.status.queryOptions())
-  const atQuota = billing.data ? billing.data.boxesUsed >= billing.data.boxQuota : false
+  const b = billing.data
+  const atQuota = b ? b.boxesUsed >= b.boxQuota : false
+  const canCreate = !!b?.canRunBoxes && !atQuota
+
+  // Stripe Checkout returns here with ?checkout=success.
+  const [checkout, setCheckout] = useQueryState("checkout", parseAsString)
+  useEffect(() => {
+    if (checkout !== "success") return
+    toast.success("You are subscribed. Create your first box.")
+    void queryClient.invalidateQueries({ queryKey: orpc.billing.key() })
+    void setCheckout(null)
+  }, [checkout, setCheckout, queryClient])
 
   return (
     <>
@@ -42,13 +57,13 @@ export default function BoxesPage() {
         title="Your boxes"
         description="Each box is a server of its own. Open one to set it up or use it."
         actions={
-          <Button onClick={() => setCreating(true)} disabled={atQuota}>
+          <Button onClick={() => setCreating(true)} disabled={!canCreate}>
             <PlusIcon />
             New box
           </Button>
         }
       />
-      {billing.data?.subscription === null ? <TrialCallout /> : null}
+      {b?.subscription === null ? <SubscribeCallout status={b} /> : null}
       {boxes.isPending ? (
         <Skeleton className="h-32" />
       ) : boxes.isError ? (
@@ -60,13 +75,13 @@ export default function BoxesPage() {
         />
       ) : boxes.data.length ? (
         <div className="grid gap-4">
-          {boxes.data.map((b) => (
-            <BoxCard key={b.id} box={b} />
+          {boxes.data.map((box) => (
+            <BoxCard key={box.id} box={box} />
           ))}
-          {atQuota && billing.data ? (
+          {b?.canRunBoxes && atQuota ? (
             <p className="text-muted-foreground text-sm">
-              You have {billing.data.boxQuota} of {billing.data.boxQuota} boxes
-              {billing.data.subscription === "trialing" ? " during the trial" : ""}.
+              You have {b.boxQuota} of {b.boxQuota} {b.boxQuota === 1 ? "box" : "boxes"}
+              {b.subscription === "trialing" ? " during the trial" : ""}.
             </p>
           ) : null}
         </div>
@@ -83,7 +98,7 @@ export default function BoxesPage() {
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button variant="outline" onClick={() => setCreating(true)}>
+            <Button variant="outline" onClick={() => setCreating(true)} disabled={!canCreate}>
               Create your first box
             </Button>
           </EmptyContent>
@@ -94,21 +109,33 @@ export default function BoxesPage() {
   )
 }
 
-function TrialCallout() {
+function SubscribeCallout({ status }: { status: BillingStatus }) {
   const checkout = useCheckout()
   return (
     <Alert data-testid="trial-callout">
       <GiftIcon />
-      <AlertTitle>Start your free week</AlertTitle>
+      <AlertTitle>
+        {status.trialAvailable ? "Start your free week" : "Subscribe to create boxes"}
+      </AlertTitle>
       <AlertDescription>
-        Try a box free for 7 days. Card required, cancel any time before the trial ends.
+        {status.trialAvailable
+          ? "Try a box free for 7 days. Card required, cancel any time before the trial ends."
+          : "Billed per box and month through Stripe. Cancel any time."}
       </AlertDescription>
       <AlertAction>
         <Button size="sm" disabled={checkout.isPending} onClick={() => checkout.mutate({})}>
           {checkout.isPending ? <Spinner /> : null}
-          Start trial
+          {checkoutLabel(status)}
         </Button>
       </AlertAction>
     </Alert>
+  )
+}
+
+export default function BoxesPage() {
+  return (
+    <Suspense fallback={<Skeleton className="h-32" />}>
+      <Boxes />
+    </Suspense>
   )
 }

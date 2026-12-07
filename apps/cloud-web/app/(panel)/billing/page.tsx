@@ -16,9 +16,15 @@ import { ErrorState } from "@workspace/ui/composites/error-state"
 import { KeyValueList } from "@workspace/ui/composites/key-value-list"
 import { PageHeader } from "@workspace/ui/composites/page-header"
 import { StatusBadge } from "@workspace/ui/composites/status-badge"
-import { format } from "date-fns"
 import { CreditCardIcon } from "lucide-react"
-import { needsCheckout, SUBSCRIPTION_LABEL, useCheckout, usePortal } from "../../../lib/billing"
+import {
+  checkoutLabel,
+  day,
+  needsCheckout,
+  SUBSCRIPTION_LABEL,
+  useCheckout,
+  usePortal,
+} from "../../../lib/billing"
 import { errorMessage, orpc } from "../../../lib/orpc"
 
 const TONE = {
@@ -54,9 +60,11 @@ export default function BillingPage() {
           <CardHeader>
             <CardTitle>agentbox Hosted</CardTitle>
             <CardDescription>
-              {billing.data.subscription === null
-                ? "7 days free, then billed per box and month. Card required, cancel any time before the trial ends."
-                : "Billed per box and month. Change your card, see invoices or cancel in the Stripe portal."}
+              {!needsCheckout(billing.data)
+                ? "Billed per box and month. Change your card, see invoices or cancel in the Stripe portal."
+                : billing.data.trialAvailable
+                  ? "7 days free, then billed per box and month. Card required, cancel any time before the trial ends."
+                  : "Billed per box and month through Stripe. Cancel any time."}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -75,13 +83,10 @@ export default function BillingPage() {
                   ),
                 },
                 ...(billing.data.trialEndsAt && billing.data.subscription === "trialing"
-                  ? [
-                      {
-                        label: "Trial ends",
-                        value: format(new Date(billing.data.trialEndsAt), "d MMMM yyyy"),
-                      },
-                    ]
-                  : []),
+                  ? [{ label: "Trial ends", value: day(billing.data.trialEndsAt) }]
+                  : billing.data.currentPeriodEnd && billing.data.subscription === "active"
+                    ? [{ label: "Renews", value: day(billing.data.currentPeriodEnd) }]
+                    : []),
                 {
                   label: "Boxes",
                   value: `${billing.data.boxesUsed} of ${billing.data.boxQuota}`,
@@ -93,7 +98,7 @@ export default function BillingPage() {
             {needsCheckout(billing.data) ? (
               <Button disabled={checkout.isPending} onClick={() => checkout.mutate({})}>
                 {checkout.isPending ? <Spinner /> : <CreditCardIcon />}
-                {billing.data.subscription === null ? "Start 7-day trial" : "Subscribe"}
+                {checkoutLabel(billing.data)}
               </Button>
             ) : (
               <Button
