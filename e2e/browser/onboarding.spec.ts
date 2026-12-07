@@ -356,3 +356,20 @@ test("console pages render", async ({ page }) => {
   await page.goto("/login/")
   await shot(page, "27-login")
 })
+
+test("console: a query that fails shows an error with Retry", async ({ page }) => {
+  await reset(page, "onboarded")
+  await signIn(page, "/devices/")
+  await expect(page.getByRole("heading", { level: 1, name: "Devices" })).toBeVisible()
+  await page.route("**/api/rpc/devices/list", (route) =>
+    route.fulfill({ status: 503, body: "box restarting" }),
+  )
+  await page.reload()
+  const error = page.getByTestId("error-state")
+  await expect(error).toContainText("Could not load your devices", { timeout: 30_000 })
+  await shot(page, "13-devices-error")
+  await page.unroute("**/api/rpc/devices/list")
+  await error.getByRole("button", { name: "Retry" }).click()
+  await expect(error).toHaveCount(0)
+  await expect(page.getByText("Ada's laptop")).toBeVisible()
+})
