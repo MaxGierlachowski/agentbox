@@ -1,0 +1,14 @@
+**/node_modules
+**/.next
+**/out
+**/dist
+**/.turbo
+**/.build
+**/.cache
+.git
+.agentbox-dev
+e2e/*
+!e2e/package.json
+landing
+_site
+.env*

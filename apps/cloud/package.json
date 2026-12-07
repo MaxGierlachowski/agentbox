@@ -1,0 +1,28 @@
+{
+  "name": "@workspace/cloud",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "bun --watch src/main.ts dev",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "compile": "bun run scripts/compile.ts"
+  },
+  "dependencies": {
+    "@orpc/server": "^1.15.3",
+    "@workspace/box-cloud": "workspace:*",
+    "@workspace/cloud-contract": "workspace:*",
+    "@workspace/cloud-db": "workspace:*",
+    "drizzle-orm": "^0.45",
+    "hono": "^4",
+    "zod": "^4.6.0"
+  },
+  "devDependencies": {
+    "@orpc/client": "^1.15.3",
+    "@orpc/contract": "^1.15.3",
+    "@types/bun": "latest",
+    "@workspace/typescript-config": "workspace:*",
+    "typescript": "^5.9"
+  }
+}

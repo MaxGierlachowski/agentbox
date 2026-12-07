@@ -43,6 +43,7 @@
     "WEB_DEV",
     "CI",
     "AGENTBOX_*",
+    "CLOUD_TEST_*",
     "DOCKER_*",
     "NEXT_TELEMETRY_DISABLED"
   ]

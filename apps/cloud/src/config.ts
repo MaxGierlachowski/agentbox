@@ -1,0 +1,126 @@
+// Configuration from the environment, with the names infra/modules/control-plane and
+// infra/modules/stack set. Secrets arrive from SSM; OpenTofu seeds them with "unset".
+import { z } from "zod"
+
+export const ROLES = ["api", "worker", "edge", "dev"] as const
+export type Role = (typeof ROLES)[number]
+
+const secret = z.preprocess(
+  (v) => (v === "" || v === "unset" ? undefined : v),
+  z.string().min(1).optional(),
+)
+const plain = z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional())
+
+const Env = z.object({
+  /** dev, test, staging, prod. Required: a forgotten variable must never mean development. */
+  AGENTBOX_ENV: z.string().min(1),
+  PORT: z.coerce.number().int().positive().default(8080),
+  APP_URL: z.url().default("http://localhost:8080"),
+  BOX_DOMAIN: z.string().min(1).default("box.localhost"),
+  LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+
+  DATABASE_HOST: plain,
+  DATABASE_PORT: z.coerce.number().int().positive().default(5432),
+  DATABASE_NAME: z.string().default("agentbox"),
+  DATABASE_USER: z.string().default("agentbox"),
+  DATABASE_PASSWORD: secret,
+  DATABASE_SSLMODE: z.enum(["disable", "prefer", "require", "verify-full"]).default("require"),
+  /** Development only: PGlite data directory; in memory when unset. */
+  PGLITE_DIR: plain,
+
+  BOX_PROVIDER: z.enum(["hetzner", "fake"]).optional(),
+  HCLOUD_TOKEN: secret,
+  HCLOUD_FIREWALL_ID: plain,
+  HCLOUD_BOX_LABELS: z.string().default('{"agentbox-role":"box"}'),
+  /** Server types for the standard size, first available wins. */
+  HCLOUD_DEFAULT_SIZES: z.string().default("cx33,cpx32"),
+
+  /** Release whose snapshot new boxes boot from (images table); unset: plain image + installer. */
+  AGENTBOX_RELEASE: plain,
+  AGENTBOX_INSTALL_URL: z.url().default("https://maxgierlachowski.github.io/agentbox/install.sh"),
+
+  CLAIM_SIGNING_KEY: secret,
+  EDGE_SIGNING_KEY: secret,
+  EDGE_ENDPOINT_ID: plain,
+  EDGE_IROH_KEY: secret,
+  BOX_CALLBACK_SECRET: secret,
+  SESSION_SECRET: secret,
+
+  // Read by later packages: auth (C2) and billing (C4).
+  MAIL_FROM: plain,
+  GITHUB_CLIENT_ID: plain,
+  GITHUB_CLIENT_SECRET: secret,
+  STRIPE_SECRET_KEY: secret,
+  STRIPE_WEBHOOK_SECRET: secret,
+})
+
+export type Config = ReturnType<typeof loadConfig>
+
+export function loadConfig(env: Record<string, string | undefined> = process.env) {
+  const parsed = Env.safeParse(env)
+  if (!parsed.success) throw new Error(z.prettifyError(parsed.error).replaceAll("\n", " "))
+  const e = parsed.data
+  const dev = e.AGENTBOX_ENV === "dev" || e.AGENTBOX_ENV === "test"
+  const labels = z.record(z.string(), z.string()).parse(JSON.parse(e.HCLOUD_BOX_LABELS))
+  return {
+    env: e.AGENTBOX_ENV,
+    dev,
+    port: e.PORT,
+    appUrl: e.APP_URL.replace(/\/$/, ""),
+    boxDomain: e.BOX_DOMAIN,
+    logLevel: e.LOG_LEVEL,
+    database: e.DATABASE_HOST ? postgresUrl(e) : dev ? { pglite: e.PGLITE_DIR } : null,
+    provider: e.BOX_PROVIDER ?? (dev ? "fake" : "hetzner"),
+    hcloud: {
+      token: e.HCLOUD_TOKEN,
+      firewallId: e.HCLOUD_FIREWALL_ID,
+      labels,
+      serverTypes: e.HCLOUD_DEFAULT_SIZES.split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    },
+    release: e.AGENTBOX_RELEASE,
+    installUrl: e.AGENTBOX_INSTALL_URL,
+    edgeEndpointId: e.EDGE_ENDPOINT_ID,
+    secrets: {
+      claimSigningKey: e.CLAIM_SIGNING_KEY,
+      edgeSigningKey: e.EDGE_SIGNING_KEY,
+      edgeIrohKey: e.EDGE_IROH_KEY,
+      boxCallbackSecret: e.BOX_CALLBACK_SECRET,
+      sessionSecret: e.SESSION_SECRET,
+      githubClientSecret: e.GITHUB_CLIENT_SECRET,
+      stripeSecretKey: e.STRIPE_SECRET_KEY,
+      stripeWebhookSecret: e.STRIPE_WEBHOOK_SECRET,
+    },
+    mailFrom: e.MAIL_FROM,
+    githubClientId: e.GITHUB_CLIENT_ID,
+  }
+}
+
+function postgresUrl(e: z.infer<typeof Env>) {
+  const user = encodeURIComponent(e.DATABASE_USER)
+  const pass = e.DATABASE_PASSWORD ? `:${encodeURIComponent(e.DATABASE_PASSWORD)}` : ""
+  const db = encodeURIComponent(e.DATABASE_NAME)
+  return `postgres://${user}${pass}@${e.DATABASE_HOST}:${e.DATABASE_PORT}/${db}?sslmode=${e.DATABASE_SSLMODE}`
+}
+
+/** What each role cannot start without (outside development, where main fills in throwaways). */
+const NEEDS: Record<Exclude<Role, "dev">, (c: Config) => Record<string, unknown>> = {
+  api: (c) => ({ database: c.database, BOX_CALLBACK_SECRET: c.secrets.boxCallbackSecret }),
+  worker: (c) => ({
+    database: c.database,
+    CLAIM_SIGNING_KEY: c.secrets.claimSigningKey,
+    EDGE_SIGNING_KEY: c.secrets.edgeSigningKey,
+    EDGE_ENDPOINT_ID: c.edgeEndpointId,
+    BOX_CALLBACK_SECRET: c.secrets.boxCallbackSecret,
+    ...(c.provider === "hetzner" ? { HCLOUD_TOKEN: c.hcloud.token } : {}),
+  }),
+  edge: () => ({}),
+}
+
+export function missingFor(role: Role, c: Config) {
+  if (role === "dev") return []
+  return Object.entries(NEEDS[role](c))
+    .filter(([, v]) => v == null)
+    .map(([k]) => (k === "database" ? "DATABASE_HOST" : k))
+}
