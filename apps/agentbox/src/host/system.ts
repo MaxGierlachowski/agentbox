@@ -2,13 +2,16 @@ import { createHash, randomBytes } from "node:crypto"
 import { existsSync, readFileSync } from "node:fs"
 import { chmod, chown, mkdir, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
+import { AGENT_USER } from "../agent"
 import { type ExecOptions, exec, execOk } from "../exec"
 
 /** Serializes host changes (apt/dpkg) between `agentbox up` and `agentbox host apply`. */
 export const HOST_LOCK = "/run/lock/agentbox-host.lock"
 
+/** The config server's user: database, secrets, CLI token. */
 export const SVC_USER = "agentbox"
-export const SVC_HOME = "/home/agentbox"
+/** Home of the agent user (AGENT_USER): HERMES_HOME, PASEO_HOME, repos, CLI credentials. */
+export const AGENT_HOME = "/home/agentbox"
 
 export type Arch = "amd64" | "arm64"
 
@@ -58,10 +61,10 @@ export async function writeIfChanged(
   return changed
 }
 
-/** Runs a command as the service user with its HOME. */
-export function asUser(argv: string[], opts: ExecOptions = {}) {
+/** Runs a command as the agent user with its HOME (`agentbox up`, as root). */
+export function asAgent(argv: string[], opts: ExecOptions = {}) {
   return exec(
-    ["runuser", "-u", SVC_USER, "--", "env", `HOME=${SVC_HOME}`, ...envArgs(opts.env), ...argv],
+    ["runuser", "-u", AGENT_USER, "--", "env", `HOME=${AGENT_HOME}`, ...envArgs(opts.env), ...argv],
     {
       ...opts,
       env: undefined,
@@ -70,8 +73,8 @@ export function asUser(argv: string[], opts: ExecOptions = {}) {
   )
 }
 
-export async function asUserOk(argv: string[], opts: ExecOptions = {}) {
-  const r = await asUser(argv, opts)
+export async function asAgentOk(argv: string[], opts: ExecOptions = {}) {
+  const r = await asAgent(argv, opts)
   if (r.code !== 0)
     throw new Error(
       `${argv.join(" ")} failed: ${(r.stderr || r.stdout).trim().split("\n").slice(-5).join("\n")}`,

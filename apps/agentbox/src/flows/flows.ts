@@ -1,4 +1,5 @@
 import type { LoginFlow } from "@workspace/contract"
+import { agentArgv } from "../agent"
 import { childEnv } from "../exec"
 import { log } from "../log"
 
@@ -49,8 +50,9 @@ interface Entry {
 const FLOW_TTL_MS = 15 * 60 * 1000
 
 /**
- * Interactive CLI logins (claude, gh, glab) driven in a PTY. The UI polls `flows.get`; only
- * the URL and the one-time code leave this process, never the raw transcript.
+ * Interactive CLI logins (claude, gh, glab) driven in a PTY, as the agent user (the credentials
+ * belong to the agents). The UI polls `flows.get`; only the URL and the one-time code leave this
+ * process, never the raw transcript.
  */
 export class FlowRegistry {
   private readonly flows = new Map<string, Entry>()
@@ -80,9 +82,10 @@ export class FlowRegistry {
     }
     this.flows.set(flowId, entry)
     const decoder = new TextDecoder()
-    entry.proc = Bun.spawn(argv, {
+    const env = { TERM: "xterm-256color", BROWSER: "/bin/true", ...opts.env }
+    entry.proc = Bun.spawn(agentArgv(argv, env), {
       cwd: opts.cwd,
-      env: childEnv({ TERM: "xterm-256color", BROWSER: "/bin/true", ...opts.env }),
+      env: childEnv(env),
       terminal: {
         cols: 200,
         rows: 50,

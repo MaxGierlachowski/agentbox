@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { type Artifact, CADDYFILE, COMPONENTS, HELPERS, SCRIPTS, UNITS } from "@workspace/providers"
 import pc from "picocolors"
 import pkg from "../../package.json" with { type: "json" }
+import { AGENT_USER } from "../agent"
 import { CATALOG } from "../catalog/service"
 import { accessBlock, writeFirstRun } from "../cli/first-run"
 import { clearTokens, readStash, stashTokens } from "../cloud/host"
@@ -15,15 +16,15 @@ import { HermesFiles, quoteEnv } from "../hermes/config"
 import { boxWiring, namedProfiles, wireProfile } from "../hermes/profiles"
 import { artifactDir, releaseArtifacts } from "../release"
 import {
+  AGENT_HOME,
   type Arch,
-  asUser,
-  asUserOk,
+  asAgent,
+  asAgentOk,
   debArch,
   HOST_LOCK,
   networkFacts,
   osRelease,
   persistentSecret,
-  SVC_HOME,
   sha256,
   systemctl,
   writeIfChanged,
@@ -31,8 +32,8 @@ import {
 
 const STATE_FILE = "/var/lib/agentbox/up-state.json"
 const ETC = "/etc/agentbox"
-const PASEO_HOME = `${SVC_HOME}/.paseo`
-const HERMES_HOME = `${SVC_HOME}/.hermes`
+const PASEO_HOME = `${AGENT_HOME}/.paseo`
+const HERMES_HOME = `${AGENT_HOME}/.hermes`
 const PASEO_MCP_PORT = 6790
 const BRIDGE_PORT = 8645
 const HERMES_API_PORT = 8642
@@ -193,7 +194,7 @@ async function install(ctx: Ctx) {
     ),
   )
   await step(ctx, `Paseo ${C.paseo.version}`, () =>
-    script(ctx, "paseo", "paseo", [C.paseo.version, "agentbox", PASEO_HOME], () =>
+    script(ctx, "paseo", "paseo", [C.paseo.version, AGENT_USER, PASEO_HOME], () =>
       binOk(["/usr/local/bin/paseo", "--version"]),
     ),
   )
@@ -227,7 +228,7 @@ async function install(ctx: Ctx) {
       ctx,
       "hermes",
       "hermes",
-      [C.hermes.version, "agentbox", HERMES_HOME],
+      [C.hermes.version, AGENT_USER, HERMES_HOME],
       () => binOk(["/usr/local/bin/hermes", "--version"]),
       { HERMES_COMMIT: C.hermes.commit },
     ),
@@ -241,9 +242,11 @@ async function install(ctx: Ctx) {
   await step(ctx, "Helpers", async () => {
     let changed = false
     for (const [file, content] of Object.entries(HELPERS))
-      changed =
-        (await writeIfChanged(`/usr/local/lib/agentbox/${file}`, content, { mode: 0o755 })) ||
-        changed
+      if (await writeIfChanged(`/usr/local/lib/agentbox/${file}`, content, { mode: 0o755 })) {
+        // New rules apply on the firewall unit's next start.
+        if (file === "firewall.sh") ctx.state["unit.agentbox-firewall.service"] = "restart"
+        changed = true
+      }
     const current = join("/opt/agentbox/vendor/hermes-agent", "current")
     if (
       !existsSync(current) ||
@@ -332,21 +335,27 @@ async function configure(ctx: Ctx, listen: "auto" | "lan" | "local"): Promise<Ne
           owner: "root",
           group: "agentbox",
         })) || changed
-      changed =
-        (await writeIfChanged(`${ETC}/env/caddy.env`, `AGENTBOX_PROXY_SECRET=${proxySecret}\n`, {
-          mode: 0o600,
-        })) || changed
+      // Hermes UI runs as the agent user: it gets a secret of its own, never agentbox's (ADR 0019).
+      const uiSecret = await persistentSecret(`${ETC}/secrets/hermes-ui-proxy`)
+      const caddyEnv = `AGENTBOX_PROXY_SECRET=${proxySecret}\nAGENTBOX_HERMES_UI_SECRET=${uiSecret}\n`
+      let edgeChanged = await writeIfChanged(`${ETC}/env/caddy.env`, caddyEnv, { mode: 0o600 })
       if (mode === "lan" && result.ip) {
         const tls = await ensureCert(result.ip)
         result.fingerprint = tls.fingerprint
         result.lanUrl = `https://${result.ip}:8443`
-        changed = tls.changed || changed
+        edgeChanged = tls.changed || edgeChanged
       }
       const caddyfile =
         mode === "lan"
           ? CADDYFILE.replace(/^# @LAN_(BEGIN|END)@\n/gm, "")
           : CADDYFILE.replace(/^# @LAN_BEGIN@\n[\s\S]*?^# @LAN_END@\n/m, "")
-      changed = (await writeIfChanged(`${ETC}/Caddyfile`, caddyfile, { mode: 0o644 })) || changed
+      edgeChanged =
+        (await writeIfChanged(`${ETC}/Caddyfile`, caddyfile, { mode: 0o644 })) || edgeChanged
+      if (edgeChanged) {
+        ctx.state["unit.agentbox-caddy.service"] = "restart"
+        await saveState(ctx.state)
+        changed = true
+      }
       // The config server reads cloud.toml at start.
       const cloudToml = existsSync(`${ETC}/cloud.toml`)
         ? sha256(readFileSync(`${ETC}/cloud.toml`, "utf8"))
@@ -365,7 +374,8 @@ async function configure(ctx: Ctx, listen: "auto" | "lan" | "local"): Promise<Ne
           "--",
           "env",
           "HOME=/var/lib/agentbox/caddy",
-          `AGENTBOX_PROXY_SECRET=x`,
+          "AGENTBOX_PROXY_SECRET=x",
+          "AGENTBOX_HERMES_UI_SECRET=x",
           "/usr/local/bin/caddy",
           "validate",
           "--config",
@@ -408,8 +418,7 @@ async function configure(ctx: Ctx, listen: "auto" | "lan" | "local"): Promise<Ne
         ctx.state[`unit.${name}`] = "restart"
       }
     }
-    const sudoers =
-      "# agentbox: the service may run only the fixed `agentbox host apply` actions as root.\nagentbox ALL=(root) NOPASSWD: /usr/local/bin/agentbox host apply *\n"
+    const sudoers = SUDOERS
     const sudoersFile = "/etc/sudoers.d/agentbox"
     if (!existsSync(sudoersFile) || readFileSync(sudoersFile, "utf8") !== sudoers) {
       await writeIfChanged(`${sudoersFile}.new`, sudoers, { mode: 0o440 })
@@ -541,7 +550,7 @@ async function start(ctx: Ctx) {
   await step(ctx, "Paseo daemon and plugins", async () => {
     let changed = false
     // Plugins must be enabled before the daemon starts (a running daemon needs a restart).
-    const p = await asUser([
+    const p = await asAgent([
       "/usr/local/bin/paseo",
       "daemon",
       "config",
@@ -551,7 +560,7 @@ async function start(ctx: Ctx) {
       PASEO_HOME,
     ])
     if (!/true/.test(p.stdout)) {
-      await asUserOk([
+      await asAgentOk([
         "/usr/local/bin/paseo",
         "daemon",
         "config",
@@ -569,7 +578,7 @@ async function start(ctx: Ctx) {
     await waitFor("Paseo", httpOk("http://127.0.0.1:6767/api/health"))
     await waitFor("Paseo daemon", async () =>
       /running/.test(
-        (await asUser(["/usr/local/bin/paseo", "daemon", "status", "--home", PASEO_HOME])).stdout,
+        (await asAgent(["/usr/local/bin/paseo", "daemon", "status", "--home", PASEO_HOME])).stdout,
       ),
     )
     for (const [a, id] of [
@@ -579,8 +588,8 @@ async function start(ctx: Ctx) {
       if (!a) continue
       const key = `plugin.${id}`
       if (ctx.state[key] === a.sha256) continue
-      await asUser(["/usr/local/bin/paseo", "plugin", "remove", id, "--home", PASEO_HOME])
-      await asUserOk([
+      await asAgent(["/usr/local/bin/paseo", "plugin", "remove", id, "--home", PASEO_HOME])
+      await asAgentOk([
         "/usr/local/bin/paseo",
         "plugin",
         "install",
@@ -669,13 +678,13 @@ async function configurePaseoMcp(ctx: Ctx, a: Artifact) {
   let changed = false
   const token = await persistentSecret(`${ETC}/secrets/paseo-mcp-hermes-ui`)
   const hash = (
-    await asUserOk(["/usr/local/bin/node", `${artifactDir(a)}/dist/admin.js`, "hash"], {
+    await asAgentOk(["/usr/local/bin/node", `${artifactDir(a)}/dist/admin.js`, "hash"], {
       stdin: token,
     })
   ).stdout.trim()
   const bridgeToken = await persistentSecret(`${ETC}/secrets/paseo-mcp-bridge`)
   const bridgeHash = (
-    await asUserOk(["/usr/local/bin/node", `${artifactDir(a)}/dist/admin.js`, "hash"], {
+    await asAgentOk(["/usr/local/bin/node", `${artifactDir(a)}/dist/admin.js`, "hash"], {
       stdin: bridgeToken,
     })
   ).stdout.trim()
@@ -704,31 +713,32 @@ async function configurePaseoMcp(ctx: Ctx, a: Artifact) {
         labels: { origin: "hermes" },
       },
     ],
-    allowedRoots: [`${SVC_HOME}/work`],
+    allowedRoots: [`${AGENT_HOME}/work`],
     originLabel: "hermes",
   }
   changed =
     (await writeIfChanged(
       `${PASEO_HOME}/paseo-mcp.managed.json`,
       `${JSON.stringify(managed, null, 2)}\n`,
-      { mode: 0o600, owner: "agentbox" },
+      { mode: 0o600, owner: AGENT_USER },
     )) || changed
   const stdio = {
     daemonUrl: "ws://127.0.0.1:6767/ws",
-    allowedRoots: [`${SVC_HOME}/work`],
+    allowedRoots: [`${AGENT_HOME}/work`],
     originLabel: "hermes",
     defaultProvider: "claude",
     events: { enabled: true },
   }
   changed =
     (await writeIfChanged(
-      `${SVC_HOME}/.config/paseo-mcp/config.json`,
+      `${AGENT_HOME}/.config/paseo-mcp/config.json`,
       `${JSON.stringify(stdio, null, 2)}\n`,
-      { mode: 0o600, owner: "agentbox" },
+      { mode: 0o600, owner: AGENT_USER },
     )) || changed
-  const proxySecret = readFileSync(`${ETC}/proxy-secret`, "utf8").trim()
+  // Hermes UI's own edge secret (Caddyfile), not agentbox's: Hermes UI runs as the agent user.
+  const uiSecret = readFileSync(`${ETC}/secrets/hermes-ui-proxy`, "utf8").trim()
   const notifyToken = await hermesUiNotifyToken()
-  const uiEnv = `HERMES_UI_PROXY_SECRET=${proxySecret}\nHERMES_UI_NOTIFY_TOKEN=${notifyToken}\nPASEO_MCP_TOKEN=${token}\n`
+  const uiEnv = `HERMES_UI_PROXY_SECRET=${uiSecret}\nHERMES_UI_NOTIFY_TOKEN=${notifyToken}\nPASEO_MCP_TOKEN=${token}\n`
   if (await writeIfChanged(`${ETC}/env/hermes-ui.env`, uiEnv, { mode: 0o600 })) {
     // systemd reads the env file only on start.
     ctx.state["unit.agentbox-hermes-ui.service"] = "restart"
@@ -749,10 +759,10 @@ async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
   }
   // Files written here as root (atomic renames) must belong to the service user before Hermes
   // reads them.
-  const ownHermes = () => execOk(["chown", "-R", "agentbox:agentbox", HERMES_HOME])
+  const ownHermes = () => execOk(["chown", "-R", `${AGENT_USER}:${AGENT_USER}`, HERMES_HOME])
   const hermes = async (args: string[]) => {
     await ownHermes()
-    return asUser(["/usr/local/bin/hermes", ...args], { env: { HERMES_HOME } })
+    return asAgent(["/usr/local/bin/hermes", ...args], { env: { HERMES_HOME } })
   }
   const settings: [string, string][] = [
     ["browser.cdp_url", "http://127.0.0.1:9333"],
@@ -772,7 +782,7 @@ async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
       await rm(dest, { recursive: true, force: true })
       await mkdir(`${HERMES_HOME}/plugins`, { recursive: true })
       await execOk(["cp", "-r", artifactDir(bridge), dest])
-      await execOk(["chown", "-R", "agentbox:agentbox", `${HERMES_HOME}/plugins`])
+      await execOk(["chown", "-R", `${AGENT_USER}:${AGENT_USER}`, `${HERMES_HOME}/plugins`])
       ctx.state["bridge"] = bridge.sha256
       changed = true
     }
@@ -847,20 +857,20 @@ async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
     const name = path.split("/").pop() as string
     for (const root of [
       `${HERMES_HOME}/skills/agentbox/${name}`,
-      `${SVC_HOME}/.claude/skills/${name}`,
+      `${AGENT_HOME}/.claude/skills/${name}`,
     ])
       for (const [rel, content] of Object.entries(entries))
         changed =
-          (await writeIfChanged(join(root, rel), content, { mode: 0o644, owner: "agentbox" })) ||
+          (await writeIfChanged(join(root, rel), content, { mode: 0o644, owner: AGENT_USER })) ||
           changed
   }
   await execOk([
     "chown",
     "-R",
-    "agentbox:agentbox",
+    `${AGENT_USER}:${AGENT_USER}`,
     HERMES_HOME,
-    `${SVC_HOME}/.claude`,
-    `${SVC_HOME}/.config`,
+    `${AGENT_HOME}/.claude`,
+    `${AGENT_HOME}/.config`,
   ])
   if (changed) ctx.state["unit.agentbox-hermes.service"] = "restart"
   return changed
@@ -948,6 +958,17 @@ async function unitsNotActive() {
   }
   return down
 }
+
+/**
+ * The config server may run the fixed `agentbox host apply` actions as root, and anything as the
+ * agent user, whose home it manages (ADR 0019). Those calls are not logged and open no PAM session
+ * (status polls would flood the journal); the agent user itself gets no sudo at all.
+ */
+export const SUDOERS = `# agentbox (written by \`agentbox up\`)
+agentbox ALL=(root) NOPASSWD: /usr/local/bin/agentbox host apply *
+Defaults>${AGENT_USER} !pam_session, !log_allowed, umask=0077
+agentbox ALL=(${AGENT_USER}) NOPASSWD: ALL
+`
 
 export const SERVICE_UNITS = [
   "agentbox-config.service",

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs"
 import { join } from "node:path"
-import { type ExecOptions, exec, execOk } from "../exec"
+import { agentExec, agentExecOk } from "../agent"
+import type { ExecOptions } from "../exec"
 
 export const HERMES_BIN = "/usr/local/bin/hermes"
 /** Label of the API keys agentbox puts into Hermes' credential pool. */
@@ -24,7 +25,7 @@ export function chatArgs(prompt: string, profile?: string) {
 
 /**
  * Every Hermes change goes through this adapter (CLI verbs pinned to Hermes v0.23.4; see
- * docs/spikes/S2.md). Secrets are passed on stdin, never in argv.
+ * docs/spikes/S2.md). Secrets are passed on stdin, never in argv. Hermes runs as the agent user.
  */
 export class Hermes {
   constructor(readonly home: string) {}
@@ -34,11 +35,11 @@ export class Hermes {
   }
 
   run(args: string[], opts: ExecOptions = {}) {
-    return exec([HERMES_BIN, ...args], { ...opts, env: this.env(opts.env) })
+    return agentExec([HERMES_BIN, ...args], { ...opts, env: this.env(opts.env) })
   }
 
   runOk(args: string[], opts: ExecOptions = {}) {
-    return execOk([HERMES_BIN, ...args], { ...opts, env: this.env(opts.env) })
+    return agentExecOk([HERMES_BIN, ...args], { ...opts, env: this.env(opts.env) })
   }
 
   installed() {

@@ -1,11 +1,11 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs"
-import { cp, mkdir, rm } from "node:fs/promises"
-import { dirname, join } from "node:path"
-import { SVC_HOME } from "../host/system"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { agentFs } from "../agent"
+import { AGENT_HOME } from "../host/system"
 import { artifactDir, releaseArtifacts } from "../release"
 import { HermesFiles } from "./config"
 
-const PASEO_HOME = `${SVC_HOME}/.paseo`
+const PASEO_HOME = `${AGENT_HOME}/.paseo`
 const BRIDGE = "hermes-paseo-bridge"
 
 type Run = (args: string[]) => Promise<{ code: number; stdout: string; stderr: string }>
@@ -27,7 +27,7 @@ export function boxWiring(): ProfileWiring | null {
     paseoServer: {
       command: "/usr/local/bin/node",
       args: [`${artifactDir(paseoMcp)}/dist/index.js`],
-      env: { PASEO_MCP_CONFIG: `${SVC_HOME}/.config/paseo-mcp/config.json`, PASEO_HOME },
+      env: { PASEO_MCP_CONFIG: `${AGENT_HOME}/.config/paseo-mcp/config.json`, PASEO_HOME },
       enabled: true,
     },
     bridgeDir: bridge ? artifactDir(bridge) : null,
@@ -36,22 +36,21 @@ export function boxWiring(): ProfileWiring | null {
 
 /** Named profiles: the directories under `<home>/profiles`. */
 export function namedProfiles(home: string) {
-  const dir = join(home, "profiles")
-  if (!existsSync(dir)) return []
-  return readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.isDirectory())
-    .map((e) => e.name)
+  return agentFs.dirs(join(home, "profiles"))
 }
 
-const sameFile = (a: string, b: string) =>
-  existsSync(a) && existsSync(b) && readFileSync(a, "utf8") === readFileSync(b, "utf8")
+/** Whether the installed copy (agent side) matches the release file. */
+const sameFile = (release: string, installed: string) => {
+  const copy = agentFs.read(installed)
+  return copy !== null && copy === readFileSync(release, "utf8")
+}
 
 /**
  * Wires a named profile like the default one. `hermes profile create` starts from an empty config,
  * so without this a specialist profile could not start Paseo agents, and their updates would not
  * reach it: hermes-paseo-bridge 0.3+ runs once per profile and finds paseo-mcp through its discovery
  * file, so a profile needs only the plugin and the permission to start turns. Returns whether
- * anything changed. `run` is the Hermes CLI as the service user.
+ * anything changed. `run` is the Hermes CLI as the agent user.
  */
 export async function wireProfile(home: string, profile: string, w: ProfileWiring, run: Run) {
   const files = new HermesFiles(join(home, "profiles", profile))
@@ -64,9 +63,7 @@ export async function wireProfile(home: string, profile: string, w: ProfileWirin
 
   const dest = join(files.home, "plugins", BRIDGE)
   if (!sameFile(join(w.bridgeDir, "plugin.yaml"), join(dest, "plugin.yaml"))) {
-    await rm(dest, { recursive: true, force: true })
-    await mkdir(dirname(dest), { recursive: true })
-    await cp(w.bridgeDir, dest, { recursive: true })
+    await agentFs.copyDir(w.bridgeDir, dest)
     changed = true
   }
   const plugins = (await run(["-p", profile, "plugins", "list", "--plain", "--no-bundled"])).stdout

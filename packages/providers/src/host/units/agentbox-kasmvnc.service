@@ -6,12 +6,13 @@ PartOf=agentbox.target
 
 [Service]
 Type=simple
-User=agentbox
-Group=agentbox
+User=agentbox-agent
+Group=agentbox-agent
 WorkingDirectory=/home/agentbox
-Environment=HOME=/home/agentbox USER=agentbox
-# A crashed Xvnc leaves its lock and socket behind and the wrapper then refuses display :1.
-ExecStartPre=/bin/rm -f /tmp/.X1-lock /tmp/.X11-unix/X1
+Environment=HOME=/home/agentbox USER=agentbox-agent
+# A crashed Xvnc leaves its lock and socket behind and the wrapper then refuses display :1. As root
+# (+): after an upgrade they belong to the previous user, and /tmp is sticky.
+ExecStartPre=+/bin/rm -f /tmp/.X1-lock /tmp/.X11-unix/X1
 ExecStart=/usr/bin/kasmvncserver :1 -fg -websocketPort 6901 -interface 127.0.0.1 -DisableBasicAuth
 Restart=always
 RestartSec=2

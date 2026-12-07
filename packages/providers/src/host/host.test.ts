@@ -10,8 +10,27 @@ test("every service unit belongs to agentbox.target and runs as a dedicated user
     if (name === "agentbox-iroh-reload.service") continue
     expect(text, name).toContain("PartOf=agentbox.target")
     expect(text, name).toContain("WantedBy=agentbox.target")
-    if (name !== "agentbox-firewall.service") expect(text, name).toMatch(/^User=agentbox(-edge)?$/m)
+    if (name !== "agentbox-firewall.service")
+      expect(text, name).toMatch(/^User=agentbox(-edge|-agent)?$/m)
   }
+})
+
+test("agents run as agentbox-agent; only the config server is agentbox (ADR 0019)", () => {
+  const user = (unit: string) => UNITS[unit]?.match(/^User=(.+)$/m)?.[1]
+  for (const unit of ["hermes", "hermes-ui", "paseo", "chrome", "kasmvnc"])
+    expect(user(`agentbox-${unit}.service`), unit).toBe("agentbox-agent")
+  expect(user("agentbox-config.service")).toBe("agentbox")
+  expect(UNITS["agentbox-config.service"]).toContain("WorkingDirectory=/var/lib/agentbox\n")
+  expect(UNITS["agentbox-config.service"]).toContain("Environment=HOME=/var/lib/agentbox\n")
+  expect(SCRIPTS.base).toContain(
+    "useradd --system --user-group --no-create-home --home-dir /home/agentbox",
+  )
+  expect(SCRIPTS.base).not.toMatch(/usermod -aG agentbox agentbox-agent/)
+})
+
+test("Hermes UI gets its own edge secret, not agentbox's", () => {
+  const hermes = CADDYFILE.match(/handle_path \/hermes\/\* \{([\s\S]*?)\n\t\}/)?.[1] ?? ""
+  expect(hermes).toContain("request_header X-Agentbox-Proxy-Secret {env.AGENTBOX_HERMES_UI_SECRET}")
 })
 
 test("the edge config binds loopback except the LAN block and strips spoofable headers", () => {
@@ -53,16 +72,22 @@ test("pinned debs carry sha256 for both architectures", () => {
 describe("firewall.sh", () => {
   const bash = Bun.which("bash") ?? "/bin/bash"
   // Runs the script against stub iptables/ip6tables that log their argv; `check` is the -C exit code.
-  function run(stubs: { check: number; insert?: number } | null) {
+  // `present`: -C succeeds until the rule was deleted once (state in a marker file per rule).
+  function run(stubs: { check: number; insert?: number; present?: boolean } | null, mode = "") {
     const dir = mkdtempSync(join(tmpdir(), "fw-"))
     const log = join(dir, "log")
     for (const ipt of stubs ? ["iptables", "ip6tables"] : []) {
-      const exits = `*" -C "*) exit ${stubs?.check};; *" -I "*) exit ${stubs?.insert ?? 0};;`
+      const check = stubs?.present
+        ? `m=${dir}/gone-$(echo "$*" | sed 's/ -C / /' | md5sum | cut -c1-8); [ -e $m ] && exit 1; exit 0`
+        : `exit ${stubs?.check}`
+      const del = `m=${dir}/gone-$(echo "$*" | sed 's/ -D / /' | md5sum | cut -c1-8); touch $m; exit 0`
+      const exits = `*" -C "*) ${check};; *" -I "*) exit ${stubs?.insert ?? 0};; *" -D "*) ${del};;`
       const stub = `#!${bash}\necho "${ipt} $*" >> ${log}\ncase " $* " in ${exits} esac\n`
       writeFileSync(join(dir, ipt), stub, { mode: 0o755 })
     }
     writeFileSync(join(dir, "firewall.sh"), HELPERS["firewall.sh"] ?? "")
-    const p = Bun.spawnSync([bash, join(dir, "firewall.sh")], { env: { PATH: dir } })
+    const args = [bash, join(dir, "firewall.sh"), ...(mode ? [mode] : [])]
+    const p = Bun.spawnSync(args, { env: { PATH: `${dir}:/usr/bin:/bin` } })
     const calls = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []
     rmSync(dir, { recursive: true, force: true })
     return { code: p.exitCode, calls }
@@ -75,7 +100,25 @@ describe("firewall.sh", () => {
       "iptables -w -I OUTPUT -o lo -p tcp --dport 8081 -m owner ! --uid-owner agentbox-edge -j REJECT",
     )
     expect(calls).toContain("iptables -w -I INPUT ! -i lo -p udp --dport 6901 -j DROP")
+    expect(calls).toContain(
+      "iptables -w -I OUTPUT -d 169.254.169.254 -m owner --uid-owner agentbox-agent -j REJECT",
+    )
     expect(calls.some((c) => c.includes(" -A "))).toBe(false)
+  })
+
+  test("remove deletes every rule it finds, once, and inserts nothing", () => {
+    const { code, calls } = run({ check: 0, present: true }, "remove")
+    expect(code).toBe(0)
+    const deleted = calls.filter((c) => c.includes(" -D "))
+    expect(deleted).toContain(
+      "iptables -w -D OUTPUT -d 169.254.169.254 -m owner --uid-owner agentbox-agent -j REJECT",
+    )
+    expect(deleted).toContain(
+      "iptables -w -D OUTPUT -o lo -p tcp --dport 8081 -m owner ! --uid-owner agentbox-edge -j REJECT",
+    )
+    expect(new Set(deleted).size).toBe(deleted.length)
+    expect(calls.some((c) => c.includes(" -I "))).toBe(false)
+    expect(run(null, "remove").code).toBe(0)
   })
 
   test("the iroh gateway does not start without it", () => {

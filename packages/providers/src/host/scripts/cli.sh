@@ -18,7 +18,8 @@ case "$PLAN" in
   cli.psql) apt_install postgresql-client ;;
   cli.docker)
     apt_install docker.io
-    usermod -aG docker agentbox ;;
+    # The docker group is root-equivalent: with it, agents are no longer kept from the box's secrets.
+    usermod -aG docker agentbox-agent ;;
   cli.uv)
     V=0.13.9
     case "$arch" in amd64) T=x86_64-unknown-linux-gnu ;; arm64) T=aarch64-unknown-linux-gnu ;; esac

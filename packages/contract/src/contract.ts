@@ -43,6 +43,55 @@ const RunSummary = z.object({
   actor: z.string(),
 })
 
+/**
+ * What agents may call with their token (`agentbox api` as the agent user, ADR 0019): setting up
+ * the toolkit, repos, profiles and the SOUL, never the owner's account, devices, AI keys or OTPs.
+ * The agentbox-* skills may only use these (scripts/catalog-validate.ts).
+ */
+export const AGENT_PROCEDURES: ReadonlySet<string> = new Set([
+  "system.info",
+  "system.doctor",
+  "system.services",
+  "auth.me",
+  "onboarding.get",
+  "onboarding.save",
+  "guide.get",
+  "guide.show",
+  "ai.status",
+  "flows.get",
+  "flows.cancel",
+  "catalog.search",
+  "catalog.get",
+  "catalog.suggest",
+  "toolkit.get",
+  "toolkit.apply",
+  "toolkit.connect",
+  "soul.get",
+  "soul.save",
+  "soul.regenerate",
+  "clis.status",
+  "clis.authStart",
+  "git.identity",
+  "git.setIdentity",
+  "ssh.status",
+  "ssh.generate",
+  "ssh.register",
+  "repos.list",
+  "repos.local",
+  "repos.clone",
+  "profiles.list",
+  "profiles.draft",
+  "profiles.create",
+  "profiles.remove",
+  "browser.status",
+  "browser.setLock",
+  "browser.open",
+  "runs.list",
+  "runs.get",
+  "runs.cancel",
+  "runs.events",
+])
+
 const Ok = z.object({ ok: z.boolean(), message: z.string().nullable().optional() })
 const get = () => oc.route({ method: "GET" })
 

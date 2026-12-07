@@ -1,4 +1,5 @@
 import type { CliStatus, LoginFlow } from "@workspace/contract"
+import { agentExec } from "../agent"
 import { exec, which } from "../exec"
 import type { FlowRegistry } from "../flows/flows"
 import { ghParser, glabParser } from "../flows/parsers"
@@ -8,7 +9,7 @@ type CliId = "gh" | "glab"
 
 const DEFAULT_HOST: Record<CliId, string> = { gh: "github.com", glab: "gitlab.com" }
 
-/** gh and glab, authenticated by the service user; tokens stay in the CLIs' own stores. */
+/** gh and glab, authenticated as the agent user; tokens stay in the CLIs' own stores. */
 export class CliService {
   constructor(private readonly deps: { flows: FlowRegistry; runs: RunService; home: string }) {}
 
@@ -25,13 +26,13 @@ export class CliService {
   async user(cli: CliId, host = DEFAULT_HOST[cli]): Promise<string | null> {
     if (!(await which(cli))) return null
     if (cli === "gh") {
-      const r = await exec(["gh", "api", "--hostname", host, "user", "--jq", ".login"], {
+      const r = await agentExec(["gh", "api", "--hostname", host, "user", "--jq", ".login"], {
         env: this.env(),
         timeoutMs: 20_000,
       })
       return r.code === 0 ? r.stdout.trim() || null : null
     }
-    const r = await exec(["glab", "api", "--hostname", host, "user"], {
+    const r = await agentExec(["glab", "api", "--hostname", host, "user"], {
       env: this.env(),
       timeoutMs: 20_000,
     })
@@ -66,7 +67,7 @@ export class CliService {
       const user = await this.user(cli, host)
       if (!user) throw new Error(`${cli} finished, but is not signed in`)
       if (cli === "gh")
-        await exec(["gh", "auth", "setup-git", "--hostname", host], { env: this.env() })
+        await agentExec(["gh", "auth", "setup-git", "--hostname", host], { env: this.env() })
       return user
     }
     const argv =
@@ -116,7 +117,7 @@ export class CliService {
       cli === "gh"
         ? ["gh", "auth", "login", "--with-token", "-h", host, "--git-protocol", "ssh"]
         : ["glab", "auth", "login", "--stdin", "--hostname", host, "--git-protocol", "ssh"]
-    const r = await exec(argv, { env: this.env(), stdin: `${token}\n`, timeoutMs: 30_000 })
+    const r = await agentExec(argv, { env: this.env(), stdin: `${token}\n`, timeoutMs: 30_000 })
     if (r.code !== 0) throw new Error(`${cli} rejected the token`)
     const user = await this.user(cli, host)
     return {
