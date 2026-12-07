@@ -8,6 +8,17 @@ import type { Kv } from "../kv"
 
 const KEY = "onboarding"
 
+/**
+ * Timezone and language for the SOUL. The wizard suggests the browser's values and saves what
+ * the owner picks; the box's own timezone and English only fill in when nothing was picked.
+ */
+export function localeOf(state: Pick<OnboardingState, "timezone" | "language">) {
+  return {
+    timezone: state.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    language: state.language || "English",
+  }
+}
+
 export function defaultOnboarding(): OnboardingState {
   return {
     step: "ai",
@@ -15,12 +26,14 @@ export function defaultOnboarding(): OnboardingState {
     skipped: [],
     roles: [],
     about: "",
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-    language: "English",
+    // Empty until picked: the wizard fills in the browser's values (see localeOf).
+    timezone: "",
+    language: "",
     selection: { skills: [], mcps: [], clis: [] },
     firstTask: "",
     firstTaskAlternatives: [],
     suggestedSites: [],
+    applyRunId: null,
     finishedAt: null,
   }
 }

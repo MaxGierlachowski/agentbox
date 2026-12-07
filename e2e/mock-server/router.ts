@@ -204,7 +204,7 @@ export function createRouter(getState: () => MockState) {
     return [
       "# Who you are",
       `You are Hermes, ${name}'s assistant on their personal Agentbox (agentbox-demo).`,
-      `You work for ${name} only. Language: ${st.onboarding.language}. Timezone: ${st.onboarding.timezone}.`,
+      `You work for ${name} only. Language: ${st.onboarding.language || "English"}. Timezone: ${st.onboarding.timezone || "UTC"}.`,
       "",
       "# How you work",
       "- Be direct. Lead with the outcome. Short answers for short questions.",

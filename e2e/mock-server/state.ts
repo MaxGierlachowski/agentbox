@@ -87,12 +87,14 @@ export function createState(preset: Preset = "fresh"): MockState {
       skipped: onboarded ? ["accounts", "repos", "agents", "browser", "apply"] : [],
       roles: onboarded ? ["developer"] : [],
       about: "",
-      timezone: tz,
-      language: "English",
+      // Unset until the wizard saves the browser's values, like the real server.
+      timezone: onboarded ? tz : "",
+      language: onboarded ? "English" : "",
       selection: emptySelection(),
       firstTask: "",
       firstTaskAlternatives: [],
       suggestedSites: [],
+      applyRunId: null,
       finishedAt: onboarded ? new Date().toISOString() : null,
     },
     ai: {

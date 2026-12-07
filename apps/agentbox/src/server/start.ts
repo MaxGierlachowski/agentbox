@@ -17,7 +17,7 @@ import { HermesFiles } from "../hermes/config"
 import { Hermes } from "../hermes/hermes"
 import { Kv } from "../kv"
 import { log } from "../log"
-import { OnboardingService } from "../onboarding/service"
+import { localeOf, OnboardingService } from "../onboarding/service"
 import { PaseoConfig } from "../paseo/accounts"
 import { ProfileService } from "../profiles/service"
 import { RunService } from "../runs/service"
@@ -65,6 +65,7 @@ export async function startServer(config: Config, webRoot: string | null) {
   const soulValues = async (): Promise<SoulValues> => {
     const owner = auth.owner()
     const state = onboarding.get()
+    const locale = localeOf(state)
     const accounts = paseo.accounts()
     const cliStatus = await clis.status().catch(() => [])
     const identity = await git.identity().catch(() => null)
@@ -74,8 +75,8 @@ export async function startServer(config: Config, webRoot: string | null) {
     return {
       "agent.name": "Hermes",
       "user.name": owner?.name ?? "the owner",
-      "user.language": state.language,
-      "user.timezone": state.timezone,
+      "user.language": locale.language,
+      "user.timezone": locale.timezone,
       "user.about": state.about,
       "user.roles": state.roles.join(", "),
       "box.hostname": boxHostname(),
