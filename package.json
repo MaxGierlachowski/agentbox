@@ -18,6 +18,7 @@
     "format": "biome check --write .",
     "compile": "turbo compile",
     "boundaries": "depcruise apps packages --config .dependency-cruiser.cjs",
+    "verify": "bun scripts/verify.ts",
     "catalog:validate": "bun scripts/catalog-validate.ts",
     "prepare": "lefthook install || true"
   },
