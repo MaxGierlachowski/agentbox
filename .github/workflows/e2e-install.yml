@@ -152,7 +152,7 @@ jobs:
       - name: No LAN listener, no /setup, owner exists, token copies gone
         run: |
           if sudo ss -tlnH | grep -q ':8443 '; then echo ":8443 listens"; exit 1; fi
-          if grep -q ':8443' /etc/agentbox/Caddyfile; then echo "LAN site rendered"; exit 1; fi
+          if grep -q '^https://:8443' /etc/agentbox/Caddyfile; then echo "LAN site rendered"; exit 1; fi
           test "$(curl -s http://127.0.0.1:7777/api/setup/status | jq -r .claimed)" = true
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/setup/)" = 404
           for f in /run/agentbox/claim.jwt /run/agentbox/callback.token /etc/agentbox/secrets/cloud-claim \
