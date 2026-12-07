@@ -57,8 +57,10 @@ jobs:
         run: |
           cp -r /srv/rel/v$V bad && echo "0000  extra" >> bad/SHA256SUMS
           sudo mkdir -p /srv/bad && sudo cp -r bad /srv/bad/v$V
+          # Output to a file, not through tee: a pipe would report tee's status, not the installer's.
           if curl -fsSL file:///artifacts/install.sh | sudo AGENTBOX_BASE_URL=file:///srv/bad AGENTBOX_VERSION=$V \
-            AGENTBOX_TEST_RELEASE_KEY="$AGENTBOX_TEST_RELEASE_KEY" sh 2>&1 | tee bad.log; then exit 1; fi
+            AGENTBOX_TEST_RELEASE_KEY="$AGENTBOX_TEST_RELEASE_KEY" sh > bad.log 2>&1; then cat bad.log; exit 1; fi
+          cat bad.log
           grep -q "bad signature" bad.log
           if curl -fsSL file:///artifacts/install.sh | sudo AGENTBOX_VERSION=$V \
             AGENTBOX_TEST_RELEASE_KEY="$AGENTBOX_TEST_RELEASE_KEY" sh; then exit 1; fi
@@ -327,7 +329,8 @@ jobs:
           jq -e -s --arg v "$V.1" 'any(.[]; .version == $v and .healthy)' cloud/reports.jsonl
       - name: A broken release rolls back
         run: |
-          if $U --version $V.2 2>&1 | tee broken.log; then echo "the broken release was kept"; exit 1; fi
+          if $U --version $V.2 > broken.log 2>&1; then cat broken.log; echo "the broken release was kept"; exit 1; fi
+          cat broken.log
           grep -q "rolled back to $V.1" broken.log
           test "$(agentbox --version)" = "$V.1"
           test "$(sudo readlink /proc/$(systemctl show -p MainPID --value agentbox-config)/exe)" = "/opt/agentbox/releases/$V.1/agentbox"
@@ -337,7 +340,8 @@ jobs:
           sudo agentbox doctor
       - name: A replayed signature is refused, nothing changes
         run: |
-          if $U --version $V.3 2>&1 | tee replay.log; then exit 1; fi
+          if $U --version $V.3 > replay.log 2>&1; then cat replay.log; exit 1; fi
+          cat replay.log
           grep -q "signed for $V.2" replay.log
           test "$(agentbox --version)" = "$V.1"
           sudo agentbox update --auto off
@@ -386,12 +390,18 @@ jobs:
           docker exec -e AGENTBOX_TEST_RELEASE_KEY bake sh -c "AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_VERSION=$V \
             AGENTBOX_UP=0 sh /srv/rel/v$V/install.sh && agentbox up --bake" | tee bake.log
           grep -q "Baked: everything is installed" bake.log
-          # Nothing per box is left in the image.
-          docker exec bake sh -c 'test ! -s /etc/machine-id \
-            && test -z "$(ls -A /etc/agentbox /var/lib/agentbox/state /var/lib/agentbox/secrets /var/lib/agentbox/iroh)" \
-            && test ! -e /home/agentbox/.vnc/self.key && test ! -e /home/agentbox/.config/agentbox \
-            && test ! -e /var/lib/agentbox/first-run.txt && test -z "$(ls -A /var/lib/apt/lists)" \
-            && ! systemctl is-enabled agentbox.target'
+          # Nothing per box is left in the image; each leftover is named.
+          docker exec bake bash -c 'left=0
+            no() { if eval "$1"; then echo "left in the image: $2"; left=1; fi; }
+            no "test -s /etc/machine-id" "machine-id"
+            for d in /etc/agentbox /var/lib/agentbox/state /var/lib/agentbox/secrets /var/lib/agentbox/iroh /var/lib/apt/lists; do
+              no "test -n \"\$(ls -A $d)\"" "$d: $(ls -A $d | tr "\n" " ")"
+            done
+            no "test -e /home/agentbox/.vnc/self.key" "VNC key"
+            no "test -e /home/agentbox/.config/agentbox" "agent config"
+            no "test -e /var/lib/agentbox/first-run.txt" "first-run.txt"
+            no "systemctl is-enabled --quiet agentbox.target" "agentbox.target enabled"
+            exit $left'
           docker stop bake && docker commit bake agentbox-baked && docker rm bake
       - name: Two clones, each with the hosted first boot
         run: |
