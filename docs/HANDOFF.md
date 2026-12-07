@@ -1,9 +1,10 @@
 # Handoff: how to continue Agentbox
 
 Everything needed to pick up Agentbox on any machine, by a human or by an AI agent. Read this first,
-then `AGENTS.md` (code rules) and the pinned [Roadmap issue #28](https://github.com/MaxGierlachowski/agentbox/issues/28).
+then `AGENTS.md` (code rules), [docs/plan/cloud.md](plan/cloud.md) (the plan to the hosted MVP) and the
+pinned [Roadmap issue #28](https://github.com/MaxGierlachowski/agentbox/issues/28).
 
-Last updated: 2026-12-02 · Current release: **v0.1.0-rc.5** (pre-release)
+Last updated: 2026-12-07 · Current release: **v0.1.0-rc.5** (pre-release) · Cloud plan: [docs/plan/cloud.md](plan/cloud.md)
 
 ---
 
@@ -38,12 +39,15 @@ Last updated: 2026-12-02 · Current release: **v0.1.0-rc.5** (pre-release)
 
 | Repo | Role | Release |
 |---|---|---|
-| [agentbox](https://github.com/MaxGierlachowski/agentbox) | Installer, config UI, onboarding, catalog, iroh gateway, `agentbox connect` | v0.1.0-rc.4 |
+| [agentbox](https://github.com/MaxGierlachowski/agentbox) | Installer, config UI, onboarding, catalog, iroh gateway, `agentbox connect`, and (planned) the cloud control plane and `infra/` | v0.1.0-rc.5 |
 | [hermes-ui](https://github.com/MaxGierlachowski/hermes-ui) | Workspace UI (Kanban, chat, inbox + automations, PWA, desktop and phone app, iroh pairing). The box pins a `main` release | v0.4.0 |
-| [paseo-mcp](https://github.com/MaxGierlachowski/paseo-mcp) | MCP server: orchestrator agents start/steer Paseo agents | v0.5.0-rc.1 |
-| [paseo-multi-account](https://github.com/MaxGierlachowski/paseo-multi-account) | Paseo plugin: several Claude accounts | v1.1.0 |
-| [hermes-paseo-bridge](https://github.com/MaxGierlachowski/hermes-paseo-bridge) | Hermes plugin: Paseo agent events continue the Hermes session that started them | v0.1.0 |
-| [hermes-agent](https://github.com/MaxGierlachowski/hermes-agent) | Fork, reference only. Agentbox installs **pinned upstream** NousResearch Hermes (v0.23.3) | – |
+| [paseo-mcp](https://github.com/MaxGierlachowski/paseo-mcp) | MCP server: orchestrator agents start/steer Paseo agents | v0.8.1 |
+| [paseo-multi-account](https://github.com/MaxGierlachowski/paseo-multi-account) | Paseo plugin: several Claude accounts | v1.1.1 |
+| [hermes-paseo-bridge](https://github.com/MaxGierlachowski/hermes-paseo-bridge) | Hermes plugin: Paseo agent events continue the Hermes session that started them (one per profile) | v0.3.3 |
+| [hermes-agent](https://github.com/MaxGierlachowski/hermes-agent) | Fork, reference only. Agentbox installs **pinned upstream** NousResearch Hermes (v0.23.4) | – |
+
+The versions above are what the box installs (main of agentbox). Pins: `packages/providers/src/host/components.ts`
+(Paseo 0.19.1, Hermes, CLIs) and `apps/agentbox/src/host/artifacts.json` (`bun scripts/pin-artifacts.ts`).
 
 ## 3. Where the knowledge lives
 
@@ -101,19 +105,30 @@ Last updated: 2026-12-02 · Current release: **v0.1.0-rc.5** (pre-release)
   `--ignore-rules --max-turns 1 --source tool`, language-independent READY check). #33 and #35 are open.
 - Box scripts: `HERMES_UI_NOTIFY_TOKEN` / `HERMES_UI_NOTIFY_URL` in `$HERMES_HOME/.env` (kept if present).
 
+**Since rc.5 (2026-12-07, branch work, not released yet)**
+- The Mac bootstrap is gone (ADR 0013): one Linux install for self-host and hosted.
+- One version line: Paseo 0.19.1, Hermes v0.23.4 (commit checked at install), paseo-mcp 0.8.1,
+  paseo-multi-account 1.1.1, hermes-paseo-bridge 0.3.3, hermes-ui 0.4.0. paseo-mcp's Linux smoke test and
+  the multi-account plugin pass against a real Paseo 0.19.1 daemon. Named Hermes profiles now get the
+  paseo MCP server and their own bridge (`agentbox up` and on profile creation).
+- Security fixes from the audit (fail-closed firewall, rate limits on the real peer, multi-line secret
+  redaction, fsync'd writes, interrupted runs marked failed) and onboarding fixes (#33, #14, error states).
+- `bun run verify`: one command for agents and CI (`docs/agent-verify.md`).
+- Cloud: plan (`docs/plan/cloud.md`), ADRs 0014 to 0016, `infra/` (OpenTofu: AWS control plane, Hetzner
+  box firewall; `infra/check.sh` runs without any account).
+- Still open from the audit: #9 (agents share the uid with the secrets, an agent can take over the
+  owner), #5 (no release signatures). Both block a paid launch.
+- Companion follow-ups: hermes-ui's server pins `@getpaseo/client` 0.15.0 (daemon mode only; the box
+  uses paseo-mcp), three stale hermes-ui branches, Paseo 0.20 exists but paseo-mcp and
+  paseo-multi-account require `<0.20.0`.
+
 ## 5. Next steps
 
-Order: **v0.1.0** (VM test → signing → launch) → **Cloud plan** in parallel with **v0.2 hardening** →
-**Org & profiles** after a working cloud MVP. All items are issues in these milestones:
-
-- **v0.1.0:** #4 real-account VM test · #5 minisign · #6 promote releases · #7 soft launch (video,
-  posts, domain) · #8 Hermes model auth default
-- **v0.2 (v1.1):** #9–#19 (separate agent uid, per-agent account, webhooks, phone browser stream,
-  repo-setup agent, apply log on reload, uninstall, auto-update with rollback, backups, arm64 gate,
-  catalog pipeline)
-- **Cloud (SaaS):** #20 write the cloud plan first, then #21–#24 (signup/billing/trial, provisioning
-  with pre-claimed boxes, edge with per-box subdomains, own iroh relays)
-- **Org & profiles:** #25–#27
+Work packages B to D of [docs/plan/cloud.md](plan/cloud.md) §8, in that order: box ready to be hosted
+(#9, #8, shorter onboarding, #5/#6, cloud hooks, image bake, #16/#17), then the control plane
+(`apps/cloud`: skeleton, auth, Hetzner provider with a fake, Stripe trial, edge, panel, release
+pipeline), then launch (legal incl. the Claude Code terms question, ops, closed beta). The existing
+issues map onto it: v0.1.0 #4 to #8, v0.2 #9 to #19, Cloud #20 to #24, Org #25 to #27 (after the MVP).
 
 ## 6. How the work was done (repeat this for big steps, e.g. the cloud plan #20)
 
@@ -143,7 +158,8 @@ Order: **v0.1.0** (VM test → signing → launch) → **Cloud plan** in paralle
   release from GitHub, `fixture-home.py` makes the Hermes home large and foreign, `check.py` compares).
 - Apps ↔ box: `BOX=https://127.0.0.1:<port> APP_DIST=<hermes-ui>/desktop-app/dist-web E2E_PASSWORD=…
   EXPECT=<card title> bun e2e/vm/app-pairing.ts` (real iroh pairing of the app's web build).
-- Build/test: `bun install && bunx turbo typecheck lint test`.
+- Build/test: `bun install && bun run verify` (everything an agent can check without a VM; see
+  `docs/agent-verify.md`). `infra/check.sh` checks the OpenTofu code without cloud accounts.
 
 ## 8. Rules for anyone (or any agent) continuing
 
