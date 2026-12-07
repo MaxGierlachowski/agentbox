@@ -8,21 +8,24 @@ PartOf=agentbox.target
 Type=simple
 User=agentbox
 Group=agentbox
-WorkingDirectory=/home/agentbox
-Environment=HOME=/home/agentbox
+# The agents' home (/home/agentbox) belongs to agentbox-agent: the server works there through
+# `sudo -u agentbox-agent` (ADR 0018).
+WorkingDirectory=/var/lib/agentbox
+Environment=HOME=/var/lib/agentbox
 Environment=PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 Environment=DISABLE_AUTOUPDATER=1
 ExecStart=/usr/local/bin/agentbox serve
-# /run/agentbox holds the CLI token (0640, group agentbox: root and the service user can call the API).
+# /run/agentbox holds the CLI token (0640, group agentbox: root and the config server can call the API;
+# agents use their own scoped token).
 RuntimeDirectory=agentbox
 RuntimeDirectoryMode=0750
 RuntimeDirectoryPreserve=yes
 Restart=always
 RestartSec=2
 TimeoutStopSec=20
-# Needs sudo for the fixed `agentbox host apply` actions (apt installs, unit restarts), so no
-# NoNewPrivileges and no ProtectSystem: sudo children inherit this unit's mount namespace and a
-# read-only /usr would break apt.
+# Needs sudo for the fixed `agentbox host apply` actions (apt installs, unit restarts) and to act as
+# the agent user, so no NoNewPrivileges and no ProtectSystem: sudo children inherit this unit's
+# mount namespace and a read-only /usr would break apt.
 UMask=0027
 
 [Install]

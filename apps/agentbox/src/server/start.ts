@@ -4,6 +4,7 @@ import { dirname, join } from "node:path"
 import { openDb } from "@workspace/infra/db"
 import { SecretStore } from "@workspace/infra/secrets"
 import pkg from "../../package.json" with { type: "json" }
+import { agentFs, runAgentsAs } from "../agent"
 import { AiService } from "../ai/service"
 import { Auth, randomToken } from "../auth/auth"
 import { BrowserService } from "../browser/service"
@@ -39,6 +40,8 @@ const RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 
 export async function startServer(config: Config, webRoot: string | null) {
   const p = paths(config)
+  // Everything in the agents' home is done as the agent user (ADR 0018).
+  runAgentsAs(config.agentUser)
   await mkdir(dirname(p.db), { recursive: true, mode: 0o750 })
   await mkdir(config.runtimeDir, { recursive: true, mode: 0o750 })
 
@@ -54,7 +57,14 @@ export async function startServer(config: Config, webRoot: string | null) {
   const cliToken = randomToken()
   await writeFileAtomic(p.cliToken, cliToken, 0o640)
 
-  const auth = new Auth(db, config, cliToken)
+  // Agents get their own token, limited to AGENT_PROCEDURES; it lives in their home.
+  let agentToken: string | null = randomToken()
+  await agentFs.write(p.agentToken, agentToken, 0o600).catch((err) => {
+    log.warn({ err: (err as Error).message.slice(0, 200) }, "could not write the agent token")
+    agentToken = null
+  })
+
+  const auth = new Auth(db, config, cliToken, agentToken)
   // Housekeeping: runs this process can't finish anymore, then old history and expired credentials.
   const interrupted = runs.failInterrupted()
   if (interrupted) log.warn({ interrupted }, "marked runs interrupted by a restart as failed")

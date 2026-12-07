@@ -1,5 +1,6 @@
 # agentbox edge. Rendered by `agentbox up` to /etc/agentbox/Caddyfile. Do not edit.
-# Env (EnvironmentFile /etc/agentbox/env/caddy.env): AGENTBOX_PROXY_SECRET.
+# Env (EnvironmentFile /etc/agentbox/env/caddy.env): AGENTBOX_PROXY_SECRET (agentbox),
+# AGENTBOX_HERMES_UI_SECRET (Hermes UI runs as the agent user and must not hold agentbox's secret).
 #
 #   :8080  127.0.0.1    SSH tunnel and `agentbox connect` target          X-Agentbox-Via: local
 #   :8081  127.0.0.1    iroh ingress (only uid agentbox-edge may connect)  X-Agentbox-Via: iroh
@@ -55,6 +56,7 @@
 		reverse_proxy 127.0.0.1:6901
 	}
 	handle_path /hermes/* {
+		request_header X-Agentbox-Proxy-Secret {env.AGENTBOX_HERMES_UI_SECRET}
 		reverse_proxy 127.0.0.1:8787
 	}
 	# The config UI and API authenticate themselves (login, setup and pairing pages are public).

@@ -7,8 +7,8 @@ PartOf=agentbox.target
 
 [Service]
 Type=simple
-User=agentbox
-Group=agentbox
+User=agentbox-agent
+Group=agentbox-agent
 WorkingDirectory=/home/agentbox
 Environment=HOME=/home/agentbox
 Environment=HERMES_HOME=/home/agentbox/.hermes

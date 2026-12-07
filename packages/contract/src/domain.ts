@@ -53,7 +53,7 @@ export type ServiceStatus = z.infer<typeof ServiceStatus>
 export const Identity = z.object({
   login: z.string(),
   name: z.string().nullable(),
-  via: z.enum(["session", "device", "cli"]),
+  via: z.enum(["session", "device", "cli", "agent"]),
 })
 export type Identity = z.infer<typeof Identity>
 

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { type CloudConfig, parseCloudToml } from "@workspace/box-cloud"
+import { AGENT_USER } from "./agent"
 
 /** Public Hermes UI PWA used in phone pairing links (static, data-free). Configurable. */
 export const DEFAULT_PWA_URL = "https://maxgierlachowski.github.io/hermes-ui/app"
@@ -13,8 +14,10 @@ export interface Config {
   runtimeDir: string
   /** /etc/agentbox: config.toml, env files, TLS material. */
   etcDir: string
-  /** Home of the service user: HERMES_HOME, PASEO_HOME, repos, CLI credentials. */
+  /** Home of the agent user: HERMES_HOME, PASEO_HOME, repos, CLI credentials. */
   home: string
+  /** Agents run as this user; the server reaches their home through sudo. Null: same user (dev). */
+  agentUser: string | null
   /** Local API listener (127.0.0.1 only). Caddy and the CLI talk to it. */
   port: number
   listen: "lan" | "local"
@@ -64,6 +67,7 @@ export function loadConfig(mode: Config["mode"], overrides: Partial<Config> = {}
     runtimeDir: process.env.AGENTBOX_RUNTIME_DIR ?? (dev ? join(devRoot, "run") : "/run/agentbox"),
     etcDir,
     home: process.env.AGENTBOX_HOME ?? (dev ? join(devRoot, "home") : "/home/agentbox"),
+    agentUser: dev ? null : process.env.AGENTBOX_AGENT_USER || AGENT_USER,
     port: Number(process.env.AGENTBOX_PORT ?? 7777),
     listen: file.listen ?? "local",
     lanUrl: file.lan_url ?? null,
@@ -81,6 +85,8 @@ export const paths = (c: Config) => ({
   db: join(c.dataDir, "state", "agentbox.db"),
   secrets: join(c.dataDir, "secrets"),
   cliToken: join(c.runtimeDir, "cli.token"),
+  /** Scoped token for `agentbox api` run by agents (agent-owned, in their home). */
+  agentToken: join(c.home, ".config", "agentbox", "agent.token"),
   /** Shared with Caddy and Hermes UI through their env files; proves a request came via Caddy. */
   proxySecret: join(c.etcDir, "proxy-secret"),
   irohDir: join(c.dataDir, "iroh"),

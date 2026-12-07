@@ -25,7 +25,7 @@ declare -A CFT_SHA256=(
   [arm64]=f811b64a50cbc73f94fda7b3f3b3bf62be5d9409b3207e6ead9b61e6706afffe
 )
 
-AB_USER=agentbox
+AB_USER=agentbox-agent
 PROFILE_DIR=/var/lib/agentbox/chrome-profile
 
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }

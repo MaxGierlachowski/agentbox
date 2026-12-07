@@ -2,7 +2,8 @@
 //
 //   items/*.yaml     CatalogItemsFile (zod), unique ids, resolvable requires/auth.from, env usage
 //   bundles/*.yaml   Bundle (zod), file name = id, every referenced id exists with the right kind
-//   skills/*/        agentskills frontmatter, one catalog item per skill, known API procedures
+//   skills/*/        agentskills frontmatter, one catalog item per skill, API procedures agents
+//                    may call (AGENT_PROCEDURES: skills run as the agent user, ADR 0018)
 //   soul/*.md        required templates, placeholders from SoulPlaceholder and documented
 //
 // `bun scripts/catalog-validate.ts [--hermes-repo <path>]` (exit 1 on errors). With
@@ -21,9 +22,8 @@ import {
   SoulPlaceholder,
   SoulRole,
 } from "../packages/contract/src/catalog"
-import { contract } from "../packages/contract/src/contract"
+import { AGENT_PROCEDURES, contract } from "../packages/contract/src/contract"
 
-/** Procedures the agentbox skills may call through `agentbox api <procedure>`. */
 /** Every `group.procedure` of the agentbox API contract (what `agentbox api` accepts). */
 export const AGENTBOX_API_PROCEDURES: string[] = Object.entries(contract).flatMap(
   ([group, procs]) => Object.keys(procs as Record<string, unknown>).map((p) => `${group}.${p}`),
@@ -236,14 +236,20 @@ export async function validateCatalog(
       errors.push(`${rel}: description is longer than 1024 characters`)
     }
     if (!split.body.trim()) errors.push(`${rel}: no instructions after the frontmatter`)
+    const check = (proc: string) => {
+      if (!known.has(proc)) errors.push(`${rel}: unknown procedure ${proc}`)
+      else if (!AGENT_PROCEDURES.has(proc))
+        errors.push(`${rel}: ${proc} is not available to agents (AGENT_PROCEDURES)`)
+    }
     for (const m of split.body.matchAll(/agentbox api ([A-Za-z.]+)/g)) {
       const proc = (m[1] ?? "").replace(/\.$/, "")
-      if (!known.has(proc) && proc !== "<procedure>")
-        errors.push(`${rel}: unknown procedure ${proc}`)
+      if (proc !== "<procedure>") check(proc)
     }
-    for (const m of split.body.matchAll(/`([a-z]+\.[A-Za-z]+) (\{[^`]*\})`/g)) {
-      if (!known.has(m[1] ?? "")) errors.push(`${rel}: unknown procedure ${m[1]}`)
-    }
+    for (const m of split.body.matchAll(/`([a-z]+\.[A-Za-z]+) (\{[^`]*\})`/g)) check(m[1] ?? "")
+    // Bare mentions (`devices.pairStart`) of real procedures count too; other dotted names
+    // (`auth.type`, item fields) do not.
+    for (const m of split.body.matchAll(/`([a-z]+\.[A-Za-z]+)`/g))
+      if (known.has(m[1] ?? "")) check(m[1] ?? "")
     const item = byId.get(`skill.${dir}`)
     if (!item || !("skill" in item.install) || item.install.skill.source !== "agentbox") {
       errors.push(`${rel}: needs a catalog item skill.${dir} with install.skill.source agentbox`)

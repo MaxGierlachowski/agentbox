@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spike S6: install KasmVNC 1.5.2 + openbox for user `agentbox` (uid 10001) on Ubuntu 24.04
+# Spike S6: install KasmVNC 1.5.2 + openbox for the agent user `agentbox-agent` on Ubuntu 24.04
 # (x64 + arm64) and pre-seed everything the Perl wrapper would otherwise ask interactively.
 # Idempotent: safe to re-run. Must run as root. Does not start the unit (see --start).
 set -euo pipefail
@@ -12,8 +12,7 @@ declare -A KASMVNC_SHA256=(
   [amd64]=89a5d1fbe9e032b122202be158a2b25f15c97e0a5b8dcf92a5e6835c7b7b2acd
   [arm64]=4d680f3d1eb77fb155ae67af7f9fa25d7fbd38a7f69ae146784c7f738e2eed1a
 )
-AB_USER=agentbox
-AB_UID=10001
+AB_USER=agentbox-agent
 AB_HOME=/home/agentbox
 WS_PORT=6901
 
@@ -28,9 +27,7 @@ if [ -n "$_missing" ]; then apt-get -o DPkg::Lock::Timeout=600 update -qq; DEBIA
 export DEBIAN_FRONTEND=noninteractive
 
 # 1. service user
-if ! getent passwd "$AB_USER" >/dev/null; then
-  useradd --uid "$AB_UID" --create-home --home-dir "$AB_HOME" --shell /bin/bash --user-group "$AB_USER"
-fi
+getent passwd "$AB_USER" >/dev/null || { echo "user $AB_USER missing (base.sh creates it)" >&2; exit 1; }
 
 # 2. package (skip download when the pinned version is already installed)
 installed="$(dpkg-query -W -f='${Version}' kasmvncserver 2>/dev/null || true)"

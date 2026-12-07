@@ -60,6 +60,8 @@ export class Auth {
     private readonly db: Db,
     private readonly config: Config,
     private readonly cliToken: string,
+    /** Scoped token of the agents (`agentbox api` as the agent user); see AGENT_PROCEDURES. */
+    private readonly agentToken: string | null = null,
   ) {}
 
   owner() {
@@ -76,6 +78,8 @@ export class Auth {
       const bearer = headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1]
       if (bearer && safeEqual(bearer, this.cliToken))
         return { login: "cli", name: null, via: "cli" }
+      if (bearer && this.agentToken && safeEqual(bearer, this.agentToken))
+        return { login: "agent", name: null, via: "agent" }
     }
     if (via === "iroh") {
       // Over iroh only the paired device counts, never a cookie. The cloud edge is no user

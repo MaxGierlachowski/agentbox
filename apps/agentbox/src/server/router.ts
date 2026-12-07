@@ -1,5 +1,5 @@
 import { implement, ORPCError, withEventMeta } from "@orpc/server"
-import { contract, type Identity } from "@workspace/contract"
+import { AGENT_PROCEDURES, contract, type Identity } from "@workspace/contract"
 import type { Via } from "../auth/auth"
 import type { Services } from "../services"
 
@@ -10,8 +10,11 @@ export interface RpcContext {
 
 const os = implement(contract).$context<RpcContext>()
 
-const authed = os.middleware(({ context, next }) => {
+const authed = os.middleware(({ context, path, next }) => {
   if (!context.identity) throw new ORPCError("UNAUTHORIZED")
+  // The agents' token reaches only AGENT_PROCEDURES (ADR 0018).
+  if (context.identity.via === "agent" && !AGENT_PROCEDURES.has(path.join(".")))
+    throw new ORPCError("FORBIDDEN", { message: "Not available to agents; ask the owner." })
   return next({ context: { identity: context.identity } })
 })
 

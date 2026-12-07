@@ -1,9 +1,8 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs"
-import { mkdir, writeFile } from "node:fs/promises"
 import { hostname } from "node:os"
 import { join } from "node:path"
 import type { RemoteRepo, SshStatus } from "@workspace/contract"
-import { exec, execOk } from "../exec"
+import { agentExec, agentExecOk, agentFs, agentRunSync } from "../agent"
+import { exec } from "../exec"
 import type { Kv } from "../kv"
 import type { RunService } from "../runs/service"
 import type { CliService } from "./clis"
@@ -50,27 +49,29 @@ export class GitService {
 
   async identity() {
     const name = (
-      await exec(["git", "config", "--global", "user.name"], { env: this.env() })
+      await agentExec(["git", "config", "--global", "user.name"], { env: this.env() })
     ).stdout.trim()
     const email = (
-      await exec(["git", "config", "--global", "user.email"], { env: this.env() })
+      await agentExec(["git", "config", "--global", "user.email"], { env: this.env() })
     ).stdout.trim()
     return name && email ? { name, email } : null
   }
 
   async setIdentity(id: { name: string; email: string }) {
-    await execOk(["git", "config", "--global", "user.name", id.name], { env: this.env() })
-    await execOk(["git", "config", "--global", "user.email", id.email], { env: this.env() })
-    await execOk(["git", "config", "--global", "init.defaultBranch", "main"], { env: this.env() })
+    const git = (args: string[]) =>
+      agentExecOk(["git", "config", "--global", ...args], { env: this.env() })
+    await git(["user.name", id.name])
+    await git(["user.email", id.email])
+    await git(["init.defaultBranch", "main"])
     return id
   }
 
   async sshStatus(): Promise<SshStatus> {
     const pubPath = `${this.keyPath}.pub`
-    const publicKey = existsSync(pubPath) ? readFileSync(pubPath, "utf8").trim() : null
+    const publicKey = agentFs.read(pubPath)?.trim() || null
     let fingerprint: string | null = null
     if (publicKey) {
-      const r = await exec(["ssh-keygen", "-lf", pubPath])
+      const r = await exec(["ssh-keygen", "-lf", "-"], { stdin: `${publicKey}\n` })
       fingerprint = r.stdout.split(" ")[1] ?? null
     }
     const registered = this.deps.kv.get<Record<GitHost, boolean>>("ssh.registered") ?? {
@@ -81,9 +82,9 @@ export class GitService {
   }
 
   async sshGenerate() {
-    await mkdir(this.sshDir, { recursive: true, mode: 0o700 })
-    if (!existsSync(this.keyPath)) {
-      await execOk([
+    await agentFs.mkdir(this.sshDir)
+    if (!agentFs.exists(this.keyPath)) {
+      await agentExecOk([
         "ssh-keygen",
         "-t",
         "ed25519",
@@ -97,13 +98,11 @@ export class GitService {
     }
     // First connection to a new host must not prompt (agents run unattended).
     const config = join(this.sshDir, "config")
-    if (!existsSync(config))
-      await writeFile(
+    if (!agentFs.exists(config))
+      await agentFs.write(
         config,
         "Host *\n  StrictHostKeyChecking accept-new\n  IdentityFile ~/.ssh/id_ed25519\n",
-        {
-          mode: 0o600,
-        },
+        0o600,
       )
     return this.sshStatus()
   }
@@ -117,7 +116,7 @@ export class GitService {
       host === "github.com"
         ? ["gh", "ssh-key", "add", pub, "--title", title, "--type", "authentication"]
         : ["glab", "ssh-key", "add", pub, "--title", title]
-    const r = await exec(argv, { env: this.env(), timeoutMs: 30_000 })
+    const r = await agentExec(argv, { env: this.env(), timeoutMs: 30_000 })
     // "already exists" counts as registered.
     if (r.code !== 0 && !/already|exists|taken/i.test(r.stdout + r.stderr))
       throw new Error(`Could not add the key: ${(r.stderr || r.stdout).trim().slice(0, 300)}`)
@@ -125,13 +124,16 @@ export class GitService {
     return this.sshStatus()
   }
 
-  private cloned(host: string, fullName: string) {
-    return existsSync(join(this.deps.work, host, fullName, ".git"))
+  /** Tells whether host/fullName is cloned; one listing per call of listRemote. */
+  private clonedCheck() {
+    const local = new Set(this.listLocal().map((r) => r.path))
+    return (host: string, fullName: string) => local.has(join(this.deps.work, host, fullName))
   }
 
   async listRemote(host: GitHost): Promise<RemoteRepo[]> {
+    const cloned = this.clonedCheck()
     if (host === "github.com") {
-      const r = await execOk(
+      const r = await agentExecOk(
         [
           "gh",
           "api",
@@ -160,10 +162,10 @@ export class GitService {
         description: x.description,
         pushedAt: x.pushed_at,
         private: x.private,
-        cloned: this.cloned(host, x.full_name),
+        cloned: cloned(host, x.full_name),
       }))
     }
-    const r = await execOk(
+    const r = await agentExecOk(
       ["glab", "api", "projects?membership=true&order_by=last_activity_at&per_page=100"],
       { env: this.env(), timeoutMs: 60_000 },
     )
@@ -181,25 +183,18 @@ export class GitService {
       description: x.description,
       pushedAt: x.last_activity_at,
       private: x.visibility !== "public",
-      cloned: this.cloned(host, x.path_with_namespace),
+      cloned: cloned(host, x.path_with_namespace),
     }))
   }
 
+  /** Repositories under ~/work/<host>/<owner>/<repo> (one `find` as the agent, up to 5 levels). */
   listLocal() {
-    const out: { path: string; fullName: string; host: string }[] = []
-    if (!existsSync(this.deps.work)) return out
-    const walk = (dir: string, depth: number) => {
-      if (existsSync(join(dir, ".git"))) {
-        const rel = dir.slice(this.deps.work.length + 1).split("/")
-        out.push({ path: dir, host: rel[0] ?? "", fullName: rel.slice(1).join("/") })
-        return
-      }
-      if (depth > 4) return
-      for (const e of readdirSync(dir, { withFileTypes: true }))
-        if (e.isDirectory() && !e.name.startsWith(".")) walk(join(dir, e.name), depth + 1)
-    }
-    walk(this.deps.work, 0)
-    return out
+    const w = this.deps.work
+    const found = agentRunSync(
+      // biome-ignore format: one find expression
+      ["find", w, "-mindepth", "1", "-maxdepth", "6", "-name", ".git", "-print", "-prune", "-o", "-name", ".*", "-prune"],
+    )
+    return repoRoots(w, found.stdout)
   }
 
   clone(urls: string[], actor: string) {
@@ -214,17 +209,17 @@ export class GitService {
           if (!target) continue
           const dir = join(this.deps.work, target.host, target.fullName)
           await ctx.step(target.fullName, async () => {
-            if (existsSync(join(dir, ".git"))) {
+            if (agentFs.exists(join(dir, ".git"))) {
               ctx.log("already cloned, fetching\n")
-              await execOk(["git", "-C", dir, "fetch", "--all", "--prune"], {
+              await agentExecOk(["git", "-C", dir, "fetch", "--all", "--prune"], {
                 env: this.env(),
                 signal: ctx.signal,
                 onLine: (l, s) => ctx.log(`${l}\n`, s),
               })
               return
             }
-            await mkdir(join(dir, ".."), { recursive: true })
-            await execOk(["git", "clone", "--progress", url, dir], {
+            await agentFs.mkdir(join(dir, ".."))
+            await agentExecOk(["git", "clone", "--progress", url, dir], {
               env: { ...this.env(), GIT_TERMINAL_PROMPT: "0" },
               signal: ctx.signal,
               timeoutMs: 30 * 60_000,
@@ -235,4 +230,25 @@ export class GitService {
       },
     )
   }
+}
+
+/**
+ * Repo roots from the `.git` entries `find` printed: the outermost per path (nested repos,
+ * submodules and vendored checkouts belong to it), as <host>/<owner/…/repo> below `work`.
+ */
+export function repoRoots(work: string, found: string) {
+  const dirs = [
+    ...new Set(
+      found
+        .split("\n")
+        .filter((p) => p.endsWith("/.git") && p.startsWith(`${work}/`))
+        .map((p) => p.slice(0, -"/.git".length)),
+    ),
+  ].sort()
+  const roots: string[] = []
+  for (const d of dirs) if (!roots.some((r) => d.startsWith(`${r}/`))) roots.push(d)
+  return roots.map((path) => {
+    const rel = path.slice(work.length + 1).split("/")
+    return { path, host: rel[0] ?? "", fullName: rel.slice(1).join("/") }
+  })
 }

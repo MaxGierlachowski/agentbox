@@ -7,16 +7,24 @@ import { type Config, paths } from "../config"
 
 export type ApiClient = ContractRouterClient<Contract>
 
-/** Client for the local API, authenticated with the CLI token (root and the agentbox user). */
+/**
+ * Client for the local API: the CLI token for root and the agentbox user, else the agents' scoped
+ * token (the agent user, ADR 0018).
+ */
 export function apiClient(config: Config): ApiClient {
-  let token: string
-  try {
-    token = readFileSync(paths(config).cliToken, "utf8").trim()
-  } catch {
-    throw new Error(
-      `Cannot read ${paths(config).cliToken}. Is agentbox running (systemctl status agentbox-config) and are you root or the agentbox user?`,
-    )
+  const p = paths(config)
+  const read = (file: string) => {
+    try {
+      return readFileSync(file, "utf8").trim() || null
+    } catch {
+      return null
+    }
   }
+  const token = read(p.cliToken) ?? read(p.agentToken)
+  if (!token)
+    throw new Error(
+      `Cannot read ${p.cliToken} or ${p.agentToken}. Is agentbox running (systemctl status agentbox-config)?`,
+    )
   const link = new RPCLink({
     url: `http://127.0.0.1:${config.port}/api/rpc`,
     headers: { authorization: `Bearer ${token}` },

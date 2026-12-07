@@ -2,7 +2,7 @@
 # install-paseo.sh — pinned Paseo CLI/daemon for agentbox (spike S3).
 #
 # Usage (as root):  install-paseo.sh [VERSION] [USER] [PASEO_HOME]
-#   defaults: 0.19.1 agentbox /home/<USER>/.paseo
+#   defaults: 0.19.1 agentbox-agent /home/agentbox/.paseo
 # Needs install-node.sh first (/usr/local/bin/node, npm).
 # Result: /opt/agentbox/vendor/paseo/<VERSION>/ (npm global prefix, root-owned),
 #         wrapper /usr/local/bin/paseo, and $PASEO_HOME/config.json with the agentbox daemon
@@ -12,15 +12,15 @@
 set -euo pipefail
 
 VERSION="${1:-0.19.1}"
-SVC_USER="${2:-agentbox}"
-PASEO_HOME="${3:-/home/${SVC_USER}/.paseo}"
+SVC_USER="${2:-agentbox-agent}"
+PASEO_HOME="${3:-/home/agentbox/.paseo}"
 PREFIX="/opt/agentbox/vendor/paseo/$VERSION"
 
 log() { printf '[install-paseo] %s\n' "$*"; }
 die() { printf '[install-paseo] ERROR: %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || die "run as root"
 command -v node >/dev/null && command -v npm >/dev/null || die "node/npm missing (run install-node.sh)"
-id "$SVC_USER" >/dev/null 2>&1 || useradd --uid "${AGENTBOX_UID:-10001}" --create-home --shell /bin/bash "$SVC_USER"
+id "$SVC_USER" >/dev/null 2>&1 || die "user $SVC_USER missing (base.sh creates it)"
 SVC_GROUP="$(id -gn "$SVC_USER")"
 SVC_HOME="$(getent passwd "$SVC_USER" | cut -d: -f6)"
 

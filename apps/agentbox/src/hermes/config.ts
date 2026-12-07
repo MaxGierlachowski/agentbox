@@ -1,13 +1,12 @@
-import { existsSync, readFileSync } from "node:fs"
-import { mkdir } from "node:fs/promises"
-import { dirname, join } from "node:path"
-import { writeFileAtomic } from "@workspace/infra/fs"
+import { join } from "node:path"
 import { parseDocument } from "yaml"
+import { agentFs } from "../agent"
 
 /**
  * Direct edits of Hermes' config.yaml and .env for things the CLI can't express without
  * putting secrets in argv (MCP headers/env). Comments and unknown keys survive.
- * Hermes resolves `${NAME}` in config.yaml from HERMES_HOME/.env.
+ * Hermes resolves `${NAME}` in config.yaml from HERMES_HOME/.env. Files are read and written as
+ * the agent user (they live in its home).
  */
 export class HermesFiles {
   constructor(readonly home: string) {}
@@ -21,19 +20,16 @@ export class HermesFiles {
   }
 
   async updateConfig(fn: (doc: ReturnType<typeof parseDocument>) => void) {
-    const text = existsSync(this.configPath) ? readFileSync(this.configPath, "utf8") : ""
+    const text = agentFs.read(this.configPath) ?? ""
     const doc = parseDocument(text.trim() ? text : "{}\n")
     fn(doc)
-    await mkdir(dirname(this.configPath), { recursive: true })
-    await writeFileAtomic(this.configPath, doc.toString(), 0o600)
+    await agentFs.write(this.configPath, doc.toString(), 0o600)
   }
 
   readConfig(): Record<string, unknown> {
-    if (!existsSync(this.configPath)) return {}
-    return (parseDocument(readFileSync(this.configPath, "utf8")).toJS() ?? {}) as Record<
-      string,
-      unknown
-    >
+    const text = agentFs.read(this.configPath)
+    if (text === null) return {}
+    return (parseDocument(text).toJS() ?? {}) as Record<string, unknown>
   }
 
   mcpServers(): Record<string, Record<string, unknown>> {
@@ -52,8 +48,7 @@ export class HermesFiles {
 
   /** One value from .env (unquoted), or null. */
   env(key: string): string | null {
-    if (!existsSync(this.envPath)) return null
-    for (const line of readFileSync(this.envPath, "utf8").split("\n")) {
+    for (const line of (agentFs.read(this.envPath) ?? "").split("\n")) {
       const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/)
       if (m?.[1] !== key) continue
       const raw = (m[2] ?? "").trim()
@@ -64,7 +59,8 @@ export class HermesFiles {
 
   /** Sets KEY=value lines in .env (0600), keeping everything else; null removes the key. */
   async setEnv(values: Record<string, string | null>) {
-    const lines = existsSync(this.envPath) ? readFileSync(this.envPath, "utf8").split("\n") : []
+    const text = agentFs.read(this.envPath)
+    const lines = text === null ? [] : text.split("\n")
     const keys = new Set(Object.keys(values))
     const kept = lines.filter((l) => {
       const k = l.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/)?.[1]
@@ -72,8 +68,7 @@ export class HermesFiles {
     })
     while (kept.length && kept.at(-1) === "") kept.pop()
     for (const [k, v] of Object.entries(values)) if (v !== null) kept.push(`${k}=${quoteEnv(v)}`)
-    await mkdir(dirname(this.envPath), { recursive: true })
-    await writeFileAtomic(this.envPath, `${kept.join("\n")}\n`, 0o600)
+    await agentFs.write(this.envPath, `${kept.join("\n")}\n`, 0o600)
   }
 }
 
