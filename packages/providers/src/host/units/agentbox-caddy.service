@@ -24,6 +24,9 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 ReadWritePaths=/var/lib/agentbox/caddy
+# Memory (ADR 0022): percent of RAM, sized for 8 GB; override with `systemctl edit`.
+MemoryHigh=2%
+MemoryMax=4%
 
 [Install]
 WantedBy=agentbox.target

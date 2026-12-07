@@ -46,6 +46,7 @@ program
   .option("--skip-install", "only render config and restart services")
   .option("--claim-token <file>", "hosted box: file with the claim token (deleted after use)")
   .option("--trusted-device <endpoint>", "hosted box: the cloud edge's iroh endpoint id")
+  .option("--bake", "image build: install everything, no box identity, scrub for a snapshot")
   .action(async (opts) => {
     const { up } = await import("./host/up")
     await up({
@@ -53,6 +54,7 @@ program
       skipInstall: Boolean(opts.skipInstall),
       claimToken: opts.claimToken,
       trustedDevice: opts.trustedDevice,
+      bake: Boolean(opts.bake),
     }).catch(fail)
   })
 

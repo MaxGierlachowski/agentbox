@@ -309,3 +309,27 @@ Without a signed release at hand, the `update` job of `.github/workflows/e2e-ins
 to build three local releases signed with a throwaway key (current, next, broken) and point the box
 at them: `sudo AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_TEST_RELEASE_KEY=<public key> agentbox
 update` (the test key works only with a `file://` base URL).
+
+## 16. Bake an image (hosted boxes)
+
+On a fresh Ubuntu 24.04 server (the same type the boxes use, e.g. Hetzner with 8 GB):
+
+```sh
+curl -fsSL https://maxgierlachowski.github.io/agentbox/install.sh | sudo sh
+sudo agentbox up --bake
+sudo poweroff                       # then take the snapshot in the provider's console
+```
+
+Expected: every install step `done`, then `Scrub for the image … done` and `Baked: everything is
+installed and no box identity is left`. Before powering off you can check: `/etc/machine-id` is
+empty, `/etc/agentbox` and `/var/lib/agentbox/{state,secrets,iroh}` are empty, no
+`/etc/ssh/ssh_host_*` (with cloud-init), `systemctl is-enabled agentbox.target` says it is not
+enabled. Do not reboot the server: create boxes from the snapshot instead.
+
+Two servers from the snapshot, each with the hosted first boot from §13 (`agentbox up --claim-token
+… --trusted-device …`): both reach `9/9 services healthy` and differ in `/etc/machine-id`, the
+endpoint id (Devices → Pair), `sudo sha256sum /etc/agentbox/secrets/* /var/lib/agentbox/iroh/gateway.key`
+and their SSH host key fingerprints. CI does the same with containers (`bake` job).
+
+Memory limits (every box): `systemctl show agentbox-paseo -p MemoryHigh -p MemoryMax` shows 40% and
+50% of the RAM in bytes; `swapon --show` lists `/agentbox.swap` on a machine that had no swap.

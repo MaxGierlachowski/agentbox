@@ -13,6 +13,8 @@ import kasmvnc from "./host/scripts/kasmvnc.sh" with { type: "text" }
 import node from "./host/scripts/node.sh" with { type: "text" }
 import openUrl from "./host/scripts/open-url.sh" with { type: "text" }
 import paseo from "./host/scripts/paseo.sh" with { type: "text" }
+import scrub from "./host/scripts/scrub.sh" with { type: "text" }
+import swap from "./host/scripts/swap.sh" with { type: "text" }
 import tarball from "./host/scripts/tarball.sh" with { type: "text" }
 import target from "./host/units/agentbox.target" with { type: "text" }
 import caddyUnit from "./host/units/agentbox-caddy.service" with { type: "text" }
@@ -45,6 +47,8 @@ export const SCRIPTS = {
   tarball,
   firewall,
   cli,
+  swap,
+  scrub,
 }
 
 /** Helper files installed to /usr/local/lib/agentbox. */

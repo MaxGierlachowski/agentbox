@@ -41,6 +41,12 @@ Changes since rc.5:
   not within three minutes, it puts the previous binary and a copy of the database back and runs
   `up` again. `agentbox update --auto on` does this every night (on by default for hosted boxes);
   `--check` only looks. Updates need a signed release, so they start with the first one.
+- **Memory limits and swap (ADR 0022):** every service has a memory ceiling sized for an 8 GB box
+  (Paseo and its agents at most half the RAM, Hermes and Chrome a quarter each, …), so one runaway
+  agent or tab no longer takes the whole box down. A machine without swap gets a swap file (half the
+  RAM, at most 4 GB) if the disk has room.
+- **Image bake (ADR 0022):** `agentbox up --bake` installs everything without making any identity and
+  scrubs the machine for a snapshot; each server made from it makes its own on the first `up`.
 - **For contributors:** `bun run verify` checks everything that needs no VM (docs/agent-verify.md);
   `infra/` holds the OpenTofu code for the hosted offer (docs/plan/cloud.md).
 

@@ -27,6 +27,11 @@ KillMode=mixed
 TimeoutStopSec=30
 Restart=always
 RestartSec=2
+# Memory (ADR 0022): percent of RAM, sized for 8 GB; override with `systemctl edit`.
+MemoryHigh=20%
+MemoryMax=25%
+# An OOM kill of one child (an agent, a tab, an installer) leaves the service running.
+OOMPolicy=continue
 
 [Install]
 WantedBy=agentbox.target

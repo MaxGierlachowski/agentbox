@@ -37,6 +37,9 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 RestrictNamespaces=true
 LockPersonality=true
 MemoryDenyWriteExecute=true
+# Memory (ADR 0022): percent of RAM, sized for 8 GB; override with `systemctl edit`.
+MemoryHigh=2%
+MemoryMax=4%
 
 [Install]
 WantedBy=agentbox.target

@@ -18,6 +18,9 @@ Restart=always
 RestartSec=2
 KillMode=control-group
 TimeoutStopSec=15
+# Memory (ADR 0022): percent of RAM, sized for 8 GB; override with `systemctl edit`.
+MemoryHigh=4%
+MemoryMax=6%
 
 [Install]
 WantedBy=agentbox.target
