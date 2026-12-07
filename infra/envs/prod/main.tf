@@ -43,6 +43,11 @@ variable "github_client_id" {
   default = ""
 }
 
+variable "agentbox_release" {
+  type    = string
+  default = ""
+}
+
 variable "stripe_price_standard" {
   type    = string
   default = ""
@@ -81,6 +86,7 @@ module "stack" {
   github_client_id      = var.github_client_id
   edge_endpoint_id      = var.edge_endpoint_id
   stripe_price_standard = var.stripe_price_standard
+  agentbox_release      = var.agentbox_release
   db_instance_class     = "db.t4g.small"
   deletion_protection   = true
   providers = {

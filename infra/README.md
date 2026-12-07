@@ -41,6 +41,19 @@ the Hetzner API and labels them `agentbox-role=box`, which attaches the shared f
 5. Push the first `apps/cloud` image to the ECR repository, then apply again with
    `-var image_tag=<tag> -var 'desired_count={api=1,worker=1,edge=1}'`.
 
+## Deploys from GitHub
+
+After the first apply, `.github/workflows/cloud-deploy.yml` takes over: every push to `main` that
+touches the cloud builds the arm64 image, pushes it to ECR and applies staging with that tag; prod
+runs only by hand (`workflow_dispatch`, environment `prod`, which should require a reviewer).
+`.github/workflows/box-image.yml` bakes the Hetzner snapshot for each published release.
+
+Both stay off until the repository variable `CLOUD_DEPLOY_ENABLED` is `true`. Per GitHub
+environment (`staging`, `prod`): variables `AWS_DEPLOY_ROLE_ARN` (`deploy_role_arn` from bootstrap),
+`TF_STATE_BUCKET`, `DOMAIN`, and the plain inputs from step 4 (`GITHUB_CLIENT_ID`,
+`EDGE_ENDPOINT_ID`, `STRIPE_PRICE_STANDARD`, `ALARM_EMAIL`); secret `HCLOUD_TOKEN`. Once a snapshot
+for a release exists, set `AGENTBOX_RELEASE` to that version and new boxes boot from it.
+
 ## Checks without an account
 
 ```sh

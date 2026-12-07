@@ -1,0 +1,42 @@
+# Bakes the Hetzner snapshot new boxes start from, once per agentbox release: a server installs the
+# release, `agentbox up --bake` scrubs every per-box identity and powers it off, the disk becomes a
+# snapshot labelled agentbox-role=image, agentbox-release=<version>. The worker picks it up for the
+# release in AGENTBOX_RELEASE (apps/cloud/src/bake.ts, boxes/provision.ts).
+# Inactive until CLOUD_DEPLOY_ENABLED=true; needs the environment secret HCLOUD_TOKEN.
+name: Box image
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version without the v, e.g. 0.1.0
+        required: true
+      environment:
+        type: choice
+        options: [staging, prod]
+        default: staging
+
+permissions:
+  contents: read
+
+jobs:
+  bake:
+    if: vars.CLOUD_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: ${{ inputs.environment || 'staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Bake
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          VERSION: ${{ inputs.version || github.event.release.tag_name }}
+        run: |
+          image=$(bun apps/cloud/src/main.ts bake --version "${VERSION#v}")
+          echo "::notice::snapshot $image for ${VERSION#v}; set AGENTBOX_RELEASE=${VERSION#v} to use it"

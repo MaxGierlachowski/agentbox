@@ -161,6 +161,15 @@ the dev role prints the mail with the link on stdout.
 Desired state (`running`, `stopped`, `deleted`) is what the customer asked for; `state` is what
 the worker observed. The api only changes the desired state and enqueues `reconcile:<box id>`.
 
+## Box images
+
+`cloud bake --version 0.1.0 [--location fsn1] [--server-types cx33,cpx32]` (needs `HCLOUD_TOKEN`)
+boots a server, installs that release, runs `agentbox up --bake` (which scrubs every per-box
+identity and powers off), snapshots the disk with the labels `agentbox-role=image` and
+`agentbox-release=0.1.0`, and deletes the server. With `AGENTBOX_RELEASE=0.1.0` the worker finds
+that snapshot by its labels and remembers it in `images`. `.github/workflows/box-image.yml` runs
+this for each published release.
+
 ## Environment
 
 Set by `infra/modules/control-plane` and `infra/modules/stack`:

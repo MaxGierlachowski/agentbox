@@ -2,6 +2,8 @@
 
 export const BOX_ROLE_LABEL = "agentbox-role"
 export const BOX_ID_LABEL = "agentbox-box-id"
+export const IMAGE_ROLE = "image"
+export const RELEASE_LABEL = "agentbox-release"
 
 export type ServerStatus =
   | "initializing"
@@ -45,6 +47,8 @@ export interface BoxProvider {
   powerOff(id: string): Promise<void>
   /** Idempotent: deleting a server that is gone is fine. */
   delete(id: string): Promise<void>
+  /** Newest available snapshot carrying all of these labels. */
+  findImage(labels: Record<string, string>): Promise<string | null>
 }
 
 export class ProviderError extends Error {

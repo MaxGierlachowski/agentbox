@@ -55,6 +55,12 @@ variable "github_client_id" {
   default     = ""
 }
 
+variable "agentbox_release" {
+  description = "agentbox release new boxes start from (its baked snapshot); empty: plain image and installer."
+  type        = string
+  default     = ""
+}
+
 variable "stripe_price_standard" {
   description = "Stripe price id of the standard box (per box and month)."
   type        = string
@@ -131,6 +137,7 @@ module "control_plane" {
     GITHUB_CLIENT_ID      = var.github_client_id
     EDGE_ENDPOINT_ID      = var.edge_endpoint_id
     STRIPE_PRICE_STANDARD = var.stripe_price_standard
+    AGENTBOX_RELEASE      = var.agentbox_release
     TRIAL_BOX_CAP         = tostring(var.trial_box_cap)
   }
 }
