@@ -402,6 +402,9 @@ test("console pages render", async ({ page }) => {
     await shot(page, name)
   }
   await expect(page.getByText("Disk 81% full")).toBeVisible()
+  const backups = page.locator("#backups")
+  await expect(backups.getByText("Nightly backups")).toBeVisible()
+  await expect(backups.getByText("7 · 1.2 GB")).toBeVisible()
   await page.goto("/reset/")
   await expect(page.getByRole("heading", { name: "Reset the owner password" })).toBeVisible()
   await shot(page, "26-reset")
