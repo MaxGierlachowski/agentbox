@@ -13,6 +13,10 @@ one-time code and connect your AI. Hermes then walks you through the rest in a c
 toolkit, accounts, repos, agents, install) and opens each setup screen right in the conversation;
 the classic step by step forms are one click away.
 
+The installer trusts a release only with a valid minisign signature on its `SHA256SUMS`
+([ADR 0020](docs/adr/0020-release-signatures.md)); by hand: `minisign -Vm SHA256SUMS -P <RELEASE_KEY
+from scripts/install.sh>`.
+
 Status: **v0.1 release candidate**. Tested target: Ubuntu 24.04 (x64; arm64 builds too).
 
 ## What gets installed

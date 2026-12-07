@@ -3,8 +3,9 @@
 # to the new release with `agentbox up`; nothing of the user's setup may change and Hermes UI must keep
 # its data. Runs in a fresh systemd container (native arm64 on Apple silicon, x64 elsewhere).
 #
-#   e2e/upgrade/run.sh <release-dir>            release-dir holds v<new>/{agentbox-linux-<arch>,install.sh,SHA256SUMS}
+#   e2e/upgrade/run.sh <release-dir>            release-dir holds v<new>/{agentbox-linux-<arch>,install.sh,SHA256SUMS[.minisig]}
 # Env: OLD (default 0.1.0-rc.3, installed from its GitHub release), NEW (default: apps/agentbox version),
+#      AGENTBOX_TEST_RELEASE_KEY (public key of a throwaway key that signed the new release, ADR 0020),
 #      RUNS (cron/webhook sessions, default 150000), PAD_KB (default 2), KEEP=1 keeps the container.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -46,7 +47,7 @@ box 'S=$(grep PROXY_SECRET /etc/agentbox/env/hermes-ui.env | cut -d= -f2); curl 
 
 step "snapshot, then upgrade to $NEW"
 box "python3 /tmp/check.py snapshot /tmp/before.json"
-box "AGENTBOX_BASE_URL=file:///rel AGENTBOX_UP=1 AGENTBOX_LISTEN=lan sh /rel/v$NEW/install.sh" >"$OUT/new.log" 2>&1 \
+box "AGENTBOX_BASE_URL=file:///rel AGENTBOX_TEST_RELEASE_KEY='${AGENTBOX_TEST_RELEASE_KEY:-}' AGENTBOX_UP=1 AGENTBOX_LISTEN=lan sh /rel/v$NEW/install.sh" >"$OUT/new.log" 2>&1 \
   || box "agentbox up" >>"$OUT/new.log" 2>&1
 grep -E 'hermes-ui|Hermes UI|services healthy' "$OUT/new.log" | sed 's/^.*  ✔/  ✔/'
 grep -q 'services healthy' "$OUT/new.log" || { tail -20 "$OUT/new.log"; exit 1; }

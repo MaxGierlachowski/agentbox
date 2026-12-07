@@ -37,6 +37,7 @@ What you should see (≈5–8 minutes on a fresh VM; Hermes is the longest step)
 ```
 agentbox 0.1.0-rc.4 (linux-x64)
   downloading …/agentbox-linux-x64
+  signature ok          (minisign signature on SHA256SUMS, ADR 0020; releases from the first signed one on)
   sha256 ok
   installed /usr/local/bin/agentbox
 

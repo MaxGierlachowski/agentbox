@@ -104,4 +104,5 @@ Work packages from cloud.md §8. "Owner" marks what needs the owner's accounts o
 | 6 | C1 skeleton | done: `apps/cloud` (roles `api`, `worker`, `edge`, `dev`), `packages/cloud-db` (schema, migrations, Bun SQL or PGlite), `packages/cloud-contract`, Dockerfile (ARM64, distroless, non-root); CI runs the tests on Postgres and builds the image |
 | 7 | C3 lifecycle | done: `BoxProvider` (Hetzner, fake), jobs table and worker, reconciler with retry ×3, janitor, box callback, quota with the `canRunBoxes` seam for billing |
 | 10 | C5 edge | done: host routing, login hop (`/api/edge/authorize`, single-use codes in `edge_codes`, a `__Host-` cookie per box), identity header, HTTP, SSE and WebSockets over iroh behind `BoxTransport` (tests: a local stand-in box), `cloud keys`; the ARM64 binary embeds the iroh addon (CI checks it in the image); a real box behind the edge is package 17 |
-| 8, 9, 11 to 17 | | open |
+| 14 | #5 signatures | done (ADR 0020): `SHA256SUMS.minisig` from the release workflow (Bun, no minisign tool), `install.sh` verifies with openssl, tag builds fail without `MINISIGN_SECRET_KEY`; the e2e jobs sign with a throwaway key. Owner: generate the key (`bun scripts/release-key.ts --write`) and set the secret |
+| 8, 9, 11 to 13, 15 to 17 | | open |

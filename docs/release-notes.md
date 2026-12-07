@@ -32,6 +32,10 @@ Changes since rc.5:
   the files to the new user; the agents restart once.
 - **`agentbox uninstall` (#15):** removes services, users, Caddy config and binaries and keeps your
   data for a reinstall; `--purge` deletes it too.
+- **Signed releases (#5, ADR 0020):** every release from the first signed one on carries
+  `SHA256SUMS.minisig`; the installer checks this minisign signature (with openssl, nothing extra to
+  install) before it trusts any checksum, and refuses a release signed for another version. Check one
+  by hand with `minisign -Vm SHA256SUMS -P <key>`.
 - **For contributors:** `bun run verify` checks everything that needs no VM (docs/agent-verify.md);
   `infra/` holds the OpenTofu code for the hosted offer (docs/plan/cloud.md).
 
