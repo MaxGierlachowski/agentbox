@@ -26,6 +26,7 @@ import {
   SparklesIcon,
 } from "lucide-react"
 import { useState } from "react"
+import { browserLanguage, browserTimezone, LANGUAGES } from "@/lib/locale"
 import { orpc } from "@/lib/orpc"
 import { useWizard } from "../context"
 import { StepLayout } from "../step-layout"
@@ -56,19 +57,6 @@ const ROLES: { id: RoleId; title: string; text: string; icon: LucideIcon }[] = [
   { id: "custom", title: "Something else", text: "Start from the basics", icon: SparklesIcon },
 ]
 
-const LANGUAGES = [
-  "English",
-  "German",
-  "French",
-  "Spanish",
-  "Italian",
-  "Dutch",
-  "Polish",
-  "Portuguese",
-  "Japanese",
-  "Chinese",
-]
-
 function timezones(current: string): string[] {
   const all = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : []
   return all.includes(current) ? all : [current, ...all]
@@ -79,10 +67,9 @@ export function RoleStep() {
   const ai = useQuery(orpc.ai.status.queryOptions())
   const [roles, setRoles] = useState<RoleId[]>(w.state.roles)
   const [about, setAbout] = useState(w.state.about)
-  const [timezone, setTimezone] = useState(
-    () => w.state.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
-  )
-  const [language, setLanguage] = useState(w.state.language || "English")
+  // Nothing picked yet: suggest the browser's timezone and language.
+  const [timezone, setTimezone] = useState(() => w.state.timezone || browserTimezone())
+  const [language, setLanguage] = useState(() => w.state.language || browserLanguage())
   const [refineChoice, setRefine] = useState<boolean | null>(null)
   const refine = refineChoice ?? ai.data?.hermes.ready === true
   const suggest = useMutation(orpc.catalog.suggest.mutationOptions())
@@ -199,6 +186,7 @@ export function RoleStep() {
               ))}
             </SelectContent>
           </Select>
+          <FieldDescription>For dates and schedules. Suggested by your browser.</FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor="language">Language</FieldLabel>
@@ -214,6 +202,7 @@ export function RoleStep() {
               ))}
             </SelectContent>
           </Select>
+          <FieldDescription>Hermes answers in this language.</FieldDescription>
         </Field>
         <Field orientation="horizontal" className="lg:col-span-2">
           <Checkbox
