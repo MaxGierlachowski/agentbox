@@ -45,6 +45,7 @@ export class SecretStore {
   private identity: string | null = null
   private entries: Map<string, SecretEntry> | null = null
   private readonly listeners = new Set<() => void>()
+  private writing: Promise<void> = Promise.resolve()
 
   constructor(
     private readonly dir: string,
@@ -196,7 +197,17 @@ export class SecretStore {
     return this.entries
   }
 
-  private async persist() {
+  /**
+   * Writes are queued: each one snapshots the entries when it starts, so the last write on disk
+   * always holds the latest state (concurrent set() calls can't land an older snapshot last).
+   */
+  private persist() {
+    const write = this.writing.then(() => this.write())
+    this.writing = write.catch(() => {})
+    return write
+  }
+
+  private async write() {
     if (!this.identity || !this.entries) throw new SealedError()
     const e = new age.Encrypter()
     e.addRecipient(await age.identityToRecipient(this.identity))
