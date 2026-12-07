@@ -1,4 +1,4 @@
 {
   "extends": "@workspace/typescript-config/bun.json",
-  "include": ["src", "scripts"]
+  "include": ["src", "scripts", "e2e"]
 }

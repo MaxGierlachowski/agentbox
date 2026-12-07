@@ -64,6 +64,8 @@ export const Me = z.object({
   id: z.string(),
   email: z.email(),
   name: z.string().nullable(),
+  /** An operator (ADMIN_EMAILS): the panel shows the admin view. */
+  admin: z.boolean().optional(),
 })
 export type Me = z.infer<typeof Me>
 
@@ -76,10 +78,50 @@ export const SubscriptionStatus = z.enum([
 ])
 
 export const BillingStatus = z.object({
-  /** Null until the customer started a trial (C4). */
+  /** Null until the customer went through Checkout. */
   subscription: SubscriptionStatus.nullable(),
   trialEndsAt: z.iso.datetime().nullable(),
+  currentPeriodEnd: z.iso.datetime().nullable(),
+  /** Whether boxes may run and be started (trialing, active, past_due in its grace period). */
+  canRunBoxes: z.boolean(),
+  /** Whether Checkout would start with a free trial. */
+  trialAvailable: z.boolean(),
+  /** past_due: when boxes stop unless the payment goes through (the banner). */
+  suspendsAt: z.iso.datetime().nullable(),
+  /** suspended or canceled: when the stopped boxes and their disks are deleted. */
+  deletesAt: z.iso.datetime().nullable(),
   boxQuota: z.number().int(),
   boxesUsed: z.number().int(),
 })
 export type BillingStatus = z.infer<typeof BillingStatus>
+
+/** What an operator sees of a customer (admin view). */
+export const AdminCustomer = z.object({
+  userId: z.string(),
+  email: z.email(),
+  name: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  subscription: SubscriptionStatus.nullable(),
+  suspended: z.boolean(),
+  trialUsed: z.boolean(),
+  /** Boxes that are not deleted. */
+  boxes: z.number().int(),
+})
+export type AdminCustomer = z.infer<typeof AdminCustomer>
+
+export const AdminCustomerDetail = z.object({
+  customer: AdminCustomer,
+  boxes: z.array(Box),
+  /** The newest 100 events across the customer's boxes. */
+  events: z.array(
+    z.object({
+      boxId: z.string(),
+      at: z.iso.datetime(),
+      kind: z.string(),
+      fromState: z.string().nullable(),
+      toState: z.string().nullable(),
+      message: z.string().nullable(),
+    }),
+  ),
+})
+export type AdminCustomerDetail = z.infer<typeof AdminCustomerDetail>

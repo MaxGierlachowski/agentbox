@@ -1,7 +1,10 @@
 // The worker role: takes due jobs from the queue, one at a time per worker.
+import { BILLING_INTERVAL_MS, billingSweep, syncQuantity } from "./billing/service"
 import { JANITOR_INTERVAL_MS, janitor } from "./boxes/janitor"
 import { reconcileBox } from "./boxes/reconcile"
 import { failBox } from "./boxes/state"
+import { USAGE_INTERVAL_MS, usageGuard } from "./boxes/usage"
+import { CLEANUP_INTERVAL_MS, cleanup } from "./cleanup"
 import type { Deps } from "./deps"
 import { claim, enqueue, finish, type Job, MAX_JOB_ATTEMPTS, resetAttempts, retry } from "./jobs"
 import { errorMessage } from "./log"
@@ -14,6 +17,18 @@ async function run(d: Deps, job: Job): Promise<number | undefined> {
     case "janitor":
       await janitor(d)
       return JANITOR_INTERVAL_MS
+    case "billing":
+      await billingSweep(d)
+      return BILLING_INTERVAL_MS
+    case "usage":
+      await usageGuard(d)
+      return USAGE_INTERVAL_MS
+    case "cleanup":
+      await cleanup(d)
+      return CLEANUP_INTERVAL_MS
+    case "quantity":
+      await syncQuantity(d, job.key.slice(job.key.indexOf(":") + 1))
+      return
     default:
       d.log.warn("job.unknown_kind", { job_id: job.id, kind: job.kind })
   }
@@ -45,8 +60,14 @@ export async function drain(d: Deps, worker: string, max = 200) {
   return n
 }
 
+/** The periodic jobs: janitor, billing sweep, trial usage guard, cleanup. */
 export const ensureJanitor = (d: Deps) =>
-  d.db.transaction((tx) => enqueue(tx, d, { kind: "janitor", key: "janitor" }))
+  d.db.transaction(async (tx) => {
+    await enqueue(tx, d, { kind: "janitor", key: "janitor" })
+    await enqueue(tx, d, { kind: "billing", key: "billing" })
+    await enqueue(tx, d, { kind: "usage", key: "usage" })
+    await enqueue(tx, d, { kind: "cleanup", key: "cleanup" })
+  })
 
 /** The loop of the worker role. Resolves once `signal` aborts and the current job is done. */
 export async function workerLoop(d: Deps, worker: string, signal: AbortSignal, idleMs = 1_000) {

@@ -15,6 +15,13 @@
       "when": 1796680948002,
       "tag": "0001_edge_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796681687699,
+      "tag": "0002_auth_billing",
+      "breakpoints": true
     }
   ]
 }

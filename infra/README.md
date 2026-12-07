@@ -34,9 +34,25 @@ the Hetzner API and labels them `agentbox-role=box`, which attaches the shared f
    `claim-signing-key`, `edge-signing-key`, `box-callback-secret`, `edge-iroh-key`,
    `github-client-secret`. Fresh keys come from the cloud binary (see `apps/cloud/README.md`).
    Plain inputs go to `tofu apply`: `-var github_client_id=…`, `-var edge_endpoint_id=…` (the public
-   half of `edge-iroh-key`) and `-var alarm_email=…` (confirm the SNS mail once).
+   half of `edge-iroh-key`) and `-var alarm_email=…` (confirm the SNS mail once) and `-var stripe_price_standard=price_…`.
+   In Stripe: webhook endpoint `https://app.<domain>/api/stripe/webhook` (events listed in
+   `apps/cloud/README.md`), Customer Portal on, trial end without a card cancels. GitHub OAuth app
+   callback: `https://app.<domain>/api/auth/github/callback`. SES must be out of the sandbox.
 5. Push the first `apps/cloud` image to the ECR repository, then apply again with
    `-var image_tag=<tag> -var 'desired_count={api=1,worker=1,edge=1}'`.
+
+## Deploys from GitHub
+
+After the first apply, `.github/workflows/cloud-deploy.yml` takes over: every push to `main` that
+touches the cloud builds the arm64 image, pushes it to ECR and applies staging with that tag; prod
+runs only by hand (`workflow_dispatch`, environment `prod`, which should require a reviewer).
+`.github/workflows/box-image.yml` bakes the Hetzner snapshot for each published release.
+
+Both stay off until the repository variable `CLOUD_DEPLOY_ENABLED` is `true`. Per GitHub
+environment (`staging`, `prod`): variables `AWS_DEPLOY_ROLE_ARN` (`deploy_role_arn` from bootstrap),
+`TF_STATE_BUCKET`, `DOMAIN`, and the plain inputs from step 4 (`GITHUB_CLIENT_ID`,
+`EDGE_ENDPOINT_ID`, `STRIPE_PRICE_STANDARD`, `ALARM_EMAIL`) and `ADMIN_EMAILS` (operators, comma separated); secret `HCLOUD_TOKEN`. Once a snapshot
+for a release exists, set `AGENTBOX_RELEASE` to that version and new boxes boot from it.
 
 ## Checks without an account
 

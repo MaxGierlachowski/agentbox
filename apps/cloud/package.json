@@ -10,6 +10,7 @@
     "compile": "bun run scripts/compile.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-sesv2": "^3.1186.0",
     "@orpc/server": "^1.15.3",
     "@workspace/box-cloud": "workspace:*",
     "@workspace/cloud-contract": "workspace:*",
@@ -17,6 +18,7 @@
     "drizzle-orm": "^0.45",
     "hono": "^4",
     "iroh-fetch": "0.6.4",
+    "stripe": "^23.2.0",
     "zod": "^4.6.0"
   },
   "devDependencies": {

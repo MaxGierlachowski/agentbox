@@ -1,0 +1,81 @@
+# Deploys the control plane: the apps/cloud image (linux/arm64) to ECR, then `tofu apply` of the
+# environment with that image tag. Staging on every push to main, prod only by hand.
+# Inactive until the owner sets the repository variable CLOUD_DEPLOY_ENABLED=true and, per GitHub
+# environment (staging, prod), the variables AWS_DEPLOY_ROLE_ARN, TF_STATE_BUCKET, DOMAIN and the
+# secret HCLOUD_TOKEN (infra/README.md). Optional variables: AGENTBOX_RELEASE, GITHUB_CLIENT_ID,
+# EDGE_ENDPOINT_ID, STRIPE_PRICE_STANDARD, ALARM_EMAIL, ADMIN_EMAILS.
+name: Cloud deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/cloud/**
+      - apps/cloud-web/**
+      - packages/box-cloud/**
+      - packages/cloud-*/**
+      - packages/ui/**
+      - infra/**
+      - .github/workflows/cloud-deploy.yml
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [staging, prod]
+        default: staging
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: cloud-deploy-${{ inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.CLOUD_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: ${{ inputs.environment || 'staging' }}
+    env:
+      ENV: ${{ inputs.environment || 'staging' }}
+      TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: eu-central-1
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Image to ECR
+        run: |
+          docker buildx build --push --platform linux/arm64 -f apps/cloud/Dockerfile \
+            -t "${{ steps.ecr.outputs.registry }}/agentbox-$ENV:$TAG" .
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.13.11
+          tofu_wrapper: false
+      - name: tofu apply
+        working-directory: infra/envs/${{ env.ENV }}
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          TF_VAR_domain: ${{ vars.DOMAIN }}
+          TF_VAR_image_tag: ${{ env.TAG }}
+          TF_VAR_desired_count: '{api=1,worker=1,edge=1}'
+          TF_VAR_agentbox_release: ${{ vars.AGENTBOX_RELEASE }}
+          TF_VAR_github_client_id: ${{ vars.GITHUB_CLIENT_ID }}
+          TF_VAR_edge_endpoint_id: ${{ vars.EDGE_ENDPOINT_ID }}
+          TF_VAR_stripe_price_standard: ${{ vars.STRIPE_PRICE_STANDARD }}
+          TF_VAR_alarm_email: ${{ vars.ALARM_EMAIL }}
+          TF_VAR_admin_emails: ${{ vars.ADMIN_EMAILS }}
+        run: |
+          tofu init -input=false -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          tofu apply -input=false -auto-approve
+      - name: Services settle and answer
+        run: |
+          aws ecs wait services-stable --cluster "agentbox-$ENV" --services api worker edge
+          curl -fsS --retry 10 --retry-delay 6 "https://app.${{ vars.DOMAIN }}/healthz"

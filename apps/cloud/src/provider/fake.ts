@@ -7,9 +7,10 @@ import {
   ProviderError,
   type Server,
   type ServerStatus,
+  type Usage,
 } from "./provider"
 
-type Op = "create" | "get" | "list" | "powerOn" | "powerOff" | "delete"
+type Op = "create" | "get" | "list" | "powerOn" | "powerOff" | "delete" | "findImage" | "usage"
 
 interface FakeServer extends Server {
   serverType: string
@@ -29,6 +30,10 @@ export class FakeProvider implements BoxProvider {
   hangBoots = false
   /** Server types that are sold out everywhere. */
   readonly unavailableTypes = new Set<string>()
+  /** Snapshots by id with their labels, newest last. */
+  readonly images = new Map<string, Record<string, string>>()
+  /** Usage per server id; servers without an entry report nothing yet. */
+  readonly usages = new Map<string, Usage>()
   private readonly failures: { op: Op; error: Error }[] = []
   private seq = 0
 
@@ -98,6 +103,19 @@ export class FakeProvider implements BoxProvider {
   async delete(id: string) {
     this.maybeFail("delete")
     this.servers.delete(id)
+  }
+
+  async findImage(labels: Record<string, string>) {
+    this.maybeFail("findImage")
+    const hits = [...this.images].filter(([, l]) =>
+      Object.entries(labels).every(([k, v]) => l[k] === v),
+    )
+    return hits.at(-1)?.[0] ?? null
+  }
+
+  async usage(id: string) {
+    this.maybeFail("usage")
+    return this.usages.get(id) ?? null
   }
 
   private later = (ms: number) => this.clock.now().getTime() + ms

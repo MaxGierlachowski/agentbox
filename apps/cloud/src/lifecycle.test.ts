@@ -1,7 +1,7 @@
 // The whole box lifecycle on the fake provider with an injected clock (cloud.md §4).
 import { afterEach, describe, expect, test } from "bun:test"
 import { CLAIM_TOKEN_FILE, verifyClaimToken } from "@workspace/box-cloud"
-import { boxEvents, boxes, claimTokens, images, jobs, subscriptions } from "@workspace/cloud-db"
+import { boxEvents, boxes, claimTokens, images, jobs } from "@workspace/cloud-db"
 import { asc, eq } from "drizzle-orm"
 import { janitor } from "./boxes/janitor"
 import { BOOT_TIMEOUT_MS } from "./boxes/reconcile"
@@ -260,6 +260,18 @@ describe("box lifecycle", () => {
     expect(t.fake.created[0]?.userData).not.toContain("install.sh")
     expect((await box(created.id))?.image).toBe("424242")
   })
+
+  test("a baked snapshot is found by its labels and remembered", async () => {
+    t = await setup({ AGENTBOX_RELEASE: "0.1.0" })
+    t.fake.images.set("555", { [BOX_ROLE_LABEL]: "image", "agentbox-release": "0.0.9" })
+    t.fake.images.set("777", { [BOX_ROLE_LABEL]: "image", "agentbox-release": "0.1.0" })
+    const { rpc } = await t.client()
+    const created = await rpc.boxes.create({ name: "dev" })
+    await t.until(stateIs(created.id, "booting"))
+    expect(t.fake.created[0]?.image).toBe("777")
+    const [row] = await t.db.select().from(images)
+    expect(row).toMatchObject({ release: "0.1.0", location: "fsn1", snapshotId: "777" })
+  })
 })
 
 describe("janitor", () => {
@@ -332,19 +344,8 @@ describe("quota", () => {
     await expect(rpc.boxes.create({ name: "d" })).rejects.toThrow("3 boxes")
     expect(await rpc.billing.status()).toMatchObject({ boxQuota: 3, boxesUsed: 3 })
 
-    const other = await t.client("bob@example.org")
+    const other = await t.client("bob@example.org", { subscription: "trialing" })
     await other.rpc.boxes.create({ name: "a" })
-    const [customer] = await t.d.db.query.customers.findMany({
-      where: (c, { eq }) => eq(c.userId, other.user.id),
-    })
-    await t.db.insert(subscriptions).values({
-      id: "sub_1",
-      customerId: customer?.id ?? "",
-      stripeSubscriptionId: "sub_stripe",
-      status: "trialing",
-      createdAt: t.clock.now(),
-      updatedAt: t.clock.now(),
-    })
     await expect(other.rpc.boxes.create({ name: "b" })).rejects.toThrow("1 box at a time")
     // Other customers' boxes are invisible.
     expect((await other.rpc.boxes.list()).map((b) => b.name)).toEqual(["a"])

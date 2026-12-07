@@ -43,6 +43,21 @@ variable "github_client_id" {
   default = ""
 }
 
+variable "admin_emails" {
+  type    = string
+  default = ""
+}
+
+variable "agentbox_release" {
+  type    = string
+  default = ""
+}
+
+variable "stripe_price_standard" {
+  type    = string
+  default = ""
+}
+
 variable "edge_endpoint_id" {
   type    = string
   default = ""
@@ -67,15 +82,18 @@ provider "aws" {
 provider "hcloud" {}
 
 module "stack" {
-  source              = "../../modules/stack"
-  env                 = "staging"
-  domain              = var.domain
-  image_tag           = var.image_tag
-  desired_count       = var.desired_count
-  alarm_email         = var.alarm_email
-  github_client_id    = var.github_client_id
-  edge_endpoint_id    = var.edge_endpoint_id
-  deletion_protection = false
+  source                = "../../modules/stack"
+  env                   = "staging"
+  domain                = var.domain
+  image_tag             = var.image_tag
+  desired_count         = var.desired_count
+  alarm_email           = var.alarm_email
+  github_client_id      = var.github_client_id
+  edge_endpoint_id      = var.edge_endpoint_id
+  stripe_price_standard = var.stripe_price_standard
+  agentbox_release      = var.agentbox_release
+  admin_emails          = var.admin_emails
+  deletion_protection   = false
   providers = {
     aws           = aws
     aws.us_east_1 = aws.us_east_1

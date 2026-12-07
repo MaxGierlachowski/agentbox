@@ -55,6 +55,30 @@ variable "github_client_id" {
   default     = ""
 }
 
+variable "admin_emails" {
+  description = "Operators who see the admin view (comma separated)."
+  type        = string
+  default     = ""
+}
+
+variable "agentbox_release" {
+  description = "agentbox release new boxes start from (its baked snapshot); empty: plain image and installer."
+  type        = string
+  default     = ""
+}
+
+variable "stripe_price_standard" {
+  description = "Stripe price id of the standard box (per box and month)."
+  type        = string
+  default     = ""
+}
+
+variable "trial_box_cap" {
+  description = "Most trial boxes running at once across all customers."
+  type        = number
+  default     = 50
+}
+
 variable "edge_endpoint_id" {
   description = "iroh endpoint id of the edge (public half of the edge-iroh-key secret)."
   type        = string
@@ -112,12 +136,16 @@ module "control_plane" {
     password_secret_arn = module.database.password_secret_arn
   }
   environment = {
-    MAIL_FROM            = "Agentbox <no-reply@${var.domain}>"
-    HCLOUD_FIREWALL_ID   = tostring(module.hetzner.firewall_id)
-    HCLOUD_BOX_LABELS    = jsonencode(module.hetzner.box_labels)
-    HCLOUD_DEFAULT_SIZES = "cx33,cpx32"
-    GITHUB_CLIENT_ID     = var.github_client_id
-    EDGE_ENDPOINT_ID     = var.edge_endpoint_id
+    MAIL_FROM             = "Agentbox <no-reply@${var.domain}>"
+    HCLOUD_FIREWALL_ID    = tostring(module.hetzner.firewall_id)
+    HCLOUD_BOX_LABELS     = jsonencode(module.hetzner.box_labels)
+    HCLOUD_DEFAULT_SIZES  = "cx33,cpx32"
+    GITHUB_CLIENT_ID      = var.github_client_id
+    EDGE_ENDPOINT_ID      = var.edge_endpoint_id
+    STRIPE_PRICE_STANDARD = var.stripe_price_standard
+    AGENTBOX_RELEASE      = var.agentbox_release
+    ADMIN_EMAILS          = var.admin_emails
+    TRIAL_BOX_CAP         = tostring(var.trial_box_cap)
   }
 }
 

@@ -7,6 +7,7 @@ import {
   ProviderError,
   type Server,
   type ServerStatus,
+  type Usage,
 } from "./provider"
 
 interface HetznerServer {
@@ -72,13 +73,10 @@ export class HetznerProvider implements BoxProvider {
   }
 
   async list(labels: Record<string, string>) {
-    const selector = Object.entries(labels)
-      .map(([k, v]) => `${k}=${v}`)
-      .join(",")
     const out: Server[] = []
     for (let page: number | null = 1; page; ) {
       const q = new URLSearchParams({
-        label_selector: selector,
+        label_selector: selector(labels),
         page: String(page),
         per_page: "50",
       })
@@ -106,6 +104,49 @@ export class HetznerProvider implements BoxProvider {
     } catch (err) {
       if (!(err instanceof ProviderError && err.code === "not_found")) throw err
     }
+  }
+
+  async findImage(labels: Record<string, string>) {
+    const q = new URLSearchParams({
+      type: "snapshot",
+      status: "available",
+      sort: "created:desc",
+      label_selector: selector(labels),
+    })
+    const res = await this.call<{ images: { id: number }[] }>("GET", `/images?${q}`)
+    return res.images[0] ? String(res.images[0].id) : null
+  }
+
+  async usage(id: string, seconds: number): Promise<Usage | null> {
+    const end = new Date()
+    const q = new URLSearchParams({
+      type: "cpu,network",
+      start: new Date(end.getTime() - seconds * 1000).toISOString(),
+      end: end.toISOString(),
+      step: "60",
+    })
+    const res = await this.call<{
+      metrics: { time_series: Record<string, { values: [number, string][] }> }
+    }>("GET", `/servers/${id}/metrics?${q}`)
+    const series = res.metrics.time_series
+    const cpu = average(series.cpu?.values)
+    const egress = average(series["network.0.bandwidth.out"]?.values)
+    return cpu == null || egress == null ? null : { cpu, egressBytesPerSecond: egress }
+  }
+
+  /** Starts a snapshot of a (powered off) server; returns the image id. */
+  async snapshot(id: string, description: string, labels: Record<string, string>) {
+    const body = { type: "snapshot", description, labels }
+    const res = await this.call<{ image: { id: number } }>(
+      "POST",
+      `/servers/${id}/actions/create_image`,
+      body,
+    )
+    return String(res.image.id)
+  }
+
+  async imageStatus(id: string) {
+    return (await this.call<{ image: { status: string } }>("GET", `/images/${id}`)).image.status
   }
 
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -143,4 +184,14 @@ function toServer(s: HetznerServer): Server {
     ipv4: s.public_net?.ipv4?.ip ?? null,
     createdAt: new Date(s.created),
   }
+}
+
+const selector = (labels: Record<string, string>) =>
+  Object.entries(labels)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(",")
+
+function average(values: [number, string][] | undefined) {
+  const n = (values ?? []).map(([, v]) => Number(v)).filter(Number.isFinite)
+  return n.length ? n.reduce((a, b) => a + b, 0) / n.length : null
 }

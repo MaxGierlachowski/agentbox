@@ -7,13 +7,15 @@ import { and, asc, eq, isNull, lt, lte, or, sql } from "drizzle-orm"
 import type { Clock, Ids } from "./runtime"
 
 export type Job = typeof jobs.$inferSelect
-export type JobKind = "reconcile" | "janitor"
+export type JobKind = "reconcile" | "janitor" | "billing" | "quantity" | "cleanup" | "usage"
 
 export const MAX_JOB_ATTEMPTS = 5
 /** A worker that dies holding a job releases it after this. */
 const LEASE_MS = 5 * 60_000
 
 export const reconcileKey = (boxId: string) => `reconcile:${boxId}`
+/** Brings the subscription quantity in step with the customer's boxes. */
+export const quantityKey = (customerId: string) => `quantity:${customerId}`
 export const backoffMs = (attempts: number) => Math.min(5_000 * 2 ** (attempts - 1), 5 * 60_000)
 
 const ts = (d: Date) => sql`${d.toISOString()}::timestamptz`

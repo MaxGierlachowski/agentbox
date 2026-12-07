@@ -5,6 +5,7 @@ import { issueClaimToken, renderUserData } from "@workspace/box-cloud"
 import { claimTokens, customers, images, users } from "@workspace/cloud-db"
 import { and, eq } from "drizzle-orm"
 import type { Deps } from "../deps"
+import { BOX_ROLE_LABEL, IMAGE_ROLE, RELEASE_LABEL } from "../provider/provider"
 import { seconds } from "../runtime"
 import type { BoxRow } from "./state"
 
@@ -28,6 +29,19 @@ export async function pickImage(d: Deps, location: string) {
       .from(images)
       .where(and(eq(images.release, d.config.release), eq(images.location, location)))
     if (img) return { image: img.snapshotId, installUrl: undefined }
+    // Snapshots are baked by .github/workflows/box-image.yml and found by their labels.
+    const found = await d.provider.findImage({
+      [BOX_ROLE_LABEL]: IMAGE_ROLE,
+      [RELEASE_LABEL]: d.config.release,
+    })
+    if (found) {
+      const row = { id: d.ids.id("img"), release: d.config.release, location, snapshotId: found }
+      await d.db
+        .insert(images)
+        .values({ ...row, createdAt: d.clock.now() })
+        .onConflictDoNothing()
+      return { image: found, installUrl: undefined }
+    }
   }
   return { image: PLAIN_IMAGE, installUrl: d.config.installUrl }
 }

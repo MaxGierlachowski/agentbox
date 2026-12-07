@@ -1,8 +1,13 @@
 // One binary, one role per process: `cloud api|worker|edge` (the container command), plus `dev`
 // (api and worker together on PGlite with the fake provider) and `keys` (fresh key material).
 import { hostname } from "node:os"
+import { parseArgs } from "node:util"
 import { createDb } from "@workspace/cloud-db"
 import { createApi } from "./api/app"
+import { consoleMailer, sesMailer } from "./auth/mail"
+import { bake } from "./bake"
+import { FakeBilling } from "./billing/fake"
+import { stripeBilling } from "./billing/stripe"
 import { loadConfig, missingFor, ROLES, type Role } from "./config"
 import { type Deps, deriveKeys, fillDevSecrets } from "./deps"
 import { simulateBoxes } from "./dev"
@@ -13,6 +18,7 @@ import { checkIroh, keysText } from "./keys"
 import { createLog, errorMessage } from "./log"
 import { FakeProvider } from "./provider/fake"
 import { HetznerProvider } from "./provider/hetzner"
+import { LocalProvider } from "./provider/local"
 import { randomIds, systemClock } from "./runtime"
 import { workerLoop } from "./worker"
 
@@ -23,15 +29,41 @@ if (process.argv[2] === "keys") {
   process.exit(0)
 }
 
+if (process.argv[2] === "bake") {
+  // `bake --version X [--location fsn1] [--server-types cx33,cpx32]`: prints the snapshot id.
+  const { values } = parseArgs({
+    args: process.argv.slice(3),
+    options: {
+      version: { type: "string" },
+      location: { type: "string", default: "fsn1" },
+      "server-types": { type: "string", default: "cx33,cpx32" },
+    },
+  })
+  const token = process.env.HCLOUD_TOKEN
+  if (!values.version || !token) {
+    console.error("usage: HCLOUD_TOKEN=… cloud bake --version <x.y.z> [--location fsn1]")
+    process.exit(2)
+  }
+  const image = await bake(new HetznerProvider({ token }), {
+    version: values.version,
+    location: values.location,
+    serverTypes: values["server-types"].split(","),
+    installUrl: `https://github.com/MaxGierlachowski/agentbox/releases/download/v${values.version}/install.sh`,
+  })
+  console.log(image)
+  process.exit(0)
+}
+
 const role = process.argv[2] as Role
 if (!ROLES.includes(role)) {
-  console.error(`usage: cloud <${ROLES.join("|")}|keys [--check]>`)
+  console.error(`usage: cloud <${ROLES.join("|")}|keys [--check]|bake --version <x.y.z>>`)
   process.exit(2)
 }
 
 if (role === "dev") {
   process.env.AGENTBOX_ENV ??= "dev"
   process.env.PORT ??= "8787"
+  process.env.APP_URL ??= `http://localhost:${process.env.PORT}`
   process.env.PGLITE_DIR ??= ".data/pglite"
 }
 const config = (() => {
@@ -47,6 +79,10 @@ if (role === "dev" && config.env !== "dev") {
   process.exit(2)
 }
 const log = createLog({ role, env: config.env }, { level: config.logLevel })
+if (config.provider === "local" && !config.dev) {
+  log.error("config.invalid", { error: "BOX_PROVIDER=local runs only in development" })
+  process.exit(1)
+}
 if (config.dev) await fillDevSecrets(config, randomIds.secret)
 const missing = missingFor(role, config)
 if (missing.length) {
@@ -93,7 +129,9 @@ if (role === "edge") {
           token: config.hcloud.token ?? "",
           firewallId: config.hcloud.firewallId,
         })
-      : Object.assign(new FakeProvider(systemClock), { bootMs: 3_000, powerMs: 2_000 })
+      : config.provider === "local"
+        ? new LocalProvider(systemClock, "local-box.log")
+        : Object.assign(new FakeProvider(systemClock), { bootMs: 3_000, powerMs: 2_000 })
   const d: Deps = {
     config,
     db: database.db,
@@ -102,10 +140,17 @@ if (role === "edge") {
     log,
     provider,
     keys: await deriveKeys(config),
+    mailer: config.dev || !config.mailFrom ? consoleMailer(log) : sesMailer(config.mailFrom),
+    // Outside development missingFor() guarantees the key; dev without one uses the fake.
+    billing: config.secrets.stripeSecretKey
+      ? stripeBilling(config.secrets.stripeSecretKey)
+      : new FakeBilling(systemClock, (id) => `${config.appUrl}/api/dev/checkout?session=${id}`),
+    fetch: globalThis.fetch,
   }
   const worker = `${hostname()}-${process.pid}`
   if (role === "worker" || role === "dev") tasks.push(workerLoop(d, worker, stop.signal))
-  if (role === "dev" && provider instanceof FakeProvider) simulateBoxes(d, provider, stop.signal)
+  if (role === "dev" && config.provider === "fake" && provider instanceof FakeProvider)
+    simulateBoxes(d, provider, stop.signal)
   // The worker has no ingress; it answers /healthz for the container health check only.
   server = Bun.serve({
     port: config.port,

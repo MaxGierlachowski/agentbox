@@ -42,7 +42,10 @@ export function createRouter(s: Services) {
       services: a.system.services.handler(() => guard(() => s.system.services())),
     },
     auth: {
-      me: a.auth.me.handler(({ context }) => context.identity),
+      me: a.auth.me.handler(({ context }) => ({
+        ...context.identity,
+        hasPassword: s.auth.hasPassword(),
+      })),
       changePassword: a.auth.changePassword.handler(({ input }) =>
         guard(async () => {
           // A cloud owner without a password may set a first one.

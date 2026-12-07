@@ -1,5 +1,6 @@
 // Configuration from the environment, with the names infra/modules/control-plane and
 // infra/modules/stack set. Secrets arrive from SSM; OpenTofu seeds them with "unset".
+import type { BoxSize } from "@workspace/cloud-contract"
 import { z } from "zod"
 
 export const ROLES = ["api", "worker", "edge", "dev"] as const
@@ -28,7 +29,8 @@ const Env = z.object({
   /** Development only: PGlite data directory; in memory when unset. */
   PGLITE_DIR: plain,
 
-  BOX_PROVIDER: z.enum(["hetzner", "fake"]).optional(),
+  /** `local` (development only): this machine is the one box (provider/local.ts). */
+  BOX_PROVIDER: z.enum(["hetzner", "fake", "local"]).optional(),
   HCLOUD_TOKEN: secret,
   HCLOUD_FIREWALL_ID: plain,
   HCLOUD_BOX_LABELS: z.string().default('{"agentbox-role":"box"}'),
@@ -46,12 +48,25 @@ const Env = z.object({
   BOX_CALLBACK_SECRET: secret,
   SESSION_SECRET: secret,
 
-  // Read by later packages: auth (C2) and billing (C4).
+  /** Sender of sign-in mails (SES verified identity); development prints mails instead. */
   MAIL_FROM: plain,
+  /** GitHub OAuth app; sign-in with GitHub is off while unset. */
   GITHUB_CLIENT_ID: plain,
   GITHUB_CLIENT_SECRET: secret,
   STRIPE_SECRET_KEY: secret,
   STRIPE_WEBHOOK_SECRET: secret,
+  /** Stripe price per box size (recurring, per box and month). */
+  STRIPE_PRICE_STANDARD: plain,
+  /** Boxes of trialing customers that may exist at once, across all customers (cloud.md §7). */
+  TRIAL_BOX_CAP: z.coerce.number().int().nonnegative().default(50),
+  /**
+   * A trial box above either average for an hour is stopped (boxes/usage.ts). Hetzner's cpu
+   * metric counts 100 per vCPU; both defaults are a first guess for the closed beta to calibrate.
+   */
+  TRIAL_CPU_LIMIT: z.coerce.number().positive().default(300),
+  TRIAL_EGRESS_LIMIT_MBPS: z.coerce.number().positive().default(2.5),
+  /** Operators (comma separated): the admin procedures answer only them. */
+  ADMIN_EMAILS: z.string().default(""),
 })
 
 export type Config = ReturnType<typeof loadConfig>
@@ -94,6 +109,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     },
     mailFrom: e.MAIL_FROM,
     githubClientId: e.GITHUB_CLIENT_ID,
+    /** Stripe price id per box size. */
+    prices: { standard: e.STRIPE_PRICE_STANDARD } as Record<BoxSize, string | undefined>,
+    trialBoxCap: e.TRIAL_BOX_CAP,
+    trialLimits: { cpu: e.TRIAL_CPU_LIMIT, egressBytesPerSecond: e.TRIAL_EGRESS_LIMIT_MBPS * 1e6 },
+    adminEmails: e.ADMIN_EMAILS.split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
   }
 }
 
@@ -106,7 +128,14 @@ function postgresUrl(e: z.infer<typeof Env>) {
 
 /** What each role cannot start without (outside development, where main fills in throwaways). */
 const NEEDS: Record<Exclude<Role, "dev">, (c: Config) => Record<string, unknown>> = {
-  api: (c) => ({ database: c.database, BOX_CALLBACK_SECRET: c.secrets.boxCallbackSecret }),
+  api: (c) => ({
+    database: c.database,
+    BOX_CALLBACK_SECRET: c.secrets.boxCallbackSecret,
+    SESSION_SECRET: c.secrets.sessionSecret,
+    MAIL_FROM: c.mailFrom,
+    ...stripe(c),
+    STRIPE_WEBHOOK_SECRET: c.secrets.stripeWebhookSecret,
+  }),
   worker: (c) => ({
     database: c.database,
     CLAIM_SIGNING_KEY: c.secrets.claimSigningKey,
@@ -114,6 +143,8 @@ const NEEDS: Record<Exclude<Role, "dev">, (c: Config) => Record<string, unknown>
     EDGE_ENDPOINT_ID: c.edgeEndpointId,
     BOX_CALLBACK_SECRET: c.secrets.boxCallbackSecret,
     ...(c.provider === "hetzner" ? { HCLOUD_TOKEN: c.hcloud.token } : {}),
+    // The worker keeps the subscription quantity in step with the boxes.
+    ...stripe(c),
   }),
   edge: (c) => ({
     database: c.database,
@@ -122,9 +153,17 @@ const NEEDS: Record<Exclude<Role, "dev">, (c: Config) => Record<string, unknown>
   }),
 }
 
+const stripe = (c: Config) => ({
+  STRIPE_SECRET_KEY: c.secrets.stripeSecretKey,
+  STRIPE_PRICE_STANDARD: c.prices.standard,
+})
+
+/** In development the console mailer and the fake billing stand in for these. */
+const FAKED_IN_DEV = ["MAIL_FROM", "STRIPE_SECRET_KEY"]
+
 export function missingFor(role: Role, c: Config) {
   if (role === "dev") return []
   return Object.entries(NEEDS[role](c))
-    .filter(([, v]) => v == null)
+    .filter(([k, v]) => v == null && !(c.dev && FAKED_IN_DEV.includes(k)))
     .map(([k]) => (k === "database" ? "DATABASE_HOST" : k))
 }

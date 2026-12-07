@@ -1,10 +1,15 @@
-// The api role: panel API (oRPC), box callback and health on one Hono app.
+// The api role: panel API (oRPC), sign-in, Stripe webhooks, box callback and health on one Hono app.
 import { RPCHandler } from "@orpc/server/fetch"
 import { Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { getCookie, setCookie } from "hono/cookie"
 import { secureHeaders } from "hono/secure-headers"
 import { serialize } from "hono/utils/cookie"
+import { clientIp } from "../auth/link"
+import { authRoutes } from "../auth/routes"
+import { FakeBilling } from "../billing/fake"
+import { eventOf } from "../billing/fixtures"
+import { handleEvent, receiveWebhook, WEBHOOK_PATH } from "../billing/webhook"
 import { handleReport } from "../boxes/callback"
 import { CALLBACK_PATH } from "../boxes/provision"
 import type { Deps } from "../deps"
@@ -17,7 +22,7 @@ export const DEV_EMAIL = "dev@agentbox.localhost"
 
 export function createApi(d: Deps) {
   const app = new Hono()
-  const secure = d.config.appUrl.startsWith("https://")
+  const secure = !d.config.dev || d.config.appUrl.startsWith("https://")
   const cookie = { httpOnly: true, secure, sameSite: "Lax" as const, path: "/" }
   const rpc = new RPCHandler(
     createRouter(d, serialize(SESSION_COOKIE, "", { ...cookie, maxAge: 0 })),
@@ -38,13 +43,28 @@ export function createApi(d: Deps) {
 
   app.get(AUTHORIZE_PATH, (c) => authorizeEdge(d, c))
 
-  // Sign-in until C2 brings magic links and GitHub: development only.
+  app.route("/api/auth", authRoutes(d, cookie))
+
+  app.post(WEBHOOK_PATH, bodyLimit({ maxSize: 256 * 1024 }), async (c) => {
+    const result = await receiveWebhook(d, await c.req.text(), c.req.header("stripe-signature"))
+    return c.json(result.body, result.status)
+  })
+
+  // Development only: sign in without mail, and finish a fake Checkout as if Stripe called back.
   if (d.config.env === "dev") {
     app.get("/api/dev/login", async (c) => {
       const user = await userByEmail(d, DEV_EMAIL)
       const session = await createSession(d, user.id)
       setCookie(c, SESSION_COOKIE, session.token, { ...cookie, maxAge: session.maxAge })
       return c.redirect("/")
+    })
+    app.get("/api/dev/checkout", async (c) => {
+      if (!(d.billing instanceof FakeBilling)) return c.notFound()
+      const { session } = d.billing.completeCheckout(c.req.query("session") ?? "")
+      const created = Math.floor(d.clock.now().getTime() / 1000)
+      const id = `evt_dev_${session.id}`
+      await handleEvent(d, eventOf("checkout.session.completed", session, { id, created }))
+      return c.redirect("/?checkout=success")
     })
   }
 
@@ -57,6 +77,7 @@ export function createApi(d: Deps) {
     const context = {
       user: await userForSession(d, sessionToken),
       sessionToken,
+      ip: clientIp(c.req.header("x-forwarded-for")),
       setCookies: [] as string[],
     }
     const { matched, response } = await rpc.handle(c.req.raw, { prefix: "/api/rpc", context })

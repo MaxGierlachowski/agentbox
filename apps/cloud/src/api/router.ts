@@ -1,16 +1,15 @@
 import { implement, ORPCError } from "@orpc/server"
 import { contract } from "@workspace/cloud-contract"
+import { customerDetail, findCustomers, isAdmin, setSuspended } from "../admin"
+import { AuthError, requestLink } from "../auth/link"
+import { BillingError, billingStatus, openPortal, startCheckout } from "../billing/service"
 import {
   BoxError,
-  boxesUsed,
-  boxQuota,
   createBox,
-  customerFor,
   listBoxes,
   openUrl,
   ownBox,
   setDesired,
-  subscriptionOf,
   toBox,
 } from "../boxes/service"
 import type { Deps } from "../deps"
@@ -19,6 +18,8 @@ import { revokeSession, type User } from "./session"
 export interface RpcContext {
   user: User | null
   sessionToken: string | undefined
+  /** The client address (rate limits). */
+  ip: string
   /** Cookies to set on the response (logout). */
   setCookies: string[]
 }
@@ -35,19 +36,31 @@ async function guard<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn()
   } catch (err) {
-    if (err instanceof BoxError) throw new ORPCError(err.code, { message: err.message })
+    if (err instanceof BoxError || err instanceof BillingError || err instanceof AuthError)
+      throw new ORPCError(err.code, { message: err.message })
     throw err
   }
 }
 
 export function createRouter(d: Deps, clearCookie: string) {
   const a = os.use(authed)
+  const admin = a.use(({ context, next }) => {
+    if (!isAdmin(d, context.user.email)) throw new ORPCError("FORBIDDEN")
+    return next()
+  })
   return os.router({
     auth: {
+      requestLink: os.auth.requestLink.handler(({ context, input }) =>
+        guard(async () => {
+          await requestLink(d, input.email, context.ip, input.next)
+          return { ok: true }
+        }),
+      ),
       me: a.auth.me.handler(({ context: { user } }) => ({
         id: user.id,
         email: user.email,
         name: user.name,
+        admin: isAdmin(d, user.email),
       })),
       logout: os.auth.logout.handler(async ({ context }) => {
         if (context.sessionToken) await revokeSession(d, context.sessionToken)
@@ -79,16 +92,22 @@ export function createRouter(d: Deps, clearCookie: string) {
       ),
     },
     billing: {
-      status: a.billing.status.handler(async ({ context }) => {
-        const customer = await customerFor(d, context.user.id)
-        const sub = await subscriptionOf(d, customer.id)
-        return {
-          subscription: sub?.status ?? null,
-          trialEndsAt: sub?.trialEnd?.toISOString() ?? null,
-          boxQuota: boxQuota(sub?.status ?? null),
-          boxesUsed: await boxesUsed(d.db, customer.id),
-        }
-      }),
+      status: a.billing.status.handler(({ context }) => billingStatus(d, context.user)),
+      checkout: a.billing.checkout.handler(({ context, input }) =>
+        guard(async () => ({ url: await startCheckout(d, context.user, input.size) })),
+      ),
+      portal: a.billing.portal.handler(({ context }) =>
+        guard(async () => ({ url: await openPortal(d, context.user.id) })),
+      ),
+    },
+    admin: {
+      customers: admin.admin.customers.handler(({ input }) => findCustomers(d, input.query)),
+      customer: admin.admin.customer.handler(({ input }) =>
+        guard(() => customerDetail(d, input.userId)),
+      ),
+      suspend: admin.admin.suspend.handler(({ context, input }) =>
+        guard(() => setSuspended(d, context.user, input.userId, input.suspended, input.reason)),
+      ),
     },
   })
 }
