@@ -34,7 +34,10 @@ the Hetzner API and labels them `agentbox-role=box`, which attaches the shared f
    `claim-signing-key`, `edge-signing-key`, `box-callback-secret`, `edge-iroh-key`,
    `github-client-secret`. Fresh keys come from the cloud binary (see `apps/cloud/README.md`).
    Plain inputs go to `tofu apply`: `-var github_client_id=…`, `-var edge_endpoint_id=…` (the public
-   half of `edge-iroh-key`) and `-var alarm_email=…` (confirm the SNS mail once).
+   half of `edge-iroh-key`) and `-var alarm_email=…` (confirm the SNS mail once) and `-var stripe_price_standard=price_…`.
+   In Stripe: webhook endpoint `https://app.<domain>/api/stripe/webhook` (events listed in
+   `apps/cloud/README.md`), Customer Portal on, trial end without a card cancels. GitHub OAuth app
+   callback: `https://app.<domain>/api/auth/github/callback`. SES must be out of the sandbox.
 5. Push the first `apps/cloud` image to the ECR repository, then apply again with
    `-var image_tag=<tag> -var 'desired_count={api=1,worker=1,edge=1}'`.
 
