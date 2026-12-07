@@ -40,6 +40,11 @@ async function guard<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Placeholder until sign-in (C2) and billing (C4) implement the procedure. */
+const notYet = () => {
+  throw new ORPCError("NOT_IMPLEMENTED", { status: 501, message: "Not available yet." })
+}
+
 export function createRouter(d: Deps, clearCookie: string) {
   const a = os.use(authed)
   return os.router({
@@ -49,6 +54,7 @@ export function createRouter(d: Deps, clearCookie: string) {
         email: user.email,
         name: user.name,
       })),
+      requestLink: os.auth.requestLink.handler(notYet),
       logout: os.auth.logout.handler(async ({ context }) => {
         if (context.sessionToken) await revokeSession(d, context.sessionToken)
         context.setCookies.push(clearCookie)
@@ -89,6 +95,8 @@ export function createRouter(d: Deps, clearCookie: string) {
           boxesUsed: await boxesUsed(d.db, customer.id),
         }
       }),
+      checkout: a.billing.checkout.handler(notYet),
+      portal: a.billing.portal.handler(notYet),
     },
   })
 }
