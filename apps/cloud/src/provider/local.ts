@@ -26,6 +26,7 @@ export function userDataScript(userData: string) {
       `printf %s ${q(f.content)} > ${q(f.path)}`,
       `chmod ${f.permissions} ${q(f.path)}`,
     ]),
+    "umask 022",
     ...c.runcmd.map((cmd) => cmd.map(q).join(" ")),
     "",
   ].join("\n")

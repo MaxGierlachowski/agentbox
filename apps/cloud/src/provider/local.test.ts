@@ -14,7 +14,8 @@ test("user data becomes a script that writes the files and runs the command", ()
       callbackToken: "cb",
     }),
   )
-  expect(script).toContain("umask 077")
+  expect(script.indexOf("umask 077")).toBeLessThan(script.indexOf("claim.jwt"))
+  expect(script).toContain("umask 022\n'sh' '-c'")
   expect(script).toContain(`printf %s 'claim.jwt.it'\\''s\n' > '/run/agentbox/claim.jwt'`)
   expect(script).toContain("chmod 0644 '/etc/agentbox/cloud.toml'")
   expect(script).toContain("'sh' '-c' 'agentbox up --claim-token /run/agentbox/claim.jwt")

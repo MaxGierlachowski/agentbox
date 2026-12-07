@@ -154,6 +154,8 @@ export interface UpOptions {
 
 export async function up(opts: UpOptions) {
   if (process.getuid?.() !== 0) throw new Error("Run as root: sudo agentbox up")
+  // Installed programs must be readable by the service users, whatever umask the caller had.
+  process.umask(0o022)
   const os = osRelease()
   if (os.id !== "ubuntu" || os.version !== "24.04")
     throw new Error(`agentbox supports Ubuntu 24.04 (this is ${os.pretty || "unknown"})`)

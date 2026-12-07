@@ -62,4 +62,4 @@ jobs:
         if: failure()
         run: |
           cat apps/cloud/local-box.log || true
-          sudo journalctl -u 'agentbox-*' --no-pager -n 300
+          sudo journalctl -u 'agentbox-*' --no-pager -n 300 || true
