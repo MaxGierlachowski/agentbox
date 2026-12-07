@@ -896,17 +896,18 @@ async function cloudClaim(ctx: Ctx, trustedDevice: string) {
 
 async function finish(ctx: Ctx, net: Net, cloud: boolean) {
   const config = loadConfig("production")
-  const services = (await exec(["systemctl", "is-active", ...SERVICE_UNITS])).stdout
-    .trim()
-    .split("\n")
-  const healthy = services.filter((s) => s === "active").length
+  const down = await unitsNotActive()
+  const healthy = SERVICE_UNITS.length - down.length
   console.log("")
-  const allGood = healthy === SERVICE_UNITS.length
   console.log(
-    `${allGood ? pc.green("✔") : pc.yellow("!")} Agentbox is running (${healthy}/${SERVICE_UNITS.length} services healthy)${ctx.changed.length ? "" : pc.dim(" · noop")}`,
+    `${down.length ? pc.yellow("!") : pc.green("✔")} Agentbox is running (${healthy}/${SERVICE_UNITS.length} services healthy)${ctx.changed.length ? "" : pc.dim(" · noop")}`,
   )
-  if (!allGood)
-    console.log(pc.yellow("  Check `agentbox doctor` and `journalctl -u 'agentbox-*'`."))
+  if (down.length)
+    console.log(
+      pc.yellow(
+        `  Not active: ${down.join(", ")}. Check \`agentbox doctor\` and \`journalctl -u 'agentbox-*'\`.`,
+      ),
+    )
   const token = existsSync("/run/agentbox/cli.token")
     ? readFileSync("/run/agentbox/cli.token", "utf8").trim()
     : null
@@ -932,6 +933,20 @@ async function finish(ctx: Ctx, net: Net, cloud: boolean) {
   const block = accessBlock(config, { ...otp, path: "/setup/" }, process.env.SUDO_USER || "<you>")
   console.log(`${block}\n`)
   await writeFirstRun("/var/lib/agentbox/first-run.txt", block)
+}
+
+/** Units that are not active, after giving restarts from this run up to a minute to settle. */
+async function unitsNotActive() {
+  let down: string[] = []
+  for (let i = 0; i < 30; i++) {
+    const states = (await exec(["systemctl", "is-active", ...SERVICE_UNITS])).stdout
+      .trim()
+      .split("\n")
+    down = SERVICE_UNITS.filter((_, k) => states[k] !== "active")
+    if (!down.length) break
+    await Bun.sleep(2000)
+  }
+  return down
 }
 
 export const SERVICE_UNITS = [
