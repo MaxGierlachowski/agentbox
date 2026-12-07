@@ -25,7 +25,7 @@ afterEach(() => rm(dir, { recursive: true, force: true }))
 
 function setup() {
   const db = openDb(":memory:")
-  const auth = new Auth(db, config, "cli-secret-token")
+  const auth = new Auth(db, config, "cli-secret-token", "agent-secret-token")
   const devices = new DeviceService(db, config)
   const router = createRouter({ auth, devices } as unknown as Services)
   const app = createApp({ config, auth, router, devices, proxySecret: () => PROXY, webRoot: null })
@@ -321,6 +321,34 @@ test("the CLI token works only on direct requests", async () => {
   const viaEdge = await call("/api/rpc/auth/me", {
     via: "local",
     headers: { authorization: "Bearer cli-secret-token" },
+  })
+  expect(viaEdge.status).toBe(401)
+})
+
+test("the agents' token reaches only the procedures agents may call", async () => {
+  const { call } = setup()
+  const agent = (path: string, init: Parameters<typeof call>[1] = {}) =>
+    call(path, {
+      ...init,
+      headers: { ...init.headers, authorization: "Bearer agent-secret-token" },
+    })
+  const me = await agent("/api/rpc/auth/me")
+  expect(me.status).toBe(200)
+  expect(((await me.json()) as { json: { via: string } }).json.via).toBe("agent")
+  // Owner takeover paths: pairing a device, OTPs, the password.
+  for (const path of [
+    "devices/pairStart",
+    "devices/list",
+    "admin/issueOtp",
+    "auth/changePassword",
+  ]) {
+    const res = await agent(`/api/rpc/${path}`, json({ json: {} }))
+    expect(res.status, path).toBe(403)
+    expect(await res.text()).toContain("Not available to agents")
+  }
+  const viaEdge = await call("/api/rpc/auth/me", {
+    via: "local",
+    headers: { authorization: "Bearer agent-secret-token" },
   })
   expect(viaEdge.status).toBe(401)
 })

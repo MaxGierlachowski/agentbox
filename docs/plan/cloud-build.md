@@ -97,9 +97,11 @@ Work packages from cloud.md §8. "Owner" marks what needs the owner's accounts o
 |---|---|---|
 | 1 | Merge to `main` | done (PR #41) |
 | 2 | #8 one AI sign-in | done (ADR 0018); a real account confirms it on a box (#4) |
+| 3 | #9 agent uid | done (ADR 0019); unit tests and a partial container run pass, the e2e install job (`e2e/vm/isolation.sh`) still has to run |
 | 4a | `packages/box-cloud` (tokens, cloud.toml, user data) | done |
 | 4 | B5 cloud hooks on the box | done: unit tests; the `cloud` job in `e2e-install.yml` awaits its first run |
+| 5 | #15 uninstall | done; e2e install job (uninstall, reinstall over kept data, `--purge`) still has to run |
 | 6 | C1 skeleton | done: `apps/cloud` (roles `api`, `worker`, `edge`, `dev`), `packages/cloud-db` (schema, migrations, Bun SQL or PGlite), `packages/cloud-contract`, Dockerfile (ARM64, distroless, non-root); CI runs the tests on Postgres and builds the image |
 | 7 | C3 lifecycle | done: `BoxProvider` (Hetzner, fake), jobs table and worker, reconciler with retry ×3, janitor, box callback, quota with the `canRunBoxes` seam for billing |
 | 10 | C5 edge | done: host routing, login hop (`/api/edge/authorize`, single-use codes in `edge_codes`, a `__Host-` cookie per box), identity header, HTTP, SSE and WebSockets over iroh behind `BoxTransport` (tests: a local stand-in box), `cloud keys`; the ARM64 binary embeds the iroh addon (CI checks it in the image); a real box behind the edge is package 17 |
-| 3, 5, 8, 9, 11 to 17 | | open |
+| 8, 9, 11 to 17 | | open |

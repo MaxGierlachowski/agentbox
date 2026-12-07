@@ -1,16 +1,17 @@
 # Installs agentbox end to end on a fresh GitHub-hosted Ubuntu 24.04 x64 VM (real systemd):
-# install.sh → agentbox up → health of every service → claim → idempotent re-run → doctor.
-# The `cloud` job boots a pre-claimed hosted box the same way (ADR 0016).
+# install.sh → agentbox up → health of every service → claim → agent isolation → idempotent re-run
+# → doctor → uninstall (data kept) → reinstall → uninstall --purge.
+# The `cloud` job boots a pre-claimed hosted box the same way (ADR 0016), isolation included.
 # Companions are installed from their pinned releases (what ships).
 name: E2E install (x64)
 
 on:
   workflow_dispatch:
   pull_request:
-    paths: [apps/agentbox/**, packages/**, scripts/**, catalog/**, e2e/vm/cloud-fixture.ts, .github/workflows/e2e-install.yml]
+    paths: [apps/agentbox/**, packages/**, scripts/**, catalog/**, e2e/vm/cloud-fixture.ts, e2e/vm/isolation.sh, .github/workflows/e2e-install.yml]
   push:
     branches: [main]
-    paths: [apps/agentbox/**, packages/**, scripts/**, catalog/**, e2e/vm/cloud-fixture.ts, .github/workflows/e2e-install.yml]
+    paths: [apps/agentbox/**, packages/**, scripts/**, catalog/**, e2e/vm/cloud-fixture.ts, e2e/vm/isolation.sh, .github/workflows/e2e-install.yml]
 
 permissions:
   contents: read
@@ -64,10 +65,36 @@ jobs:
           test "$(curl -sk -o /dev/null -w '%{http_code}' "https://$IP:8443/setup/")" = 404
           test "$(curl -sk -b jar -o /dev/null -w '%{http_code}' "https://$IP:8443/hermes/")" = 200
           curl -sk -b jar "https://$IP:8443/api/rpc/system/services" | jq .
+      - name: Agent isolation (ADR 0019)
+        run: sudo bash agentbox/e2e/vm/isolation.sh
       - name: Idempotent re-run
         run: sudo agentbox up | tee up2.log && grep -q noop up2.log
       - name: Doctor
         run: sudo agentbox doctor
+      - name: Uninstall keeps the data
+        run: |
+          sudo agentbox uninstall --yes
+          # `! cmd` never fails a bash -e step, so every check is a plain test.
+          for u in agentbox agentbox-agent agentbox-edge; do test -z "$(getent passwd $u)"; done
+          test -z "$(systemctl list-unit-files --no-legend 'agentbox*')"
+          test ! -e /usr/local/bin/agentbox -a ! -e /etc/sudoers.d/agentbox -a ! -e /etc/agentbox/Caddyfile
+          test -z "$(sudo iptables -S OUTPUT | grep 169.254.169.254 || true)"
+          sudo test -s /var/lib/agentbox/state/agentbox.db
+          sudo test -d /home/agentbox/.hermes
+      - name: Reinstall over the kept data
+        run: |
+          curl -fsSL file:///artifacts/install.sh | sudo AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_VERSION=$V \
+            AGENTBOX_UP=1 AGENTBOX_LISTEN=lan sh | tee up3.log
+          grep -q "Agentbox is running (9/9 services healthy)" up3.log
+          IP=$(grep -oP 'https://\K[0-9.]+(?=:8443)' up3.log | head -1)
+          test "$(curl -sk -o /dev/null -w '%{http_code}' "https://$IP:8443/setup/")" = 404 # still claimed
+          sudo bash agentbox/e2e/vm/isolation.sh
+          sudo agentbox up | tee up4.log && grep -q noop up4.log
+      - name: Uninstall --purge
+        run: |
+          sudo agentbox uninstall --purge --yes
+          for d in /var/lib/agentbox /etc/agentbox /home/agentbox /run/agentbox /usr/local/lib/agentbox; do test ! -e $d; done
+          for u in agentbox agentbox-agent agentbox-edge; do test -z "$(getent passwd $u; getent group $u)"; done
       - name: Logs on failure
         if: failure()
         run: sudo journalctl -u 'agentbox-*' --no-pager -n 300
@@ -161,6 +188,8 @@ jobs:
           cat cloud/serve.log cloud/reports.jsonl
           jq -e -s --arg v "$V" 'any(.[]; .healthy and .version == $v and .endpoint_id != ""
             and .onboarding_complete == false)' cloud/reports.jsonl
+      - name: Agent isolation (ADR 0019)
+        run: sudo bash agentbox/e2e/vm/isolation.sh
       - name: Idempotent re-run, break glass
         run: |
           sudo agentbox up --claim-token /run/agentbox/claim.jwt --trusted-device "$EDGE" | tee up2.log

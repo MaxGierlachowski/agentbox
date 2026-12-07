@@ -122,5 +122,13 @@ try:
 except Exception as e:  # noqa: BLE001
     fail(f"notify: {e}")
 
+# 6. Ownership moved to the agent user (ADR 0019): its home and Hermes UI data, nothing left behind.
+import pwd
+agent = pwd.getpwnam("agentbox-agent").pw_uid
+stray = [p for top in ("/home/agentbox", UI) for root, dirs, files in os.walk(top)
+         for p in [root, *(os.path.join(root, f) for f in files)] if os.lstat(p).st_uid != agent]
+fail(f"{len(stray)} paths not owned by agentbox-agent, e.g. {stray[:3]}") if stray else ok("agent home and Hermes UI data owned by agentbox-agent")
+ok("agentbox's home moved to /var/lib/agentbox") if pwd.getpwnam("agentbox").pw_dir == "/var/lib/agentbox" else fail("agentbox home not moved")
+
 print("\nUPGRADE CHECK " + ("FAILED" if fails else "PASSED"))
 sys.exit(1 if fails else 0)

@@ -25,6 +25,13 @@ Changes since rc.5:
 - **Security:** the firewall rule that guards the iroh listener is inserted first and the service fails
   if it cannot be set; rate limits count the real client; secrets spanning several lines are redacted
   in run logs; secret and state writes are flushed to disk; runs cut off by a restart show as failed.
+- **Agents run as their own user (#9, ADR 0019):** Hermes, Paseo and its agents, Hermes UI and the
+  browser run as `agentbox-agent`. They can no longer read agentbox's database, secret store, CLI token
+  or `/etc/agentbox`, and the cloud metadata address is blocked for them. Agents call `agentbox api`
+  with their own token, which cannot pair devices, issue codes or change the password. Upgrading moves
+  the files to the new user; the agents restart once.
+- **`agentbox uninstall` (#15):** removes services, users, Caddy config and binaries and keeps your
+  data for a reinstall; `--purge` deletes it too.
 - **For contributors:** `bun run verify` checks everything that needs no VM (docs/agent-verify.md);
   `infra/` holds the OpenTofu code for the hosted offer (docs/plan/cloud.md).
 

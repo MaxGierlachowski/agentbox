@@ -6,8 +6,8 @@ PartOf=agentbox.target
 
 [Service]
 Type=simple
-User=agentbox
-Group=agentbox
+User=agentbox-agent
+Group=agentbox-agent
 WorkingDirectory=/home/agentbox
 Environment=HOME=/home/agentbox DISPLAY=:1
 ExecStartPre=/bin/sh -c 'for i in $(seq 1 100); do [ -S /tmp/.X11-unix/X1 ] && exit 0; sleep 0.2; done; echo "no X display :1" >&2; exit 1'

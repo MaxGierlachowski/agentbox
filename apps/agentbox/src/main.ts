@@ -55,6 +55,18 @@ program
   })
 
 program
+  .command("uninstall")
+  .description(
+    "Remove services, users, Caddy config and binaries; data stays unless --purge (root)",
+  )
+  .option("--purge", "also delete the data: /var/lib/agentbox, /etc/agentbox and /home/agentbox")
+  .option("-y, --yes", "do not ask for confirmation")
+  .action(async (opts) => {
+    const { uninstall } = await import("./host/uninstall")
+    await uninstall({ purge: Boolean(opts.purge), yes: Boolean(opts.yes) }).catch(fail)
+  })
+
+program
   .command("serve")
   .description("Run the agentbox API and config UI in the foreground (systemd runs this)")
   .action(() => serve("production"))
