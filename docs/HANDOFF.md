@@ -63,7 +63,7 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
 - `e2e/video/`: re-record the setup video for any release (`record.sh`).
 - GitHub issues + milestones: everything still to do (see §5).
 
-## 4. State (2026-11-23)
+## 4. State (2026-12-07)
 
 **Done and verified**
 - All v1 work merged to `main` in all five repos; Pages live with the landing page and the installer:
@@ -121,8 +121,14 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
   It talks to Hermes' API server on 127.0.0.1:8642. Untested with a real model so far: the mock scripts
   Hermes; on a box, try it with a real Claude sign-in and tune `guide/prompt.md`.
 - `bun run verify`: one command for agents and CI (`docs/agent-verify.md`).
-- Cloud: plan (`docs/plan/cloud.md`), ADRs 0014 to 0016, `infra/` (OpenTofu: AWS control plane, Hetzner
-  box firewall; `infra/check.sh` runs without any account).
+- Cloud: plan (`docs/plan/cloud.md`), build plan and status per package (`docs/plan/cloud-build.md`),
+  ADRs 0014 to 0016, `infra/` (OpenTofu: AWS control plane, Hetzner box firewall, alarms;
+  `infra/check.sh` runs without any account). The hosted variant is built end to end without real
+  accounts: `apps/cloud` (api, worker, edge; Postgres; Hetzner and fake providers; magic link and
+  GitHub sign-in; Stripe trial and billing; edge over iroh; admin procedures, trial guard, cleanup),
+  `apps/cloud-web` (the panel, served by the api), `packages/box-cloud` (what box and cloud share),
+  deploy and image workflows (off until `CLOUD_DEPLOY_ENABLED`), runbooks in `docs/runbooks/cloud.md`.
+  `apps/cloud/e2e/hosted.ts` (`e2e-hosted.yml`) walks sign-up to "Open" with a real box on a runner.
 - Agents run as `agentbox-agent` (#9, ADR 0019): no access to the DB, age store, CLI token or
   `/etc/agentbox`; metadata blocked for that uid; `agentbox api` from agents uses a scoped token
   (`AGENT_PROCEDURES`). The server reaches the agent's home only through `agentFs`/`agentExec`
@@ -144,11 +150,20 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
 
 ## 5. Next steps
 
-Work packages B to D of [docs/plan/cloud.md](plan/cloud.md) §8, in that order: box ready to be hosted
-(#9, #8, shorter onboarding, #5/#6, cloud hooks, image bake, #16/#17), then the control plane
-(`apps/cloud`: skeleton, auth, Hetzner provider with a fake, Stripe trial, edge, panel, release
-pipeline), then launch (legal incl. the Claude Code terms question, ops, closed beta). The existing
-issues map onto it: v0.1.0 #4 to #8, v0.2 #9 to #19, Cloud #20 to #24, Org #25 to #27 (after the MVP).
+Every package of `docs/plan/cloud-build.md` is built; what is left needs the owner (the "Only the
+owner" list there):
+
+1. Release key (`bun scripts/release-key.ts --write`, secret `MINISIGN_SECRET_KEY`), then a signed
+   release (rc.6). Until then tag builds fail on purpose and `agentbox update` refuses.
+2. Accounts: AWS (`infra/bootstrap`), domain, Hetzner project and token, Stripe (price, webhook,
+   Portal), SES out of the sandbox, GitHub OAuth app. Then `infra/README.md` from step 3, the GitHub
+   environment variables, `CLOUD_DEPLOY_ENABLED=true`, and `box-image.yml` for the release.
+3. #4: one run with real Claude, GitHub and Google accounts on a box (also tunes the setup chat).
+4. Legal (terms, privacy, DPA, imprint, VAT, the Claude Code terms question), then the closed beta:
+   measure RAM, CPU and cost per box, calibrate `TRIAL_CPU_LIMIT`/`TRIAL_EGRESS_LIMIT_MBPS`, set
+   the price.
+
+Org features (#25 to #27) come after the MVP.
 
 ## 6. How the work was done (repeat this for big steps, e.g. the cloud plan #20)
 
