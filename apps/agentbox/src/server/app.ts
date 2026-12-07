@@ -1,6 +1,7 @@
 import { RPCHandler } from "@orpc/server/fetch"
-import { Hono } from "hono"
+import { type Context, Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
+import { getConnInfo } from "hono/bun"
 import { deleteCookie, getCookie, setCookie } from "hono/cookie"
 import { requestId } from "hono/request-id"
 import { secureHeaders } from "hono/secure-headers"
@@ -48,11 +49,8 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
   const serveStatic = webRoot ? createStaticHandler(webRoot) : null
   // 5 attempts per minute per client for OTP, password and pairing codes.
   const limiter = new RateLimiter(5, 60_000)
-
-  const clientKey = (headers: Headers, via: Via) =>
-    via === "iroh"
-      ? `iroh:${headers.get("x-iroh-remote-id")}`
-      : (headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "direct")
+  // iroh ids are free to mint, so pairing also has a box-wide budget.
+  const pairLimiter = new RateLimiter(20, 60_000)
 
   const sessionCookie = (via: Via, token: string, maxAge: number) => ({
     httpOnly: true,
@@ -116,7 +114,7 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
     if (auth.hasOwner()) return c.json({ error: "not found" }, 404)
     if (c.get("via") === "iroh")
       return c.json({ error: "Claim the box on the LAN or SSH URL" }, 403)
-    if (!limiter.attempt(`otp:${clientKey(c.req.raw.headers, c.get("via"))}`))
+    if (!limiter.attempt(`otp:${clientKey(c)}`))
       return c.json({ error: "Too many attempts. Wait a minute." }, 429)
     const parsed = Claim.safeParse(await c.req.json().catch(() => null))
     if (!parsed.success)
@@ -140,7 +138,7 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
   })
 
   app.post("/api/auth/login", bodyLimit({ maxSize: 8 * 1024 }), async (c) => {
-    if (!limiter.attempt(`pw:${clientKey(c.req.raw.headers, c.get("via"))}`))
+    if (!limiter.attempt(`pw:${clientKey(c)}`))
       return c.json({ error: "Too many attempts. Wait a minute." }, 429)
     const parsed = Login.safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return c.json({ error: "Password required" }, 400)
@@ -160,7 +158,7 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
 
   // `sudo agentbox reset-owner` issues a reset code; it only allows setting a new password.
   app.post("/api/auth/reset", bodyLimit({ maxSize: 8 * 1024 }), async (c) => {
-    if (!limiter.attempt(`otp:${clientKey(c.req.raw.headers, c.get("via"))}`))
+    if (!limiter.attempt(`otp:${clientKey(c)}`))
       return c.json({ error: "Too many attempts. Wait a minute." }, 429)
     const parsed = Reset.safeParse(await c.req.json().catch(() => null))
     if (!parsed.success)
@@ -217,7 +215,8 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
     if (via !== "iroh" || !irohId) return c.json({ error: "Pairing works only over iroh" }, 400)
     // Ends up in the gateway's allow list; a malformed id would make the reload fail silently.
     if (!/^[0-9a-f]{64}$/.test(irohId)) return c.json({ error: "Malformed endpoint id" }, 400)
-    if (!limiter.attempt(`pair:${irohId}`)) return c.json({ error: "Too many attempts" }, 429)
+    if (!limiter.attempt(`pair:${irohId}`) || !pairLimiter.attempt("pair"))
+      return c.json({ error: "Too many attempts" }, 429)
     const parsed = Redeem.safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return c.json({ error: "code required" }, 400)
     const device = await devices.redeem(parsed.data.code, irohId, parsed.data.name)
@@ -265,6 +264,22 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
   })
 
   return app
+}
+
+/**
+ * Rate-limit key: the real peer. Caddy replaces X-Forwarded-For only for LAN clients (`via` is
+ * proven by the proxy secret); loopback clients (SSH tunnel, agents, the iroh gateway) pass theirs
+ * through unchanged, so they are keyed on the socket address and share one budget per listener.
+ */
+function clientKey(c: Context<Env>) {
+  const via = c.get("via")
+  const xff = c.req.header("x-forwarded-for")?.split(",")[0]?.trim()
+  if (via === "lan" && xff) return `lan:${xff}`
+  let peer = "unknown"
+  try {
+    peer = getConnInfo(c).remote.address ?? peer
+  } catch {} // no Bun server in env (tests)
+  return `${via}:${peer}`
 }
 
 function isLoopbackHost(host: string, config: Config) {

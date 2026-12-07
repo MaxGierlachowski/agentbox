@@ -272,17 +272,23 @@ export class Auth {
   }
 }
 
-/** Fixed-window limiter: `max` attempts per key per `windowMs`. */
+/** Fixed-window limiter: `max` attempts per key per `windowMs`. Expired keys are swept. */
 export class RateLimiter {
   private readonly hits = new Map<string, { count: number; since: number }>()
+  private swept = 0
   constructor(
     private readonly max: number,
     private readonly windowMs: number,
+    private readonly now: () => number = Date.now,
   ) {}
 
   /** Records an attempt; false when the key is over the limit. */
   attempt(key: string) {
-    const now = Date.now()
+    const now = this.now()
+    if (now - this.swept > this.windowMs) {
+      for (const [k, h] of this.hits) if (now - h.since > this.windowMs) this.hits.delete(k)
+      this.swept = now
+    }
     const h = this.hits.get(key)
     if (!h || now - h.since > this.windowMs) {
       this.hits.set(key, { count: 1, since: now })
@@ -290,5 +296,10 @@ export class RateLimiter {
     }
     h.count++
     return h.count <= this.max
+  }
+
+  /** Keys currently tracked. */
+  get size() {
+    return this.hits.size
   }
 }

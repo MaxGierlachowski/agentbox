@@ -167,7 +167,8 @@ export async function startServer(config: Config, webRoot: string | null) {
     hostname: "127.0.0.1",
     port: config.port,
     idleTimeout: 0, // long-lived SSE streams
-    fetch: (req) => app.fetch(req),
+    // The server is the env so rate limiting can read the socket address (hono/bun getConnInfo).
+    fetch: (req, server) => app.fetch(req, { server }),
   })
   log.info({ url: server.url.href }, "agentbox API ready")
 
