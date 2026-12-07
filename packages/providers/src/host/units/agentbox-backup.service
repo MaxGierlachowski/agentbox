@@ -1,0 +1,12 @@
+[Unit]
+Description=agentbox: encrypted backup of the box (agentbox backup --now)
+After=agentbox-config.service
+
+[Service]
+Type=oneshot
+# Root: reads every user's data and writes /var/lib/agentbox/backups (0700).
+ExecStart=/usr/local/bin/agentbox backup --now
+Nice=10
+IOSchedulingClass=idle
+UMask=0077
+TimeoutStartSec=2h

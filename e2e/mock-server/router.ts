@@ -348,6 +348,16 @@ export function createRouter(getState: () => MockState) {
           },
         ],
       })),
+      backups: a.system.backups.handler(() => ({
+        lastAt: new Date(Date.now() - 5 * 3600_000).toISOString(),
+        lastSize: 182 * 1024 * 1024,
+        count: 7,
+        totalSize: 1210 * 1024 * 1024,
+        ownerKey: false,
+        error: null,
+        warnings: [],
+        nextAt: new Date(Date.now() + 19 * 3600_000).toISOString(),
+      })),
       services: a.system.services.handler(() =>
         [
           ["hermes", "Hermes agent"],
@@ -390,6 +400,9 @@ export function createRouter(getState: () => MockState) {
       })),
       cloudClaim: a.admin.cloudClaim.handler(() => {
         throw new ORPCError("BAD_REQUEST", { message: "The mock is not a cloud box" })
+      }),
+      backupRecipient: a.admin.backupRecipient.handler(() => {
+        throw new ORPCError("FORBIDDEN")
       }),
     },
     onboarding: {

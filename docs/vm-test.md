@@ -285,3 +285,41 @@ sudo agentbox uninstall --purge    # also deletes that data (owner account, Herm
 Add `--yes` to skip the question. apt packages (KasmVNC, Chrome, gh, glab, base tools) stay. A
 reinstall with the one-liner over kept data picks it up again: same owner, same Hermes home, no new
 claim.
+
+## 15. Backups and restore (#17)
+
+Nightly backups are on after `agentbox up` (ADR 0020):
+
+```sh
+systemctl list-timers agentbox-backup.timer   # next run: 03:00 plus up to 2 h
+sudo agentbox backup --now                    # one now (Chrome restarts for a few seconds)
+sudo agentbox backup                          # list them
+sudo agentbox doctor | grep -i backup         # "Last backup … (… MB), N kept"
+```
+
+Expected: `/var/lib/agentbox/backups/agentbox-<date>-<time>.tar.gz.age`, starting with
+`age-encryption.org/v1` (`sudo head -c 21 <file>`), unreadable for `sudo -u agentbox-agent cat <file>`.
+Settings → Backups shows the same.
+
+Restore: change something (e.g. `sudo -u agentbox-agent sh -c 'echo x >> /home/agentbox/.hermes/SOUL.md'`),
+then
+
+```sh
+sudo agentbox restore agentbox-<date>-<time>.tar.gz.age   # asks; --yes skips the question
+```
+
+Expected: services stop, the files come back, `agentbox up` ends with 9/9 healthy, the change is gone,
+you are still signed in (sessions are in the database) and paired devices still connect.
+
+On another box: add your age public key (`age-keygen` prints it) to `/etc/agentbox/config.toml` before
+the backup:
+
+```toml
+[backup]
+recipients = ["age1…"]
+```
+
+then on the new box, after the one-liner: `sudo agentbox restore <file> --identity <your key file>`.
+Stop the old box first: both would use the same iroh identity.
+
+CI does the same-box round trip in the `install` job of `.github/workflows/e2e-install.yml`.

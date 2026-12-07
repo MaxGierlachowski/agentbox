@@ -14,6 +14,7 @@ import { Field, FieldGroup, FieldLabel } from "@workspace/ui/components/field"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { toast } from "@workspace/ui/components/sonner"
 import { Spinner } from "@workspace/ui/components/spinner"
+import { KeyValueList } from "@workspace/ui/composites/key-value-list"
 import { PageHeader } from "@workspace/ui/composites/page-header"
 import { StatusBadge } from "@workspace/ui/composites/status-badge"
 import { ChevronRightIcon, RefreshCwIcon } from "lucide-react"
@@ -49,6 +50,9 @@ export function SettingsView() {
           <ChangePassword />
         </Section>
       </div>
+      <Section id="backups" title="Backups">
+        <Backups />
+      </Section>
       <Section id="doctor" title="Doctor">
         <Doctor />
       </Section>
@@ -173,6 +177,74 @@ function ChangePassword() {
             </div>
           </FieldGroup>
         </form>
+      </CardContent>
+    </Card>
+  )
+}
+
+const size = (bytes: number) =>
+  bytes >= 1024 ** 3
+    ? `${(bytes / 1024 ** 3).toFixed(1)} GB`
+    : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`
+const when = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+
+function Backups() {
+  const backups = useQuery(orpc.system.backups.queryOptions())
+  const b = backups.data
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Nightly backups</CardTitle>
+        <CardDescription>
+          Encrypted on this box: database, secrets, config, the agents&apos; home and the browser
+          profile. 7 daily and 4 weekly backups are kept.
+        </CardDescription>
+        {b ? (
+          <CardAction>
+            <StatusBadge
+              status={b.error ? "warn" : b.lastAt ? "ok" : "pending"}
+              label={b.error ? "Failed" : b.lastAt ? "OK" : "None yet"}
+            />
+          </CardAction>
+        ) : null}
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {b ? (
+          <>
+            <KeyValueList
+              items={[
+                {
+                  label: "Last backup",
+                  value: b.lastAt ? `${when(b.lastAt)} · ${size(b.lastSize ?? 0)}` : "None yet",
+                },
+                { label: "Kept", value: `${b.count} · ${size(b.totalSize)}` },
+                { label: "Next", value: b.nextAt ? when(b.nextAt) : "Timer off" },
+                {
+                  label: "Encrypted to",
+                  value: b.ownerKey ? "This box's key and your own key" : "This box's key",
+                },
+              ]}
+            />
+            {b.error ? (
+              <p className="text-destructive text-sm" role="alert">
+                Last attempt failed ({when(b.error.at)}): {b.error.message}
+              </p>
+            ) : null}
+            <p className="text-muted-foreground text-sm">
+              Back up now with <code className="font-mono text-xs">sudo agentbox backup --now</code>
+              , restore with{" "}
+              <code className="font-mono text-xs">sudo agentbox restore &lt;file&gt;</code>. To
+              restore on another machine, add your age public key under{" "}
+              <code className="font-mono text-xs">[backup] recipients</code> in{" "}
+              <code className="font-mono text-xs">/etc/agentbox/config.toml</code>.
+            </p>
+          </>
+        ) : backups.isError ? (
+          <QueryError query={backups} title="Could not read the backup status" />
+        ) : (
+          <Skeleton className="h-24" />
+        )}
       </CardContent>
     </Card>
   )

@@ -15,6 +15,8 @@ import openUrl from "./host/scripts/open-url.sh" with { type: "text" }
 import paseo from "./host/scripts/paseo.sh" with { type: "text" }
 import tarball from "./host/scripts/tarball.sh" with { type: "text" }
 import target from "./host/units/agentbox.target" with { type: "text" }
+import backupUnit from "./host/units/agentbox-backup.service" with { type: "text" }
+import backupTimer from "./host/units/agentbox-backup.timer" with { type: "text" }
 import caddyUnit from "./host/units/agentbox-caddy.service" with { type: "text" }
 import chromeUnit from "./host/units/agentbox-chrome.service" with { type: "text" }
 import configUnit from "./host/units/agentbox-config.service" with { type: "text" }
@@ -65,6 +67,11 @@ export const UNITS: Record<string, string> = {
   "agentbox-hermes-ui.service": hermesUiUnit,
   "agentbox-kasmvnc.service": kasmvncUnit,
   "agentbox-chrome.service": chromeUnit,
+  "agentbox-backup.service": backupUnit,
+  "agentbox-backup.timer": backupTimer,
 }
+
+/** Units `agentbox up` installs but does not enable (started by a path unit or a timer). */
+export const TRIGGERED_UNITS = ["agentbox-iroh-reload.service", "agentbox-backup.service"]
 
 export const CADDYFILE = caddyfile

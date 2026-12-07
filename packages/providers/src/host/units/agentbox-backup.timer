@@ -1,0 +1,11 @@
+[Unit]
+Description=agentbox: nightly backup
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+RandomizedDelaySec=2h
+# A box that was off at night backs up once it is on again.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

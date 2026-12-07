@@ -127,6 +127,9 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
   (`AGENT_PROCEDURES`). The server reaches the agent's home only through `agentFs`/`agentExec`
   (`apps/agentbox/src/agent.ts`, sudo as the agent); use them for anything new there.
   `agentbox uninstall [--purge]` (#15). VM check: `e2e/vm/isolation.sh` (install job and acceptance).
+- Nightly encrypted backups on the box (#17, ADR 0020): `agentbox backup [--now]`, `agentbox restore`,
+  `agentbox-backup.timer`; code in `apps/agentbox/src/backup/`. Off-box upload is a seam only
+  (`BackupUploader`).
 - Still open from the audit: #5 (no release signatures). Blocks a paid launch.
 - Companion follow-ups: hermes-ui's server pins `@getpaseo/client` 0.15.0 (daemon mode only; the box
   uses paseo-mcp), three stale hermes-ui branches, Paseo 0.20 exists but paseo-mcp and

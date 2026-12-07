@@ -31,6 +31,8 @@ export interface Config {
   devIdentity: string | null
   /** Hosted box: `cloud.toml` with `[cloud] enabled = true` (ADR 0016). Null when self-hosted. */
   cloud: CloudConfig | null
+  /** Owner age public keys backups are encrypted to as well (`[backup] recipients`). */
+  backupRecipients: string[]
 }
 
 interface FileConfig {
@@ -40,6 +42,7 @@ interface FileConfig {
   pwa_url?: string
   iroh?: { relay_url?: string }
   e2e?: { enabled?: boolean }
+  backup?: { recipients?: string[] }
 }
 
 /** `<etc>/cloud.toml` when it enables cloud mode. An invalid file fails loudly. */
@@ -77,6 +80,7 @@ export function loadConfig(mode: Config["mode"], overrides: Partial<Config> = {}
     e2e: file.e2e?.enabled === true,
     devIdentity: dev ? (process.env.AGENTBOX_DEV_IDENTITY ?? "dev@localhost") : null,
     cloud: readCloudConfig(etcDir),
+    backupRecipients: file.backup?.recipients ?? [],
     ...overrides,
   }
 }

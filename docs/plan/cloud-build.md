@@ -104,4 +104,5 @@ Work packages from cloud.md §8. "Owner" marks what needs the owner's accounts o
 | 6 | C1 skeleton | done: `apps/cloud` (roles `api`, `worker`, `edge`, `dev`), `packages/cloud-db` (schema, migrations, Bun SQL or PGlite), `packages/cloud-contract`, Dockerfile (ARM64, distroless, non-root); CI runs the tests on Postgres and builds the image |
 | 7 | C3 lifecycle | done: `BoxProvider` (Hetzner, fake), jobs table and worker, reconciler with retry ×3, janitor, box callback, quota with the `canRunBoxes` seam for billing |
 | 10 | C5 edge | done: host routing, login hop (`/api/edge/authorize`, single-use codes in `edge_codes`, a `__Host-` cookie per box), identity header, HTTP, SSE and WebSockets over iroh behind `BoxTransport` (tests: a local stand-in box), `cloud keys`; the ARM64 binary embeds the iroh addon (CI checks it in the image); a real box behind the edge is package 17 |
-| 8, 9, 11 to 17 | | open |
+| 13 | B7 #17 backups (backups part) | done (ADR 0020): `agentbox backup [--now]`, `agentbox restore`, nightly timer, 7 daily + 4 weekly, age to the box key plus optional owner keys, status in Settings and doctor; unit tests (selection, rotation, encrypted round trip); the backup/restore step of the e2e install job still has to run. Off-box upload: seam only. #16 self-update is the other half |
+| 8, 9, 11, 12, 14 to 17 | | open |

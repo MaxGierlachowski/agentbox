@@ -1,6 +1,7 @@
 import { hostname } from "node:os"
-import type { Check, ServiceStatus, SystemInfo } from "@workspace/contract"
+import type { BackupStatus, Check, ServiceStatus, SystemInfo } from "@workspace/contract"
 import pkg from "../../package.json" with { type: "json" }
+import { backupPaths, readBackupRecord } from "../backup/status"
 import type { Config } from "../config"
 import { exec } from "../exec"
 
@@ -61,6 +62,23 @@ export const UNITS: UnitSpec[] = [
   },
 ]
 
+const BACKUP_TIMER = "agentbox-backup.timer"
+const MB = 1024 * 1024
+
+export function backupCheck(b: BackupStatus, now = Date.now()): Check {
+  const id = "backup"
+  if (b.error) return { id, level: "warn", message: `Last backup failed: ${b.error.message}` }
+  if (!b.lastAt)
+    return {
+      id,
+      level: "warn",
+      message: "No backup yet (nightly, or now: sudo agentbox backup --now)",
+    }
+  const age = now - Date.parse(b.lastAt)
+  const message = `Last backup ${b.lastAt.slice(0, 16).replace("T", " ")} UTC (${Math.max(1, Math.round((b.lastSize ?? 0) / MB))} MB), ${b.count} kept${b.nextAt ? "" : ", timer off"}`
+  return { id, level: age > 48 * 3600_000 || !b.nextAt ? "warn" : "ok", message }
+}
+
 async function probe(url: string, anyStatus = false) {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(3000) })
@@ -114,6 +132,34 @@ export class SystemService {
     )
   }
 
+  async backups(): Promise<BackupStatus> {
+    const record = readBackupRecord(backupPaths(this.config.dataDir).status)
+    const next = await exec(
+      [
+        "systemctl",
+        "show",
+        "--timestamp=unix",
+        "-p",
+        "NextElapseUSecRealtime",
+        "--value",
+        BACKUP_TIMER,
+      ],
+      { timeoutMs: 5000 },
+    ).catch(() => ({ stdout: "" }))
+    const at = next.stdout.match(/@(\d+)/)?.[1]
+    return {
+      lastAt: null,
+      lastSize: null,
+      count: 0,
+      totalSize: 0,
+      ownerKey: false,
+      error: null,
+      warnings: [],
+      ...record,
+      nextAt: at ? new Date(Number(at) * 1000).toISOString() : null,
+    }
+  }
+
   async doctor(): Promise<{ checks: Check[] }> {
     const checks: Check[] = []
     for (const s of await this.services())
@@ -142,6 +188,7 @@ export class SystemService {
         ? `Unexpected TCP listeners: ${exposed.join(", ")}`
         : `Only ${this.config.listen === "lan" ? ":8443 and " : ""}sshd face the network (TCP)`,
     })
+    checks.push(backupCheck(await this.backups()))
     checks.push({
       id: "runtime",
       level: "ok",

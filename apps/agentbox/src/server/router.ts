@@ -1,6 +1,7 @@
 import { implement, ORPCError, withEventMeta } from "@orpc/server"
 import { AGENT_PROCEDURES, contract, type Identity } from "@workspace/contract"
 import type { Via } from "../auth/auth"
+import { backupRecipient } from "../backup/status"
 import type { Services } from "../services"
 
 export interface RpcContext {
@@ -40,6 +41,7 @@ export function createRouter(s: Services) {
       info: a.system.info.handler(() => s.system.info()),
       doctor: a.system.doctor.handler(() => guard(() => s.system.doctor())),
       services: a.system.services.handler(() => guard(() => s.system.services())),
+      backups: a.system.backups.handler(() => guard(() => s.system.backups())),
     },
     auth: {
       me: a.auth.me.handler(({ context }) => context.identity),
@@ -69,6 +71,9 @@ export function createRouter(s: Services) {
       cloudClaim: a.admin.cloudClaim
         .use(cliOnly)
         .handler(({ input }) => guard(() => s.cloudClaim(input))),
+      backupRecipient: a.admin.backupRecipient
+        .use(cliOnly)
+        .handler(() => guard(() => backupRecipient(s.secrets))),
     },
     onboarding: {
       get: a.onboarding.get.handler(() => s.onboarding.get()),

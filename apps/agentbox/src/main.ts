@@ -155,6 +155,28 @@ program
     process.exitCode = failCount ? 1 : 0
   })
 
+program
+  .command("backup")
+  .description(
+    "List the encrypted backups on this box; --now makes one (root; a timer runs it nightly)",
+  )
+  .option("--now", "back up now: database, secrets, config, agents' home, Hermes UI data, browser")
+  .action(async ({ now }) => {
+    const { backupList, backupNow } = await import("./backup/command")
+    await (now ? backupNow() : backupList()).catch(fail)
+  })
+
+program
+  .command("restore")
+  .description("Restore a backup: stops agentbox, puts the data back, runs `agentbox up` (root)")
+  .argument("<file>", "backup file (path or a name in /var/lib/agentbox/backups)")
+  .option("--identity <file>", "age identity file, for a backup made on another box")
+  .option("-y, --yes", "do not ask for confirmation")
+  .action(async (file, opts) => {
+    const { restore } = await import("./backup/command")
+    await restore(file, { yes: Boolean(opts.yes), identity: opts.identity }).catch(fail)
+  })
+
 const host = program
   .command("host")
   .description("Root-only host actions (used through sudo by the agentbox service)")
