@@ -65,13 +65,6 @@ export class Hermes {
     return r.stdout
   }
 
-  mcpAddStdio(name: string, command: string, args: string[], env: Record<string, string> = {}) {
-    const envArgs = Object.entries(env).flatMap(([k, v]) => ["--env", `${k}=${v}`])
-    return this.runOk(["mcp", "add", name, "--command", command, "--args", ...args, ...envArgs], {
-      timeoutMs: 120_000,
-    })
-  }
-
   mcpAddHttp(name: string, url: string, auth?: "oauth" | "header") {
     return this.runOk(["mcp", "add", name, "--url", url, ...(auth ? ["--auth", auth] : [])], {
       timeoutMs: 120_000,
