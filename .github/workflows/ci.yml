@@ -24,15 +24,10 @@ jobs:
       - name: Playwright browser (UI tests)
         working-directory: e2e
         run: bunx playwright install --with-deps chromium
-      - name: Biome
-        run: bunx biome ci .
-      - name: Module boundaries
-        run: bunx depcruise apps packages --config .dependency-cruiser.cjs
-      - name: Catalog
-        run: bun run catalog:validate
       - name: Shell scripts
         run: shellcheck -S warning packages/providers/src/host/scripts/*.sh scripts/install.sh
-      - run: bunx turbo typecheck lint test
+      - name: Verify (biome, typecheck, lint, unit, boundaries, catalog, UI e2e)
+        run: bun run verify
       - name: Build binaries (UI and catalog embedded)
         run: bun run --cwd apps/agentbox compile --target linux-x64 --target linux-arm64
         env:

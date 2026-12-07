@@ -24,6 +24,7 @@ Continuing the project on a new machine or in a new session: start with `docs/HA
 bun install
 bun run dev              # agentbox API on :7777 + next dev on :3100 (open http://localhost:3100)
 bunx turbo typecheck lint test
+bun run verify           # biome, typecheck, lint, unit, boundaries, catalog, UI e2e; see docs/agent-verify.md
 bun run format           # Biome
 bun run boundaries       # dependency-cruiser module rules
 bun run --cwd apps/agentbox compile [--target linux-x64 --target linux-arm64]
