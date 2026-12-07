@@ -1,9 +1,11 @@
 // One binary, one role per process: `cloud api|worker|edge` (the container command), plus `dev`
 // (api and worker together on PGlite with the fake provider) and `keys` (fresh key material).
 import { hostname } from "node:os"
+import { parseArgs } from "node:util"
 import { createDb } from "@workspace/cloud-db"
 import { createApi } from "./api/app"
 import { consoleMailer, sesMailer } from "./auth/mail"
+import { bake } from "./bake"
 import { FakeBilling } from "./billing/fake"
 import { stripeBilling } from "./billing/stripe"
 import { loadConfig, missingFor, ROLES, type Role } from "./config"
@@ -26,9 +28,34 @@ if (process.argv[2] === "keys") {
   process.exit(0)
 }
 
+if (process.argv[2] === "bake") {
+  // `bake --version X [--location fsn1] [--server-types cx33,cpx32]`: prints the snapshot id.
+  const { values } = parseArgs({
+    args: process.argv.slice(3),
+    options: {
+      version: { type: "string" },
+      location: { type: "string", default: "fsn1" },
+      "server-types": { type: "string", default: "cx33,cpx32" },
+    },
+  })
+  const token = process.env.HCLOUD_TOKEN
+  if (!values.version || !token) {
+    console.error("usage: HCLOUD_TOKEN=… cloud bake --version <x.y.z> [--location fsn1]")
+    process.exit(2)
+  }
+  const image = await bake(new HetznerProvider({ token }), {
+    version: values.version,
+    location: values.location,
+    serverTypes: values["server-types"].split(","),
+    installUrl: `https://github.com/MaxGierlachowski/agentbox/releases/download/v${values.version}/install.sh`,
+  })
+  console.log(image)
+  process.exit(0)
+}
+
 const role = process.argv[2] as Role
 if (!ROLES.includes(role)) {
-  console.error(`usage: cloud <${ROLES.join("|")}|keys [--check]>`)
+  console.error(`usage: cloud <${ROLES.join("|")}|keys [--check]|bake --version <x.y.z>>`)
   process.exit(2)
 }
 

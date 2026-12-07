@@ -260,6 +260,18 @@ describe("box lifecycle", () => {
     expect(t.fake.created[0]?.userData).not.toContain("install.sh")
     expect((await box(created.id))?.image).toBe("424242")
   })
+
+  test("a baked snapshot is found by its labels and remembered", async () => {
+    t = await setup({ AGENTBOX_RELEASE: "0.1.0" })
+    t.fake.images.set("555", { [BOX_ROLE_LABEL]: "image", "agentbox-release": "0.0.9" })
+    t.fake.images.set("777", { [BOX_ROLE_LABEL]: "image", "agentbox-release": "0.1.0" })
+    const { rpc } = await t.client()
+    const created = await rpc.boxes.create({ name: "dev" })
+    await t.until(stateIs(created.id, "booting"))
+    expect(t.fake.created[0]?.image).toBe("777")
+    const [row] = await t.db.select().from(images)
+    expect(row).toMatchObject({ release: "0.1.0", location: "fsn1", snapshotId: "777" })
+  })
 })
 
 describe("janitor", () => {
