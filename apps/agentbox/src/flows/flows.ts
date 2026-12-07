@@ -121,6 +121,8 @@ export class FlowRegistry {
     if (code === 0) {
       try {
         entry.flow.user = (await parser.verify?.()) ?? entry.flow.user
+        // "done" means set up: the UI refreshes on it, so what onDone configures must be in place.
+        await entry.onDone?.(entry.flow)
         entry.flow.state = "done"
       } catch (err) {
         entry.flow.state = "error"
@@ -131,14 +133,6 @@ export class FlowRegistry {
       const tail = entry.output.trim().split("\n").filter(Boolean).slice(-3).join(" ")
       entry.flow.message = tail ? tail.slice(0, 400) : `exited with ${code}`
       log.warn({ code }, "login flow failed")
-    }
-    if (entry.flow.state === "done") {
-      try {
-        await entry.onDone?.(entry.flow)
-      } catch (err) {
-        entry.flow.state = "error"
-        entry.flow.message = (err as Error).message
-      }
     }
   }
 

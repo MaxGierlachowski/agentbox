@@ -62,8 +62,8 @@ export class HermesFiles {
     return null
   }
 
-  /** Sets KEY=value lines in .env (0600), keeping everything else. */
-  async setEnv(values: Record<string, string>) {
+  /** Sets KEY=value lines in .env (0600), keeping everything else; null removes the key. */
+  async setEnv(values: Record<string, string | null>) {
     const lines = existsSync(this.envPath) ? readFileSync(this.envPath, "utf8").split("\n") : []
     const keys = new Set(Object.keys(values))
     const kept = lines.filter((l) => {
@@ -71,7 +71,7 @@ export class HermesFiles {
       return !(k && keys.has(k))
     })
     while (kept.length && kept.at(-1) === "") kept.pop()
-    for (const [k, v] of Object.entries(values)) kept.push(`${k}=${quoteEnv(v)}`)
+    for (const [k, v] of Object.entries(values)) if (v !== null) kept.push(`${k}=${quoteEnv(v)}`)
     await mkdir(dirname(this.envPath), { recursive: true })
     await writeFileAtomic(this.envPath, `${kept.join("\n")}\n`, 0o600)
   }

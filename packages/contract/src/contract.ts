@@ -107,18 +107,14 @@ export const contract = {
     accountLoginFinish: oc
       .input(z.object({ flowId: z.string(), code: z.string().min(4) }))
       .output(LoginFlow),
-    /**
-     * Signs Hermes itself in with a Claude subscription (Hermes keeps its own Anthropic OAuth,
-     * separate from the Paseo accounts). Same paste-code flow; finish with `accountLoginFinish`.
-     */
-    hermesLoginStart: oc
-      .input(z.object({ model: z.string().default("claude-sonnet-5-5") }))
-      .output(LoginFlow),
     accountRemove: oc.input(z.object({ slug: z.string() })).output(Ok),
     accountSetDefault: oc.input(z.object({ slug: z.string() })).output(Ok),
     setApiKey: oc.input(z.object({ provider: ApiKeyProvider, key: z.string().min(8) })).output(Ok),
     removeApiKey: oc.input(z.object({ provider: ApiKeyProvider })).output(Ok),
-    /** Chooses Hermes' model. `source=claude-account` reuses a Claude account's login. */
+    /**
+     * Chooses Hermes' model. `source=claude-account` borrows the default Claude account's login
+     * (no sign-in of its own). A sign-in or key also sets Hermes up by itself when it has no model.
+     */
     setHermesModel: oc
       .input(
         z.object({

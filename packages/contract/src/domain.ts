@@ -137,6 +137,9 @@ export const HermesModel = z.object({
   provider: z.string().nullable(),
   model: z.string().nullable(),
   ready: z.boolean(),
+  /** A check that Hermes answers runs after every model change. */
+  checking: z.boolean(),
+  /** Why the last check or setup failed. */
   message: z.string().nullable(),
 })
 

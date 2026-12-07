@@ -7,6 +7,7 @@ import type { SecretStore } from "@workspace/infra/secrets"
 import { exec } from "../exec"
 import type { FlowRegistry } from "../flows/flows"
 import { claudeParser } from "../flows/parsers"
+import type { HermesFiles } from "../hermes/config"
 import type { Hermes } from "../hermes/hermes"
 import type { Kv } from "../kv"
 import { log } from "../log"
@@ -31,6 +32,8 @@ interface HermesChoice {
   account?: string
 }
 
+const PROVIDERS = ["anthropic", "openai", "openrouter"] as const
+
 const KEY_CHECKS: Record<ApiKeyProvider, (key: string) => Promise<Response>> = {
   anthropic: (key) =>
     fetch("https://api.anthropic.com/v1/models?limit=1", {
@@ -45,15 +48,21 @@ const KEY_CHECKS: Record<ApiKeyProvider, (key: string) => Promise<Response>> = {
 export class AiService {
   /** flowId → account being logged in. */
   private readonly pending = new Map<string, { id: string; label: string; dir: string }>()
+  /** The READY check running after a model change, and why the last one failed. */
+  private checking: Promise<unknown> | null = null
+  private checkMessage: string | null = null
 
   constructor(
     private readonly deps: {
       flows: FlowRegistry
       paseo: PaseoConfig
       hermes: Hermes
+      files: HermesFiles
       secrets: SecretStore
       runs: RunService
       kv: Kv
+      /** Restarts the Hermes gateway, which reads its .env only at start. */
+      restartHermes: () => Promise<unknown>
     },
   ) {}
 
@@ -111,13 +120,12 @@ export class AiService {
       })
     }
     const known = new Set(accounts.map((a) => a.slug))
-    const apiKeys = (["anthropic", "openai", "openrouter"] as const).map((provider) => {
-      const ref = `ai.${provider}_api_key`
-      const set = !this.deps.secrets.sealed && this.deps.secrets.has(ref)
+    const apiKeys = PROVIDERS.map((provider) => {
+      const set = this.hasKey(provider)
       return {
         provider,
         set,
-        last4: set ? this.deps.secrets.reveal(ref).slice(-4) : null,
+        last4: set ? this.deps.secrets.reveal(`ai.${provider}_api_key`).slice(-4) : null,
       }
     })
     const choice = this.deps.kv.get<HermesChoice>("ai.hermes")
@@ -129,7 +137,8 @@ export class AiService {
         provider: choice?.provider ?? null,
         model: choice?.model ?? null,
         ready: this.deps.kv.get<boolean>("ai.hermesReady") === true,
-        message: null,
+        checking: this.checking !== null,
+        message: this.checkMessage,
       },
       models: MODELS,
     }
@@ -211,6 +220,7 @@ export class AiService {
     const r = await this.accountsCli(["remove", slug])
     if (r.code !== 0) await this.deps.paseo.removeAccount(slug)
     await rm(account.configDir, { recursive: true, force: true })
+    await this.syncHermes()
     return { ok: true }
   }
 
@@ -221,6 +231,7 @@ export class AiService {
     const r = await this.accountsCli(["switch", slug])
     if (r.code !== 0) return { ok: false, message: (r.stderr || r.stdout).trim().slice(0, 300) }
     this.deps.kv.set("ai.defaultAccount", slug)
+    await this.syncHermes()
     return { ok: true }
   }
 
@@ -232,10 +243,18 @@ export class AiService {
     if (res.status === 401 || res.status === 403)
       return { ok: false, message: "The provider rejected this key" }
     await this.deps.secrets.set(`ai.${provider}_api_key`, trimmed, "api_key")
-    await this.deps.hermes.authAddApiKey(provider, trimmed)
-    // Without a Claude subscription, Paseo's Claude Code agents use the API key.
+    // The Anthropic key goes into Hermes' pool only while Hermes runs on it (see useForHermes).
+    const choice = this.hermesChoice()
+    if (provider !== "anthropic" || (choice?.source === "api-key" && choice.provider === provider))
+      await this.deps.hermes.authSetApiKey(provider, trimmed)
+    // The same key serves Paseo's Claude Code agents.
     if (provider === "anthropic") await this.setPaseoClaudeKey(trimmed)
+    await this.syncHermes()
     return { ok: true, message: res.ok ? null : `Saved (provider answered ${res.status})` }
+  }
+
+  private hasKey(provider: ApiKeyProvider) {
+    return !this.deps.secrets.sealed && this.deps.secrets.has(`ai.${provider}_api_key`)
   }
 
   private async setPaseoClaudeKey(key: string | null) {
@@ -248,50 +267,113 @@ export class AiService {
   async removeApiKey(provider: ApiKeyProvider) {
     if (provider === "anthropic") await this.setPaseoClaudeKey(null).catch(() => undefined)
     const deleted = await this.deps.secrets.delete(`ai.${provider}_api_key`)
-    await this.deps.hermes.run(["auth", "remove", provider]).catch(() => null)
+    await this.deps.hermes.authSetApiKey(provider, null).catch(() => undefined)
+    await this.syncHermes()
     return { ok: deleted }
   }
 
   async setHermesModel(choice: HermesChoice) {
-    const h = this.deps.hermes
-    // A Claude subscription for Hermes needs its own sign-in first (hermesLoginStart).
-    if (
-      choice.source === "claude-account" &&
-      this.deps.kv.get<HermesChoice>("ai.hermes")?.source !== "claude-account"
-    )
-      throw new Error("Sign Hermes in with your Claude subscription first")
-    await h.configSet("model.provider", choice.provider)
-    await h.configSet("model.default", choice.model)
-    this.deps.kv.set("ai.hermes", choice)
-    this.deps.kv.set("ai.hermesReady", false)
+    if (!this.usable(choice))
+      throw new Error(
+        choice.source === "claude-account"
+          ? "Sign in with Claude first"
+          : `Add a ${choice.provider} API key first`,
+      )
+    await this.useForHermes(choice)
     return this.status()
   }
 
-  /** Hermes' own Anthropic OAuth (Claude subscription): URL + "Authorization code:" prompt. */
-  async hermesLoginStart(model: string): Promise<LoginFlow> {
-    const flow = this.deps.flows.start(
-      ["/usr/local/bin/hermes", "auth", "add", "anthropic", "--type", "oauth", "--no-browser"],
-      {
-        parse: (out) => {
-          const url = out.match(/(https:\/\/claude\.ai\/oauth\/authorize\?\S+)/)?.[1]
-          return { url, needsPaste: Boolean(url) }
-        },
-      },
-      {
-        env: { HERMES_HOME: this.deps.hermes.home },
-        onDone: async () => {
-          await this.deps.hermes.configSet("model.provider", "anthropic")
-          await this.deps.hermes.configSet("model.default", model)
-          this.deps.kv.set("ai.hermes", { source: "claude-account", provider: "anthropic", model })
-          this.deps.kv.set("ai.hermesReady", false)
-        },
-      },
+  private hermesChoice() {
+    return this.deps.kv.get<HermesChoice>("ai.hermes")
+  }
+
+  /** The account Paseo agents use by default; Hermes borrows its login. */
+  private defaultAccount() {
+    const id = this.deps.kv.get<string>("ai.defaultAccount")
+    return this.deps.paseo.accounts().find((a) => a.id === id) ?? null
+  }
+
+  private usable(choice: HermesChoice) {
+    if (choice.source === "claude-account") return this.defaultAccount() !== null
+    return PROVIDERS.some((p) => p === choice.provider && this.hasKey(p))
+  }
+
+  /**
+   * One sign-in for everything: after every account or key change Hermes keeps the owner's choice
+   * while it still works (following the default Claude account), else takes the first source that
+   * does: the Claude subscription, then an API key. A failure here leaves the sign-in or key in
+   * place and shows up as the Hermes check message.
+   */
+  private async syncHermes() {
+    await this.pickHermes().catch((err) => {
+      this.checkMessage = `Could not set up Hermes: ${(err as Error).message.slice(0, 300)}`
+      log.warn({ err: this.checkMessage }, "hermes model sync failed")
+    })
+  }
+
+  private async pickHermes() {
+    const choice = this.hermesChoice()
+    if (choice && this.usable(choice)) {
+      if (
+        choice.source === "claude-account" &&
+        this.claudeDir() !== this.defaultAccount()?.configDir
+      )
+        await this.useForHermes(choice)
+      return
+    }
+    const provider = PROVIDERS.find((p) => this.hasKey(p))
+    const next: HermesChoice | null = this.defaultAccount()
+      ? { source: "claude-account", provider: "anthropic", model: firstModel("anthropic") }
+      : provider
+        ? { source: "api-key", provider, model: firstModel(provider) }
+        : null
+    if (next) return this.useForHermes(next)
+    await this.linkClaude(null)
+    this.deps.kv.delete("ai.hermes")
+    this.deps.kv.set("ai.hermesReady", false)
+  }
+
+  private claudeDir() {
+    return this.deps.files.env("CLAUDE_CONFIG_DIR")
+  }
+
+  /**
+   * Hermes v0.23.4 borrows a Claude Code login: it reads `$CLAUDE_CONFIG_DIR/.credentials.json`
+   * and writes refreshed tokens back to the same file (ADR 0018).
+   */
+  private async linkClaude(dir: string | null) {
+    if (this.claudeDir() === dir) return
+    await this.deps.files.setEnv({ CLAUDE_CONFIG_DIR: dir })
+    await this.deps
+      .restartHermes()
+      .catch((err) => log.warn({ err: (err as Error).message }, "could not restart Hermes"))
+  }
+
+  private async useForHermes(choice: HermesChoice) {
+    const { hermes, kv } = this.deps
+    // Hermes tries a manually added Anthropic key before a borrowed login, so its pool holds the
+    // key only while Hermes runs on it.
+    const onKey = choice.source === "api-key" && choice.provider === "anthropic"
+    await hermes.authSetApiKey(
+      "anthropic",
+      onKey ? this.deps.secrets.reveal("ai.anthropic_api_key") : null,
     )
-    return this.deps.flows.settleUntil(
-      flow.flowId,
-      (f) => Boolean(f.url) || f.state === "error",
-      20_000,
-    )
+    const account = choice.source === "claude-account" ? this.defaultAccount() : null
+    await this.linkClaude(account?.configDir ?? null)
+    await hermes.configSet("model.provider", choice.provider)
+    await hermes.configSet("model.default", choice.model)
+    kv.set("ai.hermes", choice)
+    this.check()
+  }
+
+  /** Runs the READY check in the background; `status().hermes.checking` is true meanwhile. */
+  private check() {
+    this.deps.kv.set("ai.hermesReady", false)
+    this.checkMessage = null
+    const run: Promise<unknown> = this.probe().finally(() => {
+      if (this.checking === run) this.checking = null
+    })
+    this.checking = run
   }
 
   async probe() {
@@ -305,16 +387,18 @@ export class AiService {
       )
       const ok = readyReply(reply, nonce)
       this.deps.kv.set("ai.hermesReady", ok)
-      return {
-        ok,
-        reply: reply.slice(-200),
-        message: ok ? null : "Hermes answered, but not as expected",
-      }
+      this.checkMessage = ok ? null : "Hermes answered, but not as expected"
+      return { ok, reply: reply.slice(-200), message: this.checkMessage }
     } catch (err) {
       this.deps.kv.set("ai.hermesReady", false)
-      return { ok: false, reply: null, message: (err as Error).message.slice(0, 400) }
+      this.checkMessage = (err as Error).message.slice(0, 400)
+      return { ok: false, reply: null, message: this.checkMessage }
     }
   }
+}
+
+function firstModel(provider: string) {
+  return MODELS[provider]?.[0] ?? ""
 }
 
 /** READY check of the box's model connection: the echoed token, or a bare READY (any case). */

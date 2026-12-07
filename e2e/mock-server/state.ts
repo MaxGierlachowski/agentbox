@@ -21,7 +21,7 @@ export type Preset = "fresh" | "claimed" | "connected" | "onboarded"
 
 export interface FlowEntry {
   flow: LoginFlow
-  kind: "claude" | "hermes" | "gh" | "glab" | "oauth"
+  kind: "claude" | "gh" | "glab" | "oauth"
   /** Polls left until the flow completes on its own (gh/glab) or after the paste (claude). */
   pollsLeft: number
   pasted: boolean
@@ -29,7 +29,6 @@ export interface FlowEntry {
   slug?: string
   host?: string
   item?: string
-  model?: string
 }
 
 export interface RunEntry {
@@ -59,8 +58,6 @@ export interface MockState {
   runs: Map<string, RunEntry>
   installed: Selection
   soulUser: string
-  /** Hermes' own Claude subscription login finished (`ai.hermesLoginStart`). */
-  hermesClaude: boolean
   /** OAuth MCPs that finished `toolkit.connect`. */
   oauth: Set<string>
   /** Item id → env names supplied with `toolkit.apply` (values are dropped). */
@@ -130,9 +127,17 @@ export function createState(preset: Preset = "fresh"): MockState {
             provider: "anthropic",
             model: "claude-sonnet-5",
             ready: true,
+            checking: false,
             message: null,
           }
-        : { source: "none", provider: null, model: null, ready: false, message: "No model yet" },
+        : {
+            source: "none",
+            provider: null,
+            model: null,
+            ready: false,
+            checking: false,
+            message: null,
+          },
       models: MODELS,
     },
     apiKeyValues: new Map(),
@@ -188,7 +193,6 @@ export function createState(preset: Preset = "fresh"): MockState {
     runs: new Map(),
     installed: emptySelection(),
     soulUser: "",
-    hermesClaude: connected,
     oauth: new Set(),
     envSet: new Map(),
     guide: { items: [], busy: false },
