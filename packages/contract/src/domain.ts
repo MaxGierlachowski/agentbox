@@ -88,13 +88,17 @@ export const OnboardingState = z.object({
   skipped: z.array(OnboardingStep),
   roles: z.array(RoleId),
   about: z.string(),
+  /** IANA timezone; empty until the owner picks one (the UI suggests the browser's). */
   timezone: z.string(),
+  /** Language Hermes answers in, as an English name ("German"); empty until picked. */
   language: z.string(),
   selection: Selection,
   /** Text prefilled in the Hermes UI composer after hand-off. */
   firstTask: z.string(),
   firstTaskAlternatives: z.array(z.string()),
   suggestedSites: z.array(z.string()),
+  /** Last toolkit install started from the hand-off step, so a reload reattaches to its log. */
+  applyRunId: z.string().nullable(),
   finishedAt: z.iso.datetime().nullable(),
 })
 export type OnboardingState = z.infer<typeof OnboardingState>

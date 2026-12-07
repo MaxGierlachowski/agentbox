@@ -30,6 +30,7 @@ import { formatDistanceToNow } from "date-fns"
 import { LaptopIcon, MonitorSmartphoneIcon, PlusIcon, SmartphoneIcon } from "lucide-react"
 import { parseAsString, useQueryState } from "nuqs"
 import { PairDialog } from "@/components/pair-device"
+import { QueryError } from "@/components/query-error"
 import { errorMessage } from "@/lib/errors"
 import { orpc } from "@/lib/orpc"
 
@@ -46,7 +47,7 @@ export function DevicesView() {
     <>
       <PageHeader
         title="Devices"
-        description="Phones and laptops paired with this box. They connect end-to-end encrypted over iroh, from anywhere."
+        description="Phones and laptops paired with this box. They reach it from anywhere over an end-to-end encrypted link, no VPN needed."
         actions={
           <Button onClick={() => void setPair(true)}>
             <PlusIcon />
@@ -56,7 +57,9 @@ export function DevicesView() {
       />
       {devices.isPending ? (
         <Skeleton className="h-40" />
-      ) : devices.data?.length ? (
+      ) : devices.isError ? (
+        <QueryError query={devices} title="Could not load your devices" />
+      ) : devices.data.length ? (
         <Card className="py-0">
           <CardContent className="px-0">
             <ul className="divide-y">
@@ -113,8 +116,8 @@ function DeviceRow({ device }: { device: Device }) {
             ? ` · seen ${formatDistanceToNow(new Date(device.lastSeenAt), { addSuffix: true })}`
             : " · never seen"}
           {" · "}
-          <span className="font-mono" title={device.irohId}>
-            {device.irohId.slice(0, 10)}…
+          <span title={`Device ID ${device.irohId}`}>
+            ID <span className="font-mono">{device.irohId.slice(0, 10)}…</span>
           </span>
         </p>
       </div>

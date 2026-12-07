@@ -22,6 +22,7 @@ import { PageHeader } from "@workspace/ui/composites/page-header"
 import { SparklesIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 import { AgentDraftCard, type DraftState } from "@/components/agent-drafts"
+import { QueryError } from "@/components/query-error"
 import { errorMessage } from "@/lib/errors"
 import { orpc } from "@/lib/orpc"
 
@@ -44,7 +45,7 @@ export function AgentsView() {
     <>
       <PageHeader
         title="Agents"
-        description="Hermes profiles with their own SOUL, tools and schedules. Hermes itself is the default."
+        description="Specialised Hermes profiles, each with its own instructions (SOUL), tools and schedules. Hermes itself is the default."
         actions={
           <Button variant="outline" onClick={() => draft.mutate({})} disabled={draft.isPending}>
             {draft.isPending ? <Spinner /> : <SparklesIcon />}
@@ -53,6 +54,7 @@ export function AgentsView() {
         }
       />
       {profiles.isPending ? <Skeleton className="h-32" /> : null}
+      {profiles.isError ? <QueryError query={profiles} title="Could not load your agents" /> : null}
       <ul className="grid gap-3 md:grid-cols-2">
         {profiles.data?.map((p) => (
           <ProfileCard key={p.slug} profile={p} />

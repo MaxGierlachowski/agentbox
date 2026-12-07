@@ -76,6 +76,7 @@ const server = Bun.serve({
     if (path === "/__mock/reset" && req.method === "POST") {
       const b = await body(req)
       state = createState((str(b.preset) as Preset) || "fresh")
+      if (typeof b.runLineDelayMs === "number") state.runLineDelayMs = b.runLineDelayMs
       return json({ ok: true })
     }
     if (path === "/__mock/state") return json({ ...state, sessions: state.sessions.size })

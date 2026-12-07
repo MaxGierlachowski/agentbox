@@ -57,7 +57,7 @@ export function SoulStep() {
   return (
     <StepLayout
       title="Your SOUL"
-      description="SOUL.md tells Hermes who it works for and how. Edit freely; the box facts in the middle are kept up to date by agentbox."
+      description="Your SOUL is Hermes' standing instructions (the SOUL.md file): who it works for and how. Edit freely; the box facts in the middle are kept up to date by agentbox."
       onContinue={onContinue}
       pending={save.isPending}
       hint={dirty ? "Unsaved edits are saved when you continue." : undefined}

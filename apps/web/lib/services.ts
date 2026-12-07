@@ -1,0 +1,18 @@
+import type { ServiceStatus } from "@workspace/contract"
+
+/** Plain names for the box's services; the systemd unit names stay out of the UI. */
+const FRIENDLY: Record<string, { name: string; description: string }> = {
+  config: { name: "Console", description: "This page and the setup API" },
+  caddy: { name: "Web access", description: "Serves the box over HTTPS on your network" },
+  iroh: { name: "Remote access", description: "Encrypted link for your paired devices" },
+  hermes: { name: "Hermes agent", description: "Your AI assistant" },
+  "hermes-ui": { name: "Hermes UI", description: "The chat app" },
+  paseo: { name: "Coding agents", description: "Runs Claude Code tasks for Hermes" },
+  kasmvnc: { name: "Browser view", description: "Streams the box's browser to your screen" },
+  chrome: { name: "Browser", description: "The box's Chrome, shared with your agents" },
+  browser: { name: "Browser", description: "The box's Chrome and its live view" },
+}
+
+export function serviceName(s: Pick<ServiceStatus, "id" | "label">) {
+  return FRIENDLY[s.id] ?? { name: s.label, description: "" }
+}

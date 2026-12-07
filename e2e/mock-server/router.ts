@@ -100,7 +100,7 @@ export function createRouter(getState: () => MockState) {
         const started = Date.now()
         push({ type: "provider.started", provider: step.provider })
         for (const line of step.lines) {
-          await sleep(120)
+          await sleep(s().runLineDelayMs)
           if (entry.cancelled) break
           push({
             type: "provider.log",
@@ -204,7 +204,7 @@ export function createRouter(getState: () => MockState) {
     return [
       "# Who you are",
       `You are Hermes, ${name}'s assistant on their personal Agentbox (agentbox-demo).`,
-      `You work for ${name} only. Language: ${st.onboarding.language}. Timezone: ${st.onboarding.timezone}.`,
+      `You work for ${name} only. Language: ${st.onboarding.language || "English"}. Timezone: ${st.onboarding.timezone || "UTC"}.`,
       "",
       "# How you work",
       "- Be direct. Lead with the outcome. Short answers for short questions.",
@@ -372,6 +372,7 @@ export function createRouter(getState: () => MockState) {
       complete: a.onboarding.complete.handler(() => {
         const st = s()
         st.onboarding.finishedAt = now()
+        st.onboarding.applyRunId = null
         const task = st.onboarding.firstTask
         return { redirect: task ? `/hermes/?compose=${encodeURIComponent(task)}` : "/hermes/" }
       }),

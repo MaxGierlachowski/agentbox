@@ -11,6 +11,7 @@ import { StatusBadge } from "@workspace/ui/composites/status-badge"
 import { ArrowLeftIcon, SquareIcon } from "lucide-react"
 import Link from "next/link"
 import { parseAsString, useQueryState } from "nuqs"
+import { QueryError } from "@/components/query-error"
 import { RunsTable } from "@/components/runs-table"
 import { orpc } from "@/lib/orpc"
 import { useRunEvents } from "@/lib/use-run-events"
@@ -30,7 +31,13 @@ function RunList() {
       />
       <Card>
         <CardContent>
-          {runs.data ? <RunsTable runs={runs.data} /> : <Skeleton className="h-40" />}
+          {runs.data ? (
+            <RunsTable runs={runs.data} />
+          ) : runs.isError ? (
+            <QueryError query={runs} title="Could not load the runs" />
+          ) : (
+            <Skeleton className="h-40" />
+          )}
         </CardContent>
       </Card>
     </>
@@ -72,6 +79,7 @@ function RunDetail({ id }: { id: string }) {
           </>
         }
       />
+      {run.isError ? <QueryError query={run} title="Could not load this run" /> : null}
       {stream.error ? (
         <Alert variant="destructive">
           <AlertTitle>Log stream interrupted</AlertTitle>

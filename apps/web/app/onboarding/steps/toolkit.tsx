@@ -23,7 +23,7 @@ const COLUMNS: {
   icon: typeof BlocksIcon
 }[] = [
   { kind: "skill", key: "skills", title: "Skills", icon: BlocksIcon },
-  { kind: "mcp", key: "mcps", title: "MCP servers", icon: PlugIcon },
+  { kind: "mcp", key: "mcps", title: "Connectors", icon: PlugIcon },
   { kind: "cli", key: "clis", title: "CLIs", icon: TerminalIcon },
 ]
 
@@ -74,7 +74,7 @@ export function ToolkitStep() {
   return (
     <StepLayout
       title="Your toolkit"
-      description="Suggested from your roles. Untick what you don't want, add anything from the library. Nothing is installed until the last step."
+      description="Skills teach Hermes how to do things, connectors (MCP servers) link it to apps like GitHub or Sentry, CLIs are command-line tools. Suggested from your roles; untick what you don't want. Nothing is installed until the last step."
       onContinue={onContinue}
       hint={`${selected.length} items selected`}
     >
