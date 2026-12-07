@@ -221,6 +221,7 @@ describe("edge identity", () => {
     expect(((await res.json()) as { json: unknown }).json).toMatchObject({
       login: "ada@example.org",
       via: "session",
+      hasPassword: false,
     })
     const cookie = res.headers.get("set-cookie") ?? ""
     expect(cookie).toContain("agentbox_session=")

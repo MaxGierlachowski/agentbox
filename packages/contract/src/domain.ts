@@ -54,6 +54,8 @@ export const Identity = z.object({
   login: z.string(),
   name: z.string().nullable(),
   via: z.enum(["session", "device", "cli", "agent"]),
+  /** False for a hosted box's owner until they set one (they sign in through Agentbox Cloud). */
+  hasPassword: z.boolean().optional(),
 })
 export type Identity = z.infer<typeof Identity>
 

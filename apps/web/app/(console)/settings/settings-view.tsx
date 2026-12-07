@@ -114,6 +114,9 @@ function OnboardingSteps() {
 }
 
 function ChangePassword() {
+  const me = useQuery(orpc.auth.me.queryOptions())
+  // A hosted box's owner signs in through Agentbox Cloud and may set a first password.
+  const first = me.data?.hasPassword === false
   const [current, setCurrent] = useState("")
   const [next, setNext] = useState("")
   const change = useMutation(
@@ -121,16 +124,21 @@ function ChangePassword() {
       onSuccess: () => {
         setCurrent("")
         setNext("")
-        toast.success("Password changed")
+        toast.success(first ? "Password set" : "Password changed")
+        me.refetch()
       },
     }),
   )
-  const ok = current && next.length >= 12 && passwordStrength(next).score >= 3
+  const ok = (first || current) && next.length >= 12 && passwordStrength(next).score >= 3
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Change password</CardTitle>
-        <CardDescription>Forgot it? Run sudo agentbox reset-owner on the box.</CardDescription>
+        <CardTitle>{first ? "Set a password" : "Change password"}</CardTitle>
+        <CardDescription>
+          {first
+            ? "You sign in through Agentbox Cloud. A password also lets you sign in on the box directly."
+            : "Forgot it? Run sudo agentbox reset-owner on the box."}
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <form
@@ -140,15 +148,17 @@ function ChangePassword() {
           }}
         >
           <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="current-password">Current password</FieldLabel>
-              <PasswordInput
-                id="current-password"
-                value={current}
-                onChange={(e) => setCurrent(e.target.value)}
-                autoComplete="current-password"
-              />
-            </Field>
+            {first ? null : (
+              <Field>
+                <FieldLabel htmlFor="current-password">Current password</FieldLabel>
+                <PasswordInput
+                  id="current-password"
+                  value={current}
+                  onChange={(e) => setCurrent(e.target.value)}
+                  autoComplete="current-password"
+                />
+              </Field>
+            )}
             <Field>
               <FieldLabel htmlFor="new-password">New password</FieldLabel>
               <PasswordInput
@@ -168,7 +178,7 @@ function ChangePassword() {
             <div>
               <Button type="submit" disabled={!ok || change.isPending}>
                 {change.isPending ? <Spinner /> : null}
-                Change password
+                {first ? "Set password" : "Change password"}
               </Button>
             </div>
           </FieldGroup>
