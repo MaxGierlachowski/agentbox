@@ -1,0 +1,100 @@
+# Agentbox Cloud: build plan
+
+Date: 2026-12-07 · Builds [cloud.md](cloud.md) (the what and why) · ADRs 0013 to 0017
+
+This is the order in which the hosted MVP gets built, what each step delivers, how it is tested
+without accounts, and what only the owner can do. Status lives in the table at the end and in the
+issues.
+
+## 1. Principles
+
+- Everything runs and is tested in a container without any account: Hetzner, Stripe, SES and AWS
+  sit behind interfaces with fakes. `bun run verify` covers the control plane like the box.
+- Box and control plane share only one small package, `packages/box-cloud`: the claim token, the
+  edge identity token, the callback payload and the cloud config format. Box code never imports
+  cloud code and the other way round (dependency-cruiser rule).
+- Self-host stays exactly as it is. Every box change is behind `[cloud] enabled = true`.
+- No new daemon on the box. The edge reuses the iroh client of `agentbox connect`.
+
+## 2. Stack of the control plane
+
+| Part | Choice |
+|---|---|
+| Runtime and HTTP | Bun, Hono, oRPC (`packages/cloud-contract`), like the box |
+| Database | Postgres through Drizzle (`packages/cloud-db`), `drizzle-orm/bun-sql` in production, PGlite in tests and dev, one schema and one migration set |
+| Jobs | `jobs` table, `FOR UPDATE SKIP LOCKED`, retries with backoff, injected clock |
+| Tokens | Ed25519 JWTs with WebCrypto (no JWT library), in `packages/box-cloud` |
+| Auth | email magic link (hashed single-use tokens, 15 min) and GitHub OAuth; sessions in Postgres, `HttpOnly` cookie on `app.<domain>` |
+| Mail | `Mailer` interface: console in dev and tests, SES in AWS |
+| Billing | Stripe SDK behind a `Billing` interface (Checkout with a 7 day trial, Portal, webhook signature check); a fake for tests, real signed fixtures for the webhook handler |
+| VMs | `BoxProvider` interface: `HetznerProvider` (REST through `fetch`) and `FakeProvider` (in memory, injectable failures) |
+| Edge | Bun server on `*.box.<domain>`: host to box, per box an iroh client (`iroh-fetch`) with the edge's persistent key, HTTP and WebSockets like `agentbox connect` |
+| Panel | `apps/cloud-web`, Next.js static export with `@workspace/ui`, served by the api role |
+| One image, three roles | `apps/cloud` built to one binary; the container command is `api`, `worker` or `edge` (as `infra/modules/control-plane` expects) |
+
+### How a browser reaches a box through the edge
+
+1. `https://<slug>.box.<domain>/` without the edge cookie → redirect to
+   `https://app.<domain>/api/edge/authorize?box=<slug>`.
+2. The api checks the session and that the user owns the box, then redirects back to
+   `https://<slug>.box.<domain>/__edge/callback?code=<signed, 60 s, single use>`.
+3. The edge sets its own host-only cookie for that box (8 h) and redirects to the original path.
+4. For every request the edge strips its cookie, adds `X-Agentbox-Edge-Identity` (Ed25519 JWT,
+   `aud` = box id, `sub` = user id, 60 s) and forwards over iroh. The box verifies it (ADR 0016)
+   and sets its own normal session.
+
+The cloud session cookie never reaches a box, and a box can never read another box's cookie.
+
+## 3. Work
+
+Work packages from cloud.md §8. "Owner" marks what needs the owner's accounts or decisions.
+
+### Wave 1: self-host finished, box ready for the cloud
+
+| # | Package | Delivers | Tested by |
+|---|---|---|---|
+| 1 | Merge to `main` | PR #41 with all branch work | CI, e2e install |
+| 2 | #8 one AI sign-in | one Claude sign-in configures Claude Code and Hermes (or one API key for both) | unit, UI e2e, mock flows |
+| 3 | #9 agent uid | agents run as `agentbox-agent`; no read access to `/etc/agentbox`, the database, the age identity, the CLI token; metadata IP blocked for that uid | e2e install job asserts each file is unreadable |
+| 4 | B5 cloud hooks | `packages/box-cloud`; `agentbox up --claim-token --trusted-device`; `cloud.toml`; edge identity in the server; callback reporter; cloud mode without `/setup` and LAN listener | unit with fixed keys; e2e install job boots a pre-claimed box |
+| 5 | #15 uninstall | `agentbox uninstall` (keeps data unless `--purge`) | e2e install job |
+
+### Wave 2: control plane
+
+| # | Package | Delivers | Tested by |
+|---|---|---|---|
+| 6 | C1 skeleton | `apps/cloud` (roles), `packages/cloud-db` (schema, migrations), `packages/cloud-contract`, `/healthz`, Dockerfile, boundary rules | unit, `docker build` in CI |
+| 7 | C3 lifecycle | `BoxProvider`, Hetzner and fake, cloud-init writer, reconciler and state machine, jobs, janitor, box callback endpoint | the full lifecycle on the fake, failure injection |
+| 8 | C2 auth | magic link, GitHub OAuth, sessions, edge authorize | unit, api tests |
+| 9 | C4 billing | Checkout with trial, Portal, webhooks (idempotent), subscription state drives boxes, trial abuse rules | signed webhook fixtures, fake billing |
+| 10 | C5 edge | host routing, edge cookie, identity header, HTTP and WebSockets over iroh | unit with a fake box over a local transport; integration with a real box in the e2e job |
+| 11 | C6 panel | sign-in, boxes (create, open, stop, start, delete, "Finish setup"), billing, account; landing gets pricing and "Start trial" | Playwright against the api with fakes |
+
+### Wave 3: operations and release
+
+| # | Package | Delivers | Tested by |
+|---|---|---|---|
+| 12 | B6 image bake | `agentbox up --bake` plus scrub; identity on first boot | e2e job boots two clones, asserts different secrets and endpoint ids |
+| 13 | B7 #16 update, #17 backups | health-gated self-update with rollback; nightly encrypted backups on the box | e2e upgrade job, unit |
+| 14 | #5 signatures | minisign signatures in the release workflow, verified by `install.sh` and self-update | unit, e2e install against a signed local release |
+| 15 | C7 pipeline | image to ECR, `tofu apply` per environment through OIDC, snapshot per release and location | `infra/check.sh`, workflow lint |
+| 16 | D2 ops | CloudWatch alarms, admin view (suspend, read-only), runbooks, `THIRD_PARTY_NOTICES` | `infra/check.sh`, api tests |
+| 17 | Local hosted e2e | api, worker and edge with the fake provider and a box container, from sign-up to "Open" | one script, also in CI |
+
+### Only the owner
+
+- Accounts: AWS (then `infra/bootstrap`), domain, Hetzner project and token, Stripe account,
+  SES out of sandbox, GitHub OAuth app.
+- The minisign key pair (`scripts/release-key.ts` prints the steps; the secret key goes only into a
+  GitHub Actions secret and the owner's password manager).
+- #4: one run with real Claude, GitHub and Google accounts.
+- D1 legal (terms, privacy, DPA, imprint, VAT) and the Claude Code terms question (cloud.md §10).
+- D3 closed beta and the final price.
+
+## 4. Status
+
+| # | Package | Status |
+|---|---|---|
+| 1 | Merge to `main` | done (PR #41) |
+| 4a | `packages/box-cloud` (tokens, cloud.toml, user data) | done |
+| 2 to 17 | | open |

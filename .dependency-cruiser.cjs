@@ -26,6 +26,25 @@ module.exports = {
       from: { path: "^packages/" },
       to: { path: "^apps/" },
     },
+    {
+      name: "box-knows-no-cloud",
+      comment: "Box and control plane share only packages/box-cloud (docs/plan/cloud-build.md).",
+      severity: "error",
+      from: { path: "^apps/(agentbox|web)|^packages/(contract|infra|providers)" },
+      to: { path: "^apps/cloud|^packages/cloud-" },
+    },
+    {
+      name: "cloud-knows-no-box",
+      severity: "error",
+      from: { path: "^apps/cloud|^packages/cloud-" },
+      to: { path: "^apps/(agentbox|web)|^packages/(contract|infra|providers)" },
+    },
+    {
+      name: "box-cloud-stands-alone",
+      severity: "error",
+      from: { path: "^packages/box-cloud" },
+      to: { path: "^apps/|^packages/(?!box-cloud|typescript-config)" },
+    },
     { name: "no-circular", severity: "error", from: {}, to: { circular: true } },
   ],
   options: {
