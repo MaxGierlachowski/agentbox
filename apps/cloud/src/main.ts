@@ -18,6 +18,7 @@ import { checkIroh, keysText } from "./keys"
 import { createLog, errorMessage } from "./log"
 import { FakeProvider } from "./provider/fake"
 import { HetznerProvider } from "./provider/hetzner"
+import { LocalProvider } from "./provider/local"
 import { randomIds, systemClock } from "./runtime"
 import { workerLoop } from "./worker"
 
@@ -78,6 +79,10 @@ if (role === "dev" && config.env !== "dev") {
   process.exit(2)
 }
 const log = createLog({ role, env: config.env }, { level: config.logLevel })
+if (config.provider === "local" && !config.dev) {
+  log.error("config.invalid", { error: "BOX_PROVIDER=local runs only in development" })
+  process.exit(1)
+}
 if (config.dev) await fillDevSecrets(config, randomIds.secret)
 const missing = missingFor(role, config)
 if (missing.length) {
@@ -124,7 +129,9 @@ if (role === "edge") {
           token: config.hcloud.token ?? "",
           firewallId: config.hcloud.firewallId,
         })
-      : Object.assign(new FakeProvider(systemClock), { bootMs: 3_000, powerMs: 2_000 })
+      : config.provider === "local"
+        ? new LocalProvider(systemClock, "local-box.log")
+        : Object.assign(new FakeProvider(systemClock), { bootMs: 3_000, powerMs: 2_000 })
   const d: Deps = {
     config,
     db: database.db,
@@ -142,7 +149,8 @@ if (role === "edge") {
   }
   const worker = `${hostname()}-${process.pid}`
   if (role === "worker" || role === "dev") tasks.push(workerLoop(d, worker, stop.signal))
-  if (role === "dev" && provider instanceof FakeProvider) simulateBoxes(d, provider, stop.signal)
+  if (role === "dev" && config.provider === "fake" && provider instanceof FakeProvider)
+    simulateBoxes(d, provider, stop.signal)
   // The worker has no ingress; it answers /healthz for the container health check only.
   server = Bun.serve({
     port: config.port,

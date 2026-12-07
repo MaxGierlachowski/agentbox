@@ -108,4 +108,5 @@ Work packages from cloud.md §8. "Owner" marks what needs the owner's accounts o
 | 9 | C4 billing | done: Stripe Checkout with a 7 day card-required trial, Portal, signed and idempotent webhooks, subscription state drives boxes (past_due grace 7 days, suspended/canceled stop, deleted after 30 days), quantity = boxes, one trial per card, mailbox and GitHub account, global trial box cap; tested with real Stripe signatures and fixtures in the API's shapes on fake billing |
 | 15 | C7 pipeline | done: `cloud-deploy.yml` (arm64 image to ECR, `tofu apply`, staging on `main`, prod by hand, OIDC), `box-image.yml` and `cloud bake` (snapshot per release, found by labels); both off until `CLOUD_DEPLOY_ENABLED`; a first real run needs the owner's accounts |
 | 16 | D2 ops | done: alarms (errors, failed boxes, unhealthy targets, 5xx) to SNS, `admin.*` procedures for operators in `ADMIN_EMAILS` (find, timeline, suspend with a logged reason), daily cleanup of expired rows, `docs/runbooks/cloud.md`, `THIRD_PARTY_NOTICES.md`; the admin page in the panel follows C6 |
-| 11 to 14, 17 | | open |
+| 17 | Local hosted e2e | done: `apps/cloud/e2e/hosted.ts` and `e2e-hosted.yml`; api, worker and edge on Postgres, the runner as the box (`BOX_PROVIDER=local`), mail link, fake Checkout, create, first report, open through the edge over iroh |
+| 11 to 14 | | open |

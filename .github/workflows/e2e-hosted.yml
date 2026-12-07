@@ -1,0 +1,62 @@
+# The hosted path end to end on one runner (cloud-build.md, package 17): the control plane (api,
+# worker, edge) on Postgres, this runner as the box (BOX_PROVIDER=local), from the mail link to
+# "Open" through the edge over iroh into the real box. apps/cloud/e2e/hosted.ts does the walk.
+name: E2E hosted (x64)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [apps/agentbox/**, apps/cloud/**, packages/**, scripts/**, .github/workflows/e2e-hosted.yml]
+  push:
+    branches: [main]
+    paths: [apps/agentbox/**, apps/cloud/**, packages/**, scripts/**, .github/workflows/e2e-hosted.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  hosted:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: agentbox
+          POSTGRES_PASSWORD: agentbox
+          POSTGRES_DB: agentbox
+        ports: ["127.0.0.1:5433:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version-file: package.json }
+      - name: Build release (companions from their pinned releases)
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          bun install --frozen-lockfile
+          bun scripts/release.ts --targets linux-x64
+      - name: Install the release, not up yet (the image a box starts from)
+        run: |
+          V=$(jq -r .version apps/agentbox/package.json)
+          sudo mkdir -p /srv/rel/v$V
+          sudo cp apps/agentbox/dist/release/agentbox-linux-x64 apps/agentbox/dist/release/SHA256SUMS /srv/rel/v$V/
+          sudo AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_VERSION=$V AGENTBOX_UP=0 \
+            sh apps/agentbox/dist/release/install.sh
+          echo "AGENTBOX_RELEASE=$V" >> "$GITHUB_ENV"
+      - name: Sign up, pay, create, open
+        working-directory: apps/cloud
+        env:
+          DATABASE_HOST: 127.0.0.1
+          DATABASE_PORT: "5433"
+          DATABASE_PASSWORD: agentbox
+          DATABASE_SSLMODE: disable
+        run: bun e2e/hosted.ts
+      - name: Logs on failure
+        if: failure()
+        run: |
+          cat apps/cloud/local-box.log || true
+          sudo journalctl -u 'agentbox-*' --no-pager -n 300

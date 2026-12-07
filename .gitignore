@@ -62,3 +62,4 @@ e2e/video/out/
 apps/agentbox/.cache/
 apps/cloud/.cache/
 apps/cloud/.data/
+apps/cloud/local-box.log

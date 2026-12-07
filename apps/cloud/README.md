@@ -138,6 +138,14 @@ identity and powers off), snapshots the disk with the labels `agentbox-role=imag
 that snapshot by its labels and remembers it in `images`. `.github/workflows/box-image.yml` runs
 this for each published release.
 
+## Hosted e2e
+
+`apps/cloud/e2e/hosted.ts` (CI: `.github/workflows/e2e-hosted.yml`) runs api, worker and edge as
+separate processes on Postgres with `BOX_PROVIDER=local`: the machine itself is the one box, so
+it needs the release installed (`AGENTBOX_UP=0`) and passwordless sudo. It signs in by mail link,
+goes through the fake Checkout, creates a box, waits for its first report and opens it through
+the edge over iroh. Only for a throwaway VM or a CI runner: it runs `agentbox up` as root.
+
 ## Environment
 
 Set by `infra/modules/control-plane` and `infra/modules/stack`:

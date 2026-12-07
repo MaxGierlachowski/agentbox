@@ -29,7 +29,8 @@ const Env = z.object({
   /** Development only: PGlite data directory; in memory when unset. */
   PGLITE_DIR: plain,
 
-  BOX_PROVIDER: z.enum(["hetzner", "fake"]).optional(),
+  /** `local` (development only): this machine is the one box (provider/local.ts). */
+  BOX_PROVIDER: z.enum(["hetzner", "fake", "local"]).optional(),
   HCLOUD_TOKEN: secret,
   HCLOUD_FIREWALL_ID: plain,
   HCLOUD_BOX_LABELS: z.string().default('{"agentbox-role":"box"}'),
@@ -150,9 +151,12 @@ const stripe = (c: Config) => ({
   STRIPE_PRICE_STANDARD: c.prices.standard,
 })
 
+/** In development the console mailer and the fake billing stand in for these. */
+const FAKED_IN_DEV = ["MAIL_FROM", "STRIPE_SECRET_KEY"]
+
 export function missingFor(role: Role, c: Config) {
   if (role === "dev") return []
   return Object.entries(NEEDS[role](c))
-    .filter(([, v]) => v == null)
+    .filter(([k, v]) => v == null && !(c.dev && FAKED_IN_DEV.includes(k)))
     .map(([k]) => (k === "database" ? "DATABASE_HOST" : k))
 }
