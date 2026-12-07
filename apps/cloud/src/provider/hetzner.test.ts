@@ -199,3 +199,32 @@ describe("HetznerProvider", () => {
     expect(calls[0]?.body).toBeUndefined()
   })
 })
+
+test("usage averages the cpu and outbound bandwidth series of the window", async () => {
+  const series = (values: number[]) => ({
+    values: values.map((v, i) => [1_700_000_000 + i * 60, String(v)]),
+  })
+  const { calls, fetch } = fakeFetch([
+    {
+      status: 200,
+      body: {
+        metrics: {
+          start: "2026-12-07T09:00:00Z",
+          end: "2026-12-07T10:00:00Z",
+          step: 60,
+          time_series: {
+            cpu: series([350, 390]),
+            "network.0.bandwidth.in": series([1, 1]),
+            "network.0.bandwidth.out": series([1000, 3000]),
+          },
+        },
+      },
+    },
+    { status: 200, body: { metrics: { time_series: {} } } },
+  ])
+  const p = new HetznerProvider({ token: "t", fetch })
+  expect(await p.usage("42", 3600)).toEqual({ cpu: 370, egressBytesPerSecond: 2000 })
+  expect(calls[0]?.url.pathname).toBe("/v1/servers/42/metrics")
+  expect(calls[0]?.url.searchParams.get("type")).toBe("cpu,network")
+  expect(await p.usage("42", 3600)).toBeNull()
+})

@@ -59,6 +59,12 @@ const Env = z.object({
   STRIPE_PRICE_STANDARD: plain,
   /** Boxes of trialing customers that may exist at once, across all customers (cloud.md §7). */
   TRIAL_BOX_CAP: z.coerce.number().int().nonnegative().default(50),
+  /**
+   * A trial box above either average for an hour is stopped (boxes/usage.ts). Hetzner's cpu
+   * metric counts 100 per vCPU; both defaults are a first guess for the closed beta to calibrate.
+   */
+  TRIAL_CPU_LIMIT: z.coerce.number().positive().default(300),
+  TRIAL_EGRESS_LIMIT_MBPS: z.coerce.number().positive().default(2.5),
   /** Operators (comma separated): the admin procedures answer only them. */
   ADMIN_EMAILS: z.string().default(""),
 })
@@ -106,6 +112,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     /** Stripe price id per box size. */
     prices: { standard: e.STRIPE_PRICE_STANDARD } as Record<BoxSize, string | undefined>,
     trialBoxCap: e.TRIAL_BOX_CAP,
+    trialLimits: { cpu: e.TRIAL_CPU_LIMIT, egressBytesPerSecond: e.TRIAL_EGRESS_LIMIT_MBPS * 1e6 },
     adminEmails: e.ADMIN_EMAILS.split(",")
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean),

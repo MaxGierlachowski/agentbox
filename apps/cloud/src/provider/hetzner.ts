@@ -7,6 +7,7 @@ import {
   ProviderError,
   type Server,
   type ServerStatus,
+  type Usage,
 } from "./provider"
 
 interface HetznerServer {
@@ -116,6 +117,23 @@ export class HetznerProvider implements BoxProvider {
     return res.images[0] ? String(res.images[0].id) : null
   }
 
+  async usage(id: string, seconds: number): Promise<Usage | null> {
+    const end = new Date()
+    const q = new URLSearchParams({
+      type: "cpu,network",
+      start: new Date(end.getTime() - seconds * 1000).toISOString(),
+      end: end.toISOString(),
+      step: "60",
+    })
+    const res = await this.call<{
+      metrics: { time_series: Record<string, { values: [number, string][] }> }
+    }>("GET", `/servers/${id}/metrics?${q}`)
+    const series = res.metrics.time_series
+    const cpu = average(series.cpu?.values)
+    const egress = average(series["network.0.bandwidth.out"]?.values)
+    return cpu == null || egress == null ? null : { cpu, egressBytesPerSecond: egress }
+  }
+
   /** Starts a snapshot of a (powered off) server; returns the image id. */
   async snapshot(id: string, description: string, labels: Record<string, string>) {
     const body = { type: "snapshot", description, labels }
@@ -172,3 +190,8 @@ const selector = (labels: Record<string, string>) =>
   Object.entries(labels)
     .map(([k, v]) => `${k}=${v}`)
     .join(",")
+
+function average(values: [number, string][] | undefined) {
+  const n = (values ?? []).map(([, v]) => Number(v)).filter(Number.isFinite)
+  return n.length ? n.reduce((a, b) => a + b, 0) / n.length : null
+}

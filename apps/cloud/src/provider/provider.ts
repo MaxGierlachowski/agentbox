@@ -36,6 +36,12 @@ export interface CreateServer {
   userData: string
 }
 
+/** Averages over a window: Hetzner's cpu metric (100 per vCPU) and outbound bytes per second. */
+export interface Usage {
+  cpu: number
+  egressBytesPerSecond: number
+}
+
 export interface BoxProvider {
   create(input: CreateServer): Promise<Server>
   /** Null when the server does not exist (any more). */
@@ -49,6 +55,8 @@ export interface BoxProvider {
   delete(id: string): Promise<void>
   /** Newest available snapshot carrying all of these labels. */
   findImage(labels: Record<string, string>): Promise<string | null>
+  /** Average usage over the last `seconds`; null without data points yet. */
+  usage(id: string, seconds: number): Promise<Usage | null>
 }
 
 export class ProviderError extends Error {

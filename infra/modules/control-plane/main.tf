@@ -463,10 +463,22 @@ resource "aws_cloudwatch_log_metric_filter" "box_failed" {
   }
 }
 
+resource "aws_cloudwatch_log_metric_filter" "trial_auto_stopped" {
+  name           = "${var.name}-trial-auto-stopped"
+  log_group_name = aws_cloudwatch_log_group.role["worker"].name
+  pattern        = "{ $.event = \"trial.auto_stopped\" }"
+  metric_transformation {
+    name      = "trial-auto-stopped"
+    namespace = var.name
+    value     = "1"
+  }
+}
+
 locals {
   log_alarms = merge(
     { for k in keys(local.roles) : "${k}-errors" => { metric = "${k}-errors", threshold = 5 } },
     { box-failed = { metric = "box-failed", threshold = 0 } },
+    { trial-auto-stopped = { metric = "trial-auto-stopped", threshold = 0 } },
   )
 }
 
@@ -482,7 +494,11 @@ resource "aws_cloudwatch_metric_alarm" "logs" {
   threshold           = each.value.threshold
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.alarms.arn]
-  depends_on          = [aws_cloudwatch_log_metric_filter.errors, aws_cloudwatch_log_metric_filter.box_failed]
+  depends_on = [
+    aws_cloudwatch_log_metric_filter.errors,
+    aws_cloudwatch_log_metric_filter.box_failed,
+    aws_cloudwatch_log_metric_filter.trial_auto_stopped,
+  ]
 }
 
 resource "aws_cloudwatch_metric_alarm" "unhealthy" {

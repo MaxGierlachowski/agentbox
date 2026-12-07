@@ -15,6 +15,7 @@ fields @timestamp, event, box_id, customer_id, error
 | Alarm | Means | First look |
 |---|---|---|
 | `agentbox-<env>-box-failed` | a box went to `failed` (a job that kept failing, a vanished server, a box that did not report within 30 minutes of its first boot) | the worker log for that `box_id`; the admin view shows its timeline |
+| `agentbox-<env>-trial-auto-stopped` | a trial box ran its CPU or egress above the trial limits for an hour and was stopped | the admin view's timeline (`trial_auto_stopped` with the numbers); see Abuse |
 | `agentbox-<env>-<role>-errors` | more than 5 error lines in 5 minutes | the role's log; `config.missing` after a deploy means an SSM value is still `unset` |
 | `agentbox-<env>-<role>-unhealthy` | the load balancer has no healthy target for 3 minutes | ECS service events; a task that exits at start logs why before it dies |
 | `agentbox-<env>-<role>-5xx` | more than 10 server errors in 5 minutes | the role's log at the same minutes |
@@ -51,6 +52,10 @@ and force a new deployment: `aws ecs update-service --cluster agentbox-<env> --s
   from the Stripe dashboard.
 
 ## Abuse
+
+A trial box above `TRIAL_CPU_LIMIT` or `TRIAL_EGRESS_LIMIT_MBPS` for an hour is stopped every
+time the guard sees it (each 15 minutes). Mining or scanning looks like that; a big build may too.
+If it repeats, look at the customer and decide.
 
 Suspend the customer in the admin view with a reason (it lands in the api log as
 `admin.suspended` with your user id). Their boxes stop, nothing starts and no new trial is granted;
