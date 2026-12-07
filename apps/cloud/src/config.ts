@@ -1,5 +1,6 @@
 // Configuration from the environment, with the names infra/modules/control-plane and
 // infra/modules/stack set. Secrets arrive from SSM; OpenTofu seeds them with "unset".
+import type { BoxSize } from "@workspace/cloud-contract"
 import { z } from "zod"
 
 export const ROLES = ["api", "worker", "edge", "dev"] as const
@@ -46,12 +47,17 @@ const Env = z.object({
   BOX_CALLBACK_SECRET: secret,
   SESSION_SECRET: secret,
 
-  // Read by later packages: auth (C2) and billing (C4).
+  /** Sender of sign-in mails (SES verified identity); development prints mails instead. */
   MAIL_FROM: plain,
+  /** GitHub OAuth app; sign-in with GitHub is off while unset. */
   GITHUB_CLIENT_ID: plain,
   GITHUB_CLIENT_SECRET: secret,
   STRIPE_SECRET_KEY: secret,
   STRIPE_WEBHOOK_SECRET: secret,
+  /** Stripe price per box size (recurring, per box and month). */
+  STRIPE_PRICE_STANDARD: plain,
+  /** Boxes of trialing customers that may exist at once, across all customers (cloud.md §7). */
+  TRIAL_BOX_CAP: z.coerce.number().int().nonnegative().default(50),
 })
 
 export type Config = ReturnType<typeof loadConfig>
@@ -94,6 +100,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     },
     mailFrom: e.MAIL_FROM,
     githubClientId: e.GITHUB_CLIENT_ID,
+    /** Stripe price id per box size. */
+    prices: { standard: e.STRIPE_PRICE_STANDARD } as Record<BoxSize, string | undefined>,
+    trialBoxCap: e.TRIAL_BOX_CAP,
   }
 }
 
@@ -106,7 +115,14 @@ function postgresUrl(e: z.infer<typeof Env>) {
 
 /** What each role cannot start without (outside development, where main fills in throwaways). */
 const NEEDS: Record<Exclude<Role, "dev">, (c: Config) => Record<string, unknown>> = {
-  api: (c) => ({ database: c.database, BOX_CALLBACK_SECRET: c.secrets.boxCallbackSecret }),
+  api: (c) => ({
+    database: c.database,
+    BOX_CALLBACK_SECRET: c.secrets.boxCallbackSecret,
+    SESSION_SECRET: c.secrets.sessionSecret,
+    MAIL_FROM: c.mailFrom,
+    ...stripe(c),
+    STRIPE_WEBHOOK_SECRET: c.secrets.stripeWebhookSecret,
+  }),
   worker: (c) => ({
     database: c.database,
     CLAIM_SIGNING_KEY: c.secrets.claimSigningKey,
@@ -114,9 +130,16 @@ const NEEDS: Record<Exclude<Role, "dev">, (c: Config) => Record<string, unknown>
     EDGE_ENDPOINT_ID: c.edgeEndpointId,
     BOX_CALLBACK_SECRET: c.secrets.boxCallbackSecret,
     ...(c.provider === "hetzner" ? { HCLOUD_TOKEN: c.hcloud.token } : {}),
+    // The worker keeps the subscription quantity in step with the boxes.
+    ...stripe(c),
   }),
   edge: () => ({}),
 }
+
+const stripe = (c: Config) => ({
+  STRIPE_SECRET_KEY: c.secrets.stripeSecretKey,
+  STRIPE_PRICE_STANDARD: c.prices.standard,
+})
 
 export function missingFor(role: Role, c: Config) {
   if (role === "dev") return []

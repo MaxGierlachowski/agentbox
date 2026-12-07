@@ -76,9 +76,18 @@ export const SubscriptionStatus = z.enum([
 ])
 
 export const BillingStatus = z.object({
-  /** Null until the customer started a trial (C4). */
+  /** Null until the customer went through Checkout. */
   subscription: SubscriptionStatus.nullable(),
   trialEndsAt: z.iso.datetime().nullable(),
+  currentPeriodEnd: z.iso.datetime().nullable(),
+  /** Whether boxes may run and be started (trialing, active, past_due in its grace period). */
+  canRunBoxes: z.boolean(),
+  /** Whether Checkout would start with a free trial. */
+  trialAvailable: z.boolean(),
+  /** past_due: when boxes stop unless the payment goes through (the banner). */
+  suspendsAt: z.iso.datetime().nullable(),
+  /** suspended or canceled: when the stopped boxes and their disks are deleted. */
+  deletesAt: z.iso.datetime().nullable(),
   boxQuota: z.number().int(),
   boxesUsed: z.number().int(),
 })

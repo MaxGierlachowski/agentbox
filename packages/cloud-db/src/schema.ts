@@ -63,14 +63,22 @@ export const sessions = pgTable(
   (t) => [index("sessions_user_idx").on(t.userId)],
 )
 
-/** Magic links: hashed, single use, short lived. */
-export const loginTokens = pgTable("login_tokens", {
-  tokenHash: text("token_hash").primaryKey(),
-  email: text("email").notNull(),
-  expiresAt: at("expires_at").notNull(),
-  usedAt: at("used_at"),
-  createdAt: created(),
-})
+/** Magic links: hashed, single use, short lived. `ip_hash` (keyed hash) feeds the rate limit. */
+export const loginTokens = pgTable(
+  "login_tokens",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    email: text("email").notNull(),
+    ipHash: text("ip_hash"),
+    expiresAt: at("expires_at").notNull(),
+    usedAt: at("used_at"),
+    createdAt: created(),
+  },
+  (t) => [
+    index("login_tokens_email_idx").on(t.email, t.createdAt),
+    index("login_tokens_ip_idx").on(t.ipHash, t.createdAt),
+  ],
+)
 
 export const customers = pgTable("customers", {
   id: text("id").primaryKey(),
@@ -85,17 +93,39 @@ export const customers = pgTable("customers", {
   createdAt: created(),
 })
 
-export const subscriptions = pgTable("subscriptions", {
-  id: text("id").primaryKey(),
-  customerId: text("customer_id")
-    .notNull()
-    .references(() => customers.id),
-  stripeSubscriptionId: text("stripe_subscription_id").notNull().unique(),
-  status: text("status", { enum: SUBSCRIPTION_STATUSES }).notNull(),
-  trialEnd: at("trial_end"),
-  currentPeriodEnd: at("current_period_end"),
+/**
+ * One row per Stripe subscription. `status` is ours (cloud.md §4), derived from `stripe_status`:
+ * past_due turns suspended after the grace period. `past_due_since` starts that grace period,
+ * `inactive_since` (suspended or canceled) the 30 days after which boxes are deleted.
+ */
+export const subscriptions = pgTable(
+  "subscriptions",
+  {
+    id: text("id").primaryKey(),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    stripeSubscriptionId: text("stripe_subscription_id").notNull().unique(),
+    status: text("status", { enum: SUBSCRIPTION_STATUSES }).notNull(),
+    stripeStatus: text("stripe_status"),
+    trialEnd: at("trial_end"),
+    currentPeriodEnd: at("current_period_end"),
+    pastDueSince: at("past_due_since"),
+    inactiveSince: at("inactive_since"),
+    createdAt: created(),
+    updatedAt: at("updated_at").notNull(),
+  },
+  (t) => [index("subscriptions_customer_idx").on(t.customerId)],
+)
+
+/**
+ * One trial per card fingerprint, email and GitHub account (cloud.md §7). `key` is the SHA-256 of
+ * `card:<fingerprint>`, `email:<normalised address>` or `github:<id>`; rows outlive accounts.
+ */
+export const trialClaims = pgTable("trial_claims", {
+  key: text("key").primaryKey(),
+  customerId: text("customer_id").notNull(),
   createdAt: created(),
-  updatedAt: at("updated_at").notNull(),
 })
 
 export const boxes = pgTable(

@@ -35,13 +35,31 @@ describe("config", () => {
   test("SSM placeholders count as missing, per role", () => {
     const c = loadConfig({ ...prod, CLAIM_SIGNING_KEY: "unset", BOX_CALLBACK_SECRET: "s" })
     expect(c.secrets.claimSigningKey).toBeUndefined()
-    expect(missingFor("api", c)).toEqual([])
+    expect(missingFor("api", c)).toEqual([
+      "SESSION_SECRET",
+      "MAIL_FROM",
+      "STRIPE_SECRET_KEY",
+      "STRIPE_PRICE_STANDARD",
+      "STRIPE_WEBHOOK_SECRET",
+    ])
     expect(missingFor("worker", c)).toEqual([
       "CLAIM_SIGNING_KEY",
       "EDGE_SIGNING_KEY",
       "EDGE_ENDPOINT_ID",
       "HCLOUD_TOKEN",
+      "STRIPE_SECRET_KEY",
+      "STRIPE_PRICE_STANDARD",
     ])
+    const billing = {
+      SESSION_SECRET: "s",
+      MAIL_FROM: "Agentbox <hello@agentbox.example>",
+      STRIPE_SECRET_KEY: "sk_test_x",
+      STRIPE_WEBHOOK_SECRET: "whsec_x",
+      STRIPE_PRICE_STANDARD: "price_x",
+    }
+    expect(
+      missingFor("api", loadConfig({ ...prod, ...billing, BOX_CALLBACK_SECRET: "s" })),
+    ).toEqual([])
     expect(missingFor("edge", c)).toEqual([])
     expect(missingFor("api", loadConfig({ ...prod, DATABASE_HOST: "" }))).toContain("DATABASE_HOST")
   })

@@ -3,6 +3,9 @@
 import { hostname } from "node:os"
 import { createDb } from "@workspace/cloud-db"
 import { createApi } from "./api/app"
+import { consoleMailer, sesMailer } from "./auth/mail"
+import { FakeBilling } from "./billing/fake"
+import { stripeBilling } from "./billing/stripe"
 import { loadConfig, missingFor, ROLES, type Role } from "./config"
 import { type Deps, deriveKeys, fillDevSecrets } from "./deps"
 import { simulateBoxes } from "./dev"
@@ -22,6 +25,7 @@ if (!ROLES.includes(role)) {
 if (role === "dev") {
   process.env.AGENTBOX_ENV ??= "dev"
   process.env.PORT ??= "8787"
+  process.env.APP_URL ??= `http://localhost:${process.env.PORT}`
   process.env.PGLITE_DIR ??= ".data/pglite"
 }
 const config = (() => {
@@ -69,6 +73,12 @@ if (role === "edge") {
     log,
     provider,
     keys: await deriveKeys(config),
+    mailer: config.dev || !config.mailFrom ? consoleMailer(log) : sesMailer(config.mailFrom),
+    // Outside development missingFor() guarantees the key; dev without one uses the fake.
+    billing: config.secrets.stripeSecretKey
+      ? stripeBilling(config.secrets.stripeSecretKey)
+      : new FakeBilling(systemClock, (id) => `${config.appUrl}/api/dev/checkout?session=${id}`),
+    fetch: globalThis.fetch,
   }
   const worker = `${hostname()}-${process.pid}`
   if (role === "worker" || role === "dev") tasks.push(workerLoop(d, worker, stop.signal))
