@@ -30,6 +30,9 @@ import { ToolkitService } from "../toolkit/service"
 import { createApp } from "./app"
 import { createRouter } from "./router"
 
+/** How long finished runs and expired sessions, OTPs and login links are kept. */
+const RETENTION_MS = 30 * 24 * 60 * 60 * 1000
+
 export async function startServer(config: Config, webRoot: string | null) {
   const p = paths(config)
   await mkdir(dirname(p.db), { recursive: true, mode: 0o750 })
@@ -41,12 +44,19 @@ export async function startServer(config: Config, webRoot: string | null) {
   await secrets.openUnattended()
   const runs = new RunService(db)
   runs.setRedactions(secrets.values())
+  secrets.onChange(() => runs.setRedactions(secrets.values()))
 
   // The CLI authenticates against the local listener with this token (0640, agentbox group).
   const cliToken = randomToken()
   await writeFileAtomic(p.cliToken, cliToken, 0o640)
 
   const auth = new Auth(db, config, cliToken)
+  // Housekeeping: runs this process can't finish anymore, then old history and expired credentials.
+  const interrupted = runs.failInterrupted()
+  if (interrupted) log.warn({ interrupted }, "marked runs interrupted by a restart as failed")
+  const before = new Date(Date.now() - RETENTION_MS)
+  runs.prune(before)
+  auth.prune(before)
   const flows = new FlowRegistry()
   const hermes = new Hermes(p.hermesHome)
   const paseo = new PaseoConfig(p.paseoHome, p.claudeAccounts)
@@ -176,7 +186,8 @@ export async function startServer(config: Config, webRoot: string | null) {
     hostname: "127.0.0.1",
     port: config.port,
     idleTimeout: 0, // long-lived SSE streams
-    fetch: (req) => app.fetch(req),
+    // The server is the env so rate limiting can read the socket address (hono/bun getConnInfo).
+    fetch: (req, server) => app.fetch(req, { server }),
   })
   log.info({ url: server.url.href }, "agentbox API ready")
 

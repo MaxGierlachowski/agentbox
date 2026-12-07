@@ -1,4 +1,7 @@
-import { expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { CADDYFILE, COMPONENTS, HELPERS, SCRIPTS, UNITS } from "../index"
 
 test("every service unit belongs to agentbox.target and runs as a dedicated user", () => {
@@ -38,4 +41,48 @@ test("pinned debs carry sha256 for both architectures", () => {
     expect(c.sha256.arm64).toMatch(/^[0-9a-f]{64}$/)
     expect(c.url("amd64")).toContain(c.version)
   }
+})
+
+describe("firewall.sh", () => {
+  const bash = Bun.which("bash") ?? "/bin/bash"
+  // Runs the script against stub iptables/ip6tables that log their argv; `check` is the -C exit code.
+  function run(stubs: { check: number; insert?: number } | null) {
+    const dir = mkdtempSync(join(tmpdir(), "fw-"))
+    const log = join(dir, "log")
+    for (const ipt of stubs ? ["iptables", "ip6tables"] : []) {
+      const exits = `*" -C "*) exit ${stubs?.check};; *" -I "*) exit ${stubs?.insert ?? 0};;`
+      const stub = `#!${bash}\necho "${ipt} $*" >> ${log}\ncase " $* " in ${exits} esac\n`
+      writeFileSync(join(dir, ipt), stub, { mode: 0o755 })
+    }
+    writeFileSync(join(dir, "firewall.sh"), HELPERS["firewall.sh"] ?? "")
+    const p = Bun.spawnSync([bash, join(dir, "firewall.sh")], { env: { PATH: dir } })
+    const calls = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []
+    rmSync(dir, { recursive: true, force: true })
+    return { code: p.exitCode, calls }
+  }
+
+  test("inserts the rules at the top of the chain when missing", () => {
+    const { code, calls } = run({ check: 1 })
+    expect(code).toBe(0)
+    expect(calls).toContain(
+      "iptables -w -I OUTPUT -o lo -p tcp --dport 8081 -m owner ! --uid-owner agentbox-edge -j REJECT",
+    )
+    expect(calls).toContain("iptables -w -I INPUT ! -i lo -p udp --dport 6901 -j DROP")
+    expect(calls.some((c) => c.includes(" -A "))).toBe(false)
+  })
+
+  test("the iroh gateway does not start without it", () => {
+    expect(UNITS["agentbox-iroh.service"]).toContain("Requires=agentbox-firewall.service")
+  })
+
+  test("is idempotent", () => {
+    const { code, calls } = run({ check: 0 })
+    expect(code).toBe(0)
+    expect(calls.some((c) => c.includes(" -I "))).toBe(false)
+  })
+
+  test("fails closed without iptables or when a rule can't be inserted", () => {
+    expect(run(null).code).not.toBe(0)
+    expect(run({ check: 1, insert: 4 }).code).not.toBe(0)
+  })
 })

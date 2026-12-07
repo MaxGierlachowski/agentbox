@@ -44,6 +44,8 @@ export function assertRef(ref: string) {
 export class SecretStore {
   private identity: string | null = null
   private entries: Map<string, SecretEntry> | null = null
+  private readonly listeners = new Set<() => void>()
+  private writing: Promise<void> = Promise.resolve()
 
   constructor(
     private readonly dir: string,
@@ -168,16 +170,25 @@ export class SecretStore {
     return [...this.requireEntries().values()].map((e) => e.value)
   }
 
+  /** Called right after a secret is set or deleted, before it is persisted (log redaction). */
+  onChange(listener: () => void) {
+    this.listeners.add(listener)
+  }
+
   async set(ref: string, value: string, type: SecretType = "other") {
     assertRef(ref)
     if (!value) throw new Error("Secret value must not be empty")
     this.requireEntries().set(ref, { value, type, updatedAt: new Date().toISOString() })
+    for (const listener of this.listeners) listener()
     await this.persist()
   }
 
   async delete(ref: string) {
     const deleted = this.requireEntries().delete(ref)
-    if (deleted) await this.persist()
+    if (deleted) {
+      for (const listener of this.listeners) listener()
+      await this.persist()
+    }
     return deleted
   }
 
@@ -186,7 +197,17 @@ export class SecretStore {
     return this.entries
   }
 
-  private async persist() {
+  /**
+   * Writes are queued: each one snapshots the entries when it starts, so the last write on disk
+   * always holds the latest state (concurrent set() calls can't land an older snapshot last).
+   */
+  private persist() {
+    const write = this.writing.then(() => this.write())
+    this.writing = write.catch(() => {})
+    return write
+  }
+
+  private async write() {
     if (!this.identity || !this.entries) throw new SealedError()
     const e = new age.Encrypter()
     e.addRecipient(await age.identityToRecipient(this.identity))

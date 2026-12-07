@@ -2,13 +2,13 @@ import { afterEach, beforeEach, expect, test } from "bun:test"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { openDb } from "@workspace/infra/db"
+import { openDb, schema } from "@workspace/infra/db"
 import { type Config, loadConfig, paths } from "../config"
 import { DeviceService } from "../devices/service"
 import { createApp } from "../server/app"
 import { createRouter } from "../server/router"
 import type { Services } from "../services"
-import { Auth, edgeVia } from "./auth"
+import { Auth, edgeVia, RateLimiter } from "./auth"
 import { generateOtp, hashOtp, normalizeOtp } from "./otp"
 
 const PROXY = "proxy-secret-for-tests"
@@ -70,6 +70,19 @@ test("an OTP works once and not after expiry", () => {
   const second = auth.issueOtp("claim")
   db.$client.exec("UPDATE otps SET expires_at = 0")
   expect(auth.redeemOtp(second.otp, "claim")).toBe(false)
+})
+
+test("prune drops expired sessions, OTPs and login links", () => {
+  const { auth, db } = setup()
+  auth.createSession("ada@example.com")
+  auth.issueOtp("claim")
+  auth.createLoginLink("ada@example.com")
+  auth.prune(new Date())
+  expect(db.select().from(schema.sessions).all()).toHaveLength(1)
+  auth.prune(new Date(Date.now() + 31 * 24 * 60 * 60 * 1000))
+  expect(db.select().from(schema.sessions).all()).toHaveLength(0)
+  expect(db.select().from(schema.otps).all()).toHaveLength(0)
+  expect(db.select().from(schema.loginLinks).all()).toHaveLength(0)
 })
 
 test("issuing a new OTP invalidates the previous one", () => {
@@ -136,6 +149,59 @@ test("claim rejects wrong codes and rate-limits after 5 tries a minute", async (
   expect(statuses.slice(0, 5)).toEqual([401, 401, 401, 401, 401])
   expect(statuses[5]).toBe(429)
   expect(auth.hasOwner()).toBe(false)
+})
+
+test("loopback clients can't dodge the login limit by rotating X-Forwarded-For", async () => {
+  const { call } = setup()
+  const statuses: number[] = []
+  for (let i = 0; i < 6; i++) {
+    const headers = { "x-forwarded-for": `10.0.0.${i}` }
+    statuses.push(
+      (await call("/api/auth/login", { ...json({ password: "x" }), via: "local", headers })).status,
+    )
+  }
+  expect(statuses[5]).toBe(429)
+  // On the LAN listener Caddy sets X-Forwarded-For to the real client: separate budgets.
+  const lan = (ip: string) =>
+    call("/api/auth/login", {
+      ...json({ password: "x" }),
+      via: "lan",
+      headers: { "x-forwarded-for": ip },
+    })
+  expect((await lan("192.168.1.7")).status).toBe(409)
+  expect((await lan("192.168.1.8")).status).toBe(409)
+})
+
+test("pairing has a box-wide limit on top of the per-id one", async () => {
+  const { call } = setup()
+  const statuses: number[] = []
+  for (let i = 0; i < 21; i++) {
+    const id = i.toString(16).padStart(64, "0")
+    statuses.push(
+      (
+        await call("/api/devices/pair/redeem", {
+          ...json({ code: "WRONGCODE" }),
+          via: "iroh",
+          headers: { "x-iroh-remote-id": id },
+        })
+      ).status,
+    )
+  }
+  expect(statuses.slice(0, 20).every((s) => s === 401)).toBe(true)
+  expect(statuses[20]).toBe(429)
+})
+
+test("the rate limiter forgets expired keys", () => {
+  let now = 0
+  const limiter = new RateLimiter(1, 1000, () => now)
+  expect(limiter.attempt("a")).toBe(true)
+  expect(limiter.attempt("a")).toBe(false)
+  limiter.attempt("b")
+  expect(limiter.size).toBe(2)
+  now = 1500
+  expect(limiter.attempt("c")).toBe(true)
+  expect(limiter.size).toBe(1)
+  expect(limiter.attempt("a")).toBe(true)
 })
 
 test("login, session and forward_auth", async () => {

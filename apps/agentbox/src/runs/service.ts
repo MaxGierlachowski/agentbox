@@ -1,7 +1,7 @@
 import type { RunEvent, RunSummary } from "@workspace/contract"
 import type { Db } from "@workspace/infra/db"
 import { schema } from "@workspace/infra/db"
-import { and, asc, desc, eq, gte } from "drizzle-orm"
+import { and, asc, desc, eq, gte, inArray, lt, max } from "drizzle-orm"
 
 type EventInput = RunEvent extends infer E
   ? E extends RunEvent
@@ -28,7 +28,10 @@ export interface JobContext {
 export class RunService {
   private readonly seqs = new Map<string, number>()
   private readonly waiters = new Map<string, Set<() => void>>()
-  private readonly redactions = new Set<string>()
+  private secretValues: string[] = []
+  private readonly extraValues = new Set<string>()
+  /** Needles replaced in logs, longest first (whole values before their lines). */
+  private needles: string[] = []
   private readonly active = new Map<string, AbortController>()
 
   constructor(
@@ -36,15 +39,30 @@ export class RunService {
     private readonly workspace = "default",
   ) {}
 
-  /** Values that must never appear in logs (secret plaintexts). */
+  /** Values that must never appear in logs (secret plaintexts); replaces the previous set. */
   setRedactions(values: Iterable<string>) {
-    this.redactions.clear()
-    for (const v of values) if (v.length >= 4) this.redactions.add(v)
+    this.secretValues = [...values]
+    this.rebuildNeedles()
   }
 
   /** Extra values to redact on top of the secret store (e.g. tokens seen in a PTY). */
   addRedaction(value: string) {
-    if (value.length >= 4) this.redactions.add(value)
+    this.extraValues.add(value)
+    this.rebuildNeedles()
+  }
+
+  private rebuildNeedles() {
+    const needles = new Set<string>()
+    for (const value of [...this.secretValues, ...this.extraValues]) {
+      if (value.length < 4) continue
+      for (const v of [value, Buffer.from(value).toString("base64"), encodeURIComponent(value)])
+        needles.add(v)
+      // Multi-line secrets (SSH keys) are usually logged line by line: redact each line too.
+      if (value.includes("\n"))
+        for (const line of value.split(/\r?\n/).map((l) => l.trim()))
+          if (line.length >= 8 && !/^-----(BEGIN|END) /.test(line)) needles.add(line)
+    }
+    this.needles = [...needles].sort((a, b) => b.length - a.length)
   }
 
   /**
@@ -56,6 +74,8 @@ export class RunService {
     const controller = new AbortController()
     this.active.set(run.id, controller)
     let current = "agentbox"
+    // Errors a step already logged; anything else is logged when the job fails.
+    const logged = new WeakSet<object>()
     const ctx: JobContext = {
       signal: controller.signal,
       log: (data, stream = "info") =>
@@ -78,8 +98,9 @@ export class RunService {
             type: "provider.log",
             provider: name,
             stream: "stderr",
-            data: `${(err as Error).message}\n`,
+            data: `${errorMessage(err)}\n`,
           })
+          if (err instanceof Object) logged.add(err)
           this.append(run.id, {
             type: "provider.finished",
             provider: name,
@@ -94,14 +115,57 @@ export class RunService {
     }
     void job(ctx)
       .then(() => this.append(run.id, { type: "run.finished", status: "succeeded" }))
-      .catch(() =>
+      .catch((err) => {
+        if (!(err instanceof Object && logged.has(err)))
+          this.append(run.id, {
+            type: "provider.log",
+            provider: "agentbox",
+            stream: "stderr",
+            data: `${errorMessage(err)}\n`,
+          })
         this.append(run.id, {
           type: "run.finished",
           status: controller.signal.aborted ? "cancelled" : "failed",
-        }),
-      )
+        })
+      })
       .finally(() => this.active.delete(run.id))
     return this.get(run.id)
+  }
+
+  /**
+   * At startup: runs still pending or running belonged to a process that is gone (only the
+   * server runs jobs). Marks them failed so the UI does not wait forever.
+   */
+  failInterrupted(reason = "Interrupted by a restart of agentbox") {
+    const stale = this.db
+      .select({ id: schema.runs.id })
+      .from(schema.runs)
+      .where(inArray(schema.runs.status, ["pending", "running"]))
+      .all()
+    for (const { id } of stale) {
+      this.append(id, {
+        type: "provider.log",
+        provider: "agentbox",
+        stream: "stderr",
+        data: `${reason}\n`,
+      })
+      this.append(id, { type: "run.finished", status: "failed" })
+    }
+    return stale.length
+  }
+
+  /** Deletes finished runs (their events cascade) started before `before`. */
+  prune(before: Date) {
+    return this.db
+      .delete(schema.runs)
+      .where(
+        and(
+          lt(schema.runs.startedAt, before.toISOString()),
+          inArray(schema.runs.status, ["succeeded", "failed", "cancelled"]),
+        ),
+      )
+      .returning({ id: schema.runs.id })
+      .all().length
   }
 
   cancel(id: string) {
@@ -135,7 +199,7 @@ export class RunService {
   }
 
   append(runId: string, event: EventInput) {
-    const seq = this.seqs.get(runId) ?? 0
+    const seq = this.seqs.get(runId) ?? this.nextSeq(runId)
     this.seqs.set(runId, seq + 1)
     const full = this.redact({ ...event, runId, seq, at: new Date().toISOString() } as RunEvent)
     this.db
@@ -194,6 +258,16 @@ export class RunService {
     }
   }
 
+  /** Next free seq for a run this process did not create (e.g. one interrupted by a restart). */
+  private nextSeq(runId: string) {
+    const row = this.db
+      .select({ last: max(schema.runEvents.seq) })
+      .from(schema.runEvents)
+      .where(eq(schema.runEvents.runId, runId))
+      .get()
+    return (row?.last ?? -1) + 1
+  }
+
   private waitFor(runId: string, signal?: AbortSignal) {
     let wake!: () => void
     const promise = new Promise<void>((resolve) => {
@@ -216,19 +290,24 @@ export class RunService {
   }
 
   private redact(event: RunEvent): RunEvent {
-    if (event.type !== "provider.log" || this.redactions.size === 0) return event
-    let data = event.data
-    for (const secret of this.redactions) {
-      for (const variant of [
-        secret,
-        Buffer.from(secret).toString("base64"),
-        encodeURIComponent(secret),
-      ]) {
-        data = data.replaceAll(variant, "***")
+    if (event.type === "provider.log") return { ...event, data: this.redactText(event.data) }
+    if (event.type === "check.result")
+      return {
+        ...event,
+        message: this.redactText(event.message),
+        hint: event.hint && this.redactText(event.hint),
       }
-    }
-    return { ...event, data }
+    return event
   }
+
+  private redactText(text: string) {
+    for (const needle of this.needles) text = text.replaceAll(needle, "***")
+    return text
+  }
+}
+
+function errorMessage(err: unknown) {
+  return err instanceof Error ? err.message : String(err)
 }
 
 function toSummary(run: typeof schema.runs.$inferSelect): RunSummary {
