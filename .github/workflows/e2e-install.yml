@@ -1,6 +1,6 @@
 # Installs agentbox end to end on a fresh GitHub-hosted Ubuntu 24.04 x64 VM (real systemd):
 # install.sh → agentbox up → health of every service → claim → agent isolation → idempotent re-run
-# → doctor → uninstall (data kept) → reinstall → uninstall --purge.
+# → doctor → backup and restore → uninstall (data kept) → reinstall → uninstall --purge.
 # The `cloud` job boots a pre-claimed hosted box the same way (ADR 0016), isolation included.
 # Companions are installed from their pinned releases (what ships).
 name: E2E install (x64)
@@ -71,6 +71,33 @@ jobs:
         run: sudo agentbox up | tee up2.log && grep -q noop up2.log
       - name: Doctor
         run: sudo agentbox doctor
+      - name: Backup and restore (#17, ADR 0020)
+        run: |
+          systemctl is-enabled agentbox-backup.timer && systemctl is-active agentbox-backup.timer
+          D=/home/agentbox/.hermes/memories
+          MARK="e2e-backup-$RANDOM$RANDOM"
+          sudo -u agentbox-agent sh -c "mkdir -p $D && echo $MARK > $D/e2e.md"
+          sudo agentbox backup --now
+          f=$(sudo sh -c 'ls -1 /var/lib/agentbox/backups/agentbox-*.tar.gz.age' | tail -1)
+          test "$(sudo head -c 21 "$f")" = "age-encryption.org/v1"
+          test "$(sudo stat -c '%U %a' "$f")" = "root 600"
+          if sudo -u agentbox-agent cat "$f" >/dev/null 2>&1; then echo "the agent reads the backup"; exit 1; fi
+          if sudo -u agentbox-agent ls /var/lib/agentbox/backups >/dev/null 2>&1; then echo "the agent lists backups"; exit 1; fi
+          if sudo grep -qaF "$MARK" "$f"; then echo "plaintext in the backup"; exit 1; fi
+          sudo agentbox doctor | grep -q "Last backup"
+          IP=$(grep -oP 'https://\K[0-9.]+(?=:8443)' up.log | head -1)
+          curl -sk -b jar "https://$IP:8443/api/rpc/system/backups" | jq -e '.json.count >= 1 and .json.lastAt != null'
+          # Change something after the backup, then restore it.
+          sudo -u agentbox-agent sh -c "echo changed > $D/e2e.md && echo new > $D/e2e-new.md"
+          sudo agentbox restore --yes "$f" | tee restore.log
+          grep -q "Agentbox is running (9/9 services healthy)" restore.log
+          test "$(sudo cat $D/e2e.md)" = "$MARK"
+          sudo test ! -e $D/e2e-new.md
+          test "$(sudo stat -c %U $D/e2e.md)" = agentbox-agent
+          # The owner's session is in the restored database.
+          test "$(curl -sk -b jar -o /dev/null -w '%{http_code}' "https://$IP:8443/hermes/")" = 200
+          sudo bash agentbox/e2e/vm/isolation.sh
+          sudo agentbox doctor
       - name: Uninstall keeps the data
         run: |
           sudo agentbox uninstall --yes

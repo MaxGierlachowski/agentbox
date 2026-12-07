@@ -53,7 +53,7 @@ export function uninstallPlan(purge: boolean) {
 const run = (argv: string[]) => exec(argv, { timeoutMs: 120_000 })
 
 /** Kills what is left of a user (Paseo's agents outlive their unit) and waits until it is gone. */
-async function killUser(user: string) {
+export async function killUser(user: string) {
   await run(["pkill", "-KILL", "-u", user])
   for (let i = 0; i < 50 && (await run(["pgrep", "-u", user])).code === 0; i++) await Bun.sleep(100)
 }

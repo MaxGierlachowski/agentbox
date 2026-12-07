@@ -3,6 +3,7 @@ import { z } from "zod"
 import {
   AiStatus,
   ApiKeyProvider,
+  BackupStatus,
   BrowserStatus,
   CatalogHit,
   CatalogKind,
@@ -108,6 +109,7 @@ export const contract = {
     info: get().output(SystemInfo),
     doctor: get().output(z.object({ checks: z.array(Check) })),
     services: get().output(z.array(ServiceStatus)),
+    backups: get().output(BackupStatus),
   },
   auth: {
     me: get().output(Identity),
@@ -130,6 +132,8 @@ export const contract = {
         }),
       )
       .output(z.object({ email: z.string(), alreadyClaimed: z.boolean() })),
+    /** The box's backup key (public half; made on first use). Used by `agentbox backup`. */
+    backupRecipient: oc.output(z.object({ recipient: z.string() })),
   },
   onboarding: {
     get: get().output(OnboardingState),

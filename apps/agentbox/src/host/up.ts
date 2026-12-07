@@ -2,7 +2,15 @@ import { existsSync, readFileSync, realpathSync } from "node:fs"
 import { copyFile, mkdir, mkdtemp, readlink, rm, symlink, writeFile } from "node:fs/promises"
 import { hostname, tmpdir } from "node:os"
 import { join } from "node:path"
-import { type Artifact, CADDYFILE, COMPONENTS, HELPERS, SCRIPTS, UNITS } from "@workspace/providers"
+import {
+  type Artifact,
+  CADDYFILE,
+  COMPONENTS,
+  HELPERS,
+  SCRIPTS,
+  TRIGGERED_UNITS,
+  UNITS,
+} from "@workspace/providers"
 import pc from "picocolors"
 import pkg from "../../package.json" with { type: "json" }
 import { AGENT_USER } from "../agent"
@@ -428,10 +436,11 @@ async function configure(ctx: Ctx, listen: "auto" | "lan" | "local"): Promise<Ne
     }
     if (changed) await systemctl("daemon-reload")
     const units = Object.keys(UNITS).filter(
-      (u) =>
-        u !== "agentbox-iroh-reload.service" && (hermesUi || u !== "agentbox-hermes-ui.service"),
+      (u) => !TRIGGERED_UNITS.includes(u) && (hermesUi || u !== "agentbox-hermes-ui.service"),
     )
     await systemctl("enable", "--quiet", ...units)
+    // Nightly backups (#17), on by default; a changed timer unit takes effect on restart.
+    await systemctl(changed ? "restart" : "start", "agentbox-backup.timer")
     await saveState(ctx.state)
     return changed ? "changed" : "noop"
   })

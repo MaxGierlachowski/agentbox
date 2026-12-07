@@ -2,17 +2,29 @@ import { describe, expect, test } from "bun:test"
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { CADDYFILE, COMPONENTS, HELPERS, SCRIPTS, UNITS } from "../index"
+import { CADDYFILE, COMPONENTS, HELPERS, SCRIPTS, TRIGGERED_UNITS, UNITS } from "../index"
 
 test("every service unit belongs to agentbox.target and runs as a dedicated user", () => {
   for (const [name, text] of Object.entries(UNITS)) {
     if (name === "agentbox.target" || name.endsWith(".path")) continue
-    if (name === "agentbox-iroh-reload.service") continue
+    if (TRIGGERED_UNITS.includes(name) || name.endsWith(".timer")) continue
     expect(text, name).toContain("PartOf=agentbox.target")
     expect(text, name).toContain("WantedBy=agentbox.target")
     if (name !== "agentbox-firewall.service")
       expect(text, name).toMatch(/^User=agentbox(-edge|-agent)?$/m)
   }
+})
+
+test("the nightly backup runs as root from a timer with a random delay (#17)", () => {
+  const timer = UNITS["agentbox-backup.timer"] ?? ""
+  expect(timer).toMatch(/^OnCalendar=\*-\*-\* \d\d:00:00$/m)
+  expect(timer).toMatch(/^RandomizedDelaySec=\S+$/m)
+  expect(timer).toContain("Persistent=true")
+  expect(timer).toContain("WantedBy=timers.target")
+  const service = UNITS["agentbox-backup.service"] ?? ""
+  expect(service).toContain("ExecStart=/usr/local/bin/agentbox backup --now")
+  expect(service).not.toMatch(/^User=/m)
+  expect(TRIGGERED_UNITS).toContain("agentbox-backup.service")
 })
 
 test("agents run as agentbox-agent; only the config server is agentbox (ADR 0019)", () => {

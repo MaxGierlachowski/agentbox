@@ -30,6 +30,12 @@ Changes since rc.5:
   or `/etc/agentbox`, and the cloud metadata address is blocked for them. Agents call `agentbox api`
   with their own token, which cannot pair devices, issue codes or change the password. Upgrading moves
   the files to the new user; the agents restart once.
+- **Nightly backups (#17, ADR 0020):** the box backs itself up every night, encrypted with age, and
+  keeps 7 daily and 4 weekly backups in `/var/lib/agentbox/backups` (root only): database, secrets,
+  config, Hermes and Paseo state, sign-ins, repos, Hermes UI data and the browser profile, without
+  caches. `sudo agentbox backup --now` makes one now, `sudo agentbox restore <file>` puts one back.
+  Add your own age key under `[backup] recipients` in `/etc/agentbox/config.toml` to restore on another
+  machine. Settings and `agentbox doctor` show the last backup. Backups stay on the box for now.
 - **`agentbox uninstall` (#15):** removes services, users, Caddy config and binaries and keeps your
   data for a reinstall; `--purge` deletes it too.
 - **For contributors:** `bun run verify` checks everything that needs no VM (docs/agent-verify.md);

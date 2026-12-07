@@ -50,6 +50,23 @@ export const ServiceStatus = z.object({
 })
 export type ServiceStatus = z.infer<typeof ServiceStatus>
 
+/** Nightly encrypted backups on the box (`agentbox backup`, #17). Sizes in bytes. */
+export const BackupStatus = z.object({
+  lastAt: z.iso.datetime().nullable(),
+  lastSize: z.number().nullable(),
+  /** Backups kept on the box (7 daily, 4 weekly). */
+  count: z.number(),
+  totalSize: z.number(),
+  /** Also encrypted to an owner key from `[backup] recipients` in config.toml. */
+  ownerKey: z.boolean(),
+  /** The last attempt, when it failed after the last success. */
+  error: z.object({ at: z.iso.datetime(), message: z.string() }).nullable(),
+  warnings: z.array(z.string()),
+  /** Next run of the timer; null if it is off. */
+  nextAt: z.iso.datetime().nullable(),
+})
+export type BackupStatus = z.infer<typeof BackupStatus>
+
 export const Identity = z.object({
   login: z.string(),
   name: z.string().nullable(),
