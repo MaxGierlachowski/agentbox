@@ -5,6 +5,7 @@ import { loginTokens } from "@workspace/cloud-db"
 import { and, count, eq, gt, gte, isNull, type SQL } from "drizzle-orm"
 import { sha256, userByEmail } from "../api/session"
 import type { Deps } from "../deps"
+import { safeNext } from "../edge/login"
 import { isDisposable, normalizeEmail } from "./email"
 
 export const LINK_PATH = "/api/auth/link"
@@ -44,7 +45,7 @@ async function recent(d: Deps, where: SQL) {
   return r?.n ?? 0
 }
 
-export async function requestLink(d: Deps, email: string, ip: string) {
+export async function requestLink(d: Deps, email: string, ip: string, next?: string) {
   const address = normalizeEmail(email)
   if (isDisposable(address))
     throw new AuthError("BAD_REQUEST", "Please use a permanent email address.")
@@ -65,7 +66,10 @@ export async function requestLink(d: Deps, email: string, ip: string) {
     expiresAt: new Date(now.getTime() + LINK_TTL_MS),
     createdAt: now,
   })
-  const url = `${d.config.appUrl}${LINK_PATH}?token=${encodeURIComponent(token)}`
+  const q = new URLSearchParams({ token })
+  const back = safeNext(next)
+  if (back && back !== "/") q.set("next", back)
+  const url = `${d.config.appUrl}${LINK_PATH}?${q}`
   await d.mailer.send({
     to: address,
     subject: "Sign in to Agentbox",

@@ -97,6 +97,26 @@ describe("magic link", () => {
     expect(isDisposable("a@example.org")).toBe(false)
   })
 
+  test("returns to a same-origin `next`, never elsewhere", async () => {
+    t = await setup()
+    const next = "/api/edge/authorize?box=b1&next=%2Fchat"
+    await anon().auth.requestLink({ email: "ada@example.org", next })
+    expect(t.mailer.sent[0]?.text).toContain(`next=${encodeURIComponent(next)}`)
+    const back = await t.api.request(
+      `/api/auth/link?token=${linkToken()}&next=${encodeURIComponent(next)}`,
+    )
+    expect(back.headers.get("location")).toBe(next)
+
+    for (const evil of ["//evil.example/x", "https://evil.example/", "/\\evil.example"]) {
+      await anon().auth.requestLink({ email: "ada@example.org", next: evil })
+      expect(t.mailer.sent.at(-1)?.text).not.toContain("next=")
+      const res = await t.api.request(
+        `/api/auth/link?token=${linkToken()}&next=${encodeURIComponent(evil)}`,
+      )
+      expect(res.headers.get("location")).toBe("/")
+    }
+  })
+
   test("logout ends the session", async () => {
     t = await setup()
     await anon().auth.requestLink({ email: "ada@example.org" })
@@ -148,10 +168,11 @@ const GITHUB_ENV = { GITHUB_CLIENT_ID: "gh-client", GITHUB_CLIENT_SECRET: "gh-se
 /** Runs the flow: start, "GitHub" redirects back with `code`, callback. Returns the callback. */
 async function githubSignIn(
   gh: ReturnType<typeof fakeGithub>,
-  o: { code?: string; state?: string } = {},
+  o: { code?: string; state?: string; next?: string } = {},
 ) {
   t.d.fetch = gh.fetch
-  const start = await t.api.request("/api/auth/github")
+  const q0 = o.next ? `?next=${encodeURIComponent(o.next)}` : ""
+  const start = await t.api.request(`/api/auth/github${q0}`)
   expect(start.status).toBe(302)
   const to = new URL(start.headers.get("location") ?? "")
   gh.seen.challenge = to.searchParams.get("code_challenge") ?? ""
@@ -228,6 +249,14 @@ describe("GitHub", () => {
     })
     expect(await location(githubSignIn(disposable))).toBe("/?auth_error=email_blocked")
     expect(t.lines.some((l) => JSON.stringify(l).includes("gho_token"))).toBe(false)
+  })
+
+  test("returns to a same-origin `next`", async () => {
+    t = await setup(GITHUB_ENV)
+    const next = "/api/edge/authorize?box=b1&next=%2F"
+    expect((await githubSignIn(fakeGithub({}), { next })).headers.get("location")).toBe(next)
+    const evil = await githubSignIn(fakeGithub({}), { next: "//evil.example" })
+    expect(evil.headers.get("location")).toBe("/")
   })
 
   test("off without a client id", async () => {

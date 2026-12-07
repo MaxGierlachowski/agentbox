@@ -3,6 +3,7 @@ import type { Db } from "@workspace/cloud-db"
 import type { Mailer } from "./auth/mail"
 import type { Billing } from "./billing/billing"
 import type { Config } from "./config"
+import { irohEndpointId, newIrohKey } from "./edge/iroh-key"
 import type { Log } from "./log"
 import type { BoxProvider } from "./provider/provider"
 import type { Clock, Ids } from "./runtime"
@@ -54,5 +55,6 @@ export async function fillDevSecrets(c: Config, secret: () => string) {
   s.sessionSecret ??= secret()
   s.stripeWebhookSecret ??= `whsec_${secret()}`
   c.prices.standard ??= "price_dev_standard"
-  c.edgeEndpointId ??= "dev-edge-endpoint"
+  s.edgeIrohKey ??= newIrohKey().secretKey
+  c.edgeEndpointId ??= irohEndpointId(s.edgeIrohKey)
 }

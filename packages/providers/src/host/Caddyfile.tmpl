@@ -1,5 +1,6 @@
 # agentbox edge. Rendered by `agentbox up` to /etc/agentbox/Caddyfile. Do not edit.
-# Env (EnvironmentFile /etc/agentbox/env/caddy.env): AGENTBOX_PROXY_SECRET.
+# Env (EnvironmentFile /etc/agentbox/env/caddy.env): AGENTBOX_PROXY_SECRET (agentbox),
+# AGENTBOX_HERMES_UI_SECRET (Hermes UI runs as the agent user and must not hold agentbox's secret).
 #
 #   :8080  127.0.0.1    SSH tunnel and `agentbox connect` target          X-Agentbox-Via: local
 #   :8081  127.0.0.1    iroh ingress (only uid agentbox-edge may connect)  X-Agentbox-Via: iroh
@@ -55,6 +56,7 @@
 		reverse_proxy 127.0.0.1:6901
 	}
 	handle_path /hermes/* {
+		request_header X-Agentbox-Proxy-Secret {env.AGENTBOX_HERMES_UI_SECRET}
 		reverse_proxy 127.0.0.1:8787
 	}
 	# The config UI and API authenticate themselves (login, setup and pairing pages are public).
@@ -74,6 +76,7 @@ http://:8080 {
 	route {
 		import strip
 		request_header -X-Iroh-Remote-Id
+		request_header -X-Agentbox-Edge-Identity
 		import edge local
 		import ws_same_origin
 		import apps
@@ -84,6 +87,7 @@ http://:8081 {
 	bind 127.0.0.1
 	route {
 		# X-Iroh-Remote-Id comes from iroh-gateway (which drops client copies): keep it here only.
+		# So does X-Agentbox-Edge-Identity: agentbox trusts it only from the cloud edge's id.
 		import strip
 		import edge iroh
 		# KasmVNC answers an upgrade without Origin with 404; iroh clients may send none.
@@ -103,6 +107,7 @@ https://:8443 {
 	route {
 		import strip
 		request_header -X-Iroh-Remote-Id
+		request_header -X-Agentbox-Edge-Identity
 		import edge lan
 		import ws_same_origin
 		import apps

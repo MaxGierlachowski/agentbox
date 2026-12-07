@@ -60,7 +60,7 @@ describe("config", () => {
     expect(
       missingFor("api", loadConfig({ ...prod, ...billing, BOX_CALLBACK_SECRET: "s" })),
     ).toEqual([])
-    expect(missingFor("edge", c)).toEqual([])
+    expect(missingFor("edge", c)).toEqual(["EDGE_SIGNING_KEY", "EDGE_IROH_KEY"])
     expect(missingFor("api", loadConfig({ ...prod, DATABASE_HOST: "" }))).toContain("DATABASE_HOST")
   })
 

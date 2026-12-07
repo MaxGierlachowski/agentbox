@@ -133,7 +133,11 @@ const NEEDS: Record<Exclude<Role, "dev">, (c: Config) => Record<string, unknown>
     // The worker keeps the subscription quantity in step with the boxes.
     ...stripe(c),
   }),
-  edge: () => ({}),
+  edge: (c) => ({
+    database: c.database,
+    EDGE_SIGNING_KEY: c.secrets.edgeSigningKey,
+    EDGE_IROH_KEY: c.secrets.edgeIrohKey,
+  }),
 }
 
 const stripe = (c: Config) => ({

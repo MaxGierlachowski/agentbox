@@ -1,9 +1,7 @@
-import { existsSync, readFileSync } from "node:fs"
-import { mkdir } from "node:fs/promises"
 import { hostname } from "node:os"
-import { dirname, join } from "node:path"
+import { join } from "node:path"
 import { SOUL_GENERATED_END, SOUL_GENERATED_START, type SoulPlaceholder } from "@workspace/contract"
-import { writeFileAtomic } from "@workspace/infra/fs"
+import { agentFs } from "../agent"
 import type { CatalogData } from "../catalog/service"
 import { isStockOrEmptySoul } from "./hermes-stock"
 
@@ -76,10 +74,8 @@ export class SoulService {
 
   /** Our SOUL if agentbox wrote one; null for none or Hermes' stock SOUL. */
   private ours(profile: string | null = null) {
-    const file = this.file(profile)
-    if (!existsSync(file)) return null
-    const text = readFileSync(file, "utf8")
-    return text.startsWith(SOUL_MARKER) ? text : null
+    const text = agentFs.read(this.file(profile))
+    return text?.startsWith(SOUL_MARKER) ? text : null
   }
 
   /**
@@ -87,10 +83,8 @@ export class SoulService {
    * imported Hermes home). Null otherwise. agentbox never replaces it without an explicit reset.
    */
   private foreign(profile: string | null = null) {
-    const file = this.file(profile)
-    if (!existsSync(file)) return null
-    const text = readFileSync(file, "utf8")
-    return text.startsWith(SOUL_MARKER) || isStockOrEmptySoul(text) ? null : text
+    const text = agentFs.read(this.file(profile))
+    return text === null || text.startsWith(SOUL_MARKER) || isStockOrEmptySoul(text) ? null : text
   }
 
   async get() {
@@ -103,9 +97,8 @@ export class SoulService {
   }
 
   async save(markdown: string, profile: string | null = null) {
-    const file = this.file(profile)
-    await mkdir(dirname(file), { recursive: true })
-    await writeFileAtomic(file, markdown.endsWith("\n") ? markdown : `${markdown}\n`, 0o644)
+    const text = markdown.endsWith("\n") ? markdown : `${markdown}\n`
+    await agentFs.write(this.file(profile), text, 0o644)
     return this.get()
   }
 
@@ -118,10 +111,10 @@ export class SoulService {
     const values = await this.deps.values()
     const current = this.ours()
     const file = this.file()
-    if (!current && existsSync(file)) {
-      const text = readFileSync(file, "utf8")
-      if (!isStockOrEmptySoul(text)) await writeFileAtomic(this.freeBackup(file), text, 0o644)
-      else if (text.trim()) await writeFileAtomic(`${file}.hermes-default`, text, 0o644)
+    const text = current ? null : agentFs.read(file)
+    if (text !== null) {
+      if (!isStockOrEmptySoul(text)) await agentFs.write(this.freeBackup(file), text, 0o644)
+      else if (text.trim()) await agentFs.write(`${file}.hermes-default`, text, 0o644)
     }
     const markdown = current
       ? refreshGenerated(current, generatedBlock(this.deps.templates, values))
@@ -141,8 +134,8 @@ export class SoulService {
 
   private freeBackup(file: string) {
     const base = `${file}.before-agentbox`
-    if (!existsSync(base)) return base
-    for (let i = 2; ; i++) if (!existsSync(`${base}.${i}`)) return `${base}.${i}`
+    if (!agentFs.exists(base)) return base
+    for (let i = 2; ; i++) if (!agentFs.exists(`${base}.${i}`)) return `${base}.${i}`
   }
 
   /** Composes a profile SOUL (agent profiles on onboarding screen 8). */
@@ -156,7 +149,7 @@ export class SoulService {
     const block = generatedBlock(this.deps.templates, await this.deps.values())
     for (const p of [null, ...profiles]) {
       const current = this.ours(p)
-      if (current) await writeFileAtomic(this.file(p), refreshGenerated(current, block), 0o644)
+      if (current) await agentFs.write(this.file(p), refreshGenerated(current, block), 0o644)
     }
   }
 }

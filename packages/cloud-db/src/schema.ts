@@ -225,6 +225,22 @@ export const claimTokens = pgTable("claim_tokens", {
   createdAt: created(),
 })
 
+/**
+ * Edge login hop (`/api/edge/authorize` → `<slug>.box.<domain>/__edge/callback`): hashed, 60 s,
+ * bound to one box and one user. Redeeming deletes the row, so a code works once.
+ */
+export const edgeCodes = pgTable("edge_codes", {
+  codeHash: text("code_hash").primaryKey(),
+  boxId: text("box_id")
+    .notNull()
+    .references(() => boxes.id),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: at("expires_at").notNull(),
+  createdAt: created(),
+})
+
 /** Stripe webhook idempotency. */
 export const stripeEvents = pgTable("stripe_events", {
   id: text("id").primaryKey(),

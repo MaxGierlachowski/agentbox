@@ -61,7 +61,10 @@ jobs:
         run: bunx turbo test --force --concurrency=1 --filter=@workspace/cloud --filter=@workspace/cloud-db
         env:
           CLOUD_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/cloud_test?sslmode=disable
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Image (linux/arm64, as ECS runs it)
-        run: docker buildx build --platform linux/arm64 -f apps/cloud/Dockerfile -t agentbox-cloud:ci .
+        run: docker buildx build --load --platform linux/arm64 -f apps/cloud/Dockerfile -t agentbox-cloud:ci .
+      - name: The image's iroh addon loads on arm64
+        run: docker run --rm --platform linux/arm64 agentbox-cloud:ci keys --check
 

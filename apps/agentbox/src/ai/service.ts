@@ -1,10 +1,8 @@
 import { randomBytes } from "node:crypto"
-import { existsSync } from "node:fs"
-import { mkdir, rm } from "node:fs/promises"
 import { join } from "node:path"
 import type { AiStatus, ApiKeyProvider, LoginFlow } from "@workspace/contract"
 import type { SecretStore } from "@workspace/infra/secrets"
-import { exec } from "../exec"
+import { agentExec, agentFs } from "../agent"
 import type { FlowRegistry } from "../flows/flows"
 import { claudeParser } from "../flows/parsers"
 import type { HermesFiles } from "../hermes/config"
@@ -72,9 +70,9 @@ export class AiService {
 
   /** Reads `claude auth status`; tolerant to text or JSON output. */
   private async accountStatus(dir: string) {
-    if (!existsSync(join(dir, ".credentials.json")))
+    if (!agentFs.exists(join(dir, ".credentials.json")))
       return { ready: false, email: null as string | null }
-    const r = await exec([CLAUDE_BIN, "auth", "status"], {
+    const r = await agentExec([CLAUDE_BIN, "auth", "status"], {
       env: this.claudeEnv(dir),
       timeoutMs: 20_000,
     })
@@ -151,7 +149,7 @@ export class AiService {
     ]
     const id = accountSlug(label, taken)
     const dir = join(this.deps.paseo.accountsRoot, id)
-    await mkdir(dir, { recursive: true, mode: 0o700 })
+    await agentFs.mkdir(dir)
     const flow = this.deps.flows.start(
       [CLAUDE_BIN, "auth", "login", "--claudeai"],
       claudeParser(async () => (await this.accountStatus(dir)).email),
@@ -180,7 +178,7 @@ export class AiService {
   }
 
   private accountsCli(args: string[]) {
-    return exec([ACCOUNTS_BIN, ...args], {
+    return agentExec([ACCOUNTS_BIN, ...args], {
       env: { PASEO_HOME: this.deps.paseo.paseoHome, HOME: join(this.deps.paseo.paseoHome, "..") },
       timeoutMs: 60_000,
     })
@@ -198,7 +196,7 @@ export class AiService {
         "plugin add failed, writing config",
       )
       await this.deps.paseo.upsertAccount({ id, label, enabled: false, configDir: dir })
-      await exec(
+      await agentExec(
         ["/usr/local/bin/paseo", "daemon", "reload", "--home", this.deps.paseo.paseoHome],
         { timeoutMs: 30_000 },
       )
@@ -219,7 +217,7 @@ export class AiService {
     }
     const r = await this.accountsCli(["remove", slug])
     if (r.code !== 0) await this.deps.paseo.removeAccount(slug)
-    await rm(account.configDir, { recursive: true, force: true })
+    await agentFs.rm(account.configDir)
     await this.syncHermes()
     return { ok: true }
   }
@@ -259,9 +257,12 @@ export class AiService {
 
   private async setPaseoClaudeKey(key: string | null) {
     await this.deps.paseo.setProviderEnv("claude", { ANTHROPIC_API_KEY: key })
-    await exec(["/usr/local/bin/paseo", "daemon", "reload", "--home", this.deps.paseo.paseoHome], {
-      timeoutMs: 30_000,
-    })
+    await agentExec(
+      ["/usr/local/bin/paseo", "daemon", "reload", "--home", this.deps.paseo.paseoHome],
+      {
+        timeoutMs: 30_000,
+      },
+    )
   }
 
   async removeApiKey(provider: ApiKeyProvider) {

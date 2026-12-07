@@ -3,10 +3,14 @@ import { mkdir } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { openDb } from "@workspace/infra/db"
 import { SecretStore } from "@workspace/infra/secrets"
+import pkg from "../../package.json" with { type: "json" }
+import { agentFs, runAgentsAs } from "../agent"
 import { AiService } from "../ai/service"
 import { Auth, randomToken } from "../auth/auth"
 import { BrowserService } from "../browser/service"
 import { CATALOG, CatalogService } from "../catalog/service"
+import { CALLBACK_TOKEN_REF, cloudClaim } from "../cloud/claim"
+import { Reporter } from "../cloud/reporter"
 import { type Config, paths } from "../config"
 import { DeviceService } from "../devices/service"
 import { FlowRegistry } from "../flows/flows"
@@ -36,6 +40,8 @@ const RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 
 export async function startServer(config: Config, webRoot: string | null) {
   const p = paths(config)
+  // Everything in the agents' home is done as the agent user (ADR 0019).
+  runAgentsAs(config.agentUser)
   await mkdir(dirname(p.db), { recursive: true, mode: 0o750 })
   await mkdir(config.runtimeDir, { recursive: true, mode: 0o750 })
 
@@ -51,7 +57,14 @@ export async function startServer(config: Config, webRoot: string | null) {
   const cliToken = randomToken()
   await writeFileAtomic(p.cliToken, cliToken, 0o640)
 
-  const auth = new Auth(db, config, cliToken)
+  // Agents get their own token, limited to AGENT_PROCEDURES; it lives in their home.
+  let agentToken: string | null = randomToken()
+  await agentFs.write(p.agentToken, agentToken, 0o600).catch((err) => {
+    log.warn({ err: (err as Error).message.slice(0, 200) }, "could not write the agent token")
+    agentToken = null
+  })
+
+  const auth = new Auth(db, config, cliToken, agentToken)
   // Housekeeping: runs this process can't finish anymore, then old history and expired credentials.
   const interrupted = runs.failInterrupted()
   if (interrupted) log.warn({ interrupted }, "marked runs interrupted by a restart as failed")
@@ -186,7 +199,24 @@ export async function startServer(config: Config, webRoot: string | null) {
       restartHermes: () => hostApply({ action: "restart", unit: "hermes" }),
     }),
     browser: new BrowserService(p.browserLock),
+    cloudClaim: (input) => cloudClaim({ cloud: config.cloud, auth, devices, secrets, kv }, input),
   }
+
+  // Hosted box: state reports to the control plane (no daemon of its own).
+  const cloud = config.cloud
+  const reporter = cloud
+    ? new Reporter({
+        url: cloud.callback.url,
+        token: () => (secrets.has(CALLBACK_TOKEN_REF) ? secrets.reveal(CALLBACK_TOKEN_REF) : null),
+        report: async () => ({
+          box_id: cloud.cloud.box_id,
+          version: pkg.version,
+          healthy: (await services.system.services()).every((s) => s.healthy),
+          onboarding_complete: onboarding.get().finishedAt !== null,
+          endpoint_id: (await devices.endpointId()) ?? "",
+        }),
+      })
+    : null
 
   const proxySecret = () => {
     try {
@@ -206,10 +236,12 @@ export async function startServer(config: Config, webRoot: string | null) {
     fetch: (req, server) => app.fetch(req, { server }),
   })
   log.info({ url: server.url.href }, "agentbox API ready")
+  reporter?.start()
 
   const stop = async () => {
     flows.stop()
     devices.stop()
+    reporter?.stop()
     server.stop()
     secrets.seal()
   }

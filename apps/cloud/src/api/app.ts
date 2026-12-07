@@ -13,6 +13,8 @@ import { handleEvent, receiveWebhook, WEBHOOK_PATH } from "../billing/webhook"
 import { handleReport } from "../boxes/callback"
 import { CALLBACK_PATH } from "../boxes/provision"
 import type { Deps } from "../deps"
+import { AUTHORIZE_PATH } from "../edge/login"
+import { authorizeEdge } from "./edge-authorize"
 import { createRouter } from "./router"
 import { createSession, SESSION_COOKIE, userByEmail, userForSession } from "./session"
 
@@ -38,6 +40,8 @@ export function createApi(d: Deps) {
       d.log.warn("box.callback_rejected", { status: result.status, reason: result.error })
     return c.json(result.error ? { error: result.error } : { ok: true }, result.status)
   })
+
+  app.get(AUTHORIZE_PATH, (c) => authorizeEdge(d, c))
 
   app.route("/api/auth", authRoutes(d, cookie))
 

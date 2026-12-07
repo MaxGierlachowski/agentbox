@@ -47,7 +47,7 @@ export function createRouter(d: Deps, clearCookie: string) {
     auth: {
       requestLink: os.auth.requestLink.handler(({ context, input }) =>
         guard(async () => {
-          await requestLink(d, input.email, context.ip)
+          await requestLink(d, input.email, context.ip, input.next)
           return { ok: true }
         }),
       ),

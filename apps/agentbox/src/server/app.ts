@@ -6,14 +6,22 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie"
 import { requestId } from "hono/request-id"
 import { secureHeaders } from "hono/secure-headers"
 import { z } from "zod"
-import { type Auth, edgeVia, RateLimiter, SESSION_COOKIE, type Via } from "../auth/auth"
+import {
+  type Auth,
+  edgeVia,
+  RateLimiter,
+  type RequestFacts,
+  SESSION_COOKIE,
+  type Via,
+} from "../auth/auth"
 import type { Config } from "../config"
 import type { DeviceService } from "../devices/service"
 import { log } from "../log"
 import type { AppRouter } from "./router"
 import { createStaticHandler } from "./static"
 
-export type Env = { Variables: { via: Via } }
+/** `edge`: the trusted cloud edge vouched for the owner on this request (ADR 0016). */
+export type Env = { Variables: { via: Via; edge: boolean } }
 
 export interface AppDeps {
   config: Config
@@ -83,10 +91,20 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
     }),
   )
 
+  const facts = (c: Context<Env>): RequestFacts => ({
+    via: c.get("via"),
+    headers: c.req.raw.headers,
+    sessionToken: getCookie(c, SESSION_COOKIE),
+    edge: c.get("edge"),
+  })
+  const cloud = config.cloud !== null
+
   // Edge trust, DNS rebinding and CSRF protection.
   app.use(async (c, next) => {
     const via = edgeVia(c.req.raw.headers, proxySecret())
     c.set("via", via)
+    const edge = await auth.edgeVouches(via, c.req.raw.headers)
+    c.set("edge", edge)
     const host = c.req.header("host") ?? ""
     // Direct requests must address the loopback listener. Through Caddy the Host is the LAN IP,
     // localhost:8080 or whatever the iroh client sends; Caddy already matched the site.
@@ -102,6 +120,13 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
       if (originHost !== host && !devOk) return c.text("Cross-origin request rejected", 403)
     }
     await next()
+    // The edge's user gets the box's normal session cookie as well.
+    const owner = edge ? auth.owner() : null
+    if (owner && !auth.sessionValid(getCookie(c, SESSION_COOKIE))) {
+      const session = auth.createSession(owner.email)
+      const { value, ...opts } = sessionCookie(via, session.token, session.maxAgeSeconds)
+      setCookie(c, SESSION_COOKIE, value, opts)
+    }
   })
 
   app.get("/healthz", (c) => c.text("ok"))
@@ -110,8 +135,9 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
 
   app.get("/api/setup/status", (c) => c.json({ claimed: auth.hasOwner() }))
 
+  // A hosted box is claimed by `agentbox up --claim-token`, never through /setup.
   app.post("/api/setup/claim", bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
-    if (auth.hasOwner()) return c.json({ error: "not found" }, 404)
+    if (cloud || auth.hasOwner()) return c.json({ error: "not found" }, 404)
     if (c.get("via") === "iroh")
       return c.json({ error: "Claim the box on the LAN or SSH URL" }, 403)
     if (!limiter.attempt(`otp:${clientKey(c)}`))
@@ -192,11 +218,7 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
     const via = c.get("via")
     if (via === "direct") return c.text("forward_auth only", 403)
     const uri = c.req.header("x-forwarded-uri") ?? "/"
-    const identity = auth.resolve({
-      via,
-      headers: c.req.raw.headers,
-      sessionToken: getCookie(c, SESSION_COOKIE),
-    })
+    const identity = auth.resolve(facts(c))
     if (identity) {
       c.header("X-Agentbox-User", identity.login)
       return c.body(null, 200)
@@ -228,11 +250,7 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
 
   app.use("/api/rpc/*", bodyLimit({ maxSize: 1024 * 1024 }), async (c, next) => {
     const via = c.get("via")
-    const identity = auth.resolve({
-      via,
-      headers: c.req.raw.headers,
-      sessionToken: getCookie(c, SESSION_COOKIE),
-    })
+    const identity = auth.resolve(facts(c))
     // An unpaired iroh client never reaches procedures (the gateway only admits pairing paths
     // while a window is open; this is the second line of defence).
     if (via === "iroh" && !identity) return c.json({ error: "unauthorized" }, 401)
@@ -249,15 +267,13 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
   // ---- static UI -------------------------------------------------------------------------
 
   app.get("*", (c) => {
-    if (
-      c.get("via") === "iroh" &&
-      !auth.resolve({ via: "iroh", headers: c.req.raw.headers, sessionToken: undefined })
-    ) {
+    if (c.get("via") === "iroh" && !auth.resolve(facts(c))) {
       // Unpaired iroh clients see nothing but the pairing endpoint.
       if (!PAIR_PATHS.includes(c.req.path)) return c.text("Not paired", 401)
     }
-    // After the claim, /setup is gone for good.
-    if (c.req.path.startsWith("/setup") && auth.hasOwner()) return c.text("Not found", 404)
+    // After the claim, /setup is gone for good; a hosted box never has one.
+    if (c.req.path.startsWith("/setup") && (cloud || auth.hasOwner()))
+      return c.text("Not found", 404)
     return serveStatic
       ? serveStatic(c.req.path)
       : c.text("UI is served by `next dev` on http://localhost:3100 in development.", 404)

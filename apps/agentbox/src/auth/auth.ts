@@ -1,11 +1,13 @@
 import { timingSafeEqual } from "node:crypto"
 import { sha256 } from "@oslojs/crypto/sha2"
 import { encodeBase32LowerCaseNoPadding, encodeHexLowerCase } from "@oslojs/encoding"
+import { EDGE_IDENTITY_HEADER, verifyEdgeIdentity } from "@workspace/box-cloud"
 import type { Identity } from "@workspace/contract"
 import type { Db } from "@workspace/infra/db"
 import { schema } from "@workspace/infra/db"
 import { and, eq, gt, isNull, lt } from "drizzle-orm"
 import type { Config } from "../config"
+import { log } from "../log"
 import { generateOtp, hashOtp } from "./otp"
 
 /**
@@ -41,6 +43,8 @@ export interface RequestFacts {
   via: Via
   headers: Headers
   sessionToken: string | undefined
+  /** The trusted edge vouched for the owner on this request (`Auth.edgeVouches`). */
+  edge?: boolean
 }
 
 /** Reads the edge headers; falls back to `direct` unless the proxy secret matches. */
@@ -56,6 +60,8 @@ export class Auth {
     private readonly db: Db,
     private readonly config: Config,
     private readonly cliToken: string,
+    /** Scoped token of the agents (`agentbox api` as the agent user); see AGENT_PROCEDURES. */
+    private readonly agentToken: string | null = null,
   ) {}
 
   owner() {
@@ -66,18 +72,24 @@ export class Auth {
     return this.owner() !== null
   }
 
-  resolve({ via, headers, sessionToken }: RequestFacts): Identity | null {
+  resolve(facts: RequestFacts): Identity | null {
+    const { via, headers, sessionToken } = facts
     if (via === "direct") {
       const bearer = headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1]
       if (bearer && safeEqual(bearer, this.cliToken))
         return { login: "cli", name: null, via: "cli" }
+      if (bearer && this.agentToken && safeEqual(bearer, this.agentToken))
+        return { login: "agent", name: null, via: "agent" }
     }
     if (via === "iroh") {
-      // Over iroh only the paired device counts, never a cookie.
+      // Over iroh only the paired device counts, never a cookie. The cloud edge is no user
+      // itself: it counts only with a valid edge identity for the owner.
       const device = this.deviceFor(headers.get("x-iroh-remote-id"))
-      if (!device) return null
+      if (!device || (device.kind === "edge" && !facts.edge)) return null
       const owner = this.owner()
-      return owner ? { login: owner.email, name: owner.name, via: "device" } : null
+      if (!owner) return null
+      const kind = device.kind === "edge" ? "session" : "device"
+      return { login: owner.email, name: owner.name, via: kind }
     }
     if (sessionToken) {
       const session = this.db
@@ -99,6 +111,32 @@ export class Auth {
     if (this.config.devIdentity)
       return { login: this.config.devIdentity, name: "Developer", via: "session" }
     return null
+  }
+
+  /**
+   * ADR 0016: true when the request carries an edge identity for the owner, arrived on the iroh
+   * listener (proven by the proxy secret) from the trusted edge device and verifies against the
+   * pinned edge keys and this box's id. In every other case the header is ignored.
+   */
+  async edgeVouches(via: Via, headers: Headers, at?: number) {
+    const cloud = this.config.cloud
+    const token = headers.get(EDGE_IDENTITY_HEADER)
+    if (!cloud || !token || via !== "iroh") return false
+    const remote = headers.get("x-iroh-remote-id")
+    if (remote !== cloud.edge.endpoint_id || this.deviceFor(remote)?.kind !== "edge") return false
+    try {
+      const { sub } = await verifyEdgeIdentity(token, {
+        boxId: cloud.cloud.box_id,
+        publicKeys: cloud.edge.public_keys,
+        at,
+      })
+      const owner = this.owner()
+      if (owner?.authProvider === "cloud" && owner.externalId === sub) return true
+      log.warn("edge identity for someone other than the owner")
+    } catch (err) {
+      log.warn({ reason: (err as Error).message }, "edge identity rejected")
+    }
+    return false
   }
 
   deviceFor(irohId: string | null) {
@@ -184,9 +222,17 @@ export class Auth {
 
   // ---- owner --------------------------------------------------------------------------------
 
-  async createOwner(input: { name: string; email: string; password: string }) {
+  /** A cloud owner (`externalId` = control plane user id) starts without a password. */
+  async createOwner(input: {
+    name: string
+    email: string
+    password?: string
+    externalId?: string
+  }) {
     if (this.hasOwner()) throw new Error("This box already has an owner")
-    const passwordHash = await Bun.password.hash(input.password, { algorithm: "argon2id" })
+    const passwordHash = input.password
+      ? await Bun.password.hash(input.password, { algorithm: "argon2id" })
+      : ""
     const id = crypto.randomUUID()
     this.db
       .insert(schema.users)
@@ -196,15 +242,21 @@ export class Auth {
         email: input.email.toLowerCase(),
         passwordHash,
         role: "owner",
+        authProvider: input.externalId ? "cloud" : "local",
+        externalId: input.externalId ?? null,
         createdAt: new Date(),
       })
       .run()
     return id
   }
 
+  hasPassword() {
+    return Boolean(this.owner()?.passwordHash)
+  }
+
   async verifyPassword(password: string) {
     const owner = this.owner()
-    if (!owner) return false
+    if (!owner?.passwordHash) return false
     return Bun.password.verify(password, owner.passwordHash)
   }
 
@@ -233,6 +285,21 @@ export class Auth {
       })
       .run()
     return { token, maxAgeSeconds: ttl / 1000 }
+  }
+
+  sessionValid(sessionToken: string | undefined) {
+    if (!sessionToken) return false
+    const row = this.db
+      .select({ id: schema.sessions.id })
+      .from(schema.sessions)
+      .where(
+        and(
+          eq(schema.sessions.id, hashToken(sessionToken)),
+          gt(schema.sessions.expiresAt, new Date()),
+        ),
+      )
+      .get()
+    return Boolean(row)
   }
 
   revokeSession(sessionToken: string) {

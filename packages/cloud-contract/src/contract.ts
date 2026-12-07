@@ -21,7 +21,13 @@ export const contract = {
      * has an account; TOO_MANY_REQUESTS when this client asked too often.
      */
     requestLink: oc
-      .input(z.object({ email: z.string().trim().pipe(z.email().max(254)) }))
+      .input(
+        z.object({
+          email: z.string().trim().pipe(z.email().max(254)),
+          /** Same-origin path the link returns to after sign-in (e.g. from `/sign-in?next=`). */
+          next: z.string().max(2048).optional(),
+        }),
+      )
       .output(Ok),
     me: get().output(Me),
     logout: oc.output(Ok),

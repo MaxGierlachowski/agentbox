@@ -97,7 +97,13 @@ Work packages from cloud.md §8. "Owner" marks what needs the owner's accounts o
 |---|---|---|
 | 1 | Merge to `main` | done (PR #41) |
 | 2 | #8 one AI sign-in | done (ADR 0018); a real account confirms it on a box (#4) |
+| 3 | #9 agent uid | done (ADR 0019); unit tests and a partial container run pass, the e2e install job (`e2e/vm/isolation.sh`) still has to run |
 | 4a | `packages/box-cloud` (tokens, cloud.toml, user data) | done |
-| 6 | C1 skeleton | done: `apps/cloud` (roles `api`, `worker`, `edge` stub, `dev`), `packages/cloud-db` (schema, migrations, Bun SQL or PGlite), `packages/cloud-contract`, Dockerfile (ARM64, distroless, non-root); CI runs the tests on Postgres and builds the image |
+| 4 | B5 cloud hooks on the box | done: unit tests; the `cloud` job in `e2e-install.yml` awaits its first run |
+| 5 | #15 uninstall | done; e2e install job (uninstall, reinstall over kept data, `--purge`) still has to run |
+| 6 | C1 skeleton | done: `apps/cloud` (roles `api`, `worker`, `edge`, `dev`), `packages/cloud-db` (schema, migrations, Bun SQL or PGlite), `packages/cloud-contract`, Dockerfile (ARM64, distroless, non-root); CI runs the tests on Postgres and builds the image |
 | 7 | C3 lifecycle | done: `BoxProvider` (Hetzner, fake), jobs table and worker, reconciler with retry ×3, janitor, box callback, quota with the `canRunBoxes` seam for billing |
-| 3 to 5, 8 to 17 | | open |
+| 10 | C5 edge | done: host routing, login hop (`/api/edge/authorize`, single-use codes in `edge_codes`, a `__Host-` cookie per box), identity header, HTTP, SSE and WebSockets over iroh behind `BoxTransport` (tests: a local stand-in box), `cloud keys`; the ARM64 binary embeds the iroh addon (CI checks it in the image); a real box behind the edge is package 17 |
+| 8 | C2 auth | done: magic link (hashed single-use tokens, 15 min, rate limits per address and IP, SES or console `Mailer`), GitHub OAuth with state and PKCE (link by GitHub id or verified email), sessions, return to `next` after sign-in; disposable domains blocked |
+| 9 | C4 billing | done: Stripe Checkout with a 7 day card-required trial, Portal, signed and idempotent webhooks, subscription state drives boxes (past_due grace 7 days, suspended/canceled stop, deleted after 30 days), quantity = boxes, one trial per card, mailbox and GitHub account, global trial box cap; tested with real Stripe signatures and fixtures in the API's shapes on fake billing |
+| 11 to 17 | | open |

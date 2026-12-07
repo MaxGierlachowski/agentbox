@@ -65,8 +65,8 @@ the user in one sentence and stop that step. Procedures without input take `--js
    `agentbox-make-agent` skill.
 
 8. **Browser logins and phone.** Tell the user that the shared browser is in the config UI under
-   "Browser", where they can log in to the sites their tools need. Offer phone pairing: call
-   `devices.pairStart` and show the pairing link or code it returns.
+   "Browser", where they can log in to the sites their tools need. Offer phone pairing: the owner
+   pairs devices themselves in the config UI under "Devices" (agents cannot pair devices).
 
 9. **First task.** Suggest the bundle's `first_task` and its three alternatives, and ask which
    one to start with.

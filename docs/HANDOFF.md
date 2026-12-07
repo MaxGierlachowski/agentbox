@@ -80,7 +80,8 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
   bridge follow-up into the Hermes session, phone pairing. → issue #4.
 
 **Known limitations in v1**
-- Agents run under the same uid as the config server and secrets (#9).
+- Agents (`agentbox-agent`) can still use the Docker CLI if the owner installs it (root-equivalent), reach
+  the iroh admin API on 127.0.0.1:8090 and read Hermes UI's own edge secret (ADR 0019).
 - One active Claude account for all agents (#10).
 - Releases are checksum-verified only, no signature yet (#5).
 
@@ -121,8 +122,12 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
 - `bun run verify`: one command for agents and CI (`docs/agent-verify.md`).
 - Cloud: plan (`docs/plan/cloud.md`), ADRs 0014 to 0016, `infra/` (OpenTofu: AWS control plane, Hetzner
   box firewall; `infra/check.sh` runs without any account).
-- Still open from the audit: #9 (agents share the uid with the secrets, an agent can take over the
-  owner), #5 (no release signatures). Both block a paid launch.
+- Agents run as `agentbox-agent` (#9, ADR 0019): no access to the DB, age store, CLI token or
+  `/etc/agentbox`; metadata blocked for that uid; `agentbox api` from agents uses a scoped token
+  (`AGENT_PROCEDURES`). The server reaches the agent's home only through `agentFs`/`agentExec`
+  (`apps/agentbox/src/agent.ts`, sudo as the agent); use them for anything new there.
+  `agentbox uninstall [--purge]` (#15). VM check: `e2e/vm/isolation.sh` (install job and acceptance).
+- Still open from the audit: #5 (no release signatures). Blocks a paid launch.
 - Companion follow-ups: hermes-ui's server pins `@getpaseo/client` 0.15.0 (daemon mode only; the box
   uses paseo-mcp), three stale hermes-ui branches, Paseo 0.20 exists but paseo-mcp and
   paseo-multi-account require `<0.20.0`.
