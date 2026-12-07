@@ -33,6 +33,21 @@ variable "desired_count" {
   default = { api = 0, worker = 0, edge = 0 }
 }
 
+variable "alarm_email" {
+  type    = string
+  default = ""
+}
+
+variable "github_client_id" {
+  type    = string
+  default = ""
+}
+
+variable "edge_endpoint_id" {
+  type    = string
+  default = ""
+}
+
 provider "aws" {
   region = "eu-central-1"
   default_tags {
@@ -57,6 +72,9 @@ module "stack" {
   domain              = var.domain
   image_tag           = var.image_tag
   desired_count       = var.desired_count
+  alarm_email         = var.alarm_email
+  github_client_id    = var.github_client_id
+  edge_endpoint_id    = var.edge_endpoint_id
   db_instance_class   = "db.t4g.small"
   deletion_protection = true
   providers = {

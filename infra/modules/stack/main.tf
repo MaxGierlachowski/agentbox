@@ -44,6 +44,23 @@ variable "deletion_protection" {
   default = true
 }
 
+variable "alarm_email" {
+  type    = string
+  default = ""
+}
+
+variable "github_client_id" {
+  description = "Client id of the GitHub OAuth app for sign-in (its secret is an SSM parameter)."
+  type        = string
+  default     = ""
+}
+
+variable "edge_endpoint_id" {
+  description = "iroh endpoint id of the edge (public half of the edge-iroh-key secret)."
+  type        = string
+  default     = ""
+}
+
 locals {
   name = "agentbox-${var.env}"
 }
@@ -86,6 +103,7 @@ module "control_plane" {
   box_domain      = module.dns.box_domain
   image_tag       = var.image_tag
   desired_count   = var.desired_count
+  alarm_email     = var.alarm_email
   database = {
     host                = module.database.host
     port                = module.database.port
@@ -98,6 +116,8 @@ module "control_plane" {
     HCLOUD_FIREWALL_ID   = tostring(module.hetzner.firewall_id)
     HCLOUD_BOX_LABELS    = jsonencode(module.hetzner.box_labels)
     HCLOUD_DEFAULT_SIZES = "cx33,cpx32"
+    GITHUB_CLIENT_ID     = var.github_client_id
+    EDGE_ENDPOINT_ID     = var.edge_endpoint_id
   }
 }
 

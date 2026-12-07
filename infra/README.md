@@ -31,7 +31,10 @@ the Hetzner API and labels them `agentbox-role=box`, which attaches the shared f
 4. Put the real secrets into SSM (OpenTofu only creates placeholders and never reads them back):
    `aws ssm put-parameter --overwrite --type SecureString --name /agentbox/staging/<name> --value …`
    for `session-secret`, `stripe-secret-key`, `stripe-webhook-secret`, `hcloud-token`,
-   `claim-signing-key`, `edge-signing-key`, `box-callback-secret`.
+   `claim-signing-key`, `edge-signing-key`, `box-callback-secret`, `edge-iroh-key`,
+   `github-client-secret`. Fresh keys come from the cloud binary (see `apps/cloud/README.md`).
+   Plain inputs go to `tofu apply`: `-var github_client_id=…`, `-var edge_endpoint_id=…` (the public
+   half of `edge-iroh-key`) and `-var alarm_email=…` (confirm the SNS mail once).
 5. Push the first `apps/cloud` image to the ECR repository, then apply again with
    `-var image_tag=<tag> -var 'desired_count={api=1,worker=1,edge=1}'`.
 

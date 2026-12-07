@@ -62,6 +62,12 @@ variable "environment" {
   default     = {}
 }
 
+variable "alarm_email" {
+  description = "Where alarms go; empty for none (the SNS topic exists either way)."
+  type        = string
+  default     = ""
+}
+
 data "aws_region" "current" {}
 data "aws_caller_identity" "current" {}
 
@@ -80,6 +86,8 @@ locals {
     "claim-signing-key",
     "edge-signing-key",
     "box-callback-secret",
+    "edge-iroh-key",
+    "github-client-secret",
   ]
   ssm_prefix = "/agentbox/${var.env}"
   environment = merge(var.environment, {
@@ -416,4 +424,103 @@ output "task_security_group_id" {
 
 output "ssm_prefix" {
   value = local.ssm_prefix
+}
+
+# ---------------------------------------------------------------- alarms
+
+resource "aws_sns_topic" "alarms" {
+  name = "${var.name}-alarms"
+}
+
+resource "aws_sns_topic_subscription" "email" {
+  count     = var.alarm_email == "" ? 0 : 1
+  topic_arn = aws_sns_topic.alarms.arn
+  protocol  = "email"
+  endpoint  = var.alarm_email
+}
+
+# The roles log JSON lines; every `"level":"error"` and every failed box counts.
+resource "aws_cloudwatch_log_metric_filter" "errors" {
+  for_each       = local.roles
+  name           = "${var.name}-${each.key}-errors"
+  log_group_name = aws_cloudwatch_log_group.role[each.key].name
+  pattern        = "{ $.level = \"error\" }"
+  metric_transformation {
+    name      = "${each.key}-errors"
+    namespace = var.name
+    value     = "1"
+  }
+}
+
+resource "aws_cloudwatch_log_metric_filter" "box_failed" {
+  name           = "${var.name}-box-failed"
+  log_group_name = aws_cloudwatch_log_group.role["worker"].name
+  pattern        = "{ $.event = \"box.failed\" }"
+  metric_transformation {
+    name      = "box-failed"
+    namespace = var.name
+    value     = "1"
+  }
+}
+
+locals {
+  log_alarms = merge(
+    { for k in keys(local.roles) : "${k}-errors" => { metric = "${k}-errors", threshold = 5 } },
+    { box-failed = { metric = "box-failed", threshold = 0 } },
+  )
+}
+
+resource "aws_cloudwatch_metric_alarm" "logs" {
+  for_each            = local.log_alarms
+  alarm_name          = "${var.name}-${each.key}"
+  namespace           = var.name
+  metric_name         = each.value.metric
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = each.value.threshold
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
+  depends_on          = [aws_cloudwatch_log_metric_filter.errors, aws_cloudwatch_log_metric_filter.box_failed]
+}
+
+resource "aws_cloudwatch_metric_alarm" "unhealthy" {
+  for_each            = aws_lb_target_group.role
+  alarm_name          = "${var.name}-${each.key}-unhealthy"
+  namespace           = "AWS/ApplicationELB"
+  metric_name         = "HealthyHostCount"
+  statistic           = "Minimum"
+  period              = 60
+  evaluation_periods  = 3
+  comparison_operator = "LessThanThreshold"
+  threshold           = 1
+  treat_missing_data  = "breaching"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
+  dimensions = {
+    LoadBalancer = aws_lb.this.arn_suffix
+    TargetGroup  = each.value.arn_suffix
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "http_5xx" {
+  for_each            = aws_lb_target_group.role
+  alarm_name          = "${var.name}-${each.key}-5xx"
+  namespace           = "AWS/ApplicationELB"
+  metric_name         = "HTTPCode_Target_5XX_Count"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = 10
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
+  dimensions = {
+    LoadBalancer = aws_lb.this.arn_suffix
+    TargetGroup  = each.value.arn_suffix
+  }
+}
+
+output "alarm_topic_arn" {
+  value = aws_sns_topic.alarms.arn
 }
