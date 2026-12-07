@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { openDb } from "@workspace/infra/db"
+import { openDb, schema } from "@workspace/infra/db"
 import { type Config, loadConfig, paths } from "../config"
 import { DeviceService } from "../devices/service"
 import { createApp } from "../server/app"
@@ -70,6 +70,19 @@ test("an OTP works once and not after expiry", () => {
   const second = auth.issueOtp("claim")
   db.$client.exec("UPDATE otps SET expires_at = 0")
   expect(auth.redeemOtp(second.otp, "claim")).toBe(false)
+})
+
+test("prune drops expired sessions, OTPs and login links", () => {
+  const { auth, db } = setup()
+  auth.createSession("ada@example.com")
+  auth.issueOtp("claim")
+  auth.createLoginLink("ada@example.com")
+  auth.prune(new Date())
+  expect(db.select().from(schema.sessions).all()).toHaveLength(1)
+  auth.prune(new Date(Date.now() + 31 * 24 * 60 * 60 * 1000))
+  expect(db.select().from(schema.sessions).all()).toHaveLength(0)
+  expect(db.select().from(schema.otps).all()).toHaveLength(0)
+  expect(db.select().from(schema.loginLinks).all()).toHaveLength(0)
 })
 
 test("issuing a new OTP invalidates the previous one", () => {

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
-import { openDb } from "@workspace/infra/db"
+import { openDb, schema } from "@workspace/infra/db"
+import { eq } from "drizzle-orm"
 import { RunService } from "./service"
 
 test("stream resumes from a sequence number and ends on run.finished", async () => {
@@ -34,4 +35,52 @@ test("secret values are redacted from logs", async () => {
   const logs: string[] = []
   for await (const e of runs.stream(run.id, 0)) if (e.type === "provider.log") logs.push(e.data)
   expect(logs).toEqual(["key=*** b64=***"])
+})
+
+async function logsOf(runs: RunService, id: string) {
+  const logs: string[] = []
+  for await (const e of runs.stream(id, 0)) if (e.type === "provider.log") logs.push(e.data)
+  return logs
+}
+
+test("a job error outside a step is logged (redacted); a step error is logged once", async () => {
+  const runs = new RunService(openDb(":memory:"))
+  runs.setRedactions(["hunter2-secret"])
+  const outside = runs.start("t", "test", async () => {
+    throw new Error("could not store hunter2-secret")
+  })
+  expect(await runs.wait(outside.id)).toBe("failed")
+  expect(await logsOf(runs, outside.id)).toEqual(["could not store ***\n"])
+
+  const inside = runs.start("t", "test", async (ctx) => {
+    await ctx.step("x", async () => {
+      throw new Error("boom")
+    })
+  })
+  expect(await runs.wait(inside.id)).toBe("failed")
+  expect(await logsOf(runs, inside.id)).toEqual(["boom\n"])
+})
+
+test("startup fails interrupted runs and prunes old finished ones", async () => {
+  const db = openDb(":memory:")
+  const before = new RunService(db)
+  const stuck = before.create("apply", "test")
+  before.append(stuck.id, { type: "provider.started", provider: "x" })
+  const old = before.create("apply", "test")
+  before.append(old.id, { type: "run.finished", status: "succeeded" })
+  db.update(schema.runs)
+    .set({ startedAt: "2020-01-01T00:00:00.000Z" })
+    .where(eq(schema.runs.id, old.id))
+    .run()
+
+  const after = new RunService(db) // a restarted server
+  expect(after.failInterrupted()).toBe(1)
+  expect(after.get(stuck.id).status).toBe("failed")
+  expect(await logsOf(after, stuck.id)).toEqual(["Interrupted by a restart of agentbox\n"])
+
+  expect(after.prune(new Date("2021-01-01"))).toBe(1)
+  expect(after.list(10).map((r) => r.id)).toEqual([stuck.id])
+  expect(
+    db.select().from(schema.runEvents).where(eq(schema.runEvents.runId, old.id)).all(),
+  ).toEqual([])
 })

@@ -1,7 +1,7 @@
 import type { RunEvent, RunSummary } from "@workspace/contract"
 import type { Db } from "@workspace/infra/db"
 import { schema } from "@workspace/infra/db"
-import { and, asc, desc, eq, gte } from "drizzle-orm"
+import { and, asc, desc, eq, gte, inArray, lt, max } from "drizzle-orm"
 
 type EventInput = RunEvent extends infer E
   ? E extends RunEvent
@@ -56,6 +56,8 @@ export class RunService {
     const controller = new AbortController()
     this.active.set(run.id, controller)
     let current = "agentbox"
+    // Errors a step already logged; anything else is logged when the job fails.
+    const logged = new WeakSet<object>()
     const ctx: JobContext = {
       signal: controller.signal,
       log: (data, stream = "info") =>
@@ -78,8 +80,9 @@ export class RunService {
             type: "provider.log",
             provider: name,
             stream: "stderr",
-            data: `${(err as Error).message}\n`,
+            data: `${errorMessage(err)}\n`,
           })
+          if (err instanceof Object) logged.add(err)
           this.append(run.id, {
             type: "provider.finished",
             provider: name,
@@ -94,14 +97,57 @@ export class RunService {
     }
     void job(ctx)
       .then(() => this.append(run.id, { type: "run.finished", status: "succeeded" }))
-      .catch(() =>
+      .catch((err) => {
+        if (!(err instanceof Object && logged.has(err)))
+          this.append(run.id, {
+            type: "provider.log",
+            provider: "agentbox",
+            stream: "stderr",
+            data: `${errorMessage(err)}\n`,
+          })
         this.append(run.id, {
           type: "run.finished",
           status: controller.signal.aborted ? "cancelled" : "failed",
-        }),
-      )
+        })
+      })
       .finally(() => this.active.delete(run.id))
     return this.get(run.id)
+  }
+
+  /**
+   * At startup: runs still pending or running belonged to a process that is gone (only the
+   * server runs jobs). Marks them failed so the UI does not wait forever.
+   */
+  failInterrupted(reason = "Interrupted by a restart of agentbox") {
+    const stale = this.db
+      .select({ id: schema.runs.id })
+      .from(schema.runs)
+      .where(inArray(schema.runs.status, ["pending", "running"]))
+      .all()
+    for (const { id } of stale) {
+      this.append(id, {
+        type: "provider.log",
+        provider: "agentbox",
+        stream: "stderr",
+        data: `${reason}\n`,
+      })
+      this.append(id, { type: "run.finished", status: "failed" })
+    }
+    return stale.length
+  }
+
+  /** Deletes finished runs (their events cascade) started before `before`. */
+  prune(before: Date) {
+    return this.db
+      .delete(schema.runs)
+      .where(
+        and(
+          lt(schema.runs.startedAt, before.toISOString()),
+          inArray(schema.runs.status, ["succeeded", "failed", "cancelled"]),
+        ),
+      )
+      .returning({ id: schema.runs.id })
+      .all().length
   }
 
   cancel(id: string) {
@@ -135,7 +181,7 @@ export class RunService {
   }
 
   append(runId: string, event: EventInput) {
-    const seq = this.seqs.get(runId) ?? 0
+    const seq = this.seqs.get(runId) ?? this.nextSeq(runId)
     this.seqs.set(runId, seq + 1)
     const full = this.redact({ ...event, runId, seq, at: new Date().toISOString() } as RunEvent)
     this.db
@@ -194,6 +240,16 @@ export class RunService {
     }
   }
 
+  /** Next free seq for a run this process did not create (e.g. one interrupted by a restart). */
+  private nextSeq(runId: string) {
+    const row = this.db
+      .select({ last: max(schema.runEvents.seq) })
+      .from(schema.runEvents)
+      .where(eq(schema.runEvents.runId, runId))
+      .get()
+    return (row?.last ?? -1) + 1
+  }
+
   private waitFor(runId: string, signal?: AbortSignal) {
     let wake!: () => void
     const promise = new Promise<void>((resolve) => {
@@ -229,6 +285,10 @@ export class RunService {
     }
     return { ...event, data }
   }
+}
+
+function errorMessage(err: unknown) {
+  return err instanceof Error ? err.message : String(err)
 }
 
 function toSummary(run: typeof schema.runs.$inferSelect): RunSummary {

@@ -4,7 +4,7 @@ import { encodeBase32LowerCaseNoPadding, encodeHexLowerCase } from "@oslojs/enco
 import type { Identity } from "@workspace/contract"
 import type { Db } from "@workspace/infra/db"
 import { schema } from "@workspace/infra/db"
-import { and, eq, gt, isNull } from "drizzle-orm"
+import { and, eq, gt, isNull, lt } from "drizzle-orm"
 import type { Config } from "../config"
 import { generateOtp, hashOtp } from "./otp"
 
@@ -173,6 +173,13 @@ export class Auth {
       )
       .get()
     return Boolean(row)
+  }
+
+  /** Deletes sessions, OTPs and login links that expired before `before`. */
+  prune(before: Date) {
+    this.db.delete(schema.sessions).where(lt(schema.sessions.expiresAt, before)).run()
+    this.db.delete(schema.otps).where(lt(schema.otps.expiresAt, before)).run()
+    this.db.delete(schema.loginLinks).where(lt(schema.loginLinks.expiresAt, before)).run()
   }
 
   // ---- owner --------------------------------------------------------------------------------
