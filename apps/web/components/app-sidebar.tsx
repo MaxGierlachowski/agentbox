@@ -15,13 +15,13 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@workspace/ui/components/sidebar"
+import { Brand } from "@workspace/ui/composites/brand"
 import { ArrowUpRightIcon, LogOutIcon, MessageSquareIcon } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { api, go } from "@/lib/api"
 import { navGroups, samePath } from "@/lib/nav"
 import { orpc } from "@/lib/orpc"
-import { Brand } from "./brand"
 
 export function AppSidebar() {
   const pathname = usePathname()

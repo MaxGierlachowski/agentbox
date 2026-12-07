@@ -1,5 +1,5 @@
+import { Brand } from "@workspace/ui/composites/brand"
 import type { ReactNode } from "react"
-import { Brand } from "./brand"
 
 /** Centered single-card layout for setup, sign-in and reset. */
 export function AuthShell({
