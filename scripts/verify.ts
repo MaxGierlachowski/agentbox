@@ -16,6 +16,8 @@ const steps: { name: string; cmd: string[] }[] = [
 if (existsSync("scripts/catalog-validate.ts")) {
   steps.push({ name: "catalog", cmd: ["bun", "run", "catalog:validate"] })
 }
+// infra/ is checked only where OpenTofu is installed (CI runs it in its own workflow).
+if (Bun.which("tofu")) steps.push({ name: "infra", cmd: ["bash", "infra/check.sh"] })
 if (!skipE2e) steps.push({ name: "ui e2e", cmd: ["bun", "run", "--cwd", "e2e", "test"] })
 
 const results: string[] = []

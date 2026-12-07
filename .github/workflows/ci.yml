@@ -25,7 +25,7 @@ jobs:
         working-directory: e2e
         run: bunx playwright install --with-deps chromium
       - name: Shell scripts
-        run: shellcheck -S warning packages/providers/src/host/scripts/*.sh scripts/install.sh
+        run: shellcheck -S warning packages/providers/src/host/scripts/*.sh scripts/install.sh infra/check.sh
       - name: Verify (biome, typecheck, lint, unit, boundaries, catalog, UI e2e)
         run: bun run verify
       - name: Build binaries (UI and catalog embedded)
