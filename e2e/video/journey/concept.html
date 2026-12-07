@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>agentbox</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Concept of the hosted offer for the journey video (docs/plan/cloud.md, package C6): website,
+  sign-up, trial, box list, new box, provisioning. Not the product: every action is faked in this
+  page. "Open box" goes to the URL in ?box= (the config UI of a box).
+-->
+<style>
+  @font-face { font-family: Geist; src: url(/fonts/geist.woff2) format("woff2"); font-weight: 100 900; }
+  @font-face { font-family: GeistMono; src: url(/fonts/geist-mono.woff2) format("woff2"); font-weight: 100 900; }
+  :root { --fg: #171717; --muted: #737373; --border: #e5e5e5; --card: #fff; --soft: #f5f5f5; --ok: #16a34a; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 15px/1.5 Geist, system-ui, sans-serif; color: var(--fg); background: #fafafa; }
+  button, input, select { font: inherit; color: inherit; }
+  .mono { font-family: GeistMono, ui-monospace, monospace; }
+  header { position: sticky; top: 0; z-index: 5; border-bottom: 1px solid var(--border); background: rgba(255,255,255,.85); backdrop-filter: blur(8px); }
+  .bar { max-width: 1120px; margin: 0 auto; height: 60px; padding: 0 24px; display: flex; align-items: center; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -.01em; }
+  .mark { width: 32px; height: 32px; border-radius: 9px; background: var(--fg); display: grid; place-items: center; }
+  .pill { font-size: 12px; padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); background: #fff; }
+  .grow { flex: 1; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: 9px; border: 1px solid transparent; background: var(--fg); color: #fff; font-weight: 500; cursor: pointer; text-decoration: none; }
+  .btn.ghost { background: transparent; color: var(--fg); }
+  .btn.outline { background: #fff; color: var(--fg); border-color: var(--border); }
+  .btn.lg { height: 46px; padding: 0 22px; font-size: 16px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  main { max-width: 1120px; margin: 0 auto; padding: 40px 24px 80px; }
+  .hero { text-align: center; padding: 64px 0 40px; }
+  .hero h1 { font-size: 60px; line-height: 1.04; letter-spacing: -.035em; font-weight: 650; }
+  .hero p { font-size: 19px; color: var(--muted); max-width: 680px; margin: 22px auto 0; }
+  .plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-top: 40px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 28px; }
+  .card h2 { font-size: 20px; letter-spacing: -.01em; }
+  .price { font-size: 40px; font-weight: 650; letter-spacing: -.03em; margin: 14px 0 2px; }
+  .price small { font-size: 15px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
+  .muted { color: var(--muted); }
+  ul.check { list-style: none; padding: 0; margin: 18px 0 24px; display: grid; gap: 8px; }
+  ul.check li::before { content: "✓"; color: var(--ok); font-weight: 700; margin-right: 10px; }
+  .code { background: #0a0a0a; color: #e5e5e5; border-radius: 10px; padding: 14px 16px; font-size: 13px; white-space: pre-wrap; word-break: break-all; }
+  .narrow { max-width: 440px; margin: 40px auto 0; }
+  .narrow h1 { font-size: 28px; letter-spacing: -.02em; }
+  .field { font-size: 14px; font-weight: 500; margin-top: 16px; }
+  label { display: grid; gap: 6px; font-size: 14px; font-weight: 500; margin-top: 16px; }
+  input, select { height: 40px; border: 1px solid var(--border); border-radius: 9px; padding: 0 12px; background: #fff; outline: none; }
+  input:focus, select:focus { border-color: #a3a3a3; box-shadow: 0 0 0 3px rgba(0,0,0,.06); }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .sep { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; margin: 18px 0; }
+  .sep::before, .sep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+  .sum { display: grid; gap: 10px; margin: 18px 0; padding: 16px; background: var(--soft); border-radius: 12px; }
+  .sum div { display: flex; justify-content: space-between; }
+  .boxes-head { display: flex; align-items: end; justify-content: space-between; gap: 12px; }
+  .boxes-head h1 { font-size: 30px; letter-spacing: -.02em; }
+  .empty { margin-top: 28px; border: 1px dashed #d4d4d4; border-radius: 16px; padding: 56px; text-align: center; }
+  .box { margin-top: 24px; display: grid; gap: 18px; }
+  .boxrow { display: flex; align-items: center; gap: 16px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 4px rgba(245,158,11,.15); }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 0 4px rgba(22,163,74,.15); }
+  .steps { display: grid; gap: 10px; padding-left: 4px; }
+  .step { display: flex; align-items: center; gap: 12px; color: var(--muted); }
+  .step i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #d4d4d4; display: inline-block; flex: none; }
+  .step.run { color: var(--fg); }
+  .step.run i { border-color: var(--fg); border-right-color: transparent; animation: spin .8s linear infinite; }
+  .step.done { color: var(--fg); }
+  .step.done i { border-color: var(--ok); background: var(--ok); position: relative; }
+  .step.done i::after { content: "✓"; color: #fff; font-size: 11px; font-weight: 800; position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .meta { display: flex; gap: 22px; color: var(--muted); font-size: 14px; }
+  .dialog-bg { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; place-items: center; z-index: 10; }
+  .dialog-bg.open { display: grid; }
+  .dialog { width: 480px; background: #fff; border-radius: 16px; padding: 26px; box-shadow: 0 20px 60px rgba(0,0,0,.2); }
+  .dialog h2 { font-size: 20px; }
+  .choices { display: grid; gap: 8px; margin-top: 6px; }
+  .choice { display: flex; align-items: center; gap: 12px; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; cursor: pointer; }
+  .choice.on { border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
+  .choice b { font-weight: 500; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+  /* biome-ignore lint/complexity/noImportantStyles: the hidden attribute must win over display rules */
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <span class="brand"><span class="mark"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg></span>agentbox</span>
+    <span class="pill">Concept</span>
+    <span class="grow"></span>
+    <span id="nav-out"><a class="btn ghost" href="#/signup">Sign in</a></span>
+    <span id="nav-in" hidden class="row"><span class="muted" id="who"></span><span class="pill" id="trial">Trial · 7 days left</span></span>
+  </div>
+</header>
+
+<main>
+  <!-- Website -->
+  <section data-view="/">
+    <div class="hero">
+      <h1>Your own AI agent box.<br>Set up in minutes.</h1>
+      <p>Hermes, coding agents, a shared browser and your tools on one machine that is yours. Chat with it from your phone, your Mac or Slack.</p>
+    </div>
+    <div class="plans">
+      <div class="card">
+        <h2>Self-host</h2>
+        <div class="price">Free <small>open source</small></div>
+        <p class="muted">On any Ubuntu 24.04 VM you run yourself.</p>
+        <ul class="check"><li>One command installs everything</li><li>Your server, your data</li><li>Same box as the hosted one</li></ul>
+        <div class="code mono">curl -fsSL https://maxgierlachowski.github.io/agentbox/install.sh | sudo AGENTBOX_UP=1 sh</div>
+      </div>
+      <div class="card">
+        <h2>Hosted</h2>
+        <div class="price">29 € <small>per box and month</small></div>
+        <p class="muted">We run the VM in Germany or Finland and keep it updated.</p>
+        <ul class="check"><li>7 days free, cancel any time</li><li>Ready in about five minutes</li><li>Several boxes, one account</li></ul>
+        <a class="btn lg" href="#/signup" data-testid="start-trial">Start free trial</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sign-up -->
+  <section data-view="/signup" hidden>
+    <div class="narrow card">
+      <h1>Create your account</h1>
+      <p class="muted">7 days free. No box runs before you start one.</p>
+      <button class="btn outline" style="width:100%;margin-top:20px" type="button">Continue with GitHub</button>
+      <div class="sep">or</div>
+      <form id="signup">
+        <label>Name<input name="name" autocomplete="off"></label>
+        <label>Email<input name="email" type="email" autocomplete="off"></label>
+        <label>Password<input name="password" type="password"></label>
+        <button type="submit" class="btn" style="width:100%;margin-top:22px">Create account</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Trial -->
+  <section data-view="/trial" hidden>
+    <div class="narrow card">
+      <h1>Start your free week</h1>
+      <div class="sum">
+        <div><span>agentbox Hosted · 1 box</span><b>29 € / month</b></div>
+        <div class="muted"><span>Today</span><span>0 €</span></div>
+        <div class="muted"><span>First charge</span><span id="charge-date"></span></div>
+      </div>
+      <p class="muted" style="font-size:14px">Payment runs through Stripe Checkout. We remind you two days before the trial ends.</p>
+      <a class="btn" style="width:100%;margin-top:20px" href="#/boxes" id="start">Start 7-day trial</a>
+    </div>
+  </section>
+
+  <!-- Boxes -->
+  <section data-view="/boxes" hidden>
+    <div class="boxes-head">
+      <div><h1>Your boxes</h1><p class="muted">Each box is its own server. Open one to set it up or use it.</p></div>
+      <button type="button" class="btn" id="new">New box</button>
+    </div>
+    <div class="empty" id="empty"><p class="muted">No boxes yet.</p><button type="button" class="btn outline" style="margin-top:14px" id="new2">Create your first box</button></div>
+    <div class="card box" id="box" hidden>
+      <div class="boxrow">
+        <span class="dot" id="dot"></span>
+        <div class="grow"><h2 id="box-name">Box</h2><div class="meta"><span id="box-loc"></span><span>4 vCPU · 8 GB · 80 GB</span><span id="box-state">Creating…</span></div></div>
+        <a class="btn" id="open" href="#/boxes" hidden>Open box</a>
+      </div>
+      <div class="steps" id="steps"></div>
+    </div>
+  </section>
+</main>
+
+<div class="dialog-bg" id="dialog">
+  <form class="dialog" id="create">
+    <h2>New box</h2>
+    <label>Name<input name="name" value="" autocomplete="off"></label>
+    <div class="field">Location</div>
+    <div class="choices" id="locs">
+      <div class="choice on" data-loc="Falkenstein, Germany"><b>Falkenstein</b><span class="muted">Germany</span></div>
+      <div class="choice" data-loc="Nuremberg, Germany"><b>Nuremberg</b><span class="muted">Germany</span></div>
+      <div class="choice" data-loc="Helsinki, Finland"><b>Helsinki</b><span class="muted">Finland</span></div>
+    </div>
+    <label>Size<select><option>Standard · 4 vCPU · 8 GB · 80 GB</option></select></label>
+    <div class="actions"><button type="button" class="btn ghost" id="cancel">Cancel</button><button type="submit" class="btn">Create box</button></div>
+  </form>
+</div>
+
+<script>
+  const $ = (s) => document.querySelector(s)
+  const show = () => {
+    const route = location.hash.slice(1) || "/"
+    for (const v of document.querySelectorAll("[data-view]")) v.hidden = v.dataset.view !== route
+    const user = sessionStorage.getItem("user")
+    $("#nav-out").hidden = !!user
+    $("#nav-in").hidden = !user
+    if (user) $("#who").textContent = user
+    scrollTo(0, 0)
+  }
+  addEventListener("hashchange", show)
+  show()
+  const d = new Date(Date.now() + 7 * 864e5)
+  $("#charge-date").textContent = d.toLocaleDateString("en-GB", { day: "numeric", month: "long" })
+
+  $("#signup").addEventListener("submit", (e) => {
+    e.preventDefault()
+    sessionStorage.setItem("user", new FormData(e.target).get("email"))
+    location.hash = "/trial"
+  })
+  const dialog = $("#dialog")
+  for (const b of [$("#new"), $("#new2")]) b.addEventListener("click", () => dialog.classList.add("open"))
+  $("#cancel").addEventListener("click", () => dialog.classList.remove("open"))
+  let loc = "Falkenstein, Germany"
+  for (const c of document.querySelectorAll(".choice"))
+    c.addEventListener("click", () => {
+      for (const o of document.querySelectorAll(".choice")) o.classList.toggle("on", o === c)
+      loc = c.dataset.loc
+    })
+
+  const STEPS = ["Creating the server", "Installing agentbox", "Starting Hermes, Paseo and the browser", "Securing access"]
+  $("#create").addEventListener("submit", (e) => {
+    e.preventDefault()
+    dialog.classList.remove("open")
+    $("#empty").hidden = true
+    $("#box").hidden = false
+    $("#box-name").textContent = new FormData(e.target).get("name") || "My box"
+    $("#box-loc").textContent = loc
+    const steps = $("#steps")
+    steps.innerHTML = STEPS.map((s) => `<div class="step"><i></i>${s}</div>`).join("")
+    const rows = [...steps.children]
+    const per = Number(new URLSearchParams(location.search).get("step") || 1800)
+    rows.forEach((row, i) => {
+      setTimeout(() => {
+        row.className = "step run"
+        if (i) rows[i - 1].className = "step done"
+      }, i * per)
+    })
+    setTimeout(() => {
+      rows.at(-1).className = "step done"
+      $("#dot").classList.add("ok")
+      $("#box-state").textContent = "Ready"
+      const open = $("#open")
+      open.href = new URLSearchParams(location.search).get("box") || "#"
+      open.hidden = false
+    }, rows.length * per)
+  })
+</script>
+</body>
+</html>

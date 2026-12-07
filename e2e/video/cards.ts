@@ -65,7 +65,7 @@ export const SHORT_CAPTIONS: Record<string, string> = {
   qr: "Handy koppeln per iroh",
 }
 
-const style = `
+export const style = `
   * { margin: 0; box-sizing: border-box; }
   body { width: 1440px; height: 900px; font-family: -apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif; }
   .card { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 0 160px;
@@ -82,7 +82,7 @@ const style = `
     background: rgba(17,24,39,.9); color: #fff; font: 600 38px -apple-system, Arial, sans-serif; white-space: nowrap;
     box-shadow: 0 10px 40px rgba(0,0,0,.35); }
 `
-const logo = `<div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#e4e4e7" stroke-width="1.6" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg>agentbox</div>`
+export const logo = `<div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#e4e4e7" stroke-width="1.6" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg>agentbox</div>`
 
 export async function renderCards(dir: string) {
   await mkdir(dir, { recursive: true })

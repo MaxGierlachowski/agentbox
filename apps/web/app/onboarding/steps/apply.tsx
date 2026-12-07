@@ -15,47 +15,73 @@ import { Label } from "@workspace/ui/components/label"
 import { toast } from "@workspace/ui/components/sonner"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { Textarea } from "@workspace/ui/components/textarea"
+import { ConfirmDialog } from "@workspace/ui/composites/confirm-dialog"
 import { cn } from "@workspace/ui/lib/utils"
-import { CircleCheckIcon, PackageCheckIcon, SmartphoneIcon } from "lucide-react"
-import { useState } from "react"
+import { CircleCheckIcon, PackageCheckIcon, RotateCwIcon, SmartphoneIcon } from "lucide-react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { PairPanel } from "@/components/pair-device"
 import { InlineRunLog } from "@/components/run-log"
-import { selectionIds } from "@/lib/catalog"
 import { errorMessage } from "@/lib/errors"
 import { orpc } from "@/lib/orpc"
 import { useWizard } from "../context"
 import { StepLayout } from "../step-layout"
+import { items, usePendingToolkit } from "../use-pending-toolkit"
 
 const short = (id: string) => id.replace(/^(skill|mcp|cli)\./, "")
 
 export function ApplyStep() {
   const w = useWizard()
-  const toolkit = useQuery(orpc.toolkit.get.queryOptions())
+  const { toolkit, installed, wanted, todo } = usePendingToolkit(w.state.selection)
   const profiles = useQuery(orpc.profiles.list.queryOptions())
   const repos = useQuery(orpc.repos.local.queryOptions())
-  const [runId, setRunId] = useState<string | null>(null)
+  // Stored server side, so a reload reattaches to the live (or finished) log.
+  const [runId, setRunId] = useState<string | null>(w.state.applyRunId)
+  const stored = useQuery({
+    ...orpc.runs.get.queryOptions({ input: { id: runId ?? "" } }),
+    enabled: runId !== null,
+    retry: false,
+  })
+  // A stored run that is gone (pruned, box reset) is forgotten.
+  const liveRunId = runId !== null && !stored.isError ? runId : null
   const [result, setResult] = useState<RunStatus | null>(null)
   const [task, setTask] = useState(w.state.firstTask)
   const [pairing, setPairing] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const apply = useMutation(
     orpc.toolkit.apply.mutationOptions({
-      onSuccess: (r) => setRunId(r.id),
+      onSuccess: (r) => {
+        setRunId(r.id)
+        setResult(null)
+        void w.save({ applyRunId: r.id }).catch(() => {})
+      },
       onError: (e) => toast.error("Could not start the install", { description: errorMessage(e) }),
     }),
   )
 
-  const installed = new Set(toolkit.data ? selectionIds(toolkit.data.installed) : [])
-  const wanted = selectionIds(w.state.selection)
-  const todo = wanted.filter((id) => !installed.has(id))
   const groups = [
     { title: "Skills", ids: w.state.selection.skills },
-    { title: "MCP servers", ids: w.state.selection.mcps },
+    { title: "Connectors", ids: w.state.selection.mcps },
     { title: "CLIs", ids: w.state.selection.clis },
   ]
   const alternatives = [w.state.firstTask, ...w.state.firstTaskAlternatives].filter(
     (t, i, all) => t && all.indexOf(t) === i,
   )
-  const running = apply.isPending || (runId !== null && result === null)
+  const running = apply.isPending || (liveRunId !== null && result === null)
+  const failed = result === "failed" || result === "cancelled"
+  const install = () => apply.mutate({ add: todo, remove: [] })
+
+  // Entering the step starts the install once, unless a run is already there to reattach to.
+  const autoStarted = useRef(false)
+  const reattaching = runId !== null && stored.isPending
+  const canAutoStart =
+    toolkit.isSuccess && todo.length > 0 && liveRunId === null && !reattaching && !apply.isPending
+  const autoStart = useEffectEvent(() => {
+    autoStarted.current = true
+    install()
+  })
+  useEffect(() => {
+    if (canAutoStart && !autoStarted.current) autoStart()
+  }, [canAutoStart])
 
   async function openHermes() {
     await w.save({
@@ -67,21 +93,32 @@ export function ApplyStep() {
     await w.openHermes()
   }
 
+  const unfinished = running || failed || todo.length > 0
+  const them = todo.length === 1 ? "it" : "them"
+  const missing = `${items(todo.length)} ${todo.length === 1 ? "is" : "are"} not installed`
+  const confirmText = running
+    ? "The install is still running. It finishes in the background, and Hermes restarts once when it is done."
+    : failed
+      ? `The install ${result === "cancelled" ? "was cancelled" : "failed"}: ${missing}. Hermes works without ${them}; retry here or add ${them} later under Toolkit.`
+      : `${missing} yet. Hermes works without ${them}; add ${them} later under Toolkit.`
+
   return (
     <StepLayout
       title="Install & hand-off"
       description="One run installs your toolkit and restarts Hermes. Then you're in Hermes UI with your first task ready to send."
-      onContinue={openHermes}
+      onContinue={() => (unfinished ? setConfirming(true) : openHermes())}
       continueLabel="Open Hermes UI"
       hideSkip
       hint={
         running
           ? "Installing… you can open Hermes UI any time; the install keeps running."
-          : result === "succeeded"
-            ? todo.length
-              ? `Installed. ${todo.length} item${todo.length === 1 ? " waits" : "s wait"} for a sign-in or key; add ${todo.length === 1 ? "it" : "them"} again under Toolkit once connected.`
-              : "Everything is installed."
-            : undefined
+          : failed
+            ? "The install did not finish. Retry, or open Hermes UI without the missing items."
+            : result === "succeeded"
+              ? todo.length
+                ? `Installed. ${todo.length} item${todo.length === 1 ? " waits" : "s wait"} for a sign-in or key; add ${todo.length === 1 ? "it" : "them"} again under Toolkit once connected.`
+                : "Everything is installed."
+              : undefined
       }
     >
       <div className="grid gap-4 xl:grid-cols-[1fr_20rem]">
@@ -137,28 +174,31 @@ export function ApplyStep() {
                   </div>
                 ))}
               </dl>
-              {runId ? (
+              {liveRunId ? (
                 <InlineRunLog
-                  runId={runId}
+                  runId={liveRunId}
                   title="Installing your toolkit"
                   onFinished={(status) => {
                     setResult(status)
                     void toolkit.refetch()
                   }}
                 />
-              ) : (
+              ) : apply.isPending ? (
+                <p className="flex items-center gap-2 text-muted-foreground text-sm">
+                  <Spinner /> Starting the install…
+                </p>
+              ) : null}
+              {!running && toolkit.isSuccess && todo.length > 0 ? (
                 <Button
                   size="lg"
-                  onClick={() => apply.mutate({ add: todo, remove: [] })}
-                  disabled={apply.isPending || todo.length === 0}
+                  variant={liveRunId ? "outline" : "default"}
+                  onClick={install}
                   data-testid="install"
                 >
-                  {apply.isPending ? <Spinner /> : null}
-                  {todo.length
-                    ? `Install ${todo.length} item${todo.length === 1 ? "" : "s"}`
-                    : "Nothing to install"}
+                  {liveRunId ? <RotateCwIcon /> : null}
+                  {liveRunId ? `Retry ${items(todo.length)}` : `Install ${items(todo.length)}`}
                 </Button>
-              )}
+              ) : null}
             </CardContent>
           </Card>
 
@@ -223,6 +263,15 @@ export function ApplyStep() {
           </CardContent>
         </Card>
       </div>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Open Hermes UI now?"
+        description={confirmText}
+        cancelLabel="Stay here"
+        confirmLabel="Open Hermes UI anyway"
+        onConfirm={() => void openHermes()}
+      />
     </StepLayout>
   )
 }

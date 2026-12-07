@@ -2,7 +2,7 @@
 # install-paseo.sh — pinned Paseo CLI/daemon for agentbox (spike S3).
 #
 # Usage (as root):  install-paseo.sh [VERSION] [USER] [PASEO_HOME]
-#   defaults: 0.17.3 agentbox /home/<USER>/.paseo
+#   defaults: 0.19.1 agentbox /home/<USER>/.paseo
 # Needs install-node.sh first (/usr/local/bin/node, npm).
 # Result: /opt/agentbox/vendor/paseo/<VERSION>/ (npm global prefix, root-owned),
 #         wrapper /usr/local/bin/paseo, and $PASEO_HOME/config.json with the agentbox daemon
@@ -11,7 +11,7 @@
 # Idempotent.
 set -euo pipefail
 
-VERSION="${1:-0.17.3}"
+VERSION="${1:-0.19.1}"
 SVC_USER="${2:-agentbox}"
 PASEO_HOME="${3:-/home/${SVC_USER}/.paseo}"
 PREFIX="/opt/agentbox/vendor/paseo/$VERSION"

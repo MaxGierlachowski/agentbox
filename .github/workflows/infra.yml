@@ -1,0 +1,23 @@
+name: Infra
+
+on:
+  push:
+    branches: [main]
+    paths: [infra/**, .github/workflows/infra.yml]
+  pull_request:
+    paths: [infra/**, .github/workflows/infra.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # fmt, validate and the mocked plan test: no AWS or Hetzner credentials involved.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.13.11
+          tofu_wrapper: false
+      - run: infra/check.sh

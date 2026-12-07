@@ -2,6 +2,7 @@ import type {
   AiStatus,
   CliStatus,
   Device,
+  GuideItem,
   LoginFlow,
   OnboardingState,
   PairingWindow,
@@ -15,7 +16,8 @@ export const CLAIM_OTP = "river-lamp-oak-mint-fold-acre"
 export const RESET_OTP = "stone-pine-hill-wave-fern-dust"
 export const DEMO_PASSWORD = "correct-horse-battery-staple"
 
-export type Preset = "fresh" | "claimed" | "onboarded"
+/** "connected": claimed with a working AI, the rest of onboarding still to do. */
+export type Preset = "fresh" | "claimed" | "connected" | "onboarded"
 
 export interface FlowEntry {
   flow: LoginFlow
@@ -37,6 +39,8 @@ export interface RunEntry {
 }
 
 export interface MockState {
+  /** Delay per run log line; tests that act while a run is going slow it down. */
+  runLineDelayMs: number
   claimed: boolean
   owner: { name: string; email: string; password: string } | null
   sessions: Set<string>
@@ -61,6 +65,8 @@ export interface MockState {
   oauth: Set<string>
   /** Item id → env names supplied with `toolkit.apply` (values are dropped). */
   envSet: Map<string, string[]>
+  /** The setup chat (see guide.ts). */
+  guide: { items: GuideItem[]; busy: boolean }
 }
 
 const emptySelection = (): Selection => ({ skills: [], mcps: [], clis: [] })
@@ -74,29 +80,34 @@ export const MODELS: Record<string, string[]> = {
 export function createState(preset: Preset = "fresh"): MockState {
   const claimed = preset !== "fresh"
   const onboarded = preset === "onboarded"
+  const connected = onboarded || preset === "connected"
   const tz = "Europe/Berlin"
   const state: MockState = {
+    runLineDelayMs: 120,
     claimed,
     owner: claimed
       ? { name: "Ada Example", email: "ada@example.org", password: DEMO_PASSWORD }
       : null,
     sessions: new Set(),
     onboarding: {
-      step: onboarded ? "apply" : "ai",
-      completed: onboarded ? ["ai", "role", "toolkit", "soul"] : [],
+      step: onboarded ? "apply" : connected ? "role" : "ai",
+      completed: onboarded ? ["ai", "role", "toolkit", "soul"] : connected ? ["ai"] : [],
       skipped: onboarded ? ["accounts", "repos", "agents", "browser", "apply"] : [],
       roles: onboarded ? ["developer"] : [],
       about: "",
-      timezone: tz,
-      language: "English",
+      // Unset until the wizard saves the browser's values, like the real server.
+      timezone: onboarded ? tz : "",
+      language: onboarded ? "English" : "",
       selection: emptySelection(),
       firstTask: "",
       firstTaskAlternatives: [],
       suggestedSites: [],
+      applyRunId: null,
+      mode: "guide",
       finishedAt: onboarded ? new Date().toISOString() : null,
     },
     ai: {
-      accounts: onboarded
+      accounts: connected
         ? [
             {
               slug: "personal",
@@ -113,7 +124,7 @@ export function createState(preset: Preset = "fresh"): MockState {
         { provider: "openai", set: false, last4: null },
         { provider: "openrouter", set: false, last4: null },
       ],
-      hermes: onboarded
+      hermes: connected
         ? {
             source: "claude-account",
             provider: "anthropic",
@@ -177,9 +188,10 @@ export function createState(preset: Preset = "fresh"): MockState {
     runs: new Map(),
     installed: emptySelection(),
     soulUser: "",
-    hermesClaude: onboarded,
+    hermesClaude: connected,
     oauth: new Set(),
     envSet: new Map(),
+    guide: { items: [], busy: false },
   }
   return state
 }

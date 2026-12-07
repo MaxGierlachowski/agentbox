@@ -14,6 +14,7 @@ import { PageHeader } from "@workspace/ui/composites/page-header"
 import { cn } from "@workspace/ui/lib/utils"
 import { PlayIcon, Undo2Icon, XIcon } from "lucide-react"
 import { useState } from "react"
+import { QueryError } from "@/components/query-error"
 import { RunLogDrawer } from "@/components/run-log"
 import { selectionIds, useCatalogHits } from "@/lib/catalog"
 import { errorMessage } from "@/lib/errors"
@@ -21,7 +22,7 @@ import { client, orpc } from "@/lib/orpc"
 
 const KINDS = [
   { kind: "skill", title: "Skills" },
-  { kind: "mcp", title: "MCP servers" },
+  { kind: "mcp", title: "Connectors" },
   { kind: "cli", title: "CLIs" },
 ] as const
 
@@ -52,7 +53,7 @@ export function ToolkitView() {
     <>
       <PageHeader
         title="Toolkit"
-        description="Skills, MCP servers and CLIs installed for Hermes and your agents."
+        description="What Hermes and your agents can use: skills (know-how), connectors to apps and services (MCP servers) and command-line tools (CLIs)."
         actions={
           pending ? (
             <>
@@ -127,6 +128,13 @@ export function ToolkitView() {
             <TabsContent key={k.kind} value={k.kind}>
               <div className="rounded-xl border bg-card px-4">
                 {toolkit.isPending ? <Skeleton className="my-4 h-24" /> : null}
+                {toolkit.isError ? (
+                  <QueryError
+                    query={toolkit}
+                    title="Could not load the installed tools"
+                    className="my-4"
+                  />
+                ) : null}
                 {toolkit.data && ids.length === 0 ? (
                   <p className="py-8 text-center text-muted-foreground text-sm">
                     Nothing installed yet. Search the library above.

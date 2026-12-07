@@ -17,8 +17,12 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: join(SHOTS, `${project}-${name}.png`), fullPage: true })
 }
 
-async function reset(page: Page, preset: "fresh" | "claimed" | "onboarded") {
-  const res = await page.request.post(`${MOCK}/__mock/reset`, { data: { preset } })
+async function reset(
+  page: Page,
+  preset: "fresh" | "claimed" | "connected" | "onboarded",
+  options: { runLineDelayMs?: number } = {},
+) {
+  const res = await page.request.post(`${MOCK}/__mock/reset`, { data: { preset, ...options } })
   expect(res.ok()).toBe(true)
 }
 
@@ -73,6 +77,10 @@ test("claim, every onboarding step, hand-off to Hermes UI", async ({ page }) => 
   await expect(page.getByText(/Hermes answered/)).toBeVisible()
   await shot(page, "02-ai")
   await next(page).click()
+
+  // ---- With a working AI, Hermes takes over in a chat; the forms stay one click away.
+  await expect(page.getByTestId("guide-reply").first()).toContainText("Hi Ada!")
+  await page.getByTestId("switch-mode").click()
 
   // ---- 2. Who are you? (and resume after reload)
   await expect(heading(page, "Who are you?")).toBeVisible()
@@ -181,9 +189,8 @@ test("claim, every onboarding step, hand-off to Hermes UI", async ({ page }) => 
   await shot(page, "09-browser")
   await page.getByRole("button", { name: "Skip this step" }).click()
 
-  // ---- 9. Install & hand-off
+  // ---- 9. Install & hand-off: the install starts by itself
   await expect(heading(page, "Install & hand-off")).toBeVisible()
-  await page.getByTestId("install").click()
   await expect(page.getByTestId("run-log")).toHaveAttribute("data-status", "succeeded", {
     timeout: 30_000,
   })
@@ -207,10 +214,135 @@ test("skip → open Hermes UI works from the first step", async ({ page }) => {
   await page.getByRole("button", { name: "Sign in" }).click()
   await expect(heading(page, "Connect your AI")).toBeVisible()
   await page.getByTestId("skip-to-hermes").click()
+  // Skipping asks first; "Keep setting up" stays in the wizard.
+  const confirm = page.getByRole("alertdialog", { name: "Skip the rest of setup?" })
+  await expect(confirm).toBeVisible()
+  await confirm.getByRole("button", { name: "Keep setting up" }).click()
+  await expect(heading(page, "Connect your AI")).toBeVisible()
+  await page.getByTestId("skip-to-hermes").click()
+  await confirm.getByRole("button", { name: "Open Hermes UI" }).click()
   await expect(page).toHaveURL(/\/hermes\//)
   // Onboarding is finished now, so the console opens instead of the wizard.
   await page.goto("/")
   await expect(page.getByRole("heading", { name: /your box is ready/ })).toBeVisible()
+})
+
+async function signIn(page: Page, next = "/onboarding/") {
+  await page.goto(`/login/?next=${encodeURIComponent(next)}`)
+  await page.getByLabel("Password", { exact: true }).fill("correct-horse-battery-staple")
+  await page.getByRole("button", { name: "Sign in" }).click()
+}
+
+const rpc = async (page: Page, path: string, input: unknown) => {
+  const res = await page.request.post(`/api/rpc/${path}`, { data: { json: input } })
+  expect(res.ok()).toBe(true)
+  return (await res.json()).json
+}
+
+test("hand-off: install starts by itself, survives a reload, leaving early asks first", async ({
+  page,
+}) => {
+  // A slow install, so there is time to act while it runs.
+  await reset(page, "claimed", { runLineDelayMs: 400 })
+  await signIn(page)
+  await expect(heading(page, "Connect your AI")).toBeVisible()
+  const skills = [
+    "skill.github",
+    "skill.systematic-debugging",
+    "skill.test-driven-development",
+    "skill.requesting-code-review",
+    "skill.simplify-code",
+    "skill.spike",
+    "skill.codebase-inspection",
+    "skill.claude-code",
+    "skill.frontend-design",
+    "skill.webapp-testing",
+    "skill.ast-grep",
+  ]
+  await rpc(page, "onboarding/save", {
+    selection: { skills, mcps: ["mcp.github", "mcp.context7"], clis: ["cli.jq", "cli.ripgrep"] },
+  })
+  await page.goto("/onboarding/?step=apply")
+  const log = page.getByTestId("run-log")
+  await expect(log).toBeVisible()
+  await expect(page.getByTestId("install")).toHaveCount(0)
+
+  // Handing off while items are still installing needs a confirmation.
+  await next(page).click()
+  const confirm = page.getByRole("alertdialog", { name: "Open Hermes UI now?" })
+  await expect(confirm).toContainText("still running")
+  await shot(page, "10-apply-confirm")
+  await confirm.getByRole("button", { name: "Stay here" }).click()
+  await expect(page).toHaveURL(/step=apply/)
+
+  // A reload reattaches to the same run instead of starting another one.
+  await page.reload()
+  await expect(log).toHaveAttribute("data-status", "succeeded", { timeout: 30_000 })
+  await expect(log.locator(".xterm-rows")).toContainText("run succeeded")
+  const runs: { kind: string }[] = await rpc(page, "runs/list", { limit: 100 })
+  expect(runs.filter((r) => r.kind === "apply")).toHaveLength(1)
+
+  // Everything installed: no question asked.
+  await next(page).click()
+  await expect(page).toHaveURL(/\/hermes\//)
+})
+
+test("guided setup: Hermes chats and opens each step screen inside the chat", async ({ page }) => {
+  await reset(page, "connected")
+  await signIn(page)
+  await expect(page.getByTestId("guide-reply").first()).toContainText("Hi Ada!")
+  await page.getByTestId("guide-input").fill("I build web apps and review PRs.")
+  await page.keyboard.press("Enter")
+  await expect(page.getByText("I build web apps and review PRs.")).toBeVisible()
+
+  // Hermes picked a toolkit and opens the toolkit screen in the chat.
+  const toolkit = page.getByTestId("guide-panel-toolkit")
+  await expect(toolkit.getByRole("heading", { name: "Your toolkit" })).toBeVisible()
+  await expect(toolkit.getByRole("checkbox", { checked: true }).first()).toBeVisible()
+  await shot(page, "11-guide-toolkit")
+  await toolkit.getByTestId("continue").click()
+  await expect(page.getByText("Done: Your toolkit")).toBeVisible()
+  await expect(toolkit).toHaveCount(0)
+
+  // The chat survives a reload.
+  const accounts = page.getByTestId("guide-panel-accounts")
+  await expect(accounts.getByRole("heading", { name: "Connect accounts" })).toBeVisible()
+  await page.reload()
+  await expect(accounts.getByRole("heading", { name: "Connect accounts" })).toBeVisible()
+  await accounts.getByTestId("continue").click()
+
+  // Last screen: install, then hand-off to Hermes UI.
+  const apply = page.getByTestId("guide-panel-apply")
+  await expect(apply.getByTestId("run-log")).toHaveAttribute("data-status", "succeeded", {
+    timeout: 30_000,
+  })
+  await shot(page, "12-guide-apply")
+  const state = await (await page.request.get(`${MOCK}/__mock/state`)).json()
+  expect(state.onboarding.completed).toEqual(
+    expect.arrayContaining(["ai", "role", "toolkit", "accounts"]),
+  )
+  await apply.getByTestId("continue").click()
+  await expect(page).toHaveURL(/\/hermes\//)
+})
+
+test.describe("locale", () => {
+  test.use({ locale: "de-DE", timezoneId: "America/Sao_Paulo" })
+
+  test("timezone and language default to the browser's and stay editable", async ({ page }) => {
+    await reset(page, "claimed")
+    await signIn(page, "/onboarding/?step=role")
+    await expect(heading(page, "Who are you?")).toBeVisible()
+    await expect(page.getByRole("combobox", { name: "Timezone" })).toHaveText(/America\/Sao Paulo/)
+    const language = page.getByRole("combobox", { name: "Language" })
+    await expect(language).toHaveText("German")
+    await language.click()
+    await page.getByRole("option", { name: "French" }).click()
+    await page.getByRole("button", { name: /Developer/ }).click()
+    await next(page).click()
+    await expect(heading(page, "Your toolkit")).toBeVisible()
+    const state = await (await page.request.get(`${MOCK}/__mock/state`)).json()
+    expect(state.onboarding).toMatchObject({ language: "French", timezone: "America/Sao_Paulo" })
+  })
 })
 
 test("devices: ?pair=1 opens the pairing dialog, a phone pairs, then gets revoked", async ({
@@ -265,4 +397,21 @@ test("console pages render", async ({ page }) => {
   await shot(page, "26-reset")
   await page.goto("/login/")
   await shot(page, "27-login")
+})
+
+test("console: a query that fails shows an error with Retry", async ({ page }) => {
+  await reset(page, "onboarded")
+  await signIn(page, "/devices/")
+  await expect(page.getByRole("heading", { level: 1, name: "Devices" })).toBeVisible()
+  await page.route("**/api/rpc/devices/list", (route) =>
+    route.fulfill({ status: 503, body: "box restarting" }),
+  )
+  await page.reload()
+  const error = page.getByTestId("error-state")
+  await expect(error).toContainText("Could not load your devices", { timeout: 30_000 })
+  await shot(page, "13-devices-error")
+  await page.unroute("**/api/rpc/devices/list")
+  await error.getByRole("button", { name: "Retry" }).click()
+  await expect(error).toHaveCount(0)
+  await expect(page.getByText("Ada's laptop")).toBeVisible()
 })

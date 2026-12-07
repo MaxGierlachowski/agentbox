@@ -9,7 +9,9 @@ curl -fsSL https://maxgierlachowski.github.io/agentbox/install.sh | sudo AGENTBO
 ```
 
 Then open the URL `agentbox up` prints (`https://<lan-ip>:8443/setup/#otp=…`), enter the
-one-time code, and the onboarding takes you from "connect your AI" to your first task.
+one-time code and connect your AI. Hermes then walks you through the rest in a chat (role,
+toolkit, accounts, repos, agents, install) and opens each setup screen right in the conversation;
+the classic step by step forms are one click away.
 
 Status: **v0.1 release candidate**. Tested target: Ubuntu 24.04 (x64; arm64 builds too).
 
@@ -29,21 +31,6 @@ Status: **v0.1 release candidate**. Tested target: Ubuntu 24.04 (x64; arm64 buil
 
 How they fit together: [docs/plan/00-master-plan.md §3](docs/plan/00-master-plan.md).
 Decisions: [docs/adr/](docs/adr/).
-
-## On a Mac (no VM)
-
-The agent part of the stack (Paseo + paseo-mcp, Hermes with one gateway for every profile,
-hermes-paseo-bridge in every profile, Hermes UI as a LaunchAgent) in one idempotent script, for your
-own user, no sudo:
-
-```sh
-git clone https://github.com/MaxGierlachowski/agentbox && cd agentbox
-scripts/bootstrap-mac.sh --check     # what is there, what is missing; changes nothing
-scripts/bootstrap-mac.sh             # install what is missing (asks before installing tools)
-```
-
-Run it again any time: on a Mac that already has everything it only reports. Details and the manual
-commands it runs: [docs/mac.md](docs/mac.md).
 
 ## Everyday commands
 

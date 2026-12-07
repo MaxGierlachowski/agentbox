@@ -4,7 +4,7 @@ import { type ExecOptions, exec, execOk } from "../exec"
 
 export const HERMES_BIN = "/usr/local/bin/hermes"
 
-/** argv of an isolated one-shot `hermes chat` (flags of Hermes v0.23.3, see Hermes.chat). */
+/** argv of an isolated one-shot `hermes chat` (flags of Hermes v0.23.4, see Hermes.chat). */
 export function chatArgs(prompt: string, profile?: string) {
   return [
     ...(profile ? ["-p", profile] : []),
@@ -21,7 +21,7 @@ export function chatArgs(prompt: string, profile?: string) {
 }
 
 /**
- * Every Hermes change goes through this adapter (CLI verbs pinned to Hermes v0.23.3; see
+ * Every Hermes change goes through this adapter (CLI verbs pinned to Hermes v0.23.4; see
  * docs/spikes/S2.md). Secrets are passed on stdin, never in argv.
  */
 export class Hermes {
@@ -63,13 +63,6 @@ export class Hermes {
   async mcpList() {
     const r = await this.run(["mcp", "list"], { timeoutMs: 60_000 })
     return r.stdout
-  }
-
-  mcpAddStdio(name: string, command: string, args: string[], env: Record<string, string> = {}) {
-    const envArgs = Object.entries(env).flatMap(([k, v]) => ["--env", `${k}=${v}`])
-    return this.runOk(["mcp", "add", name, "--command", command, "--args", ...args, ...envArgs], {
-      timeoutMs: 120_000,
-    })
   }
 
   mcpAddHttp(name: string, url: string, auth?: "oauth" | "header") {

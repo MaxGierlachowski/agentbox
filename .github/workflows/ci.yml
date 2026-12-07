@@ -24,15 +24,10 @@ jobs:
       - name: Playwright browser (UI tests)
         working-directory: e2e
         run: bunx playwright install --with-deps chromium
-      - name: Biome
-        run: bunx biome ci .
-      - name: Module boundaries
-        run: bunx depcruise apps packages --config .dependency-cruiser.cjs
-      - name: Catalog
-        run: bun run catalog:validate
       - name: Shell scripts
-        run: shellcheck -S warning packages/providers/src/host/scripts/*.sh scripts/install.sh scripts/bootstrap-mac.sh
-      - run: bunx turbo typecheck lint test
+        run: shellcheck -S warning packages/providers/src/host/scripts/*.sh scripts/install.sh infra/check.sh
+      - name: Verify (biome, typecheck, lint, unit, boundaries, catalog, UI e2e)
+        run: bun run verify
       - name: Build binaries (UI and catalog embedded)
         run: bun run --cwd apps/agentbox compile --target linux-x64 --target linux-arm64
         env:
@@ -43,16 +38,3 @@ jobs:
           path: apps/agentbox/dist/agentbox-linux-*
           retention-days: 7
 
-  mac-bootstrap:
-    # The Mac bootstrap on real macOS bash 3.2: --check reports and changes nothing (exit 0 = all there,
-    # 1 = something missing; anything else is a script error).
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: bootstrap-mac.sh --check
-        run: |
-          set +e
-          /bin/bash scripts/bootstrap-mac.sh --check --no-ui
-          code=$?
-          echo "exit $code"
-          test "$code" -le 1

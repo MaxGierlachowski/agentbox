@@ -232,7 +232,6 @@ export class AiService {
     if (res.status === 401 || res.status === 403)
       return { ok: false, message: "The provider rejected this key" }
     await this.deps.secrets.set(`ai.${provider}_api_key`, trimmed, "api_key")
-    this.deps.runs.setRedactions(this.deps.secrets.values())
     await this.deps.hermes.authAddApiKey(provider, trimmed)
     // Without a Claude subscription, Paseo's Claude Code agents use the API key.
     if (provider === "anthropic") await this.setPaseoClaudeKey(trimmed)

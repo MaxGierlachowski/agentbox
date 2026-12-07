@@ -7,17 +7,17 @@ import { join } from "node:path"
 
 const OWNER = "https://github.com/MaxGierlachowski"
 const PINS = [
-  { name: "paseo-mcp", tag: "v0.5.0-rc.1", file: "paseo-mcp-0.5.0-rc.1.tgz", dir: "paseo-mcp" },
+  { name: "paseo-mcp", tag: "v0.8.1", file: "paseo-mcp-0.8.1.tgz", dir: "paseo-mcp" },
   {
     name: "paseo-multi-account",
-    tag: "v1.1.0",
-    file: "paseo-multi-account-1.1.0.tgz",
+    tag: "v1.1.1",
+    file: "paseo-multi-account-1.1.1.tgz",
     dir: "paseo-multi-account",
   },
   {
     name: "hermes-paseo-bridge",
-    tag: "v0.1.0",
-    file: "hermes-paseo-bridge-0.1.0.tar.gz",
+    tag: "v0.3.3",
+    file: "hermes-paseo-bridge-0.3.3.tar.gz",
     dir: "hermes-paseo-bridge",
   },
   { name: "hermes-ui", tag: "v0.4.0", file: "hermes-ui-0.4.0.tgz", dir: "hermes-ui" },

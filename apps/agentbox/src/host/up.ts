@@ -11,7 +11,8 @@ import { loadConfig } from "../config"
 import { renderAccess } from "../devices/service"
 import { exec, execOk } from "../exec"
 import { HermesFiles, quoteEnv } from "../hermes/config"
-import { releaseArtifacts } from "../release"
+import { boxWiring, namedProfiles, wireProfile } from "../hermes/profiles"
+import { artifactDir, releaseArtifacts } from "../release"
 import {
   type Arch,
   asUser,
@@ -33,6 +34,7 @@ const PASEO_HOME = `${SVC_HOME}/.paseo`
 const HERMES_HOME = `${SVC_HOME}/.hermes`
 const PASEO_MCP_PORT = 6790
 const BRIDGE_PORT = 8645
+const HERMES_API_PORT = 8642
 
 /** Standard Webhooks secret shared by paseo-mcp and the bridge (whsec_ + base64). */
 async function bridgeWebhookSecret() {
@@ -201,8 +203,13 @@ async function install(ctx: Ctx) {
     ),
   )
   await step(ctx, `Hermes ${C.hermes.version} (takes a few minutes)`, () =>
-    script(ctx, "hermes", "hermes", [C.hermes.version, "agentbox", HERMES_HOME], () =>
-      binOk(["/usr/local/bin/hermes", "--version"]),
+    script(
+      ctx,
+      "hermes",
+      "hermes",
+      [C.hermes.version, "agentbox", HERMES_HOME],
+      () => binOk(["/usr/local/bin/hermes", "--version"]),
+      { HERMES_COMMIT: C.hermes.commit },
     ),
   )
   for (const a of releaseArtifacts())
@@ -238,7 +245,6 @@ async function install(ctx: Ctx) {
 }
 
 const artifact = (name: Artifact["name"]) => releaseArtifacts().find((a) => a.name === name) ?? null
-const artifactDir = (a: Artifact) => `/opt/agentbox/vendor/${a.name}/${a.version}/${a.dir}`
 
 /** Copies the running binary to /opt/agentbox/releases/<v> and points /usr/local/bin/agentbox at it. */
 async function installSelf(): Promise<Outcome> {
@@ -563,8 +569,19 @@ async function start(ctx: Ctx) {
 
   await step(ctx, "Hermes (config, MCP, bridge, skills)", async () => {
     let changed = false
-    if (paseoMcp) changed = (await configureHermes(ctx, paseoMcp, bridge)) || changed
+    // Hermes reads config.yaml and .env at start: a change needs a restart on an existing box too.
+    if (paseoMcp && (await configureHermes(ctx, bridge))) {
+      ctx.state["unit.agentbox-hermes.service"] = "restart"
+      changed = true
+    }
     changed = (await restartIfChanged(ctx, "agentbox-hermes.service")) || changed
+    // Any answer means the API server listens (the setup guide chats through it).
+    if (paseoMcp)
+      await waitFor(
+        "Hermes API server",
+        httpOk(`http://127.0.0.1:${HERMES_API_PORT}/health`, true),
+        120_000,
+      )
     return changed ? "changed" : "noop"
   })
 
@@ -692,18 +709,13 @@ async function configurePaseoMcp(ctx: Ctx, a: Artifact) {
   return changed
 }
 
-/** Hermes: the paseo MCP server, browser CDP, the bridge plugin and the agentbox skills. */
-async function configureHermes(ctx: Ctx, paseoMcp: Artifact, bridge: Artifact | null) {
+/** Hermes: the paseo MCP server and the bridge in every profile, browser CDP and the agentbox skills. */
+async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
   let changed = false
   const files = new HermesFiles(HERMES_HOME)
-  const paseoServer = {
-    command: "/usr/local/bin/node",
-    args: [`${artifactDir(paseoMcp)}/dist/index.js`],
-    env: { PASEO_MCP_CONFIG: `${SVC_HOME}/.config/paseo-mcp/config.json`, PASEO_HOME },
-    enabled: true,
-  }
-  if (JSON.stringify(files.mcpServers().paseo) !== JSON.stringify(paseoServer)) {
-    await files.setMcpServer("paseo", paseoServer)
+  const wiring = boxWiring()
+  if (wiring && JSON.stringify(files.mcpServers().paseo) !== JSON.stringify(wiring.paseoServer)) {
+    await files.setMcpServer("paseo", wiring.paseoServer)
     changed = true
   }
   // Files written here as root (atomic renames) must belong to the service user before Hermes
@@ -785,6 +797,22 @@ async function configureHermes(ctx: Ctx, paseoMcp: Artifact, bridge: Artifact | 
       changed = true
     }
   }
+  // Hermes' OpenAI compatible API server, loopback only: the setup guide in the config UI chats
+  // through it. The key also lives in this .env, which the config service reads (same user).
+  const api = {
+    API_SERVER_KEY: await persistentSecret(`${ETC}/secrets/hermes-api`),
+    API_SERVER_HOST: "127.0.0.1",
+    API_SERVER_PORT: String(HERMES_API_PORT),
+  }
+  const envNow = existsSync(files.envPath) ? readFileSync(files.envPath, "utf8") : ""
+  if (Object.entries(api).some(([k, v]) => !envNow.includes(`${k}=${quoteEnv(v)}`))) {
+    await files.setEnv(api)
+    changed = true
+  }
+  // Named profiles get the same paseo MCP server and their own bridge (zero-config, discovery).
+  if (wiring)
+    for (const profile of namedProfiles(HERMES_HOME))
+      changed = (await wireProfile(HERMES_HOME, profile, wiring, hermes)) || changed
   // agentbox-* skills: the box operates itself through these.
   for (const [path, entries] of Object.entries(CATALOG.skills)) {
     const name = path.split("/").pop() as string

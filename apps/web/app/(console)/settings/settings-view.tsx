@@ -21,6 +21,7 @@ import Link from "next/link"
 import { type FormEvent, useState } from "react"
 import { ApiKeysCard, ClaudeAccountsCard, HermesModelCard } from "@/components/ai-settings"
 import { PasswordInput, PasswordMeter } from "@/components/password-field"
+import { QueryError } from "@/components/query-error"
 import { errorMessage } from "@/lib/errors"
 import { STEPS } from "@/lib/onboarding"
 import { orpc } from "@/lib/orpc"
@@ -211,6 +212,8 @@ function Doctor() {
               </li>
             ))}
           </ul>
+        ) : doctor.isError ? (
+          <QueryError query={doctor} title="Could not run the checks" />
         ) : (
           <Skeleton className="h-32" />
         )}

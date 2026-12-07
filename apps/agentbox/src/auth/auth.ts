@@ -4,7 +4,7 @@ import { encodeBase32LowerCaseNoPadding, encodeHexLowerCase } from "@oslojs/enco
 import type { Identity } from "@workspace/contract"
 import type { Db } from "@workspace/infra/db"
 import { schema } from "@workspace/infra/db"
-import { and, eq, gt, isNull } from "drizzle-orm"
+import { and, eq, gt, isNull, lt } from "drizzle-orm"
 import type { Config } from "../config"
 import { generateOtp, hashOtp } from "./otp"
 
@@ -175,6 +175,13 @@ export class Auth {
     return Boolean(row)
   }
 
+  /** Deletes sessions, OTPs and login links that expired before `before`. */
+  prune(before: Date) {
+    this.db.delete(schema.sessions).where(lt(schema.sessions.expiresAt, before)).run()
+    this.db.delete(schema.otps).where(lt(schema.otps.expiresAt, before)).run()
+    this.db.delete(schema.loginLinks).where(lt(schema.loginLinks.expiresAt, before)).run()
+  }
+
   // ---- owner --------------------------------------------------------------------------------
 
   async createOwner(input: { name: string; email: string; password: string }) {
@@ -272,17 +279,23 @@ export class Auth {
   }
 }
 
-/** Fixed-window limiter: `max` attempts per key per `windowMs`. */
+/** Fixed-window limiter: `max` attempts per key per `windowMs`. Expired keys are swept. */
 export class RateLimiter {
   private readonly hits = new Map<string, { count: number; since: number }>()
+  private swept = 0
   constructor(
     private readonly max: number,
     private readonly windowMs: number,
+    private readonly now: () => number = Date.now,
   ) {}
 
   /** Records an attempt; false when the key is over the limit. */
   attempt(key: string) {
-    const now = Date.now()
+    const now = this.now()
+    if (now - this.swept > this.windowMs) {
+      for (const [k, h] of this.hits) if (now - h.since > this.windowMs) this.hits.delete(k)
+      this.swept = now
+    }
     const h = this.hits.get(key)
     if (!h || now - h.since > this.windowMs) {
       this.hits.set(key, { count: 1, since: now })
@@ -290,5 +303,10 @@ export class RateLimiter {
     }
     h.count++
     return h.count <= this.max
+  }
+
+  /** Keys currently tracked. */
+  get size() {
+    return this.hits.size
   }
 }

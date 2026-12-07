@@ -50,6 +50,18 @@ export class HermesFiles {
     })
   }
 
+  /** One value from .env (unquoted), or null. */
+  env(key: string): string | null {
+    if (!existsSync(this.envPath)) return null
+    for (const line of readFileSync(this.envPath, "utf8").split("\n")) {
+      const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/)
+      if (m?.[1] !== key) continue
+      const raw = (m[2] ?? "").trim()
+      return raw.replace(/^(["'])(.*)\1$/, "$2")
+    }
+    return null
+  }
+
   /** Sets KEY=value lines in .env (0600), keeping everything else. */
   async setEnv(values: Record<string, string>) {
     const lines = existsSync(this.envPath) ? readFileSync(this.envPath, "utf8").split("\n") : []

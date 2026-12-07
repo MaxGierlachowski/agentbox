@@ -17,6 +17,8 @@ export interface WizardApi {
   /** Finishes onboarding and opens Hermes UI (full page load). */
   openHermes: () => Promise<void>
   busy: boolean
+  /** Rendered as a screen inside the setup chat: inline buttons, no step counter. */
+  embedded?: boolean
 }
 
 export const WizardContext = createContext<WizardApi | null>(null)

@@ -9,6 +9,7 @@
 import { mkdir, rename, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { chromium, expect, type Locator, type Page } from "@playwright/test"
+import { cursorScript } from "./cursor"
 
 const BOX = process.env.BOX ?? "https://127.0.0.1:8443"
 const OTP = (process.env.OTP ?? "").trim().replaceAll("-", " ")
@@ -19,68 +20,6 @@ if (!OTP) throw new Error("Set OTP to the one-time code `agentbox up` printed")
 
 await rm(join(OUT, "raw"), { recursive: true, force: true })
 await mkdir(join(OUT, "raw"), { recursive: true })
-
-// A visible cursor and click ripples (Playwright videos don't show the OS cursor).
-const cursorScript = () => {
-  const install = () => {
-    if (document.getElementById("__demo_cursor")) return
-    const c = document.createElement("div")
-    c.id = "__demo_cursor"
-    const last = JSON.parse(sessionStorage.getItem("__demo_cursor") ?? "[-100,-100]") as [
-      number,
-      number,
-    ]
-    Object.assign(c.style, {
-      position: "fixed",
-      left: "0",
-      top: "0",
-      width: "26px",
-      height: "26px",
-      pointerEvents: "none",
-      zIndex: "2147483647",
-      transform: `translate(${last[0] - 4}px, ${last[1] - 3}px)`,
-    })
-    c.innerHTML =
-      '<svg width="26" height="26" viewBox="0 0 24 24"><path d="M4 2.5l6.8 18 2.4-7.4 7.3-2.6z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>'
-    document.documentElement.appendChild(c)
-    addEventListener(
-      "mousemove",
-      (e) => {
-        c.style.transform = `translate(${e.clientX - 4}px, ${e.clientY - 3}px)`
-        sessionStorage.setItem("__demo_cursor", JSON.stringify([e.clientX, e.clientY]))
-      },
-      true,
-    )
-    addEventListener(
-      "mousedown",
-      (e) => {
-        const r = document.createElement("div")
-        Object.assign(r.style, {
-          position: "fixed",
-          left: `${e.clientX - 20}px`,
-          top: `${e.clientY - 20}px`,
-          width: "40px",
-          height: "40px",
-          borderRadius: "50%",
-          background: "rgba(79,70,229,.25)",
-          border: "2px solid rgba(79,70,229,.9)",
-          pointerEvents: "none",
-          zIndex: "2147483646",
-          transition: "transform .55s ease-out, opacity .55s ease-out",
-        })
-        document.documentElement.appendChild(r)
-        requestAnimationFrame(() => {
-          r.style.transform = "scale(1.9)"
-          r.style.opacity = "0"
-        })
-        setTimeout(() => r.remove(), 700)
-      },
-      true,
-    )
-  }
-  if (document.readyState === "loading") addEventListener("DOMContentLoaded", install)
-  else install()
-}
 
 const browser = await chromium.launch({ slowMo: 60 })
 const context = await browser.newContext({

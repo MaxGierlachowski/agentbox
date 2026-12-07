@@ -55,7 +55,7 @@ export function TierBadge({ tier, className }: { tier: CatalogEntry["tier"]; cla
   )
 }
 
-export const kindLabel = { skill: "Skill", mcp: "MCP server", cli: "CLI" } as const
+export const kindLabel = { skill: "Skill", mcp: "Connector", cli: "CLI" } as const
 
 /** One catalog row: name, tier, licence, auth hint, summary and why it was suggested. */
 export function CatalogItemRow({

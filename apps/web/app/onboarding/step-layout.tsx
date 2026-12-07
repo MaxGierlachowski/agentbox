@@ -38,25 +38,48 @@ export function StepLayout({
   const w = useWizard()
   const index = STEPS.findIndex((s) => s.id === w.step)
   const busy = pending || w.busy
+  const Heading = w.embedded ? "h2" : "h1"
+  const titleId = `step-title-${w.step}`
 
   return (
-    <section aria-labelledby="step-title" className="space-y-6">
+    <section aria-labelledby={titleId} className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-2xl space-y-1.5">
-          <p className="hidden font-medium text-muted-foreground text-xs uppercase tracking-wider lg:block">
-            Step {index + 1} of {STEPS.length}
-          </p>
-          <h1 id="step-title" className="font-semibold text-2xl tracking-tight">
+          {!w.embedded ? (
+            <p className="hidden font-medium text-muted-foreground text-xs uppercase tracking-wider lg:block">
+              Step {index + 1} of {STEPS.length}
+            </p>
+          ) : null}
+          <Heading
+            id={titleId}
+            className={
+              w.embedded
+                ? "font-semibold text-lg tracking-tight"
+                : "font-semibold text-2xl tracking-tight"
+            }
+          >
             {title}
-          </h1>
+          </Heading>
           <p className="text-muted-foreground">{description}</p>
         </div>
         {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
       </div>
       {children}
-      <footer className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/90 backdrop-blur supports-backdrop-filter:bg-background/75">
-        <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3 lg:pl-[calc(15rem+4rem)]">
-          {index > 0 ? (
+      <footer
+        className={
+          w.embedded
+            ? "border-t pt-4"
+            : "fixed inset-x-0 bottom-0 z-20 border-t bg-background/90 backdrop-blur supports-backdrop-filter:bg-background/75"
+        }
+      >
+        <div
+          className={
+            w.embedded
+              ? "flex items-center gap-2"
+              : "mx-auto flex max-w-6xl items-center gap-2 px-4 py-3 lg:pl-[calc(15rem+4rem)]"
+          }
+        >
+          {index > 0 && !w.embedded ? (
             <Button variant="ghost" onClick={w.back} disabled={busy} aria-label="Previous step">
               <ArrowLeftIcon />
               <span className="hidden sm:inline">Back</span>
