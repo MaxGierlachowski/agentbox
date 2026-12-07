@@ -16,6 +16,7 @@
     "@workspace/cloud-db": "workspace:*",
     "drizzle-orm": "^0.45",
     "hono": "^4",
+    "iroh-fetch": "0.6.4",
     "zod": "^4.6.0"
   },
   "devDependencies": {

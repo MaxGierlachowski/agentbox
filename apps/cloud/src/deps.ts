@@ -1,6 +1,7 @@
 import { generateKeyPair, publicKeyOf } from "@workspace/box-cloud"
 import type { Db } from "@workspace/cloud-db"
 import type { Config } from "./config"
+import { irohEndpointId, newIrohKey } from "./edge/iroh-key"
 import type { Log } from "./log"
 import type { BoxProvider } from "./provider/provider"
 import type { Clock, Ids } from "./runtime"
@@ -44,5 +45,6 @@ export async function fillDevSecrets(c: Config, secret: () => string) {
   s.edgeSigningKey ??= (await generateKeyPair()).privateKey
   s.boxCallbackSecret ??= secret()
   s.sessionSecret ??= secret()
-  c.edgeEndpointId ??= "dev-edge-endpoint"
+  s.edgeIrohKey ??= newIrohKey().secretKey
+  c.edgeEndpointId ??= irohEndpointId(s.edgeIrohKey)
 }
