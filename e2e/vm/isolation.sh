@@ -22,10 +22,10 @@ done
 id -nG "$A" | tr ' ' '\n' | grep -qx agentbox && fail "$A is in the agentbox group"
 ok "agents run as $A; the config server as agentbox"
 
-# 2. Nothing of agentbox's is readable to the agent user: config, env files, TLS key, secrets, DB,
-#    age identity and secret store, CLI token.
+# 2. Nothing of agentbox's is readable to the agent user: config, env files, TLS key (LAN boxes), cloud
+#    claim stash and callback token (hosted boxes), DB, age identity and secret store, CLI token.
 files=$(find /etc/agentbox /var/lib/agentbox/state /var/lib/agentbox/secrets /run/agentbox -type f)
-for f in /etc/agentbox/tls/key.pem /var/lib/agentbox/state/agentbox.db /run/agentbox/cli.token; do
+for f in /var/lib/agentbox/state/agentbox.db /run/agentbox/cli.token; do
   grep -qx "$f" <<<"$files" || fail "$f missing"
 done
 [ -n "$(find /var/lib/agentbox/secrets -name 'identity*' -type f)" ] || fail "age identity missing"
