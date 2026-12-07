@@ -115,7 +115,11 @@ const NEEDS: Record<Exclude<Role, "dev">, (c: Config) => Record<string, unknown>
     BOX_CALLBACK_SECRET: c.secrets.boxCallbackSecret,
     ...(c.provider === "hetzner" ? { HCLOUD_TOKEN: c.hcloud.token } : {}),
   }),
-  edge: () => ({}),
+  edge: (c) => ({
+    database: c.database,
+    EDGE_SIGNING_KEY: c.secrets.edgeSigningKey,
+    EDGE_IROH_KEY: c.secrets.edgeIrohKey,
+  }),
 }
 
 export function missingFor(role: Role, c: Config) {
