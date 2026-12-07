@@ -123,6 +123,7 @@ export function Wizard() {
                   onClick={() => void switchMode()}
                   disabled={saveMutation.isPending}
                   data-testid="switch-mode"
+                  aria-label={chat ? "Step by step" : "Chat with Hermes"}
                 >
                   {chat ? <ListChecksIcon /> : <MessageCircleIcon />}
                   <span className="hidden sm:inline">
