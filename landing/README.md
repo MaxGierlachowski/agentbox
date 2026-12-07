@@ -7,10 +7,14 @@
 
 | Source | Published at |
 |---|---|
-| `landing/*` (without this README) | `/` |
+| `landing/*` (without this README and `hosted.html`) | `/` |
 | `docs/plan/00-master-plan.md` | `/docs/plan/` |
 | `docs/adr/NNNN-*.md` (without the template) | `/docs/adr/NNNN-*/` |
 | generated index | `/docs/` |
+
+The hosted offer (`hosted.html`: self-host vs hosted, price, "Start trial" into the panel) is
+inserted only when `HOSTED_APP_URL` is set (the repository variable of the same name in the Pages
+workflow; `HOSTED_PRICE` overrides the price). Without it the page is `index.html` unchanged.
 
 Local preview: `bun scripts/build-pages.ts`, then serve `_site/` under `/agentbox/`, so that relative
 paths match GitHub Pages.

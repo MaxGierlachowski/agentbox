@@ -19,8 +19,40 @@ await rm(out, { recursive: true, force: true })
 await mkdir(out, { recursive: true })
 await cp(join(root, "landing"), out, {
   recursive: true,
-  filter: (src) => relative(join(root, "landing"), src) !== "README.md",
+  filter: (src) => !["README.md", "hosted.html"].includes(relative(join(root, "landing"), src)),
 })
+
+// The hosted offer (pricing, "Start trial" into the panel) appears only when HOSTED_APP_URL is set;
+// without it the landing page is exactly landing/index.html. HOSTED_PRICE overrides the price.
+const hostedAppUrl = process.env.HOSTED_APP_URL?.replace(/\/$/, "")
+if (hostedAppUrl) {
+  if (!/^https?:\/\/[^\s"<>]+$/.test(hostedAppUrl)) throw new Error("HOSTED_APP_URL is not a URL")
+  const section = (await Bun.file(join(root, "landing/hosted.html")).text())
+    .replaceAll("{{APP_URL}}", hostedAppUrl)
+    .replaceAll("{{PRICE}}", process.env.HOSTED_PRICE || "29 €")
+  const edits: [RegExp | string, string][] = [
+    [
+      "  </style>",
+      "    .price { margin: 0 0 16px; color: var(--muted); } .price b { font-size: 28px; color: var(--fg); letter-spacing: -.02em; margin-right: 6px; }\n    #hosted .actions { margin-top: 20px; } @media (min-width: 861px) { #hosted .two { grid-template-columns: 1fr 1fr; } }\n  </style>",
+    ],
+    [
+      '<a href="#how">How it works</a>',
+      '<a href="#hosted">Hosted</a>\n        <a href="#how">How it works</a>',
+    ],
+    ['    <section id="how" class="band">', `${section}\n    <section id="how" class="band">`],
+    [
+      /<details><summary>Is there a hosted version\?<\/summary>.*?<\/details>/,
+      `<details><summary>Is there a hosted version?</summary><p>Yes. <a href="#hosted">agentbox Hosted</a> runs the same box on a server of its own for you, with a 7 day trial. Self-hosting stays free and needs no account with us.</p></details>`,
+    ],
+  ]
+  let html = await Bun.file(join(out, "index.html")).text()
+  for (const [find, replace] of edits) {
+    const next = html.replace(find, replace)
+    if (next === html) throw new Error(`landing/index.html changed: cannot place ${find}`)
+    html = next
+  }
+  await Bun.write(join(out, "index.html"), html)
+}
 
 const slug = (s: string) =>
   s

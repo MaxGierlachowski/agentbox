@@ -100,4 +100,5 @@ Work packages from cloud.md §8. "Owner" marks what needs the owner's accounts o
 | 4a | `packages/box-cloud` (tokens, cloud.toml, user data) | done |
 | 6 | C1 skeleton | done: `apps/cloud` (roles `api`, `worker`, `edge` stub, `dev`), `packages/cloud-db` (schema, migrations, Bun SQL or PGlite), `packages/cloud-contract`, Dockerfile (ARM64, distroless, non-root); CI runs the tests on Postgres and builds the image |
 | 7 | C3 lifecycle | done: `BoxProvider` (Hetzner, fake), jobs table and worker, reconciler with retry ×3, janitor, box callback, quota with the `canRunBoxes` seam for billing |
-| 3 to 5, 8 to 17 | | open |
+| 11 | C6 panel | done: `apps/cloud-web` (sign-in, check your email, boxes with setup progress and create, open, stop, start, delete, "Finish setup", billing with Checkout and Portal, account, billing banners) served by the api role; landing gets the hosted offer and "Start trial" when `HOSTED_APP_URL` is set; Playwright against the dev role in `bun run verify`. Sign-in and billing procedures are in the contract and wait for C2 and C4 |
+| 3 to 5, 8 to 10, 12 to 17 | | open |

@@ -30,6 +30,10 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun scripts/build-pages.ts
+        env:
+          # Repository variables; unset until the hosted offer is live (landing stays as it is).
+          HOSTED_APP_URL: ${{ vars.HOSTED_APP_URL }}
+          HOSTED_PRICE: ${{ vars.HOSTED_PRICE }}
       - name: Check the site layout
         run: |
           test -f _site/index.html && test -f _site/docs/index.html && test -f _site/docs/plan/index.html
