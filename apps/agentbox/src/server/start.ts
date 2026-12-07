@@ -175,7 +175,16 @@ export async function startServer(config: Config, webRoot: string | null) {
     git,
     profiles,
     system: new SystemService(config, new Date()),
-    ai: new AiService({ flows, paseo, hermes, secrets, runs, kv }),
+    ai: new AiService({
+      flows,
+      paseo,
+      hermes,
+      files,
+      secrets,
+      runs,
+      kv,
+      restartHermes: () => hostApply({ action: "restart", unit: "hermes" }),
+    }),
     browser: new BrowserService(p.browserLock),
   }
 

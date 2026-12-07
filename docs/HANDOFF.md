@@ -89,8 +89,9 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
    (`AGENTBOX_BASE_URL` in `install.sh` and `apps/agentbox/src/release.ts`).
 2. paseo-mcp ships as GitHub Release tarballs (the npm name `paseo-mcp` belongs to someone else).
 3. Paseo pinned to 0.17.x; Hermes to upstream v0.23.3 (never `canary`/`rc` tags).
-4. Hermes with a Claude subscription needs its own OAuth paste-code step; an Anthropic API key is the
-   alternative (#8).
+4. One AI sign-in (#8, ADR 0018): Hermes borrows the default Claude account's Claude Code login
+   (`CLAUDE_CONFIG_DIR` in its `.env`); one Anthropic API key also serves both. No Hermes sign-in of
+   its own any more.
 
 **Since rc.4 (2026-11-30)**
 - The box serves the current Hermes UI line (0.4.0, one codebase: board, inbox, automations, `/api/notify`,

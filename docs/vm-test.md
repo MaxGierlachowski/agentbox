@@ -78,7 +78,7 @@ Check right away (optional): `sudo agentbox up` again → every line `noop`. `ag
 
 | Step | What you do | What you should see |
 |---|---|---|
-| **Connect AI** | "Add Claude account" → open the link → sign in on claude.ai → copy the `code#state` shown → paste. Repeat for a 2nd account (multi-account). Then "Hermes model": either "Use my Claude subscription" (one more sign-in + paste) or an Anthropic API key. "Test" | Accounts turn **Ready**; Hermes test answers "READY" |
+| **Connect AI** | "Add Claude account" → open the link → sign in on claude.ai → copy the `code#state` shown → paste. Repeat for a 2nd account (multi-account). Or only an Anthropic API key. No second sign-in for Hermes: it uses the default account (or the key) by itself | Accounts turn **Ready**; "Hermes model" shows **Checking**, then **Ready**; `grep CLAUDE_CONFIG_DIR ~agentbox/.hermes/.env` names the default account's directory |
 | **Who are you** | Pick roles (e.g. Developer + Manager), one line about your work, timezone, language | — |
 | **Your toolkit** | Review the preselected skills/MCPs/CLIs, search the library (e.g. "linear", "postgres"), add/remove | gh/glab start installing in the background |
 | **Your SOUL** | Read the composed SOUL; edit "About you" | Box facts block is read-only |

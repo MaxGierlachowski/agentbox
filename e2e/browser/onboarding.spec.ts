@@ -60,18 +60,16 @@ test("claim, every onboarding step, hand-off to Hermes UI", async ({ page }) => 
   await page.getByRole("button", { name: "Finish sign-in" }).click()
   await expect(page.getByText("Signed in as personal@example.org")).toBeVisible()
   await page.getByRole("button", { name: "Done" }).click()
+  // One sign-in: Hermes borrows the same Claude login, no second sign-in.
+  await expect(page.getByText(/Now: .*via Claude subscription/)).toBeVisible()
+  await expect(next(page)).toBeEnabled() // guided mode waits for a Hermes that answers
+  await expect(page.getByRole("button", { name: "Sign in for Hermes" })).toHaveCount(0)
   await page.getByLabel("Anthropic").fill(API_KEY)
   await page.getByRole("button", { name: "Save" }).first().click()
   await expect(page.getByText("••••9f3k")).toBeVisible()
   // Write-only: the key never comes back to the page.
   expect(await page.content()).not.toContain(API_KEY)
-  // Hermes signs in with its own Claude OAuth (same account, separate login).
-  await page.getByRole("radio", { name: /Claude subscription/ }).click()
-  await page.getByRole("button", { name: "Sign in for Hermes" }).click()
-  await page.getByLabel(/Paste the code/).fill("hermes-code-5678")
-  await page.getByRole("button", { name: "Finish sign-in" }).click()
-  await expect(page.getByText("Signed in as ada@example.org")).toBeVisible()
-  await page.getByRole("button", { name: "Done" }).click()
+  // A key next to the subscription leaves Hermes on the subscription.
   await expect(page.getByText(/Now: .*via Claude subscription/)).toBeVisible()
   await page.getByRole("button", { name: "Test Hermes" }).click()
   await expect(page.getByText(/Hermes answered/)).toBeVisible()
@@ -205,6 +203,18 @@ test("claim, every onboarding step, hand-off to Hermes UI", async ({ page }) => 
   await next(page).click()
   await expect(page).toHaveURL(/\/hermes\/\?compose=/)
   await expect(page.getByTestId("compose")).not.toHaveText("(empty)")
+})
+
+test("connect AI with only an Anthropic API key sets up Hermes too", async ({ page }) => {
+  await reset(page, "claimed")
+  await signIn(page, "/onboarding/")
+  await expect(heading(page, "Connect your AI")).toBeVisible()
+  await expect(next(page)).toBeDisabled()
+  await page.getByLabel("Anthropic").fill(API_KEY)
+  await page.getByRole("button", { name: "Save" }).first().click()
+  await expect(page.getByText(/Now: .*via anthropic/)).toBeVisible()
+  await expect(next(page)).toBeEnabled() // guided mode waits for a Hermes that answers
+  await expect(page.getByRole("radio", { name: /API key/ })).toBeChecked()
 })
 
 test("skip → open Hermes UI works from the first step", async ({ page }) => {

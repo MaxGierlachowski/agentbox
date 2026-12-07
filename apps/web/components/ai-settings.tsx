@@ -45,7 +45,12 @@ import { orpc } from "@/lib/orpc"
 import { useLoginFlow } from "@/lib/use-login-flow"
 
 function useAiStatus() {
-  return useQuery(orpc.ai.status.queryOptions())
+  // Poll while the box checks that Hermes answers (after every sign-in, key or model change).
+  return useQuery(
+    orpc.ai.status.queryOptions({
+      refetchInterval: (q) => (q.state.data?.hermes.checking ? 1500 : false),
+    }),
+  )
 }
 
 function useInvalidateAi() {
@@ -76,8 +81,8 @@ export function ClaudeAccountsCard() {
       <CardHeader>
         <CardTitle>Claude accounts</CardTitle>
         <CardDescription>
-          Pro or Max subscriptions for Claude Code agents. Add two or more and agents switch when
-          one hits its limit.
+          Pro or Max subscriptions. One sign-in sets up your coding agents and Hermes. Add two or
+          more and agents switch when one hits its limit.
         </CardDescription>
         {!adding ? (
           <CardAction>
@@ -221,8 +226,8 @@ function AddClaudeAccount({
 }
 
 /**
- * Claude's paste-code login (`claude auth login`, Hermes' Anthropic OAuth): open the page, sign
- * in, paste the code it shows back here; then poll the flow until the CLI confirms.
+ * Claude's paste-code login (`claude auth login`): open the page, sign in, paste the code it shows
+ * back here; then poll the flow until the CLI confirms.
  */
 function PasteLogin({
   started,
@@ -360,7 +365,8 @@ export function ApiKeysCard() {
       <CardHeader>
         <CardTitle>API keys</CardTitle>
         <CardDescription>
-          Pay-per-use keys. Stored encrypted on the box and never shown again.
+          Pay-per-use keys, instead of or next to a subscription. An Anthropic key serves your
+          coding agents and Hermes. Stored encrypted on the box and never shown again.
         </CardDescription>
       </CardHeader>
       <CardContent className="divide-y">
@@ -485,11 +491,10 @@ function ApiKeyRow({
 export function HermesModelCard() {
   const status = useAiStatus()
   const queryClient = useQueryClient()
-  const invalidate = useInvalidateAi()
   const data = status.data
   const hermes = data?.hermes
   const keyProviders = data?.apiKeys.filter((k) => k.set).map((k) => k.provider) ?? []
-  const claudeReady = hermes?.source === "claude-account" && hermes.ready
+  const claudeReady = data?.accounts.some((a) => a.isDefault && a.status === "ready") ?? false
 
   const [wayChoice, setWay] = useState<"claude" | "api-key" | null>(null)
   const [provider, setProvider] = useState<string | null>(null)
@@ -510,7 +515,6 @@ export function HermesModelCard() {
   const current = hermes?.model && models.includes(hermes.model) ? hermes.model : null
   const mdl = model && models.includes(model) ? model : (current ?? models[0] ?? null)
 
-  const login = useMutation(orpc.ai.hermesLoginStart.mutationOptions())
   const apply = useMutation(
     orpc.ai.setHermesModel.mutationOptions({
       onSuccess: (s) => {
@@ -521,8 +525,7 @@ export function HermesModelCard() {
   )
   const probe = useMutation(orpc.ai.probe.mutationOptions())
   const inUse =
-    hermes?.ready &&
-    hermes.model === mdl &&
+    hermes?.model === mdl &&
     (way === "claude" ? hermes.source === "claude-account" : hermes.provider === prov)
   const canApply =
     !!prov &&
@@ -535,11 +538,13 @@ export function HermesModelCard() {
       <CardHeader>
         <CardTitle>Hermes model</CardTitle>
         <CardDescription>
-          The model your assistant thinks with. This is the one thing Hermes needs.
+          The model your assistant thinks with. Set by your first sign-in or key; change it here.
         </CardDescription>
         <CardAction>
           {hermes?.ready ? (
             <StatusBadge status="ok" label="Ready" />
+          ) : hermes?.checking ? (
+            <StatusBadge status="pending" label="Checking" />
           ) : data ? (
             <StatusBadge status="warn" label="Not set" />
           ) : null}
@@ -555,7 +560,7 @@ export function HermesModelCard() {
           <SourceOption
             value="claude"
             title="Claude subscription"
-            hint={claudeReady ? "Hermes is signed in" : "One more sign-in, same account"}
+            hint={claudeReady ? "Uses your default Claude account" : "Sign in above first"}
           />
           <SourceOption
             value="api-key"
@@ -563,40 +568,6 @@ export function HermesModelCard() {
             hint={keyProviders.length ? keyProviders.join(", ") : "Add a key above first"}
           />
         </RadioGroup>
-
-        {way === "claude" && !claudeReady ? (
-          login.data ? (
-            <PasteLogin
-              started={login.data}
-              idPrefix="hermes"
-              intro="Open the Claude sign-in page and log in. This login is only for Hermes."
-              onDone={() => {
-                login.reset()
-                void invalidate()
-              }}
-              onCancel={() => login.reset()}
-            />
-          ) : (
-            <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 p-3">
-              <p className="min-w-56 flex-1 text-sm">
-                Hermes signs in separately from your coding agents — it's the same Claude account,
-                one more click.
-              </p>
-              <Button
-                onClick={() => login.mutate({ model: mdl ?? undefined })}
-                disabled={login.isPending}
-              >
-                {login.isPending ? <Spinner /> : null}
-                Sign in for Hermes
-              </Button>
-              {login.isError ? (
-                <p className="basis-full text-destructive text-sm" role="alert">
-                  {errorMessage(login.error)}
-                </p>
-              ) : null}
-            </div>
-          )
-        ) : null}
 
         <div className="grid gap-3 sm:grid-cols-2">
           {way === "api-key" ? (
@@ -656,13 +627,13 @@ export function HermesModelCard() {
           </Button>
           <Button
             variant="outline"
-            disabled={!hermes?.ready || probe.isPending}
+            disabled={!hermes || hermes.source === "none" || hermes.checking || probe.isPending}
             onClick={() => probe.mutate({})}
           >
             {probe.isPending ? <Spinner /> : <ZapIcon />}
             Test Hermes
           </Button>
-          {hermes?.ready ? (
+          {hermes && hermes.source !== "none" ? (
             <span className="text-muted-foreground text-xs">
               Now: <span className="font-mono">{hermes.model}</span> via{" "}
               {hermes.source === "claude-account" ? "Claude subscription" : hermes.provider}
@@ -672,6 +643,16 @@ export function HermesModelCard() {
         {apply.isError ? (
           <p className="text-destructive text-sm" role="alert">
             {errorMessage(apply.error)}
+          </p>
+        ) : null}
+        {hermes?.checking ? (
+          <p role="status" className="flex items-center gap-2 text-muted-foreground text-sm">
+            <Spinner className="size-4" /> Checking that Hermes answers…
+          </p>
+        ) : !probe.data && hermes?.message ? (
+          <p role="alert" className="flex items-center gap-2 text-destructive text-sm">
+            <CircleXIcon className="size-4" aria-hidden />
+            {hermes.message}
           </p>
         ) : null}
         {probe.data ? (

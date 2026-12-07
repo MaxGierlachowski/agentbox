@@ -96,5 +96,6 @@ Work packages from cloud.md §8. "Owner" marks what needs the owner's accounts o
 | # | Package | Status |
 |---|---|---|
 | 1 | Merge to `main` | done (PR #41) |
+| 2 | #8 one AI sign-in | done (ADR 0018); a real account confirms it on a box (#4) |
 | 4a | `packages/box-cloud` (tokens, cloud.toml, user data) | done |
-| 2 to 17 | | open |
+| 3 to 17 | | open |

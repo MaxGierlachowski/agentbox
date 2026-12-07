@@ -10,6 +10,7 @@ export function AiStep() {
   const w = useWizard()
   const ai = useQuery(orpc.ai.status.queryOptions())
   const ready = ai.data?.hermes.ready === true
+  const checking = ai.data?.hermes.checking === true
   // Guided setup: Hermes needs a model to lead the chat that follows.
   const guided = w.state.mode === "guide" && !w.embedded
   return (
@@ -17,15 +18,17 @@ export function AiStep() {
       title="Connect your AI"
       description={
         guided
-          ? "Sign in with your Claude subscription or add an API key, and pick a model for Hermes. Then Hermes walks you through the rest of the setup in a chat."
-          : "Sign in with your Claude subscription, add API keys, or both. Hermes needs one working model; everything else is optional."
+          ? "Sign in with Claude once, or add an Anthropic API key. That sets up your coding agents and Hermes. Then Hermes walks you through the rest of the setup in a chat."
+          : "Sign in with Claude once, or add an Anthropic API key. That sets up your coding agents and Hermes. More accounts and keys are optional."
       }
       hint={
         ready
-          ? "Hermes has a model."
-          : guided
-            ? "Pick a model for Hermes below to continue."
-            : "Pick a model for Hermes below, or come back to it later."
+          ? "Hermes is ready."
+          : checking
+            ? "Checking that Hermes answers…"
+            : guided
+              ? "Sign in or add a key to continue."
+              : "Sign in or add a key, or come back to it later."
       }
       continueLabel={guided ? "Continue with Hermes" : undefined}
       continueDisabled={guided && !ready}

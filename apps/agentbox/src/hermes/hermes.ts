@@ -3,6 +3,8 @@ import { join } from "node:path"
 import { type ExecOptions, exec, execOk } from "../exec"
 
 export const HERMES_BIN = "/usr/local/bin/hermes"
+/** Label of the API keys agentbox puts into Hermes' credential pool. */
+const API_KEY_LABEL = "agentbox"
 
 /** argv of an isolated one-shot `hermes chat` (flags of Hermes v0.23.4, see Hermes.chat). */
 export function chatArgs(prompt: string, profile?: string) {
@@ -52,9 +54,14 @@ export class Hermes {
     return r.code === 0 ? r.stdout.trim() : null
   }
 
-  /** Registers an API key with Hermes' own credential store (key on stdin). */
-  authAddApiKey(provider: string, key: string) {
-    return this.runOk(["auth", "add", provider, "--type", "api-key"], {
+  /**
+   * Puts the box's API key for a provider into Hermes' credential pool (key on stdin), replacing
+   * the previous one; null only removes it. The fixed label finds it again.
+   */
+  async authSetApiKey(provider: string, key: string | null) {
+    await this.run(["auth", "remove", provider, API_KEY_LABEL], { timeoutMs: 60_000 })
+    if (key === null) return
+    await this.runOk(["auth", "add", provider, "--type", "api-key", "--label", API_KEY_LABEL], {
       stdin: `${key}\n`,
       timeoutMs: 60_000,
     })

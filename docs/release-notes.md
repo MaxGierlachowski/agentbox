@@ -12,6 +12,9 @@ Changes since rc.5:
   browser, install) right in the conversation. Passwords and keys still go only into those screens.
   The step by step forms are one click away (ADR 0017). Hermes' API server now runs on loopback
   (127.0.0.1:8642) for this.
+- **One AI sign-in:** sign in to Claude once, or paste one Anthropic API key, and both your coding
+  agents and Hermes use it. Hermes borrows the Claude Code login of your default account instead of a
+  second sign-in of its own (ADR 0018, #8).
 - **Every Hermes profile can delegate:** profiles you create in the onboarding get the Paseo connector
   and their own bridge, so agents they start report back to them. `agentbox up` adds both to existing
   profiles.

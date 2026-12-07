@@ -181,12 +181,9 @@ const slowScroll = async (page: Page, dy: number) => {
   await expect(page.getByText(/Signed in as/)).toBeVisible()
   await r.pause(1200)
   await r.click(page.getByRole("button", { name: "Done" }))
-  await r.click(page.getByRole("radio", { name: /Claude subscription/ }))
-  await r.click(page.getByRole("button", { name: "Sign in for Hermes" }))
-  await r.type(page.getByLabel(/Paste the code/), "hermes-code-5678", 45)
-  await r.click(page.getByRole("button", { name: "Finish sign-in" }))
-  await r.click(page.getByRole("button", { name: "Done" }))
+  // The same sign-in sets up Hermes.
   await expect(page.getByText(/Now: .*via Claude subscription/)).toBeVisible()
+  await expect(page.getByTestId("continue")).toBeEnabled()
   await r.pause(1500)
   await r.click(page.getByTestId("continue"), 600)
 
