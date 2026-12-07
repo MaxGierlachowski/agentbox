@@ -23,6 +23,12 @@ Environment knobs:
   Never run `playwright install` in a sandbox that already has Chromium.
 - `PLAYWRIGHT_TRACE=1` records traces on failure (off by default); `WEB_DEV=1` uses `next dev`.
 
+The control plane (`apps/cloud`, `packages/cloud-*`) runs its whole box lifecycle in the unit
+tests on PGlite with the fake provider and an injected clock. To run the same tests through Bun's
+Postgres driver, point `CLOUD_TEST_DATABASE_URL` at a throwaway database (the tests drop its
+tables) and run `bunx turbo test --force --concurrency=1 --filter=@workspace/cloud
+--filter=@workspace/cloud-db`; CI does this in the `cloud` job, which also builds the image.
+
 What this proves: types, lint, module rules, unit logic, the catalog, and every UI flow against the
 mock of the oRPC contract. It does not prove the real server wired to systemd, Caddy, iroh, Hermes,
 Paseo or the streamed Chrome; the mock can drift from the real server.
