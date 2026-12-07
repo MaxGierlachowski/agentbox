@@ -87,7 +87,10 @@ export const SQLITE_SIDECARS = ["-wal", "-shm", "-journal"]
 /** True for SQLite database files (by their header), which need an online snapshot. */
 export async function isSqlite(e: Entry) {
   if (e.type !== "file" || e.size < 100) return false
-  const head = await Bun.file(e.path).slice(0, 16).text()
+  const head = await Bun.file(e.path)
+    .slice(0, 16)
+    .text()
+    .catch(() => "") // gone meanwhile
   return head === "SQLite format 3\0"
 }
 
