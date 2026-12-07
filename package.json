@@ -10,7 +10,7 @@
     "e2e"
   ],
   "scripts": {
-    "dev": "turbo dev",
+    "dev": "turbo dev --filter=!@workspace/cloud",
     "build": "turbo build",
     "typecheck": "turbo typecheck",
     "test": "turbo test",

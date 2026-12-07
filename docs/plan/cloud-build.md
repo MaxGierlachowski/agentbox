@@ -98,4 +98,6 @@ Work packages from cloud.md §8. "Owner" marks what needs the owner's accounts o
 | 1 | Merge to `main` | done (PR #41) |
 | 2 | #8 one AI sign-in | done (ADR 0018); a real account confirms it on a box (#4) |
 | 4a | `packages/box-cloud` (tokens, cloud.toml, user data) | done |
-| 3 to 17 | | open |
+| 6 | C1 skeleton | done: `apps/cloud` (roles `api`, `worker`, `edge` stub, `dev`), `packages/cloud-db` (schema, migrations, Bun SQL or PGlite), `packages/cloud-contract`, Dockerfile (ARM64, distroless, non-root); CI runs the tests on Postgres and builds the image |
+| 7 | C3 lifecycle | done: `BoxProvider` (Hetzner, fake), jobs table and worker, reconciler with retry ×3, janitor, box callback, quota with the `canRunBoxes` seam for billing |
+| 3 to 5, 8 to 17 | | open |

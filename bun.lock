@@ -47,6 +47,26 @@
         "typescript": "^5.9",
       },
     },
+    "apps/cloud": {
+      "name": "@workspace/cloud",
+      "version": "0.0.0",
+      "dependencies": {
+        "@orpc/server": "^1.15.3",
+        "@workspace/box-cloud": "workspace:*",
+        "@workspace/cloud-contract": "workspace:*",
+        "@workspace/cloud-db": "workspace:*",
+        "drizzle-orm": "^0.45",
+        "hono": "^4",
+        "zod": "^4.6.0",
+      },
+      "devDependencies": {
+        "@orpc/client": "^1.15.3",
+        "@orpc/contract": "^1.15.3",
+        "@types/bun": "latest",
+        "@workspace/typescript-config": "workspace:*",
+        "typescript": "^5.9",
+      },
+    },
     "apps/web": {
       "name": "@workspace/web",
       "version": "0.0.0",
@@ -107,6 +127,33 @@
       "devDependencies": {
         "@types/bun": "latest",
         "@workspace/typescript-config": "workspace:*",
+        "typescript": "^5.9",
+      },
+    },
+    "packages/cloud-contract": {
+      "name": "@workspace/cloud-contract",
+      "version": "0.0.0",
+      "dependencies": {
+        "@orpc/contract": "^1.15.3",
+        "zod": "^4.6.0",
+      },
+      "devDependencies": {
+        "@types/bun": "latest",
+        "@workspace/typescript-config": "workspace:*",
+        "typescript": "^5.9",
+      },
+    },
+    "packages/cloud-db": {
+      "name": "@workspace/cloud-db",
+      "version": "0.0.0",
+      "dependencies": {
+        "@electric-sql/pglite": "^0.3",
+        "drizzle-orm": "^0.45",
+      },
+      "devDependencies": {
+        "@types/bun": "latest",
+        "@workspace/typescript-config": "workspace:*",
+        "drizzle-kit": "^0.31",
         "typescript": "^5.9",
       },
     },
@@ -311,6 +358,8 @@
     "@dotenvx/primitives": ["@dotenvx/primitives@0.8.0", "", {}, "sha512-VYJy0uhFm9zTJ1TxBaW/pA8bjbOM/OttaNMwZ1RHG4JKyRG7DhSdiqD1ipQoAyoD22olUtxbP78W9xY3Wd11bg=="],
 
     "@drizzle-team/brocli": ["@drizzle-team/brocli@0.10.2", "", {}, "sha512-z33Il7l5dKjUgGULTqBsQBQwckHh5AbIuxhdsIxDDiZAzBOrZO6q9ogcWC65kU382AfynTfgNumVcNIjuIua6w=="],
+
+    "@electric-sql/pglite": ["@electric-sql/pglite@0.3.16", "", {}, "sha512-mZkZfOd9OqTMHsK+1cje8OSzfAQcpD7JmILXTl5ahdempjUDdmg4euf1biDex5/LfQIDJ3gvCu6qDgdnDxfJmA=="],
 
     "@emnapi/runtime": ["@emnapi/runtime@1.11.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA=="],
 
@@ -767,6 +816,12 @@
     "@workspace/agentbox": ["@workspace/agentbox@workspace:apps/agentbox"],
 
     "@workspace/box-cloud": ["@workspace/box-cloud@workspace:packages/box-cloud"],
+
+    "@workspace/cloud": ["@workspace/cloud@workspace:apps/cloud"],
+
+    "@workspace/cloud-contract": ["@workspace/cloud-contract@workspace:packages/cloud-contract"],
+
+    "@workspace/cloud-db": ["@workspace/cloud-db@workspace:packages/cloud-db"],
 
     "@workspace/contract": ["@workspace/contract@workspace:packages/contract"],
 
