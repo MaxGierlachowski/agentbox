@@ -18,7 +18,11 @@ if (existsSync("scripts/catalog-validate.ts")) {
 }
 // infra/ is checked only where OpenTofu is installed (CI runs it in its own workflow).
 if (Bun.which("tofu")) steps.push({ name: "infra", cmd: ["bash", "infra/check.sh"] })
-if (!skipE2e) steps.push({ name: "ui e2e", cmd: ["bun", "run", "--cwd", "e2e", "test"] })
+if (!skipE2e) {
+  steps.push({ name: "ui e2e", cmd: ["bun", "run", "--cwd", "e2e", "test"] })
+  // The hosted panel against the control plane's dev role (PGlite, fake provider).
+  steps.push({ name: "cloud panel e2e", cmd: ["bun", "run", "--cwd", "e2e", "test:cloud"] })
+}
 
 const results: string[] = []
 const t0 = Date.now()
@@ -35,7 +39,7 @@ for (const step of steps) {
     break
   }
 }
-if (skipE2e) results.push("SKIP  ui e2e (VERIFY_SKIP_E2E)")
+if (skipE2e) results.push("SKIP  ui e2e and cloud panel e2e (VERIFY_SKIP_E2E)")
 console.log(`\n--- verify summary (${((Date.now() - t0) / 1000).toFixed(0)}s)`)
 for (const r of results) console.log(r)
 console.log(failed ? `\nverify FAILED at: ${failed}` : "\nverify OK")
