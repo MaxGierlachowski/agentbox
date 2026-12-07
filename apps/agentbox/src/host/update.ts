@@ -71,6 +71,8 @@ export async function runUpdate(
     throw new Error("This build carries no release key (ADR 0020); update with install.sh instead")
   const explicit = opts.version?.replace(/^v/, "")
   const target = explicit ?? (await signedSums(d, latestBase(d.base))).version
+  if (!/^\d+\.\d+\.\d+[0-9A-Za-z.+-]*$/.test(target) || target.includes(".."))
+    throw new Error(`not a release version: ${target}`)
   const result = (outcome: UpdateResult["outcome"], reason?: string): UpdateResult => ({
     outcome,
     from: d.current,

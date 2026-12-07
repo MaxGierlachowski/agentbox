@@ -129,6 +129,8 @@ describe("runUpdate", () => {
     c.deps.key = generateKeys().publicKey
     await expect(runUpdate(c.deps, { version: "2.0.0" })).rejects.toThrow("another key")
 
+    await expect(runUpdate(c.deps, { version: "../../etc" })).rejects.toThrow("not a release")
+
     const d = fakeBox(mirror(["2.0.0"]))
     d.deps.key = ""
     await expect(runUpdate(d.deps, { version: "2.0.0" })).rejects.toThrow("no release key")
