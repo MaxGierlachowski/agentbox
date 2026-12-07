@@ -3,7 +3,7 @@
 //   items/*.yaml     CatalogItemsFile (zod), unique ids, resolvable requires/auth.from, env usage
 //   bundles/*.yaml   Bundle (zod), file name = id, every referenced id exists with the right kind
 //   skills/*/        agentskills frontmatter, one catalog item per skill, API procedures agents
-//                    may call (AGENT_PROCEDURES: skills run as the agent user, ADR 0018)
+//                    may call (AGENT_PROCEDURES: skills run as the agent user, ADR 0019)
 //   soul/*.md        required templates, placeholders from SoulPlaceholder and documented
 //
 // `bun scripts/catalog-validate.ts [--hermes-repo <path>]` (exit 1 on errors). With

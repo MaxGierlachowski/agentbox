@@ -15,7 +15,7 @@ test("every service unit belongs to agentbox.target and runs as a dedicated user
   }
 })
 
-test("agents run as agentbox-agent; only the config server is agentbox (ADR 0018)", () => {
+test("agents run as agentbox-agent; only the config server is agentbox (ADR 0019)", () => {
   const user = (unit: string) => UNITS[unit]?.match(/^User=(.+)$/m)?.[1]
   for (const unit of ["hermes", "hermes-ui", "paseo", "chrome", "kasmvnc"])
     expect(user(`agentbox-${unit}.service`), unit).toBe("agentbox-agent")

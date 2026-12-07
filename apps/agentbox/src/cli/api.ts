@@ -9,7 +9,7 @@ export type ApiClient = ContractRouterClient<Contract>
 
 /**
  * Client for the local API: the CLI token for root and the agentbox user, else the agents' scoped
- * token (the agent user, ADR 0018).
+ * token (the agent user, ADR 0019).
  */
 export function apiClient(config: Config): ApiClient {
   const p = paths(config)

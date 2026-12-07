@@ -65,7 +65,7 @@ jobs:
           test "$(curl -sk -o /dev/null -w '%{http_code}' "https://$IP:8443/setup/")" = 404
           test "$(curl -sk -b jar -o /dev/null -w '%{http_code}' "https://$IP:8443/hermes/")" = 200
           curl -sk -b jar "https://$IP:8443/api/rpc/system/services" | jq .
-      - name: Agent isolation (ADR 0018)
+      - name: Agent isolation (ADR 0019)
         run: sudo bash agentbox/e2e/vm/isolation.sh
       - name: Idempotent re-run
         run: sudo agentbox up | tee up2.log && grep -q noop up2.log

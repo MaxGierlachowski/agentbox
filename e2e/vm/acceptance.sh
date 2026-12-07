@@ -64,7 +64,7 @@ st_health() {
 
 st_isolation() {
   stage isolation
-  remote 'sudo bash -s' <"$(dirname "$0")/isolation.sh" || fail "agent isolation (ADR 0018)"
+  remote 'sudo bash -s' <"$(dirname "$0")/isolation.sh" || fail "agent isolation (ADR 0019)"
 }
 
 st_claim() {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Agent isolation on an installed box (ADR 0018), run as root: the agent user cannot read agentbox's
+# Agent isolation on an installed box (ADR 0019), run as root: the agent user cannot read agentbox's
 # config, database, secret store or CLI token, cannot reach the cloud metadata service, and reaches
 # `agentbox api` only with its scoped token. Used by .github/workflows/e2e-install.yml and
 # e2e/vm/acceptance.sh (`ssh box sudo bash -s < e2e/vm/isolation.sh`).

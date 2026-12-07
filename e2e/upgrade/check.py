@@ -122,7 +122,7 @@ try:
 except Exception as e:  # noqa: BLE001
     fail(f"notify: {e}")
 
-# 6. Ownership moved to the agent user (ADR 0018): its home and Hermes UI data, nothing left behind.
+# 6. Ownership moved to the agent user (ADR 0019): its home and Hermes UI data, nothing left behind.
 import pwd
 agent = pwd.getpwnam("agentbox-agent").pw_uid
 stray = [p for top in ("/home/agentbox", UI) for root, dirs, files in os.walk(top)

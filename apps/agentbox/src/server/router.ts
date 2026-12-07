@@ -12,7 +12,7 @@ const os = implement(contract).$context<RpcContext>()
 
 const authed = os.middleware(({ context, path, next }) => {
   if (!context.identity) throw new ORPCError("UNAUTHORIZED")
-  // The agents' token reaches only AGENT_PROCEDURES (ADR 0018).
+  // The agents' token reaches only AGENT_PROCEDURES (ADR 0019).
   if (context.identity.via === "agent" && !AGENT_PROCEDURES.has(path.join(".")))
     throw new ORPCError("FORBIDDEN", { message: "Not available to agents; ask the owner." })
   return next({ context: { identity: context.identity } })

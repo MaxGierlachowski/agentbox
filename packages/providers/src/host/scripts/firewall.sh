@@ -4,7 +4,7 @@
 #   listener trusts X-Iroh-Remote-Id. It binds 127.0.0.1 only, so the rule is IPv4 (::1 can't reach it).
 # - KasmVNC's UDP transport must not face the network.
 # - Agents (uid agentbox-agent) must not reach the cloud metadata service: it hands out instance
-#   credentials and user data (ADR 0018).
+#   credentials and user data (ADR 0019).
 # Rules are inserted at the top of the chain (-I) so earlier ACCEPTs (ufw's loopback rules) can't
 # pre-empt them; -C keeps reruns from duplicating them. Any failure exits non-zero.
 # `firewall.sh remove` deletes the rules again (`agentbox uninstall`, before the users go).

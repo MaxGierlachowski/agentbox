@@ -44,7 +44,7 @@ const RunSummary = z.object({
 })
 
 /**
- * What agents may call with their token (`agentbox api` as the agent user, ADR 0018): setting up
+ * What agents may call with their token (`agentbox api` as the agent user, ADR 0019): setting up
  * the toolkit, repos, profiles and the SOUL, never the owner's account, devices, AI keys or OTPs.
  * The agentbox-* skills may only use these (scripts/catalog-validate.ts).
  */

@@ -335,7 +335,7 @@ async function configure(ctx: Ctx, listen: "auto" | "lan" | "local"): Promise<Ne
           owner: "root",
           group: "agentbox",
         })) || changed
-      // Hermes UI runs as the agent user: it gets a secret of its own, never agentbox's (ADR 0018).
+      // Hermes UI runs as the agent user: it gets a secret of its own, never agentbox's (ADR 0019).
       const uiSecret = await persistentSecret(`${ETC}/secrets/hermes-ui-proxy`)
       const caddyEnv = `AGENTBOX_PROXY_SECRET=${proxySecret}\nAGENTBOX_HERMES_UI_SECRET=${uiSecret}\n`
       let edgeChanged = await writeIfChanged(`${ETC}/env/caddy.env`, caddyEnv, { mode: 0o600 })
@@ -946,7 +946,7 @@ async function finish(ctx: Ctx, net: Net, cloud: boolean) {
 
 /**
  * The config server may run the fixed `agentbox host apply` actions as root, and anything as the
- * agent user, whose home it manages (ADR 0018). Those calls are not logged and open no PAM session
+ * agent user, whose home it manages (ADR 0019). Those calls are not logged and open no PAM session
  * (status polls would flood the journal); the agent user itself gets no sudo at all.
  */
 export const SUDOERS = `# agentbox (written by \`agentbox up\`)

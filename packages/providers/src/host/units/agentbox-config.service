@@ -9,7 +9,7 @@ Type=simple
 User=agentbox
 Group=agentbox
 # The agents' home (/home/agentbox) belongs to agentbox-agent: the server works there through
-# `sudo -u agentbox-agent` (ADR 0018).
+# `sudo -u agentbox-agent` (ADR 0019).
 WorkingDirectory=/var/lib/agentbox
 Environment=HOME=/var/lib/agentbox
 Environment=PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin

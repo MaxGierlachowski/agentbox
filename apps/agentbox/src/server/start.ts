@@ -40,7 +40,7 @@ const RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 
 export async function startServer(config: Config, webRoot: string | null) {
   const p = paths(config)
-  // Everything in the agents' home is done as the agent user (ADR 0018).
+  // Everything in the agents' home is done as the agent user (ADR 0019).
   runAgentsAs(config.agentUser)
   await mkdir(dirname(p.db), { recursive: true, mode: 0o750 })
   await mkdir(config.runtimeDir, { recursive: true, mode: 0o750 })

@@ -5,7 +5,7 @@ import { writeFileAtomic } from "@workspace/infra/fs"
 import { childEnv, type ExecOptions, exec, execOk } from "./exec"
 
 /**
- * The uid agents run as (ADR 0018): Hermes, Paseo and its coding agents, Hermes UI and the shared
+ * The uid agents run as (ADR 0019): Hermes, Paseo and its coding agents, Hermes UI and the shared
  * browser. It owns the agent home (HERMES_HOME, PASEO_HOME, repos, CLI and Claude credentials) and
  * cannot read the config server's files (/etc/agentbox, /var/lib/agentbox/{state,secrets}, the CLI token).
  */

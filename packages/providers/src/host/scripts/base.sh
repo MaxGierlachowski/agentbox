@@ -14,7 +14,7 @@ if [ "${#missing[@]}" -gt 0 ]; then
   apt-get -o DPkg::Lock::Timeout=600 update -qq
   apt-get -o DPkg::Lock::Timeout=600 install -y -qq --no-install-recommends "${missing[@]}" >/dev/null
 fi
-# Users (ADR 0018):
+# Users (ADR 0019):
 #   agentbox        config server: database, secret store, CLI token (home /var/lib/agentbox)
 #   agentbox-agent  Hermes, Paseo and its agents, Hermes UI, the browser: owns /home/agentbox; not in
 #                   the agentbox group, so /etc/agentbox and the server's data are out of its reach

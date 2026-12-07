@@ -112,7 +112,7 @@ bundle installed.
 `skills/agentbox-*/SKILL.md` follow the [agentskills](https://agentskills.io/specification)
 format: YAML frontmatter with `name` (= folder name) and `description` (what it does and when to
 use it), then the instructions. They change the box only through
-`agentbox api <procedure> --json '<input>'`. Agents call it with their own scoped token (ADR 0018),
+`agentbox api <procedure> --json '<input>'`. Agents call it with their own scoped token (ADR 0019),
 so the validator rejects procedures the API does not have and those agents may not call
 (`AGENT_PROCEDURES` in `packages/contract/src/contract.ts`: no devices, owner account, AI keys or
 OTPs). Every skill folder needs a matching item in `items/skills-agentbox.yaml`.
