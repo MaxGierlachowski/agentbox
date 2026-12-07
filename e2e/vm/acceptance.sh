@@ -62,6 +62,11 @@ st_health() {
   curl -s -m 3 "http://$HOST:9333/json/version" >/dev/null && fail "CDP reachable from outside" || ok "CDP not reachable from outside"
 }
 
+st_isolation() {
+  stage isolation
+  remote 'sudo bash -s' <"$(dirname "$0")/isolation.sh" || fail "agent isolation (ADR 0018)"
+}
+
 st_claim() {
   stage claim
   OTP="$(cat "$WORK/otp" 2>/dev/null || true)"
@@ -126,6 +131,6 @@ st_reboot() {
 }
 
 STAGES=("$@")
-[ "${#STAGES[@]}" -gt 0 ] || STAGES=(install health claim browser idempotent iroh reboot)
+[ "${#STAGES[@]}" -gt 0 ] || STAGES=(install health isolation claim browser idempotent iroh reboot)
 for s in "${STAGES[@]}"; do "st_$s"; done
 printf '\n\033[32mACCEPTANCE PASSED\033[0m (%s)\n' "${STAGES[*]}"
