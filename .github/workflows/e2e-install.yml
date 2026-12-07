@@ -1,7 +1,8 @@
 # Installs agentbox end to end on a fresh GitHub-hosted Ubuntu 24.04 x64 VM (real systemd):
 # install.sh (signature checked against a throwaway release key) → agentbox up → health of every service → claim → agent isolation → idempotent re-run
 # → doctor → uninstall (data kept) → reinstall → uninstall --purge.
-# The `cloud` job boots a pre-claimed hosted box the same way (ADR 0016), isolation included.
+# The `cloud` job boots a pre-claimed hosted box the same way (ADR 0016), isolation included; the
+# `update` job updates one to a next release and rolls back a broken one (ADR 0021).
 # Companions are installed from their pinned releases (what ships).
 name: E2E install (x64)
 
@@ -214,6 +215,104 @@ jobs:
           if sudo agentbox otp; then echo "otp must refuse on a cloud box"; exit 1; fi
           sudo agentbox reset-owner | grep -q "/reset/"
           sudo agentbox doctor
+      - name: Logs on failure
+        if: failure()
+        run: |
+          sudo journalctl -u 'agentbox-*' --no-pager -n 300
+          cat cloud/serve.log || true
+
+  # Self-update (ADR 0021) on a hosted box: three signed local releases of this commit, the current
+  # version, a "next" one and a broken one whose config server never starts. `agentbox update`
+  # moves to next (latest), the reporter sends the new version, the broken one rolls back.
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: agentbox }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version-file: agentbox/package.json }
+      - name: Build three signed releases (current, next, broken)
+        working-directory: agentbox
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          bun install --frozen-lockfile
+          bun scripts/release-key.ts --out "$RUNNER_TEMP/release-key"
+          export MINISIGN_SECRET_KEY="$(cat "$RUNNER_TEMP/release-key/minisign.key")"
+          echo "AGENTBOX_TEST_RELEASE_KEY=$(sed -n 2p "$RUNNER_TEMP/release-key/minisign.pub")" >> "$GITHUB_ENV"
+          V=$(jq -r .version apps/agentbox/package.json)
+          echo "V=$V" >> "$GITHUB_ENV"
+          UNIT=packages/providers/src/host/units/agentbox-config.service
+          cp apps/agentbox/package.json "$RUNNER_TEMP/package.json"
+          cp "$UNIT" "$RUNNER_TEMP/config.service"
+          build() { # build <version> [--skip-web]
+            jq --arg v "$1" '.version = $v' "$RUNNER_TEMP/package.json" > apps/agentbox/package.json
+            bun scripts/release.ts --targets linux-x64 ${2:-}
+            mkdir -p "$RUNNER_TEMP/rel/v$1" && cp apps/agentbox/dist/release/* "$RUNNER_TEMP/rel/v$1/"
+          }
+          build "$V"
+          build "$V.1" --skip-web
+          sed -i 's|^ExecStart=/usr/local/bin/agentbox serve$|ExecStart=/bin/false|' "$UNIT"
+          build "$V.2" --skip-web
+          cp "$RUNNER_TEMP/package.json" apps/agentbox/package.json
+          cp "$RUNNER_TEMP/config.service" "$UNIT"
+      - name: Stage the releases like GitHub Releases (latest = next)
+        run: |
+          sudo mkdir -p /srv/rel
+          sudo cp -r "$RUNNER_TEMP"/rel/* /srv/rel/
+          sudo cp -r /srv/rel/v$V.1 /srv/rel/latest
+          # A validly signed release served under another version must be refused.
+          sudo cp -r /srv/rel/v$V.2 /srv/rel/v$V.3
+          echo "U=sudo AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_TEST_RELEASE_KEY=$AGENTBOX_TEST_RELEASE_KEY agentbox update" >> "$GITHUB_ENV"
+      - name: Hosted box on the current release
+        run: |
+          mkdir cloud
+          bun agentbox/e2e/vm/cloud-fixture.ts init "$PWD/cloud"
+          sudo install -D -m 0644 cloud/cloud.toml /etc/agentbox/cloud.toml
+          sudo install -D -m 0600 cloud/claim.jwt /run/agentbox/claim.jwt
+          sudo install -D -m 0600 cloud/callback.token /run/agentbox/callback.token
+          nohup bun agentbox/e2e/vm/cloud-fixture.ts serve "$PWD/cloud" > cloud/serve.log 2>&1 &
+          curl -fsSL file:///srv/rel/v$V/install.sh | sudo AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_VERSION=$V \
+            AGENTBOX_TEST_RELEASE_KEY="$AGENTBOX_TEST_RELEASE_KEY" AGENTBOX_UP=0 sh
+          sudo agentbox up --claim-token /run/agentbox/claim.jwt --trusted-device "$(cat cloud/edge.id)" | tee up.log
+          grep -q "Agentbox is running (9/9 services healthy)" up.log
+          test "$(systemctl is-enabled agentbox-update.timer)" = enabled
+      - name: Update to the latest release
+        run: |
+          $U --check | tee check.log && grep -q "$V.1 is available" check.log
+          $U | tee update.log
+          grep -q "Updated $V → $V.1" update.log
+          test "$(agentbox --version)" = "$V.1"
+          test "$(readlink /opt/agentbox/current)" = "/opt/agentbox/releases/$V.1"
+          test "$(sudo readlink /proc/$(systemctl show -p MainPID --value agentbox-config)/exe)" = "/opt/agentbox/releases/$V.1/agentbox"
+          test "$(curl -s http://127.0.0.1:7777/api/setup/status | jq -r .claimed)" = true
+          sudo jq -e '.outcome == "updated"' /var/lib/agentbox/update/last.json
+          $U > again.log && grep -q "is up to date" again.log
+          for i in $(seq 30); do
+            jq -e -s --arg v "$V.1" 'any(.[]; .version == $v and .healthy)' cloud/reports.jsonl >/dev/null 2>&1 && break
+            sleep 5
+          done
+          jq -e -s --arg v "$V.1" 'any(.[]; .version == $v and .healthy)' cloud/reports.jsonl
+      - name: A broken release rolls back
+        run: |
+          if $U --version $V.2 2>&1 | tee broken.log; then echo "the broken release was kept"; exit 1; fi
+          grep -q "rolled back to $V.1" broken.log
+          test "$(agentbox --version)" = "$V.1"
+          test "$(sudo readlink /proc/$(systemctl show -p MainPID --value agentbox-config)/exe)" = "/opt/agentbox/releases/$V.1/agentbox"
+          systemctl is-active agentbox-{config,caddy,iroh,hermes,hermes-ui,paseo,kasmvnc,chrome,firewall}
+          test "$(curl -s http://127.0.0.1:7777/api/setup/status | jq -r .claimed)" = true
+          sudo jq -e '.outcome == "rolled-back"' /var/lib/agentbox/update/last.json
+          sudo agentbox doctor
+      - name: A replayed signature is refused, nothing changes
+        run: |
+          if $U --version $V.3 2>&1 | tee replay.log; then exit 1; fi
+          grep -q "signed for $V.2" replay.log
+          test "$(agentbox --version)" = "$V.1"
+          sudo agentbox update --auto off
+          test "$(systemctl is-enabled agentbox-update.timer || true)" = disabled
       - name: Logs on failure
         if: failure()
         run: |

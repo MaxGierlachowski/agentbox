@@ -26,6 +26,8 @@ import irohReloadPath from "./host/units/agentbox-iroh-reload.path" with { type:
 import irohReloadUnit from "./host/units/agentbox-iroh-reload.service" with { type: "text" }
 import kasmvncUnit from "./host/units/agentbox-kasmvnc.service" with { type: "text" }
 import paseoUnit from "./host/units/agentbox-paseo.service" with { type: "text" }
+import updateUnit from "./host/units/agentbox-update.service" with { type: "text" }
+import updateTimer from "./host/units/agentbox-update.timer" with { type: "text" }
 
 export * from "./host/components"
 
@@ -65,6 +67,15 @@ export const UNITS: Record<string, string> = {
   "agentbox-hermes-ui.service": hermesUiUnit,
   "agentbox-kasmvnc.service": kasmvncUnit,
   "agentbox-chrome.service": chromeUnit,
+  "agentbox-update.service": updateUnit,
+  "agentbox-update.timer": updateTimer,
 }
+
+/** Units `agentbox up` writes but does not enable: triggered ones, and the opt-in update timer. */
+export const UNITS_NOT_ENABLED = [
+  "agentbox-iroh-reload.service",
+  "agentbox-update.service",
+  "agentbox-update.timer",
+]
 
 export const CADDYFILE = caddyfile

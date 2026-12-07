@@ -36,6 +36,11 @@ Changes since rc.5:
   `SHA256SUMS.minisig`; the installer checks this minisign signature (with openssl, nothing extra to
   install) before it trusts any checksum, and refuses a release signed for another version. Check one
   by hand with `minisign -Vm SHA256SUMS -P <key>`.
+- **`agentbox update` (#16, ADR 0021):** installs the newest signed release (or `--version X`)
+  with the new version's own `agentbox up`, then checks that every service runs the new version. If
+  not within three minutes, it puts the previous binary and a copy of the database back and runs
+  `up` again. `agentbox update --auto on` does this every night (on by default for hosted boxes);
+  `--check` only looks. Updates need a signed release, so they start with the first one.
 - **For contributors:** `bun run verify` checks everything that needs no VM (docs/agent-verify.md);
   `infra/` holds the OpenTofu code for the hosted offer (docs/plan/cloud.md).
 

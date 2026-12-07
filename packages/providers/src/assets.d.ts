@@ -22,3 +22,7 @@ declare module "*.path" {
   const text: string
   export default text
 }
+declare module "*.timer" {
+  const text: string
+  export default text
+}

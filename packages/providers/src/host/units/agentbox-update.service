@@ -1,0 +1,11 @@
+[Unit]
+Description=agentbox: update to the latest release (signed, health-gated, rolled back on failure)
+Documentation=https://github.com/MaxGierlachowski/agentbox/blob/main/docs/adr/0021-self-update.md
+After=network-online.target
+Wants=network-online.target
+# Not part of agentbox.target: the `agentbox up` it runs restarts that target's units.
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/agentbox update
+TimeoutStartSec=90min

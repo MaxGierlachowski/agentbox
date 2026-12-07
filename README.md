@@ -42,6 +42,8 @@ Decisions: [docs/adr/](docs/adr/).
 sudo agentbox up            # install or repair (idempotent)
 sudo agentbox otp           # new one-time code to claim the box
 sudo agentbox reset-owner   # forgot the password
+sudo agentbox update        # newest signed release; rolls back by itself if the box is not healthy
+sudo agentbox update --auto on   # the same every night (on by default for hosted boxes)
 agentbox doctor             # health of every service and the network exposure
 agentbox connect <id>       # on your laptop: the box on http://localhost:8080 over iroh
 ```

@@ -2,17 +2,28 @@ import { describe, expect, test } from "bun:test"
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { CADDYFILE, COMPONENTS, HELPERS, SCRIPTS, UNITS } from "../index"
+import { CADDYFILE, COMPONENTS, HELPERS, SCRIPTS, UNITS, UNITS_NOT_ENABLED } from "../index"
 
 test("every service unit belongs to agentbox.target and runs as a dedicated user", () => {
   for (const [name, text] of Object.entries(UNITS)) {
     if (name === "agentbox.target" || name.endsWith(".path")) continue
-    if (name === "agentbox-iroh-reload.service") continue
+    if (name === "agentbox-iroh-reload.service" || name.startsWith("agentbox-update.")) continue
     expect(text, name).toContain("PartOf=agentbox.target")
     expect(text, name).toContain("WantedBy=agentbox.target")
     if (name !== "agentbox-firewall.service")
       expect(text, name).toMatch(/^User=agentbox(-edge|-agent)?$/m)
   }
+})
+
+test("the update runs as root outside agentbox.target and is not enabled by default", () => {
+  const unit = UNITS["agentbox-update.service"] as string
+  expect(unit).not.toContain("PartOf=")
+  expect(unit).toContain("ExecStart=/usr/local/bin/agentbox update\n")
+  expect(unit).not.toMatch(/^User=/m)
+  expect(UNITS["agentbox-update.timer"]).toContain("WantedBy=timers.target")
+  expect(UNITS_NOT_ENABLED).toEqual(
+    expect.arrayContaining(["agentbox-update.service", "agentbox-update.timer"]),
+  )
 })
 
 test("agents run as agentbox-agent; only the config server is agentbox (ADR 0019)", () => {

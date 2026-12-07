@@ -286,3 +286,26 @@ sudo agentbox uninstall --purge    # also deletes that data (owner account, Herm
 Add `--yes` to skip the question. apt packages (KasmVNC, Chrome, gh, glab, base tools) stay. A
 reinstall with the one-liner over kept data picks it up again: same owner, same Hermes home, no new
 claim.
+
+## 15. Update with rollback (rc.6)
+
+`agentbox update` needs a signed release (ADR 0020), so it works from the first signed release on.
+On a box installed from it:
+
+```sh
+sudo agentbox update --check        # "<version> is available (signature ok)" or "… is up to date"
+sudo agentbox update                # newest stable release; or --version 0.1.0-rc.7 for a candidate
+cat /var/lib/agentbox/update/last.json
+```
+
+Expected: `<new>: signature and sha256 ok`, the `agentbox up` lines of the new version, then
+`✔ Updated <old> → <new>`; `agentbox --version` shows the new one and `agentbox doctor` is all ✔.
+If the new version does not come up healthy within three minutes, the output ends with
+`rolled back to <old>`: the previous binary and the database copy are back and `agentbox doctor`
+is all ✔ again. Nightly updates: `sudo agentbox update --auto on` (`systemctl list-timers
+agentbox-update.timer`), `--auto off` to stop them; hosted boxes have them on.
+
+Without a signed release at hand, the `update` job of `.github/workflows/e2e-install.yml` shows how
+to build three local releases signed with a throwaway key (current, next, broken) and point the box
+at them: `sudo AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_TEST_RELEASE_KEY=<public key> agentbox
+update` (the test key works only with a `file://` base URL).

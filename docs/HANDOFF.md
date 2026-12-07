@@ -131,6 +131,8 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
 - #5 release signatures (ADR 0020): the workflow signs `SHA256SUMS` (minisign format, no tool needed),
   `install.sh` verifies with openssl. Owner step: `bun scripts/release-key.ts --write`, secret
   `MINISIGN_SECRET_KEY`; tag builds fail without it.
+- #16 `agentbox update` (ADR 0021): signed, health-gated, rolls back binary and database; nightly
+  timer on hosted boxes, `--auto on` for self-hosters. e2e: `update` job in `e2e-install.yml`.
 - Companion follow-ups: hermes-ui's server pins `@getpaseo/client` 0.15.0 (daemon mode only; the box
   uses paseo-mcp), three stale hermes-ui branches, Paseo 0.20 exists but paseo-mcp and
   paseo-multi-account require `<0.20.0`.

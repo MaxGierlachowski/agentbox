@@ -2,7 +2,15 @@ import { existsSync, readFileSync, realpathSync } from "node:fs"
 import { copyFile, mkdir, mkdtemp, readlink, rm, symlink, writeFile } from "node:fs/promises"
 import { hostname, tmpdir } from "node:os"
 import { join } from "node:path"
-import { type Artifact, CADDYFILE, COMPONENTS, HELPERS, SCRIPTS, UNITS } from "@workspace/providers"
+import {
+  type Artifact,
+  CADDYFILE,
+  COMPONENTS,
+  HELPERS,
+  SCRIPTS,
+  UNITS,
+  UNITS_NOT_ENABLED,
+} from "@workspace/providers"
 import pc from "picocolors"
 import pkg from "../../package.json" with { type: "json" }
 import { AGENT_USER } from "../agent"
@@ -168,7 +176,7 @@ export async function up(opts: UpOptions) {
   console.log(`\n${pc.bold("agentbox up")} ${pkg.version} · ${os.pretty} · ${arch}\n`)
   try {
     if (!opts.skipInstall) await install(ctx)
-    const net = await configure(ctx, cloud ? "local" : opts.listen)
+    const net = await configure(ctx, cloud ? "local" : opts.listen, cloud)
     await start(ctx)
     if (opts.trustedDevice) await cloudClaim(ctx, opts.trustedDevice)
     await finish(ctx, net, cloud)
@@ -310,7 +318,7 @@ interface Net {
   fingerprint: string | null
 }
 
-async function configure(ctx: Ctx, listen: "auto" | "lan" | "local"): Promise<Net> {
+async function configure(ctx: Ctx, listen: "auto" | "lan" | "local", cloud: boolean): Promise<Net> {
   const net = await networkFacts()
   const mode: Net["mode"] =
     listen === "auto" ? (net.hasPublic || !net.primary ? "local" : "lan") : listen
@@ -428,10 +436,11 @@ async function configure(ctx: Ctx, listen: "auto" | "lan" | "local"): Promise<Ne
     }
     if (changed) await systemctl("daemon-reload")
     const units = Object.keys(UNITS).filter(
-      (u) =>
-        u !== "agentbox-iroh-reload.service" && (hermesUi || u !== "agentbox-hermes-ui.service"),
+      (u) => !UNITS_NOT_ENABLED.includes(u) && (hermesUi || u !== "agentbox-hermes-ui.service"),
     )
     await systemctl("enable", "--quiet", ...units)
+    // Hosted boxes update themselves daily (ADR 0021); self-hosted ones opt in.
+    if (cloud) await systemctl("enable", "--now", "--quiet", "agentbox-update.timer")
     await saveState(ctx.state)
     return changed ? "changed" : "noop"
   })
