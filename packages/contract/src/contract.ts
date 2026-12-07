@@ -12,11 +12,13 @@ import {
   Device,
   GitHost,
   GitIdentity,
+  GuideState,
   Identity,
   LocalRepo,
   LoginFlow,
   OnboardingPatch,
   OnboardingState,
+  OnboardingStep,
   PairingWindow,
   Profile,
   ProfileDraft,
@@ -75,6 +77,27 @@ export const contract = {
     save: oc.input(OnboardingPatch).output(OnboardingState),
     /** Marks onboarding finished; returns where to send the user (Hermes UI with composer prefilled). */
     complete: oc.output(z.object({ redirect: z.string() })),
+  },
+  /**
+   * The setup guide: a chat with Hermes (its API server on loopback) that walks the owner through
+   * onboarding after Connect AI. Hermes calls `guide.show` to open a step screen in the chat.
+   */
+  guide: {
+    get: get().output(GuideState),
+    /** Says hello and starts the conversation; does nothing once it has started. */
+    start: oc.output(GuideState),
+    /** A message from the owner, or with `note` a result from a step screen. Queued while busy. */
+    send: oc
+      .input(z.object({ text: z.string().min(1).max(8000), note: z.boolean().default(false) }))
+      .output(GuideState),
+    show: oc.input(z.object({ step: OnboardingStep })).output(Ok),
+    /** Marks a step screen in the chat as done and tells the guide what happened (`note`). */
+    close: oc
+      .input(z.object({ id: z.string(), note: z.string().min(1).max(2000) }))
+      .output(GuideState),
+    approve: oc.input(z.object({ id: z.string(), choice: z.string() })).output(GuideState),
+    /** Starts over with a new conversation. */
+    reset: oc.output(GuideState),
   },
   ai: {
     status: get().output(AiStatus),

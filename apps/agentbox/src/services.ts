@@ -7,6 +7,7 @@ import type { DeviceService } from "./devices/service"
 import type { FlowRegistry } from "./flows/flows"
 import type { CliService } from "./git/clis"
 import type { GitService } from "./git/git"
+import type { GuideService } from "./guide/service"
 import type { OnboardingService } from "./onboarding/service"
 import type { ProfileService } from "./profiles/service"
 import type { RunService } from "./runs/service"
@@ -19,6 +20,7 @@ export interface Services {
   auth: Auth
   system: SystemService
   onboarding: OnboardingService
+  guide: GuideService
   ai: AiService
   flows: FlowRegistry
   catalog: CatalogService

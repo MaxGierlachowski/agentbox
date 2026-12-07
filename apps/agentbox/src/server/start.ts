@@ -13,6 +13,7 @@ import { FlowRegistry } from "../flows/flows"
 import { writeFileAtomic } from "../fs"
 import { CliService } from "../git/clis"
 import { GitService } from "../git/git"
+import { GuideService } from "../guide/service"
 import { HermesFiles } from "../hermes/config"
 import { Hermes } from "../hermes/hermes"
 import { boxWiring, wireProfile } from "../hermes/profiles"
@@ -163,6 +164,11 @@ export async function startServer(config: Config, webRoot: string | null) {
     devices,
     clis,
     onboarding,
+    guide: new GuideService({
+      kv,
+      apiKey: () => files.env("API_SERVER_KEY"),
+      redact: (text) => runs.redactText(text),
+    }),
     catalog,
     toolkit,
     soul,

@@ -66,7 +66,8 @@ if (RESUME) {
     await expect(link).toBeVisible({ timeout: 30_000 })
     expect(await link.getAttribute("href")).toMatch(/^https:\/\/claude\.ai\/oauth\/authorize\?/)
     await shot("connect-ai-claude-link")
-    await next(page).click()
+    // Without a real model the chat guide can't run: skipping AI continues with the forms.
+    await page.getByRole("button", { name: "Skip this step" }).click()
   })
 
   await step("who are you", async () => {

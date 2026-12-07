@@ -300,7 +300,8 @@ export class RunService {
     return event
   }
 
-  private redactText(text: string) {
+  /** Replaces every known secret in text with ***. */
+  redactText(text: string) {
     for (const needle of this.needles) text = text.replaceAll(needle, "***")
     return text
   }

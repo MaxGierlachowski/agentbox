@@ -75,6 +75,17 @@ export function createRouter(s: Services) {
         }),
       ),
     },
+    guide: {
+      get: a.guide.get.handler(() => s.guide.get()),
+      start: a.guide.start.handler(() => guard(() => s.guide.start())),
+      send: a.guide.send.handler(({ input }) => guard(() => s.guide.send(input.text, input.note))),
+      show: a.guide.show.handler(({ input }) => guard(() => s.guide.show(input.step))),
+      close: a.guide.close.handler(({ input }) => guard(() => s.guide.close(input.id, input.note))),
+      approve: a.guide.approve.handler(({ input }) =>
+        guard(() => s.guide.approve(input.id, input.choice)),
+      ),
+      reset: a.guide.reset.handler(() => guard(() => s.guide.reset())),
+    },
     ai: {
       status: a.ai.status.handler(() => guard(() => s.ai.status())),
       accountLoginStart: a.ai.accountLoginStart.handler(({ input }) =>

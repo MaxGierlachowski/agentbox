@@ -7,10 +7,10 @@ import { toast } from "@workspace/ui/components/sonner"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { ConfirmDialog } from "@workspace/ui/composites/confirm-dialog"
 import { StepRail } from "@workspace/ui/composites/step-rail"
-import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react"
+import { ArrowLeftIcon, ArrowRightIcon, ListChecksIcon, MessageCircleIcon } from "lucide-react"
 import Link from "next/link"
 import { parseAsStringLiteral, useQueryState } from "nuqs"
-import { type ComponentType, useState } from "react"
+import { useState } from "react"
 import { Brand } from "@/components/brand"
 import { FullPageSpinner } from "@/components/gate"
 import { go } from "@/lib/api"
@@ -18,28 +18,9 @@ import { errorMessage } from "@/lib/errors"
 import { nextStep, prevStep, STEPS, withItem, without } from "@/lib/onboarding"
 import { orpc } from "@/lib/orpc"
 import { type WizardApi, WizardContext } from "./context"
-import { AccountsStep } from "./steps/accounts"
-import { AgentsStep } from "./steps/agents"
-import { AiStep } from "./steps/ai"
-import { ApplyStep } from "./steps/apply"
-import { BrowserStep } from "./steps/browser"
-import { ReposStep } from "./steps/repos"
-import { RoleStep } from "./steps/role"
-import { SoulStep } from "./steps/soul"
-import { ToolkitStep } from "./steps/toolkit"
+import { Guide } from "./guide"
+import { screens } from "./screens"
 import { items, usePendingToolkit } from "./use-pending-toolkit"
-
-const screens: Record<OnboardingStep, ComponentType> = {
-  ai: AiStep,
-  role: RoleStep,
-  toolkit: ToolkitStep,
-  soul: SoulStep,
-  accounts: AccountsStep,
-  repos: ReposStep,
-  agents: AgentsStep,
-  browser: BrowserStep,
-  apply: ApplyStep,
-}
 
 export function Wizard() {
   const queryClient = useQueryClient()
@@ -67,6 +48,9 @@ export function Wizard() {
   // A reload without ?step= resumes where the server says the user left off.
   const step: OnboardingStep = param ?? state.step
   const rerun = state.finishedAt !== null
+  // Guided setup: Connect AI as a form, then a chat with Hermes; ?step= still opens any form.
+  const guided = state.mode === "guide"
+  const chat = guided && param === null && state.completed.includes("ai")
 
   const save = (patch: OnboardingPatch) => saveMutation.mutateAsync(patch)
 
@@ -74,6 +58,7 @@ export function Wizard() {
     try {
       await save({ ...patch, ...(target ? { step: target } : {}) })
       if (target) await setParam(target)
+      else if (param) await setParam(null)
     } catch (err) {
       toast.error("Could not save your progress", { description: errorMessage(err) })
       throw err
@@ -87,7 +72,7 @@ export function Wizard() {
     busy: saveMutation.isPending || leaving,
     save,
     advance: (patch = {}) =>
-      moveTo(nextStep(step), {
+      moveTo(guided && step === "ai" ? null : nextStep(step), {
         ...patch,
         completed: withItem(state.completed, step),
         skipped: without(state.skipped, step),
@@ -115,6 +100,15 @@ export function Wizard() {
   }
 
   const Screen = screens[step]
+  const switchMode = async () => {
+    if (chat) {
+      const next = await save({ mode: "steps" })
+      await setParam(next.step === "ai" ? "role" : next.step)
+    } else {
+      if (!guided) await save({ mode: "guide" })
+      await setParam(null)
+    }
+  }
   return (
     <WizardContext value={api}>
       <div className="flex min-h-svh flex-col">
@@ -122,6 +116,20 @@ export function Wizard() {
           <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
             <Brand subtitle={rerun ? "Settings · onboarding" : "Setup"} />
             <div className="ml-auto flex items-center gap-1">
+              {chat || state.completed.includes("ai") ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void switchMode()}
+                  disabled={saveMutation.isPending}
+                  data-testid="switch-mode"
+                >
+                  {chat ? <ListChecksIcon /> : <MessageCircleIcon />}
+                  <span className="hidden sm:inline">
+                    {chat ? "Step by step" : "Chat with Hermes"}
+                  </span>
+                </Button>
+              ) : null}
               {rerun ? (
                 <Button variant="ghost" size="sm" asChild>
                   <Link href="/settings/">
@@ -144,31 +152,37 @@ export function Wizard() {
             </div>
           </div>
         </header>
-        <div className="mx-auto grid w-full max-w-6xl flex-1 gap-6 px-4 pt-5 pb-28 lg:grid-cols-[15rem_1fr] lg:gap-12 lg:pt-10">
-          <aside className="hidden lg:block">
-            <div className="sticky top-24">
-              <StepRail
-                steps={STEPS}
-                current={step}
-                completed={state.completed}
-                skipped={state.skipped}
-                onSelect={(id) => api.goto(id as OnboardingStep)}
-              />
-            </div>
-          </aside>
-          <StepRail
-            className="lg:hidden"
-            variant="compact"
-            steps={STEPS}
-            current={step}
-            completed={state.completed}
-            skipped={state.skipped}
-            onSelect={(id) => api.goto(id as OnboardingStep)}
-          />
-          <main className="min-w-0" key={step}>
-            <Screen />
+        {chat ? (
+          <main className="flex flex-1 flex-col">
+            <Guide wizard={api} />
           </main>
-        </div>
+        ) : (
+          <div className="mx-auto grid w-full max-w-6xl flex-1 gap-6 px-4 pt-5 pb-28 lg:grid-cols-[15rem_1fr] lg:gap-12 lg:pt-10">
+            <aside className="hidden lg:block">
+              <div className="sticky top-24">
+                <StepRail
+                  steps={STEPS}
+                  current={step}
+                  completed={state.completed}
+                  skipped={state.skipped}
+                  onSelect={(id) => api.goto(id as OnboardingStep)}
+                />
+              </div>
+            </aside>
+            <StepRail
+              className="lg:hidden"
+              variant="compact"
+              steps={STEPS}
+              current={step}
+              completed={state.completed}
+              skipped={state.skipped}
+              onSelect={(id) => api.goto(id as OnboardingStep)}
+            />
+            <main className="min-w-0" key={step}>
+              <Screen />
+            </main>
+          </div>
+        )}
       </div>
       <ConfirmDialog
         open={confirmSkip}

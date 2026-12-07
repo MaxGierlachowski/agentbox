@@ -7,6 +7,11 @@ Changes since rc.5:
 - **Current companions on the box:** Paseo 0.19.1, Hermes v0.23.4 (its commit is checked at install),
   paseo-mcp 0.8.1, paseo-multi-account 1.1.1, hermes-paseo-bridge 0.3.3, hermes-ui 0.4.0. Before, the box
   shipped paseo-mcp 0.5.0-rc.1, the bridge 0.1.0 and Paseo 0.17.3.
+- **Setup with Hermes:** after you connect your AI, Hermes walks you through the rest in a chat. It asks
+  what you do, picks your toolkit and opens each setup screen (toolkit, accounts, repos, agents,
+  browser, install) right in the conversation. Passwords and keys still go only into those screens.
+  The step by step forms are one click away (ADR 0017). Hermes' API server now runs on loopback
+  (127.0.0.1:8642) for this.
 - **Every Hermes profile can delegate:** profiles you create in the onboarding get the Paseo connector
   and their own bridge, so agents they start report back to them. `agentbox up` adds both to existing
   profiles.

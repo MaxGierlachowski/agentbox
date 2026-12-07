@@ -113,6 +113,10 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
   paseo MCP server and their own bridge (`agentbox up` and on profile creation).
 - Security fixes from the audit (fail-closed firewall, rate limits on the real peer, multi-line secret
   redaction, fsync'd writes, interrupted runs marked failed) and onboarding fixes (#33, #14, error states).
+- Setup with Hermes (ADR 0017): after Connect AI, a chat in the config UI where Hermes leads through the
+  rest and opens the step screens inline (`apps/agentbox/src/guide/`, `apps/web/app/onboarding/guide.tsx`).
+  It talks to Hermes' API server on 127.0.0.1:8642. Untested with a real model so far: the mock scripts
+  Hermes; on a box, try it with a real Claude sign-in and tune `guide/prompt.md`.
 - `bun run verify`: one command for agents and CI (`docs/agent-verify.md`).
 - Cloud: plan (`docs/plan/cloud.md`), ADRs 0014 to 0016, `infra/` (OpenTofu: AWS control plane, Hetzner
   box firewall; `infra/check.sh` runs without any account).

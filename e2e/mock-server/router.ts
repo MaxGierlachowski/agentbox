@@ -8,8 +8,9 @@ import type {
   RunSummary,
   Selection,
 } from "@workspace/contract"
-import { contract } from "@workspace/contract"
+import { contract, ONBOARDING_STEPS } from "@workspace/contract"
 import { BASE, BUNDLES, bundleIds, byId, CATALOG } from "./catalog"
+import { guideClose, guideSend, guideStart, guideView } from "./guide"
 import type { MockState, RunEntry } from "./state"
 
 export interface MockContext {
@@ -366,6 +367,12 @@ export function createRouter(getState: () => MockState) {
       save: a.onboarding.save.handler(({ input }) => {
         const st = s()
         st.onboarding = { ...st.onboarding, ...input }
+        // Like the server: without an explicit step, follow progress.
+        const o = st.onboarding
+        if (!input.step)
+          o.step =
+            ONBOARDING_STEPS.find((x) => !o.completed.includes(x) && !o.skipped.includes(x)) ??
+            "apply"
         if (input.about !== undefined || input.roles) st.soulUser = ""
         return st.onboarding
       }),
@@ -375,6 +382,27 @@ export function createRouter(getState: () => MockState) {
         st.onboarding.applyRunId = null
         const task = st.onboarding.firstTask
         return { redirect: task ? `/hermes/?compose=${encodeURIComponent(task)}` : "/hermes/" }
+      }),
+    },
+    guide: {
+      get: a.guide.get.handler(() => guideView(s())),
+      start: a.guide.start.handler(() => guideStart(s())),
+      send: a.guide.send.handler(({ input }) => guideSend(s(), input.text, input.note)),
+      show: a.guide.show.handler(({ input }) => {
+        s().guide.items.push({ id: rid("g"), kind: "panel", step: input.step, done: false })
+        return { ok: true }
+      }),
+      close: a.guide.close.handler(({ input }) => {
+        try {
+          return guideClose(s(), input.id, input.note)
+        } catch (err) {
+          throw new ORPCError("BAD_REQUEST", { message: (err as Error).message })
+        }
+      }),
+      approve: a.guide.approve.handler(() => guideView(s())),
+      reset: a.guide.reset.handler(() => {
+        s().guide = { items: [], busy: false }
+        return guideView(s())
       }),
     },
     ai: {

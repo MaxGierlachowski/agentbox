@@ -19,7 +19,7 @@ async function shot(page: Page, name: string) {
 
 async function reset(
   page: Page,
-  preset: "fresh" | "claimed" | "onboarded",
+  preset: "fresh" | "claimed" | "connected" | "onboarded",
   options: { runLineDelayMs?: number } = {},
 ) {
   const res = await page.request.post(`${MOCK}/__mock/reset`, { data: { preset, ...options } })
@@ -77,6 +77,10 @@ test("claim, every onboarding step, hand-off to Hermes UI", async ({ page }) => 
   await expect(page.getByText(/Hermes answered/)).toBeVisible()
   await shot(page, "02-ai")
   await next(page).click()
+
+  // ---- With a working AI, Hermes takes over in a chat; the forms stay one click away.
+  await expect(page.getByTestId("guide-reply").first()).toContainText("Hi Ada!")
+  await page.getByTestId("switch-mode").click()
 
   // ---- 2. Who are you? (and resume after reload)
   await expect(heading(page, "Who are you?")).toBeVisible()
@@ -280,6 +284,44 @@ test("hand-off: install starts by itself, survives a reload, leaving early asks 
 
   // Everything installed: no question asked.
   await next(page).click()
+  await expect(page).toHaveURL(/\/hermes\//)
+})
+
+test("guided setup: Hermes chats and opens each step screen inside the chat", async ({ page }) => {
+  await reset(page, "connected")
+  await signIn(page)
+  await expect(page.getByTestId("guide-reply").first()).toContainText("Hi Ada!")
+  await page.getByTestId("guide-input").fill("I build web apps and review PRs.")
+  await page.keyboard.press("Enter")
+  await expect(page.getByText("I build web apps and review PRs.")).toBeVisible()
+
+  // Hermes picked a toolkit and opens the toolkit screen in the chat.
+  const toolkit = page.getByTestId("guide-panel-toolkit")
+  await expect(toolkit.getByRole("heading", { name: "Your toolkit" })).toBeVisible()
+  await expect(toolkit.getByRole("checkbox", { checked: true }).first()).toBeVisible()
+  await shot(page, "11-guide-toolkit")
+  await toolkit.getByTestId("continue").click()
+  await expect(page.getByText("Done: Your toolkit")).toBeVisible()
+  await expect(toolkit).toHaveCount(0)
+
+  // The chat survives a reload.
+  const accounts = page.getByTestId("guide-panel-accounts")
+  await expect(accounts.getByRole("heading", { name: "Connect accounts" })).toBeVisible()
+  await page.reload()
+  await expect(accounts.getByRole("heading", { name: "Connect accounts" })).toBeVisible()
+  await accounts.getByTestId("continue").click()
+
+  // Last screen: install, then hand-off to Hermes UI.
+  const apply = page.getByTestId("guide-panel-apply")
+  await expect(apply.getByTestId("run-log")).toHaveAttribute("data-status", "succeeded", {
+    timeout: 30_000,
+  })
+  await shot(page, "12-guide-apply")
+  const state = await (await page.request.get(`${MOCK}/__mock/state`)).json()
+  expect(state.onboarding.completed).toEqual(
+    expect.arrayContaining(["ai", "role", "toolkit", "accounts"]),
+  )
+  await apply.getByTestId("continue").click()
   await expect(page).toHaveURL(/\/hermes\//)
 })
 

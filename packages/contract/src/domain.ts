@@ -99,6 +99,8 @@ export const OnboardingState = z.object({
   suggestedSites: z.array(z.string()),
   /** Last toolkit install started from the hand-off step, so a reload reattaches to its log. */
   applyRunId: z.string().nullable(),
+  /** "guide": after Connect AI, a chat with Hermes leads through the rest; "steps": the forms. */
+  mode: z.enum(["guide", "steps"]),
   finishedAt: z.iso.datetime().nullable(),
 })
 export type OnboardingState = z.infer<typeof OnboardingState>
@@ -304,3 +306,37 @@ export const PairingWindow = z.object({
   connectCommand: z.string(),
 })
 export type PairingWindow = z.infer<typeof PairingWindow>
+
+// ---------------------------------------------------------------------------------------------
+// Setup guide: a chat with Hermes that leads through onboarding and shows step screens inline
+
+const GuideBase = z.object({ id: z.string() })
+export const GuideItem = z.discriminatedUnion("kind", [
+  GuideBase.extend({ kind: z.literal("user"), text: z.string() }),
+  GuideBase.extend({ kind: z.literal("assistant"), text: z.string() }),
+  /** Something the user did in a panel, passed on to the guide ("Toolkit installed"). */
+  GuideBase.extend({ kind: z.literal("note"), text: z.string() }),
+  GuideBase.extend({
+    kind: z.literal("tool"),
+    label: z.string(),
+    status: z.enum(["running", "done"]),
+  }),
+  /** A step screen the guide opened in the chat; `done` once the user finished or skipped it. */
+  GuideBase.extend({ kind: z.literal("panel"), step: OnboardingStep, done: z.boolean() }),
+  /** Hermes asks before a command it considers risky. */
+  GuideBase.extend({
+    kind: z.literal("approval"),
+    command: z.string(),
+    choices: z.array(z.string()),
+    answer: z.string().nullable(),
+  }),
+  GuideBase.extend({ kind: z.literal("error"), text: z.string() }),
+])
+export type GuideItem = z.infer<typeof GuideItem>
+
+export const GuideState = z.object({
+  items: z.array(GuideItem),
+  /** Hermes is working on a turn. */
+  busy: z.boolean(),
+})
+export type GuideState = z.infer<typeof GuideState>

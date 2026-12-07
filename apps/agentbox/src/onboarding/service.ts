@@ -34,6 +34,7 @@ export function defaultOnboarding(): OnboardingState {
     firstTaskAlternatives: [],
     suggestedSites: [],
     applyRunId: null,
+    mode: "guide",
     finishedAt: null,
   }
 }

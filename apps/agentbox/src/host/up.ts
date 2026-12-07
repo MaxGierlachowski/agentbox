@@ -34,6 +34,7 @@ const PASEO_HOME = `${SVC_HOME}/.paseo`
 const HERMES_HOME = `${SVC_HOME}/.hermes`
 const PASEO_MCP_PORT = 6790
 const BRIDGE_PORT = 8645
+const HERMES_API_PORT = 8642
 
 /** Standard Webhooks secret shared by paseo-mcp and the bridge (whsec_ + base64). */
 async function bridgeWebhookSecret() {
@@ -568,8 +569,19 @@ async function start(ctx: Ctx) {
 
   await step(ctx, "Hermes (config, MCP, bridge, skills)", async () => {
     let changed = false
-    if (paseoMcp) changed = (await configureHermes(ctx, bridge)) || changed
+    // Hermes reads config.yaml and .env at start: a change needs a restart on an existing box too.
+    if (paseoMcp && (await configureHermes(ctx, bridge))) {
+      ctx.state["unit.agentbox-hermes.service"] = "restart"
+      changed = true
+    }
     changed = (await restartIfChanged(ctx, "agentbox-hermes.service")) || changed
+    // Any answer means the API server listens (the setup guide chats through it).
+    if (paseoMcp)
+      await waitFor(
+        "Hermes API server",
+        httpOk(`http://127.0.0.1:${HERMES_API_PORT}/health`, true),
+        120_000,
+      )
     return changed ? "changed" : "noop"
   })
 
@@ -784,6 +796,18 @@ async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
       await files.setEnv(env)
       changed = true
     }
+  }
+  // Hermes' OpenAI compatible API server, loopback only: the setup guide in the config UI chats
+  // through it. The key also lives in this .env, which the config service reads (same user).
+  const api = {
+    API_SERVER_KEY: await persistentSecret(`${ETC}/secrets/hermes-api`),
+    API_SERVER_HOST: "127.0.0.1",
+    API_SERVER_PORT: String(HERMES_API_PORT),
+  }
+  const envNow = existsSync(files.envPath) ? readFileSync(files.envPath, "utf8") : ""
+  if (Object.entries(api).some(([k, v]) => !envNow.includes(`${k}=${quoteEnv(v)}`))) {
+    await files.setEnv(api)
+    changed = true
   }
   // Named profiles get the same paseo MCP server and their own bridge (zero-config, discovery).
   if (wiring)

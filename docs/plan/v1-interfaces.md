@@ -42,6 +42,7 @@ Source of truth: `packages/providers/src/host/components.ts` and `apps/agentbox/
 | 6901 | KasmVNC web client + websocket |
 | 9333 | Chrome CDP (never proxied) |
 | 8090 | iroh-gateway admin |
+| 8642 | Hermes API server (OpenAI compatible, `API_SERVER_KEY`; used by the setup guide) |
 | 8644 | Hermes webhook platform |
 
 ## Release artifacts (all GitHub, repo owner `MaxGierlachowski`)
