@@ -22,3 +22,18 @@ Needs Docker, asciinema 3, agg, ffmpeg, bun and Playwright's Chromium (`bunx pla
 | `record-browser.ts` | Playwright with `recordVideo` (1440×900, visible cursor, click ripples): claim → onboarding → install → Hermes UI → Devices; writes chapter, time-lapse and highlight marks |
 | `cards.ts` | German chapter cards, captions and the time-lapse badge as PNGs (HTML → screenshot) |
 | `stitch.ts` | ffmpeg: full cut with chapter cards, 60–90 s highlight cut with captions, stills |
+| `cursor.ts` | the visible cursor and click ripples (a touch dot on phones), shared by both recorders |
+
+## Journey video
+
+The way a hosted customer would go: account on the website, a new box, Connect AI, setup in the
+chat with Hermes, then phone and Mac. The website and cloud panel are a concept
+(`journey/concept.html`), the box UI is the real static export against the mock server, the Mac
+terminal is reenacted (`journey/terminal.html`) and Hermes UI runs in its demo mode. The video says
+so in its intro card and in a badge on every scene.
+
+```sh
+bun run --cwd apps/web build              # the static UI next to the mock server
+HERMES_UI=<hermes-ui checkout with app/dist-web built> bun e2e/video/journey/record.ts
+bun e2e/video/journey/stitch.ts           # → e2e/video/out/journey/agentbox-journey.mp4
+```

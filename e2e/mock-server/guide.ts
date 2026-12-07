@@ -18,8 +18,10 @@ function answer(st: MockState, ...items: GuideItem[]) {
 const say = (text: string): GuideItem => ({ id: id(), kind: "assistant", text })
 const screen = (step: OnboardingStep): GuideItem => ({ id: id(), kind: "panel", step, done: false })
 
+const DEVELOPER = BUNDLES.find((b) => b.id === "developer")
+
 function developerToolkit() {
-  const ids = [BASE, BUNDLES.find((b) => b.id === "developer")].flatMap((b) =>
+  const ids = [BASE, DEVELOPER].flatMap((b) =>
     b ? bundleIds(b).filter((i) => !b.opt_in.includes(i)) : [],
   )
   const pick = (kind: string) => [...new Set(ids.filter((i) => i.startsWith(`${kind}.`)))]
@@ -46,6 +48,8 @@ export function guideSend(st: MockState, text: string, note: boolean) {
       roles: ["developer"],
       about: text,
       selection: developerToolkit(),
+      firstTask: DEVELOPER?.first_task ?? "",
+      firstTaskAlternatives: [...(DEVELOPER?.first_task_alternatives ?? [])],
       completed: [...new Set([...o.completed, "role" as const])],
     }
     answer(

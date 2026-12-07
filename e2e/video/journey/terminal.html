@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Terminal</title>
+<!--
+  A Mac terminal for the journey video: types `agentbox connect <endpoint> --code <code>` (from
+  ?endpoint= and ?code=) and prints what the real command prints (apps/agentbox/src/connect).
+  Sets data-done on <body> when finished.
+-->
+<style>
+  @font-face { font-family: GeistMono; src: url(/fonts/geist-mono.woff2) format("woff2"); font-weight: 100 900; }
+  @font-face { font-family: Geist; src: url(/fonts/geist.woff2) format("woff2"); font-weight: 100 900; }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 100vw; height: 100vh; display: grid; place-items: center; font-family: Geist, system-ui;
+    background: radial-gradient(1100px 700px at 15% 0%, #4338ca 0%, #1e1b4b 45%, #0b0b14 100%); }
+  .menubar { position: fixed; top: 0; left: 0; right: 0; height: 28px; background: rgba(20,20,30,.55); backdrop-filter: blur(10px);
+    color: #e5e7eb; font-size: 13px; display: flex; align-items: center; gap: 20px; padding: 0 18px; }
+  .menubar b { font-weight: 600; }
+  .win { width: 980px; height: 560px; border-radius: 12px; overflow: hidden; background: #111113;
+    box-shadow: 0 30px 90px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.08); display: flex; flex-direction: column; }
+  .title { height: 38px; background: #1f1f23; display: flex; align-items: center; padding: 0 14px; gap: 8px; color: #a1a1aa; font-size: 13px; }
+  .title i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .title span { flex: 1; text-align: center; margin-right: 52px; }
+  pre { flex: 1; padding: 18px 22px; color: #e4e4e7; font: 16px/1.6 GeistMono, ui-monospace, monospace; white-space: pre-wrap; }
+  .p { color: #a78bfa; } .g { color: #4ade80; } .d { color: #8b8b95; } .b { font-weight: 700; color: #fff; }
+  .cur { display: inline-block; width: 9px; height: 19px; background: #e4e4e7; vertical-align: -3px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+  <div class="menubar"><b></b><b>Terminal</b><span>Shell</span><span>Edit</span><span>View</span><span>Window</span></div>
+  <div class="win">
+    <div class="title"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span>ada — zsh — 98×24</span></div>
+    <pre id="out"></pre>
+  </div>
+<script>
+  const q = new URLSearchParams(location.search)
+  const endpoint = q.get("endpoint") || "b5e0f3c2a1d94e7f8a6b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f"
+  const code = q.get("code") || "pair-code"
+  const out = document.getElementById("out")
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  const prompt = '<span class="p">ada@MacBook</span> <span class="d">~</span> % '
+  let html = ""
+  const render = (cursor = true) => (out.innerHTML = html + (cursor ? '<span class="cur"></span>' : ""))
+  async function type(text, ms = 38) {
+    for (const ch of text) { html += ch.replace("<", "&lt;"); render(); await sleep(ms) }
+  }
+  async function main() {
+    html = prompt; render(); await sleep(900)
+    await type(`agentbox connect ${endpoint} --code ${code}`, 22)
+    await sleep(600)
+    html += `\nPairing with ${endpoint.slice(0, 12)}… `; render(); await sleep(1400)
+    html += '<span class="g">paired</span>\n'; render(); await sleep(700)
+    html += `\n  <span class="g">✔</span> Your box is on <span class="b">http://localhost:8080</span>\n<span class="d">    Hermes UI: http://localhost:8080/hermes/   ·   Ctrl-C to stop</span>\n<span class="d">    path: direct</span>\n`
+    render(); await sleep(2500)
+    render(false)
+    document.body.dataset.done = "1"
+  }
+  main()
+</script>
+</body>
+</html>
