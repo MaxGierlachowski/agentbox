@@ -110,7 +110,9 @@ function CustomerDetail({ userId }: { userId: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{customer.email}</CardTitle>
+        <CardTitle role="heading" aria-level={2}>
+          {customer.email}
+        </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         <div className="flex flex-col gap-2">
