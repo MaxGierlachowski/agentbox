@@ -98,4 +98,5 @@ Work packages from cloud.md §8. "Owner" marks what needs the owner's accounts o
 | 1 | Merge to `main` | done (PR #41) |
 | 2 | #8 one AI sign-in | done (ADR 0018); a real account confirms it on a box (#4) |
 | 4a | `packages/box-cloud` (tokens, cloud.toml, user data) | done |
-| 3 to 17 | | open |
+| 4 | B5 cloud hooks on the box | done: unit tests; the `cloud` job in `e2e-install.yml` awaits its first run |
+| 3, 5 to 17 | | open |

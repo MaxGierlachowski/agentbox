@@ -218,3 +218,40 @@ Expected: `hermes-ui 0.4.0 … done`, `Hermes (config, MCP, bridge, skills) … 
   `curl -H "Authorization: Bearer $HERMES_UI_NOTIFY_TOKEN" -d '{"title":"Backup done"}' "$HERMES_UI_NOTIFY_URL"`.
 - Onboarding (if you run it again) never overwrites your own SOUL.md; Reset keeps it as
   `SOUL.md.before-agentbox`.
+
+## 13. Try a pre-claimed (hosted) box
+
+What Agentbox Cloud does on a new server, by hand on any fresh Ubuntu 24.04 VM (ADR 0016). You
+need the repo with `bun install` somewhere (your laptop is fine) to play the control plane.
+
+```sh
+# Laptop, in the repo: keys, cloud.toml, a claim token for box_e2e and a callback token.
+mkdir -p /tmp/cloud && bun e2e/vm/cloud-fixture.ts init /tmp/cloud
+scp /tmp/cloud/{cloud.toml,claim.jwt,callback.token,edge.id} <you>@<vm>:
+```
+
+The callback URL in `cloud.toml` is `http://127.0.0.1:9999/…`: to see the reports, run
+`bun e2e/vm/cloud-fixture.ts serve /tmp/cloud` on the VM itself (or edit the URL before copying).
+
+```sh
+# VM: put the files where cloud-init writes them, install without `up`, then the cloud `up`.
+sudo install -D -m 0644 cloud.toml /etc/agentbox/cloud.toml
+sudo install -D -m 0600 claim.jwt /run/agentbox/claim.jwt
+sudo install -D -m 0600 callback.token /run/agentbox/callback.token
+curl -fsSL https://maxgierlachowski.github.io/agentbox/install.sh | sudo sh
+sudo agentbox up --claim-token /run/agentbox/claim.jwt --trusted-device "$(cat edge.id)"
+```
+
+Expected: `Cloud claim (owner, trusted edge) … done`, `Claimed through Agentbox Cloud`, no one-time
+code, nothing on `:8443` (`ss -tln`), `/setup/` answers 404, `/run/agentbox/claim.jwt` and
+`callback.token` are gone. The owner (`owner@example.org`) has no password: `sudo agentbox
+reset-owner` sets one for the SSH tunnel; `sudo agentbox otp` refuses. Without a running edge, the
+edge identity can be tried as the gateway's user on the iroh listener:
+
+```sh
+T=$(bun e2e/vm/cloud-fixture.ts edge /tmp/cloud)   # on the laptop; valid for 60 s
+sudo -u agentbox-edge curl -s -H "X-Iroh-Remote-Id: $(cat edge.id)" \
+  -H "X-Agentbox-Edge-Identity: $T" http://127.0.0.1:8081/api/rpc/auth/me
+```
+
+CI does all of this in the `cloud` job of `.github/workflows/e2e-install.yml`.
