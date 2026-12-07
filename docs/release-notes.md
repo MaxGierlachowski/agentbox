@@ -1,14 +1,24 @@
-Release candidate 5 of agentbox v1: your own agent box on one Ubuntu 24.04 VM, and now the same agent
-stack on a Mac.
+Release candidate 6 of agentbox v1: your own agent box on one Ubuntu 24.04 VM. One install for
+self-hosting and for the hosted offer that is being built.
 
-Changes since rc.4:
-- **The stack on a Mac:** `scripts/bootstrap-mac.sh` sets up Paseo with paseo-mcp, Hermes with its
-  gateway, hermes-paseo-bridge in every Hermes profile and Hermes UI as a LaunchAgent, for your own user
-  and without a VM. Every step checks first; `--check` only reports, and a run on a Mac that already
-  has everything changes nothing. CI runs it on macOS. Details: `docs/mac.md`.
-- The Mac path uses the zero-config bridge (hermes-paseo-bridge 0.3.3 finds paseo-mcp 0.8 through its
-  local discovery file; no token, no `.env`).
-- The box itself is unchanged from rc.4: same pinned companions, only the version number moved.
+Changes since rc.5:
+- **Linux only:** the Mac bootstrap is gone (ADR 0013). The darwin builds stay as the laptop client for
+  `agentbox connect`.
+- **Current companions on the box:** Paseo 0.19.1, Hermes v0.23.4 (its commit is checked at install),
+  paseo-mcp 0.8.1, paseo-multi-account 1.1.1, hermes-paseo-bridge 0.3.3, hermes-ui 0.4.0. Before, the box
+  shipped paseo-mcp 0.5.0-rc.1, the bridge 0.1.0 and Paseo 0.17.3.
+- **Every Hermes profile can delegate:** profiles you create in the onboarding get the Paseo connector
+  and their own bridge, so agents they start report back to them. `agentbox up` adds both to existing
+  profiles.
+- **Onboarding:** the last step installs your toolkit by itself and asks before handing off while
+  something is still pending (#33). The install log survives a page reload (#14). Language and timezone
+  come from your browser. Every console page shows an error with Retry instead of loading forever.
+  Plainer words: services by what they do, "Connectors" instead of MCP servers.
+- **Security:** the firewall rule that guards the iroh listener is inserted first and the service fails
+  if it cannot be set; rate limits count the real client; secrets spanning several lines are redacted
+  in run logs; secret and state writes are flushed to disk; runs cut off by a restart show as failed.
+- **For contributors:** `bun run verify` checks everything that needs no VM (docs/agent-verify.md);
+  `infra/` holds the OpenTofu code for the hosted offer (docs/plan/cloud.md).
 
 Upgrade an existing box:
 
@@ -18,14 +28,3 @@ curl -fsSL https://maxgierlachowski.github.io/agentbox/install.sh | sudo AGENTBO
 
 New box: the same command, then open the printed `https://<lan-ip>:8443/setup/#otp=…` link, enter the
 one-time code, and follow the onboarding. Step by step: `docs/vm-test.md`.
-
-**What gets installed (pinned, checksum-verified):** Hermes agent v0.23.3, Hermes UI 0.4.0-rc.1,
-Paseo 0.17.3 with paseo-mcp 0.5.0-rc.1 and paseo-multi-account 1.1.0, hermes-paseo-bridge 0.1.0,
-Claude Code 2.1.330, gh 2.105.0, glab 1.131.0, Google Chrome stable in KasmVNC 1.5.2, Caddy 2.11.9,
-iroh-gateway 0.6.4, Node.js 24.22.3.
-
-**Assets**
-- `install.sh`: the installer (Ubuntu 24.04, x86_64 or arm64)
-- `agentbox-linux-x64`, `agentbox-linux-arm64`: the box binary
-- `agentbox-darwin-arm64`, `agentbox-darwin-x64`: `agentbox connect` for your laptop
-- `SHA256SUMS`
