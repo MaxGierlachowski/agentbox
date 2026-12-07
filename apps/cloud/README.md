@@ -152,7 +152,8 @@ identity; the task role needs `ses:SendEmail`), `GITHUB_CLIENT_ID`, `GITHUB_CLIE
 `STRIPE_SECRET_KEY` and `STRIPE_PRICE_STANDARD`. SSM placeholders (`unset`) count as missing; a
 role that misses what it needs logs `config.missing` and exits 1.
 
-Own knobs: `AGENTBOX_RELEASE` (snapshot release in `images`; unset: `ubuntu-24.04` plus the
+Own knobs: `ADMIN_EMAILS` (operators: the `admin.*` procedures and the admin view, see
+`docs/runbooks/cloud.md`), `AGENTBOX_RELEASE` (snapshot release in `images`; unset: `ubuntu-24.04` plus the
 installer), `AGENTBOX_INSTALL_URL`, `BOX_PROVIDER` (`hetzner`|`fake`), `PGLITE_DIR`, `LOG_LEVEL`.
 
 Logs are JSON lines `{ time, level, role, event, … }`; secret-looking fields are redacted. Box

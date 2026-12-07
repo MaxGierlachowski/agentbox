@@ -3,6 +3,7 @@ import { BILLING_INTERVAL_MS, billingSweep, syncQuantity } from "./billing/servi
 import { JANITOR_INTERVAL_MS, janitor } from "./boxes/janitor"
 import { reconcileBox } from "./boxes/reconcile"
 import { failBox } from "./boxes/state"
+import { CLEANUP_INTERVAL_MS, cleanup } from "./cleanup"
 import type { Deps } from "./deps"
 import { claim, enqueue, finish, type Job, MAX_JOB_ATTEMPTS, resetAttempts, retry } from "./jobs"
 import { errorMessage } from "./log"
@@ -18,6 +19,9 @@ async function run(d: Deps, job: Job): Promise<number | undefined> {
     case "billing":
       await billingSweep(d)
       return BILLING_INTERVAL_MS
+    case "cleanup":
+      await cleanup(d)
+      return CLEANUP_INTERVAL_MS
     case "quantity":
       await syncQuantity(d, job.key.slice(job.key.indexOf(":") + 1))
       return
@@ -52,11 +56,12 @@ export async function drain(d: Deps, worker: string, max = 200) {
   return n
 }
 
-/** The periodic jobs: janitor (boxes against the provider) and the billing sweep. */
+/** The periodic jobs: janitor (boxes against the provider), the billing sweep, cleanup. */
 export const ensureJanitor = (d: Deps) =>
   d.db.transaction(async (tx) => {
     await enqueue(tx, d, { kind: "janitor", key: "janitor" })
     await enqueue(tx, d, { kind: "billing", key: "billing" })
+    await enqueue(tx, d, { kind: "cleanup", key: "cleanup" })
   })
 
 /** The loop of the worker role. Resolves once `signal` aborts and the current job is done. */

@@ -1,5 +1,6 @@
 import { implement, ORPCError } from "@orpc/server"
 import { contract } from "@workspace/cloud-contract"
+import { customerDetail, findCustomers, isAdmin, setSuspended } from "../admin"
 import { AuthError, requestLink } from "../auth/link"
 import { BillingError, billingStatus, openPortal, startCheckout } from "../billing/service"
 import {
@@ -43,6 +44,10 @@ async function guard<T>(fn: () => Promise<T>): Promise<T> {
 
 export function createRouter(d: Deps, clearCookie: string) {
   const a = os.use(authed)
+  const admin = a.use(({ context, next }) => {
+    if (!isAdmin(d, context.user.email)) throw new ORPCError("FORBIDDEN")
+    return next()
+  })
   return os.router({
     auth: {
       requestLink: os.auth.requestLink.handler(({ context, input }) =>
@@ -55,6 +60,7 @@ export function createRouter(d: Deps, clearCookie: string) {
         id: user.id,
         email: user.email,
         name: user.name,
+        admin: isAdmin(d, user.email),
       })),
       logout: os.auth.logout.handler(async ({ context }) => {
         if (context.sessionToken) await revokeSession(d, context.sessionToken)
@@ -92,6 +98,15 @@ export function createRouter(d: Deps, clearCookie: string) {
       ),
       portal: a.billing.portal.handler(({ context }) =>
         guard(async () => ({ url: await openPortal(d, context.user.id) })),
+      ),
+    },
+    admin: {
+      customers: admin.admin.customers.handler(({ input }) => findCustomers(d, input.query)),
+      customer: admin.admin.customer.handler(({ input }) =>
+        guard(() => customerDetail(d, input.userId)),
+      ),
+      suspend: admin.admin.suspend.handler(({ context, input }) =>
+        guard(() => setSuspended(d, context.user, input.userId, input.suspended, input.reason)),
       ),
     },
   })

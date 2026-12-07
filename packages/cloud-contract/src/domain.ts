@@ -64,6 +64,8 @@ export const Me = z.object({
   id: z.string(),
   email: z.email(),
   name: z.string().nullable(),
+  /** An operator (ADMIN_EMAILS): the panel shows the admin view. */
+  admin: z.boolean().optional(),
 })
 export type Me = z.infer<typeof Me>
 
@@ -92,3 +94,34 @@ export const BillingStatus = z.object({
   boxesUsed: z.number().int(),
 })
 export type BillingStatus = z.infer<typeof BillingStatus>
+
+/** What an operator sees of a customer (admin view). */
+export const AdminCustomer = z.object({
+  userId: z.string(),
+  email: z.email(),
+  name: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  subscription: SubscriptionStatus.nullable(),
+  suspended: z.boolean(),
+  trialUsed: z.boolean(),
+  /** Boxes that are not deleted. */
+  boxes: z.number().int(),
+})
+export type AdminCustomer = z.infer<typeof AdminCustomer>
+
+export const AdminCustomerDetail = z.object({
+  customer: AdminCustomer,
+  boxes: z.array(Box),
+  /** The newest 100 events across the customer's boxes. */
+  events: z.array(
+    z.object({
+      boxId: z.string(),
+      at: z.iso.datetime(),
+      kind: z.string(),
+      fromState: z.string().nullable(),
+      toState: z.string().nullable(),
+      message: z.string().nullable(),
+    }),
+  ),
+})
+export type AdminCustomerDetail = z.infer<typeof AdminCustomerDetail>

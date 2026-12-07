@@ -43,6 +43,11 @@ variable "github_client_id" {
   default = ""
 }
 
+variable "admin_emails" {
+  type    = string
+  default = ""
+}
+
 variable "agentbox_release" {
   type    = string
   default = ""
@@ -87,6 +92,7 @@ module "stack" {
   edge_endpoint_id      = var.edge_endpoint_id
   stripe_price_standard = var.stripe_price_standard
   agentbox_release      = var.agentbox_release
+  admin_emails          = var.admin_emails
   db_instance_class     = "db.t4g.small"
   deletion_protection   = true
   providers = {

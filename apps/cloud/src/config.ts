@@ -58,6 +58,8 @@ const Env = z.object({
   STRIPE_PRICE_STANDARD: plain,
   /** Boxes of trialing customers that may exist at once, across all customers (cloud.md §7). */
   TRIAL_BOX_CAP: z.coerce.number().int().nonnegative().default(50),
+  /** Operators (comma separated): the admin procedures answer only them. */
+  ADMIN_EMAILS: z.string().default(""),
 })
 
 export type Config = ReturnType<typeof loadConfig>
@@ -103,6 +105,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     /** Stripe price id per box size. */
     prices: { standard: e.STRIPE_PRICE_STANDARD } as Record<BoxSize, string | undefined>,
     trialBoxCap: e.TRIAL_BOX_CAP,
+    adminEmails: e.ADMIN_EMAILS.split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
   }
 }
 

@@ -1,6 +1,14 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
-import { BillingStatus, Box, BoxSize, CreateBox, Me } from "./domain"
+import {
+  AdminCustomer,
+  AdminCustomerDetail,
+  BillingStatus,
+  Box,
+  BoxSize,
+  CreateBox,
+  Me,
+} from "./domain"
 
 const get = () => oc.route({ method: "GET" })
 const Ok = z.object({ ok: z.boolean() })
@@ -50,6 +58,25 @@ export const contract = {
       .output(z.object({ url: z.url() })),
     /** The Stripe Customer Portal (payment method, invoices, cancel). */
     portal: oc.output(z.object({ url: z.url() })),
+  },
+  /** Operators only (ADMIN_EMAILS); FORBIDDEN for everyone else. */
+  admin: {
+    customers: get()
+      .input(z.object({ query: z.string().trim().max(254).default("") }))
+      .output(z.array(AdminCustomer)),
+    customer: get()
+      .input(z.object({ userId: z.string().min(1) }))
+      .output(AdminCustomerDetail),
+    /** Suspending stops the customer's boxes and blocks starts and trials; lifting does neither. */
+    suspend: oc
+      .input(
+        z.object({
+          userId: z.string().min(1),
+          suspended: z.boolean(),
+          reason: z.string().trim().min(3).max(500),
+        }),
+      )
+      .output(AdminCustomer),
   },
 }
 

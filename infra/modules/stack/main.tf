@@ -55,6 +55,12 @@ variable "github_client_id" {
   default     = ""
 }
 
+variable "admin_emails" {
+  description = "Operators who see the admin view (comma separated)."
+  type        = string
+  default     = ""
+}
+
 variable "agentbox_release" {
   description = "agentbox release new boxes start from (its baked snapshot); empty: plain image and installer."
   type        = string
@@ -138,6 +144,7 @@ module "control_plane" {
     EDGE_ENDPOINT_ID      = var.edge_endpoint_id
     STRIPE_PRICE_STANDARD = var.stripe_price_standard
     AGENTBOX_RELEASE      = var.agentbox_release
+    ADMIN_EMAILS          = var.admin_emails
     TRIAL_BOX_CAP         = tostring(var.trial_box_cap)
   }
 }

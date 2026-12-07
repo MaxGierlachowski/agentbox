@@ -3,7 +3,7 @@
 # Inactive until the owner sets the repository variable CLOUD_DEPLOY_ENABLED=true and, per GitHub
 # environment (staging, prod), the variables AWS_DEPLOY_ROLE_ARN, TF_STATE_BUCKET, DOMAIN and the
 # secret HCLOUD_TOKEN (infra/README.md). Optional variables: AGENTBOX_RELEASE, GITHUB_CLIENT_ID,
-# EDGE_ENDPOINT_ID, STRIPE_PRICE_STANDARD, ALARM_EMAIL.
+# EDGE_ENDPOINT_ID, STRIPE_PRICE_STANDARD, ALARM_EMAIL, ADMIN_EMAILS.
 name: Cloud deploy
 
 on:
@@ -71,6 +71,7 @@ jobs:
           TF_VAR_edge_endpoint_id: ${{ vars.EDGE_ENDPOINT_ID }}
           TF_VAR_stripe_price_standard: ${{ vars.STRIPE_PRICE_STANDARD }}
           TF_VAR_alarm_email: ${{ vars.ALARM_EMAIL }}
+          TF_VAR_admin_emails: ${{ vars.ADMIN_EMAILS }}
         run: |
           tofu init -input=false -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
           tofu apply -input=false -auto-approve

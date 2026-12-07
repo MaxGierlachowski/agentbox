@@ -7,7 +7,7 @@ import { and, asc, eq, isNull, lt, lte, or, sql } from "drizzle-orm"
 import type { Clock, Ids } from "./runtime"
 
 export type Job = typeof jobs.$inferSelect
-export type JobKind = "reconcile" | "janitor" | "billing" | "quantity"
+export type JobKind = "reconcile" | "janitor" | "billing" | "quantity" | "cleanup"
 
 export const MAX_JOB_ATTEMPTS = 5
 /** A worker that dies holding a job releases it after this. */

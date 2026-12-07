@@ -51,7 +51,7 @@ runs only by hand (`workflow_dispatch`, environment `prod`, which should require
 Both stay off until the repository variable `CLOUD_DEPLOY_ENABLED` is `true`. Per GitHub
 environment (`staging`, `prod`): variables `AWS_DEPLOY_ROLE_ARN` (`deploy_role_arn` from bootstrap),
 `TF_STATE_BUCKET`, `DOMAIN`, and the plain inputs from step 4 (`GITHUB_CLIENT_ID`,
-`EDGE_ENDPOINT_ID`, `STRIPE_PRICE_STANDARD`, `ALARM_EMAIL`); secret `HCLOUD_TOKEN`. Once a snapshot
+`EDGE_ENDPOINT_ID`, `STRIPE_PRICE_STANDARD`, `ALARM_EMAIL`) and `ADMIN_EMAILS` (operators, comma separated); secret `HCLOUD_TOKEN`. Once a snapshot
 for a release exists, set `AGENTBOX_RELEASE` to that version and new boxes boot from it.
 
 ## Checks without an account
