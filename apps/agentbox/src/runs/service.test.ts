@@ -84,3 +84,37 @@ test("startup fails interrupted runs and prunes old finished ones", async () => 
     db.select().from(schema.runEvents).where(eq(schema.runEvents.runId, old.id)).all(),
   ).toEqual([])
 })
+
+test("multi-line secrets are redacted when logged line by line; extras survive a refresh", async () => {
+  const key = [
+    "-----BEGIN OPENSSH PRIVATE KEY-----",
+    "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW",
+    "QyNTUxOQAAACDx3r0zZ2y5d3y0bWVfa2V5X2Jvb2tzAAAA",
+    "-----END OPENSSH PRIVATE KEY-----",
+  ].join("\n")
+  const runs = new RunService(openDb(":memory:"))
+  runs.addRedaction("pty-token-1234")
+  runs.setRedactions([key])
+  const run = runs.create("apply", "test")
+  const log = (data: string) =>
+    runs.append(run.id, { type: "provider.log", provider: "x", stream: "stdout", data })
+  for (const line of key.split("\n")) log(`${line}\n`)
+  log("token pty-token-1234")
+  runs.append(run.id, {
+    type: "check.result",
+    provider: "x",
+    id: "c",
+    status: "fail",
+    message: `bad key ${key}`,
+  })
+  runs.append(run.id, { type: "run.finished", status: "failed" })
+  expect(await logsOf(runs, run.id)).toEqual([
+    "-----BEGIN OPENSSH PRIVATE KEY-----\n",
+    "***\n",
+    "***\n",
+    "-----END OPENSSH PRIVATE KEY-----\n",
+    "token ***",
+  ])
+  for await (const e of runs.stream(run.id, 0))
+    if (e.type === "check.result") expect(e.message).toBe("bad key ***")
+})

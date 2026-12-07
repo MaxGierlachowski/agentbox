@@ -88,7 +88,6 @@ export class ToolkitService {
       for (const [id, vars] of Object.entries(env))
         for (const [name, value] of Object.entries(vars))
           if (value) await this.d.secrets.set(secretRef(id, name), value, "api_key")
-      this.d.runs.setRedactions(this.d.secrets.values())
 
       let mcpChanged = false
       const order = { cli: 0, skill: 1, mcp: 2 } as const

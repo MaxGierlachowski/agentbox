@@ -42,6 +42,7 @@ export async function startServer(config: Config, webRoot: string | null) {
   await secrets.openUnattended()
   const runs = new RunService(db)
   runs.setRedactions(secrets.values())
+  secrets.onChange(() => runs.setRedactions(secrets.values()))
 
   // The CLI authenticates against the local listener with this token (0640, agentbox group).
   const cliToken = randomToken()

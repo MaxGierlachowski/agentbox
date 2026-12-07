@@ -44,6 +44,7 @@ export function assertRef(ref: string) {
 export class SecretStore {
   private identity: string | null = null
   private entries: Map<string, SecretEntry> | null = null
+  private readonly listeners = new Set<() => void>()
 
   constructor(
     private readonly dir: string,
@@ -168,16 +169,25 @@ export class SecretStore {
     return [...this.requireEntries().values()].map((e) => e.value)
   }
 
+  /** Called right after a secret is set or deleted, before it is persisted (log redaction). */
+  onChange(listener: () => void) {
+    this.listeners.add(listener)
+  }
+
   async set(ref: string, value: string, type: SecretType = "other") {
     assertRef(ref)
     if (!value) throw new Error("Secret value must not be empty")
     this.requireEntries().set(ref, { value, type, updatedAt: new Date().toISOString() })
+    for (const listener of this.listeners) listener()
     await this.persist()
   }
 
   async delete(ref: string) {
     const deleted = this.requireEntries().delete(ref)
-    if (deleted) await this.persist()
+    if (deleted) {
+      for (const listener of this.listeners) listener()
+      await this.persist()
+    }
     return deleted
   }
 

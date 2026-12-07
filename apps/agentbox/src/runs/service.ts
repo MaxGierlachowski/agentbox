@@ -28,7 +28,10 @@ export interface JobContext {
 export class RunService {
   private readonly seqs = new Map<string, number>()
   private readonly waiters = new Map<string, Set<() => void>>()
-  private readonly redactions = new Set<string>()
+  private secretValues: string[] = []
+  private readonly extraValues = new Set<string>()
+  /** Needles replaced in logs, longest first (whole values before their lines). */
+  private needles: string[] = []
   private readonly active = new Map<string, AbortController>()
 
   constructor(
@@ -36,15 +39,30 @@ export class RunService {
     private readonly workspace = "default",
   ) {}
 
-  /** Values that must never appear in logs (secret plaintexts). */
+  /** Values that must never appear in logs (secret plaintexts); replaces the previous set. */
   setRedactions(values: Iterable<string>) {
-    this.redactions.clear()
-    for (const v of values) if (v.length >= 4) this.redactions.add(v)
+    this.secretValues = [...values]
+    this.rebuildNeedles()
   }
 
   /** Extra values to redact on top of the secret store (e.g. tokens seen in a PTY). */
   addRedaction(value: string) {
-    if (value.length >= 4) this.redactions.add(value)
+    this.extraValues.add(value)
+    this.rebuildNeedles()
+  }
+
+  private rebuildNeedles() {
+    const needles = new Set<string>()
+    for (const value of [...this.secretValues, ...this.extraValues]) {
+      if (value.length < 4) continue
+      for (const v of [value, Buffer.from(value).toString("base64"), encodeURIComponent(value)])
+        needles.add(v)
+      // Multi-line secrets (SSH keys) are usually logged line by line: redact each line too.
+      if (value.includes("\n"))
+        for (const line of value.split(/\r?\n/).map((l) => l.trim()))
+          if (line.length >= 8 && !/^-----(BEGIN|END) /.test(line)) needles.add(line)
+    }
+    this.needles = [...needles].sort((a, b) => b.length - a.length)
   }
 
   /**
@@ -272,18 +290,19 @@ export class RunService {
   }
 
   private redact(event: RunEvent): RunEvent {
-    if (event.type !== "provider.log" || this.redactions.size === 0) return event
-    let data = event.data
-    for (const secret of this.redactions) {
-      for (const variant of [
-        secret,
-        Buffer.from(secret).toString("base64"),
-        encodeURIComponent(secret),
-      ]) {
-        data = data.replaceAll(variant, "***")
+    if (event.type === "provider.log") return { ...event, data: this.redactText(event.data) }
+    if (event.type === "check.result")
+      return {
+        ...event,
+        message: this.redactText(event.message),
+        hint: event.hint && this.redactText(event.hint),
       }
-    }
-    return { ...event, data }
+    return event
+  }
+
+  private redactText(text: string) {
+    for (const needle of this.needles) text = text.replaceAll(needle, "***")
+    return text
   }
 }
 

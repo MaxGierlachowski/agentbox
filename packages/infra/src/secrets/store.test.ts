@@ -64,3 +64,13 @@ test("refs are validated", async () => {
   await store.init(PASS)
   await expect(store.set("no-namespace", "x")).rejects.toThrow("Invalid secret ref")
 })
+
+test("listeners hear about writes before they are persisted", async () => {
+  const store = new SecretStore(dir, 10)
+  await store.openUnattended()
+  const seen: string[][] = []
+  store.onChange(() => seen.push(store.values()))
+  await store.set("git.key", "first-value", "ssh_private_key")
+  await store.delete("git.key")
+  expect(seen).toEqual([["first-value"], []])
+})
