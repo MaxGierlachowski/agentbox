@@ -1,4 +1,4 @@
-# 0020 – Nightly encrypted backups on the box
+# 0023 – Nightly encrypted backups on the box
 
 - Status: accepted
 - Date: 2026-12-07

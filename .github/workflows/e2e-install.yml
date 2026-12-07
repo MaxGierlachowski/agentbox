@@ -1,17 +1,20 @@
 # Installs agentbox end to end on a fresh GitHub-hosted Ubuntu 24.04 x64 VM (real systemd):
-# install.sh → agentbox up → health of every service → claim → agent isolation → idempotent re-run
-# → doctor → backup and restore → uninstall (data kept) → reinstall → uninstall --purge.
-# The `cloud` job boots a pre-claimed hosted box the same way (ADR 0016), isolation included.
+# install.sh (signature checked against a throwaway release key) → agentbox up → health of every
+# service → claim → agent isolation → idempotent re-run → doctor → backup and restore → uninstall
+# (data kept) → reinstall → uninstall --purge.
+# The `cloud` job boots a pre-claimed hosted box the same way (ADR 0016), isolation included; the
+# `update` job updates one to a next release and rolls back a broken one (ADR 0021); the `bake` job
+# bakes an image in a systemd container and boots two clones of it (ADR 0022).
 # Companions are installed from their pinned releases (what ships).
 name: E2E install (x64)
 
 on:
   workflow_dispatch:
   pull_request:
-    paths: [apps/agentbox/**, packages/**, scripts/**, catalog/**, e2e/vm/cloud-fixture.ts, e2e/vm/isolation.sh, .github/workflows/e2e-install.yml]
+    paths: [apps/agentbox/**, packages/**, scripts/**, catalog/**, e2e/vm/cloud-fixture.ts, e2e/vm/isolation.sh, e2e/video/Dockerfile, .github/workflows/e2e-install.yml]
   push:
     branches: [main]
-    paths: [apps/agentbox/**, packages/**, scripts/**, catalog/**, e2e/vm/cloud-fixture.ts, e2e/vm/isolation.sh, .github/workflows/e2e-install.yml]
+    paths: [apps/agentbox/**, packages/**, scripts/**, catalog/**, e2e/vm/cloud-fixture.ts, e2e/vm/isolation.sh, e2e/video/Dockerfile, .github/workflows/e2e-install.yml]
 
 permissions:
   contents: read
@@ -27,25 +30,38 @@ jobs:
         with: { node-version: 24 }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version-file: agentbox/package.json }
-      - name: Build release (companions from their pinned releases)
+      - name: Build release (companions from their pinned releases), signed with a throwaway key
         working-directory: agentbox
         env:
           NEXT_TELEMETRY_DISABLED: "1"
         run: |
           bun install --frozen-lockfile
-          bun scripts/release.ts --targets linux-x64
+          bun scripts/release-key.ts --out "$RUNNER_TEMP/release-key"
+          MINISIGN_SECRET_KEY="$(cat "$RUNNER_TEMP/release-key/minisign.key")" bun scripts/release.ts --targets linux-x64
+          # install.sh takes this key only together with a file:// base URL (ADR 0020).
+          echo "AGENTBOX_TEST_RELEASE_KEY=$(sed -n 2p "$RUNNER_TEMP/release-key/minisign.pub")" >> "$GITHUB_ENV"
       - name: Stage release files like GitHub Releases
         run: |
           V=$(jq -r .version agentbox/apps/agentbox/package.json)
           sudo mkdir -p /artifacts /srv/rel/v$V
           sudo cp agentbox/apps/agentbox/dist/release/* /artifacts/
-          sudo cp /artifacts/agentbox-linux-x64 /artifacts/SHA256SUMS /srv/rel/v$V/
+          sudo cp /artifacts/agentbox-linux-x64 /artifacts/SHA256SUMS /artifacts/SHA256SUMS.minisig /srv/rel/v$V/
           echo "V=$V" >> "$GITHUB_ENV"
       - name: Install and up
         run: |
           curl -fsSL file:///artifacts/install.sh | sudo AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_VERSION=$V \
-            AGENTBOX_UP=1 AGENTBOX_LISTEN=lan sh | tee up.log
+            AGENTBOX_TEST_RELEASE_KEY="$AGENTBOX_TEST_RELEASE_KEY" AGENTBOX_UP=1 AGENTBOX_LISTEN=lan sh | tee up.log
+          grep -q "signature ok" up.log
           grep -q "Agentbox is running (9/9 services healthy)" up.log
+      - name: install.sh refuses a bad signature and a test key without a local mirror
+        run: |
+          cp -r /srv/rel/v$V bad && echo "0000  extra" >> bad/SHA256SUMS
+          sudo mkdir -p /srv/bad && sudo cp -r bad /srv/bad/v$V
+          if curl -fsSL file:///artifacts/install.sh | sudo AGENTBOX_BASE_URL=file:///srv/bad AGENTBOX_VERSION=$V \
+            AGENTBOX_TEST_RELEASE_KEY="$AGENTBOX_TEST_RELEASE_KEY" sh 2>&1 | tee bad.log; then exit 1; fi
+          grep -q "bad signature" bad.log
+          if curl -fsSL file:///artifacts/install.sh | sudo AGENTBOX_VERSION=$V \
+            AGENTBOX_TEST_RELEASE_KEY="$AGENTBOX_TEST_RELEASE_KEY" sh; then exit 1; fi
       - name: Health endpoints
         run: |
           for u in 7777/healthz 8080/healthz 8787/api/health 6767/api/health 9333/json/version; do
@@ -111,7 +127,7 @@ jobs:
       - name: Reinstall over the kept data
         run: |
           curl -fsSL file:///artifacts/install.sh | sudo AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_VERSION=$V \
-            AGENTBOX_UP=1 AGENTBOX_LISTEN=lan sh | tee up3.log
+            AGENTBOX_TEST_RELEASE_KEY="$AGENTBOX_TEST_RELEASE_KEY" AGENTBOX_UP=1 AGENTBOX_LISTEN=lan sh | tee up3.log
           grep -q "Agentbox is running (9/9 services healthy)" up3.log
           IP=$(grep -oP 'https://\K[0-9.]+(?=:8443)' up3.log | head -1)
           test "$(curl -sk -o /dev/null -w '%{http_code}' "https://$IP:8443/setup/")" = 404 # still claimed
@@ -139,19 +155,22 @@ jobs:
         with: { node-version: 24 }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version-file: agentbox/package.json }
-      - name: Build release (companions from their pinned releases)
+      - name: Build release (companions from their pinned releases), signed with a throwaway key
         working-directory: agentbox
         env:
           NEXT_TELEMETRY_DISABLED: "1"
         run: |
           bun install --frozen-lockfile
-          bun scripts/release.ts --targets linux-x64
+          bun scripts/release-key.ts --out "$RUNNER_TEMP/release-key"
+          MINISIGN_SECRET_KEY="$(cat "$RUNNER_TEMP/release-key/minisign.key")" bun scripts/release.ts --targets linux-x64
+          # install.sh takes this key only together with a file:// base URL (ADR 0020).
+          echo "AGENTBOX_TEST_RELEASE_KEY=$(sed -n 2p "$RUNNER_TEMP/release-key/minisign.pub")" >> "$GITHUB_ENV"
       - name: Stage release files like GitHub Releases
         run: |
           V=$(jq -r .version agentbox/apps/agentbox/package.json)
           sudo mkdir -p /artifacts /srv/rel/v$V
           sudo cp agentbox/apps/agentbox/dist/release/* /artifacts/
-          sudo cp /artifacts/agentbox-linux-x64 /artifacts/SHA256SUMS /srv/rel/v$V/
+          sudo cp /artifacts/agentbox-linux-x64 /artifacts/SHA256SUMS /artifacts/SHA256SUMS.minisig /srv/rel/v$V/
           echo "V=$V" >> "$GITHUB_ENV"
       - name: First boot files and a fake control plane
         run: |
@@ -170,7 +189,7 @@ jobs:
       - name: Install and pre-claimed up
         run: |
           curl -fsSL file:///artifacts/install.sh | sudo AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_VERSION=$V \
-            AGENTBOX_UP=0 sh
+            AGENTBOX_TEST_RELEASE_KEY="$AGENTBOX_TEST_RELEASE_KEY" AGENTBOX_UP=0 sh
           sudo agentbox up --claim-token /run/agentbox/claim.jwt --trusted-device "$EDGE" | tee up.log
           grep -q "Agentbox is running (9/9 services healthy)" up.log
           grep -q "Claimed through Agentbox Cloud" up.log
@@ -230,3 +249,186 @@ jobs:
         run: |
           sudo journalctl -u 'agentbox-*' --no-pager -n 300
           cat cloud/serve.log || true
+
+  # Self-update (ADR 0021) on a hosted box: three signed local releases of this commit, the current
+  # version, a "next" one and a broken one whose config server never starts. `agentbox update`
+  # moves to next (latest), the reporter sends the new version, the broken one rolls back.
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: agentbox }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version-file: agentbox/package.json }
+      - name: Build three signed releases (current, next, broken)
+        working-directory: agentbox
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          bun install --frozen-lockfile
+          bun scripts/release-key.ts --out "$RUNNER_TEMP/release-key"
+          export MINISIGN_SECRET_KEY="$(cat "$RUNNER_TEMP/release-key/minisign.key")"
+          echo "AGENTBOX_TEST_RELEASE_KEY=$(sed -n 2p "$RUNNER_TEMP/release-key/minisign.pub")" >> "$GITHUB_ENV"
+          V=$(jq -r .version apps/agentbox/package.json)
+          echo "V=$V" >> "$GITHUB_ENV"
+          UNIT=packages/providers/src/host/units/agentbox-config.service
+          cp apps/agentbox/package.json "$RUNNER_TEMP/package.json"
+          cp "$UNIT" "$RUNNER_TEMP/config.service"
+          build() { # build <version> [--skip-web]
+            jq --arg v "$1" '.version = $v' "$RUNNER_TEMP/package.json" > apps/agentbox/package.json
+            bun scripts/release.ts --targets linux-x64 ${2:-}
+            mkdir -p "$RUNNER_TEMP/rel/v$1" && cp apps/agentbox/dist/release/* "$RUNNER_TEMP/rel/v$1/"
+          }
+          build "$V"
+          build "$V.1" --skip-web
+          sed -i 's|^ExecStart=/usr/local/bin/agentbox serve$|ExecStart=/bin/false|' "$UNIT"
+          build "$V.2" --skip-web
+          cp "$RUNNER_TEMP/package.json" apps/agentbox/package.json
+          cp "$RUNNER_TEMP/config.service" "$UNIT"
+      - name: Stage the releases like GitHub Releases (latest = next)
+        run: |
+          sudo mkdir -p /srv/rel
+          sudo cp -r "$RUNNER_TEMP"/rel/* /srv/rel/
+          sudo cp -r /srv/rel/v$V.1 /srv/rel/latest
+          # A validly signed release served under another version must be refused.
+          sudo cp -r /srv/rel/v$V.2 /srv/rel/v$V.3
+          echo "U=sudo AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_TEST_RELEASE_KEY=$AGENTBOX_TEST_RELEASE_KEY agentbox update" >> "$GITHUB_ENV"
+      - name: Hosted box on the current release
+        run: |
+          mkdir cloud
+          bun agentbox/e2e/vm/cloud-fixture.ts init "$PWD/cloud"
+          sudo install -D -m 0644 cloud/cloud.toml /etc/agentbox/cloud.toml
+          sudo install -D -m 0600 cloud/claim.jwt /run/agentbox/claim.jwt
+          sudo install -D -m 0600 cloud/callback.token /run/agentbox/callback.token
+          nohup bun agentbox/e2e/vm/cloud-fixture.ts serve "$PWD/cloud" > cloud/serve.log 2>&1 &
+          curl -fsSL file:///srv/rel/v$V/install.sh | sudo AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_VERSION=$V \
+            AGENTBOX_TEST_RELEASE_KEY="$AGENTBOX_TEST_RELEASE_KEY" AGENTBOX_UP=0 sh
+          sudo agentbox up --claim-token /run/agentbox/claim.jwt --trusted-device "$(cat cloud/edge.id)" | tee up.log
+          grep -q "Agentbox is running (9/9 services healthy)" up.log
+          test "$(systemctl is-enabled agentbox-update.timer)" = enabled
+      - name: Update to the latest release
+        run: |
+          $U --check | tee check.log && grep -q "$V.1 is available" check.log
+          $U | tee update.log
+          grep -q "Updated $V → $V.1" update.log
+          test "$(agentbox --version)" = "$V.1"
+          test "$(readlink /opt/agentbox/current)" = "/opt/agentbox/releases/$V.1"
+          test "$(sudo readlink /proc/$(systemctl show -p MainPID --value agentbox-config)/exe)" = "/opt/agentbox/releases/$V.1/agentbox"
+          test "$(curl -s http://127.0.0.1:7777/api/setup/status | jq -r .claimed)" = true
+          sudo jq -e '.outcome == "updated"' /var/lib/agentbox/update/last.json
+          $U > again.log && grep -q "is up to date" again.log
+          for i in $(seq 30); do
+            jq -e -s --arg v "$V.1" 'any(.[]; .version == $v and .healthy)' cloud/reports.jsonl >/dev/null 2>&1 && break
+            sleep 5
+          done
+          jq -e -s --arg v "$V.1" 'any(.[]; .version == $v and .healthy)' cloud/reports.jsonl
+      - name: A broken release rolls back
+        run: |
+          if $U --version $V.2 2>&1 | tee broken.log; then echo "the broken release was kept"; exit 1; fi
+          grep -q "rolled back to $V.1" broken.log
+          test "$(agentbox --version)" = "$V.1"
+          test "$(sudo readlink /proc/$(systemctl show -p MainPID --value agentbox-config)/exe)" = "/opt/agentbox/releases/$V.1/agentbox"
+          systemctl is-active agentbox-{config,caddy,iroh,hermes,hermes-ui,paseo,kasmvnc,chrome,firewall}
+          test "$(curl -s http://127.0.0.1:7777/api/setup/status | jq -r .claimed)" = true
+          sudo jq -e '.outcome == "rolled-back"' /var/lib/agentbox/update/last.json
+          sudo agentbox doctor
+      - name: A replayed signature is refused, nothing changes
+        run: |
+          if $U --version $V.3 2>&1 | tee replay.log; then exit 1; fi
+          grep -q "signed for $V.2" replay.log
+          test "$(agentbox --version)" = "$V.1"
+          sudo agentbox update --auto off
+          test "$(systemctl is-enabled agentbox-update.timer || true)" = disabled
+      - name: Logs on failure
+        if: failure()
+        run: |
+          sudo journalctl -u 'agentbox-*' --no-pager -n 300
+          cat cloud/serve.log || true
+
+  # Image bake (ADR 0022): `agentbox up --bake` in a systemd container (a fresh "VM"), the scrubbed
+  # container committed as the image, then two clones booted from it one after the other, each with
+  # the hosted first boot from cloud-init. Every identity must differ between the clones.
+  # Containers instead of two VMs: a GitHub job cannot snapshot its own VM. No cloud-init in the
+  # container, so SSH host keys are not part of the comparison (cloud-init renews them on a server).
+  bake:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: agentbox }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version-file: agentbox/package.json }
+      - name: Build release (companions from their pinned releases), signed with a throwaway key
+        working-directory: agentbox
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          bun install --frozen-lockfile
+          bun scripts/release-key.ts --out "$RUNNER_TEMP/release-key"
+          MINISIGN_SECRET_KEY="$(cat "$RUNNER_TEMP/release-key/minisign.key")" bun scripts/release.ts --targets linux-x64
+          echo "AGENTBOX_TEST_RELEASE_KEY=$(sed -n 2p "$RUNNER_TEMP/release-key/minisign.pub")" >> "$GITHUB_ENV"
+          V=$(jq -r .version apps/agentbox/package.json)
+          mkdir -p "$RUNNER_TEMP/rel/v$V" && cp apps/agentbox/dist/release/* "$RUNNER_TEMP/rel/v$V/"
+          echo "V=$V" >> "$GITHUB_ENV"
+      - name: Bake in a fresh systemd container
+        run: |
+          docker build -q -t agentbox-testvm agentbox/e2e/video
+          docker run -d --name bake --network host --privileged --cgroupns=host \
+            -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock \
+            -v "$RUNNER_TEMP/rel:/srv/rel:ro" agentbox-testvm
+          timeout 180 sh -c 'until docker exec bake systemctl is-system-running 2>/dev/null | grep -qE "running|degraded"; do sleep 1; done'
+          docker exec bake cat /etc/machine-id > image-machine-id
+          docker exec -e AGENTBOX_TEST_RELEASE_KEY bake sh -c "AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_VERSION=$V \
+            AGENTBOX_UP=0 sh /srv/rel/v$V/install.sh && agentbox up --bake" | tee bake.log
+          grep -q "Baked: everything is installed" bake.log
+          # Nothing per box is left in the image.
+          docker exec bake sh -c 'test ! -s /etc/machine-id \
+            && test -z "$(ls -A /etc/agentbox /var/lib/agentbox/state /var/lib/agentbox/secrets /var/lib/agentbox/iroh)" \
+            && test ! -e /home/agentbox/.vnc/self.key && test ! -e /home/agentbox/.config/agentbox \
+            && test ! -e /var/lib/agentbox/first-run.txt && test -z "$(ls -A /var/lib/apt/lists)" \
+            && ! systemctl is-enabled agentbox.target'
+          docker stop bake && docker commit bake agentbox-baked && docker rm bake
+      - name: Two clones, each with the hosted first boot
+        run: |
+          mkdir cloud
+          bun agentbox/e2e/vm/cloud-fixture.ts init "$PWD/cloud"
+          nohup bun agentbox/e2e/vm/cloud-fixture.ts serve "$PWD/cloud" > cloud/serve.log 2>&1 &
+          # One after the other: both use the host's network (and its 127.0.0.1 ports).
+          for c in clone1 clone2; do
+            docker run -d --name $c --network host --privileged --cgroupns=host \
+              -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock -v "$PWD/cloud:/cloud:ro" agentbox-baked
+            timeout 180 sh -c "until docker exec $c systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded'; do sleep 1; done"
+            docker exec $c sh -c 'install -D -m 0644 /cloud/cloud.toml /etc/agentbox/cloud.toml \
+              && install -D -m 0600 /cloud/claim.jwt /run/agentbox/claim.jwt \
+              && install -D -m 0600 /cloud/callback.token /run/agentbox/callback.token \
+              && agentbox up --claim-token /run/agentbox/claim.jwt --trusted-device "$(cat /cloud/edge.id)"' | tee $c.log
+            grep -q "Agentbox is running (9/9 services healthy)" $c.log
+            grep -q "Claimed through Agentbox Cloud" $c.log
+            # The gateway's endpoint id (the reporter caches it), then every secret and key.
+            for i in $(seq 60); do docker exec $c test -s /var/lib/agentbox/state/iroh-endpoint-id && break; sleep 2; done
+            docker exec $c sh -c 'echo "machine-id $(cat /etc/machine-id)"; echo "endpoint $(cat /var/lib/agentbox/state/iroh-endpoint-id)"
+              cd / && sha256sum etc/agentbox/secrets/* etc/agentbox/proxy-secret var/lib/agentbox/secrets/* \
+                var/lib/agentbox/iroh/gateway.key run/agentbox/cli.token home/agentbox/.config/agentbox/agent.token \
+                home/agentbox/.vnc/self.key' | tee $c.ids
+            docker rm -f $c
+          done
+      - name: Every identity differs between the clones and from the image
+        run: |
+          wc -l clone1.ids clone2.ids
+          test "$(wc -l < clone1.ids)" -ge 12 && test "$(wc -l < clone1.ids)" = "$(wc -l < clone2.ids)"
+          if grep -qE '^(machine-id|endpoint) *$' clone1.ids clone2.ids; then echo "empty id"; exit 1; fi
+          same=$(comm -12 <(sort clone1.ids) <(sort clone2.ids))
+          if [ -n "$same" ]; then echo "shared by both clones:"; echo "$same"; exit 1; fi
+          if grep -qF "machine-id $(cat image-machine-id)" clone1.ids clone2.ids; then echo "image machine-id kept"; exit 1; fi
+          # Both clones reported to the control plane with their own endpoint id.
+          jq -e -s '[.[] | select(.healthy) | .endpoint_id] | unique | length >= 2' cloud/reports.jsonl
+      - name: Logs on failure
+        if: failure()
+        run: |
+          cat cloud/serve.log || true
+          for c in bake clone1 clone2; do docker exec $c journalctl -u 'agentbox-*' --no-pager -n 200 2>/dev/null || true; done

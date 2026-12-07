@@ -13,6 +13,8 @@ const program = new Command()
   .name("agentbox")
   .description("Your agent box: Hermes, Paseo and a shared browser on one VM, reachable over iroh")
   .version(pkg.version)
+  // `agentbox update --version X` must not print agentbox's own version.
+  .enablePositionalOptions()
 
 async function serve(mode: "production" | "development") {
   const config = loadConfig(mode)
@@ -44,6 +46,7 @@ program
   .option("--skip-install", "only render config and restart services")
   .option("--claim-token <file>", "hosted box: file with the claim token (deleted after use)")
   .option("--trusted-device <endpoint>", "hosted box: the cloud edge's iroh endpoint id")
+  .option("--bake", "image build: install everything, no box identity, scrub for a snapshot")
   .action(async (opts) => {
     const { up } = await import("./host/up")
     await up({
@@ -51,7 +54,26 @@ program
       skipInstall: Boolean(opts.skipInstall),
       claimToken: opts.claimToken,
       trustedDevice: opts.trustedDevice,
+      bake: Boolean(opts.bake),
     }).catch(fail)
+  })
+
+program
+  .command("update")
+  .description(
+    "Update to the latest release (or --version): signature checked, health-gated, rolled back on failure (root)",
+  )
+  .option("--version <version>", "this release instead of the latest (also older ones)")
+  .option("--check", "only say whether a newer release is available")
+  .addOption(
+    new Option("--auto <state>", "daily updates with agentbox-update.timer").choices([
+      "on",
+      "off",
+    ] as const),
+  )
+  .action(async (opts) => {
+    const { update } = await import("./host/update")
+    await update({ version: opts.version, check: Boolean(opts.check), auto: opts.auto }).catch(fail)
   })
 
 program

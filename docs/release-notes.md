@@ -30,7 +30,7 @@ Changes since rc.5:
   or `/etc/agentbox`, and the cloud metadata address is blocked for them. Agents call `agentbox api`
   with their own token, which cannot pair devices, issue codes or change the password. Upgrading moves
   the files to the new user; the agents restart once.
-- **Nightly backups (#17, ADR 0020):** the box backs itself up every night, encrypted with age, and
+- **Nightly backups (#17, ADR 0023):** the box backs itself up every night, encrypted with age, and
   keeps 7 daily and 4 weekly backups in `/var/lib/agentbox/backups` (root only): database, secrets,
   config, Hermes and Paseo state, sign-ins, repos, Hermes UI data and the browser profile, without
   caches. `sudo agentbox backup --now` makes one now, `sudo agentbox restore <file>` puts one back.
@@ -38,6 +38,21 @@ Changes since rc.5:
   machine. Settings and `agentbox doctor` show the last backup. Backups stay on the box for now.
 - **`agentbox uninstall` (#15):** removes services, users, Caddy config and binaries and keeps your
   data for a reinstall; `--purge` deletes it too.
+- **Signed releases (#5, ADR 0020):** every release from the first signed one on carries
+  `SHA256SUMS.minisig`; the installer checks this minisign signature (with openssl, nothing extra to
+  install) before it trusts any checksum, and refuses a release signed for another version. Check one
+  by hand with `minisign -Vm SHA256SUMS -P <key>`.
+- **`agentbox update` (#16, ADR 0021):** installs the newest signed release (or `--version X`)
+  with the new version's own `agentbox up`, then checks that every service runs the new version. If
+  not within three minutes, it puts the previous binary and a copy of the database back and runs
+  `up` again. `agentbox update --auto on` does this every night (on by default for hosted boxes);
+  `--check` only looks. Updates need a signed release, so they start with the first one.
+- **Memory limits and swap (ADR 0022):** every service has a memory ceiling sized for an 8 GB box
+  (Paseo and its agents at most half the RAM, Hermes and Chrome a quarter each, …), so one runaway
+  agent or tab no longer takes the whole box down. A machine without swap gets a swap file (half the
+  RAM, at most 4 GB) if the disk has room.
+- **Image bake (ADR 0022):** `agentbox up --bake` installs everything without making any identity and
+  scrubs the machine for a snapshot; each server made from it makes its own on the first `up`.
 - **For contributors:** `bun run verify` checks everything that needs no VM (docs/agent-verify.md);
   `infra/` holds the OpenTofu code for the hosted offer (docs/plan/cloud.md).
 

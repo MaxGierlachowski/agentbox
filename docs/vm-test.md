@@ -37,6 +37,7 @@ What you should see (≈5–8 minutes on a fresh VM; Hermes is the longest step)
 ```
 agentbox 0.1.0-rc.4 (linux-x64)
   downloading …/agentbox-linux-x64
+  signature ok          (minisign signature on SHA256SUMS, ADR 0020; releases from the first signed one on)
   sha256 ok
   installed /usr/local/bin/agentbox
 
@@ -288,7 +289,7 @@ claim.
 
 ## 15. Backups and restore (#17)
 
-Nightly backups are on after `agentbox up` (ADR 0020):
+Nightly backups are on after `agentbox up` (ADR 0023):
 
 ```sh
 systemctl list-timers agentbox-backup.timer   # next run: 03:00 plus up to 2 h
@@ -323,3 +324,50 @@ then on the new box, after the one-liner: `sudo agentbox restore <file> --identi
 Stop the old box first: both would use the same iroh identity.
 
 CI does the same-box round trip in the `install` job of `.github/workflows/e2e-install.yml`.
+
+## 16. Update with rollback (rc.6)
+
+`agentbox update` needs a signed release (ADR 0020), so it works from the first signed release on.
+On a box installed from it:
+
+```sh
+sudo agentbox update --check        # "<version> is available (signature ok)" or "… is up to date"
+sudo agentbox update                # newest stable release; or --version 0.1.0-rc.7 for a candidate
+cat /var/lib/agentbox/update/last.json
+```
+
+Expected: `<new>: signature and sha256 ok`, the `agentbox up` lines of the new version, then
+`✔ Updated <old> → <new>`; `agentbox --version` shows the new one and `agentbox doctor` is all ✔.
+If the new version does not come up healthy within three minutes, the output ends with
+`rolled back to <old>`: the previous binary and the database copy are back and `agentbox doctor`
+is all ✔ again. Nightly updates: `sudo agentbox update --auto on` (`systemctl list-timers
+agentbox-update.timer`), `--auto off` to stop them; hosted boxes have them on.
+
+Without a signed release at hand, the `update` job of `.github/workflows/e2e-install.yml` shows how
+to build three local releases signed with a throwaway key (current, next, broken) and point the box
+at them: `sudo AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_TEST_RELEASE_KEY=<public key> agentbox
+update` (the test key works only with a `file://` base URL).
+
+## 17. Bake an image (hosted boxes)
+
+On a fresh Ubuntu 24.04 server (the same type the boxes use, e.g. Hetzner with 8 GB):
+
+```sh
+curl -fsSL https://maxgierlachowski.github.io/agentbox/install.sh | sudo sh
+sudo agentbox up --bake
+sudo poweroff                       # then take the snapshot in the provider's console
+```
+
+Expected: every install step `done`, then `Scrub for the image … done` and `Baked: everything is
+installed and no box identity is left`. Before powering off you can check: `/etc/machine-id` is
+empty, `/etc/agentbox` and `/var/lib/agentbox/{state,secrets,iroh}` are empty, no
+`/etc/ssh/ssh_host_*` (with cloud-init), `systemctl is-enabled agentbox.target` says it is not
+enabled. Do not reboot the server: create boxes from the snapshot instead.
+
+Two servers from the snapshot, each with the hosted first boot from §13 (`agentbox up --claim-token
+… --trusted-device …`): both reach `9/9 services healthy` and differ in `/etc/machine-id`, the
+endpoint id (Devices → Pair), `sudo sha256sum /etc/agentbox/secrets/* /var/lib/agentbox/iroh/gateway.key`
+and their SSH host key fingerprints. CI does the same with containers (`bake` job).
+
+Memory limits (every box): `systemctl show agentbox-paseo -p MemoryHigh -p MemoryMax` shows 40% and
+50% of the RAM in bytes; `swapon --show` lists `/agentbox.swap` on a machine that had no swap.

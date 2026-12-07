@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test"
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { CADDYFILE, COMPONENTS, HELPERS, SCRIPTS, TRIGGERED_UNITS, UNITS } from "../index"
+import { CADDYFILE, COMPONENTS, HELPERS, SCRIPTS, UNITS, UNITS_NOT_ENABLED } from "../index"
 
 test("every service unit belongs to agentbox.target and runs as a dedicated user", () => {
   for (const [name, text] of Object.entries(UNITS)) {
     if (name === "agentbox.target" || name.endsWith(".path")) continue
-    if (TRIGGERED_UNITS.includes(name) || name.endsWith(".timer")) continue
+    if (UNITS_NOT_ENABLED.includes(name) || name.endsWith(".timer")) continue
     expect(text, name).toContain("PartOf=agentbox.target")
     expect(text, name).toContain("WantedBy=agentbox.target")
     if (name !== "agentbox-firewall.service")
@@ -24,7 +24,18 @@ test("the nightly backup runs as root from a timer with a random delay (#17)", (
   const service = UNITS["agentbox-backup.service"] ?? ""
   expect(service).toContain("ExecStart=/usr/local/bin/agentbox backup --now")
   expect(service).not.toMatch(/^User=/m)
-  expect(TRIGGERED_UNITS).toContain("agentbox-backup.service")
+  expect(UNITS_NOT_ENABLED).toContain("agentbox-backup.service")
+})
+
+test("the update runs as root outside agentbox.target and is not enabled by default", () => {
+  const unit = UNITS["agentbox-update.service"] as string
+  expect(unit).not.toContain("PartOf=")
+  expect(unit).toContain("ExecStart=/usr/local/bin/agentbox update\n")
+  expect(unit).not.toMatch(/^User=/m)
+  expect(UNITS["agentbox-update.timer"]).toContain("WantedBy=timers.target")
+  expect(UNITS_NOT_ENABLED).toEqual(
+    expect.arrayContaining(["agentbox-update.service", "agentbox-update.timer"]),
+  )
 })
 
 test("agents run as agentbox-agent; only the config server is agentbox (ADR 0019)", () => {
@@ -71,6 +82,41 @@ test("install scripts are strict bash; helpers exist", () => {
     expect(text, name).toContain("set -euo pipefail")
   }
   expect(Object.keys(HELPERS).sort()).toEqual(["chrome-cdp-close.py", "firewall.sh", "open-url"])
+})
+
+test("every long-running service has a memory ceiling sized for 8 GB (ADR 0022)", () => {
+  const pct = (unit: string, key: string) =>
+    Number(UNITS[unit]?.match(new RegExp(`^${key}=(\\d+)%$`, "m"))?.[1])
+  let max = 0
+  for (const name of Object.keys(UNITS)) {
+    if (!name.endsWith(".service") || UNITS[name]?.includes("Type=oneshot")) continue
+    expect(pct(name, "MemoryHigh"), name).toBeLessThan(pct(name, "MemoryMax"))
+    max = Math.max(max, pct(name, "MemoryMax"))
+  }
+  // Paseo carries the coding agents; no single unit may take the whole box.
+  expect(max).toBe(50)
+  expect(pct("agentbox-paseo.service", "MemoryMax")).toBe(50)
+})
+
+test("the bake scrub removes per-box identity and keeps the install stamps", () => {
+  for (const path of [
+    "/etc/agentbox",
+    "/var/lib/agentbox/state",
+    "/var/lib/agentbox/secrets",
+    "/var/lib/agentbox/iroh",
+    "/home/agentbox/.config/agentbox",
+    "/home/agentbox/.vnc/self.key",
+    "truncate -s 0 /etc/machine-id",
+    "cloud-init clean",
+    "rm -f /etc/ssh/ssh_host_*",
+    "journalctl --vacuum-time",
+    "/var/lib/apt/lists/*",
+    ".bash_history",
+  ])
+    expect(SCRIPTS.scrub, path).toContain(path)
+  expect(SCRIPTS.scrub).not.toContain("up-state.json")
+  // The machine-id file stays (empty means "first boot" to systemd); deleting it would not.
+  expect(SCRIPTS.scrub).not.toMatch(/rm [^\n]*\/etc\/machine-id/)
 })
 
 test("pinned debs carry sha256 for both architectures", () => {

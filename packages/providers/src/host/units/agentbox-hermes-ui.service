@@ -32,6 +32,9 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/var/lib/agentbox/hermes-ui /home/agentbox/.hermes
 UMask=0077
+# Memory (ADR 0022): percent of RAM, sized for 8 GB; override with `systemctl edit`.
+MemoryHigh=10%
+MemoryMax=15%
 
 [Install]
 WantedBy=agentbox.target

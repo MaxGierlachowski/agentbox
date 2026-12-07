@@ -8,8 +8,8 @@ import {
   COMPONENTS,
   HELPERS,
   SCRIPTS,
-  TRIGGERED_UNITS,
   UNITS,
+  UNITS_NOT_ENABLED,
 } from "@workspace/providers"
 import pc from "picocolors"
 import pkg from "../../package.json" with { type: "json" }
@@ -148,6 +148,8 @@ export interface UpOptions {
   claimToken?: string
   /** Hosted box: the cloud edge's iroh endpoint id. */
   trustedDevice?: string
+  /** Image bake (ADR 0022): install everything, make no identity, scrub for a snapshot. */
+  bake?: boolean
 }
 
 export async function up(opts: UpOptions) {
@@ -165,6 +167,10 @@ export async function up(opts: UpOptions) {
     await stashTokens(opts.claimToken)
   }
   if (cloud && opts.listen === "lan") throw new Error("A cloud box has no LAN listener")
+  if (opts.bake && (cloud || opts.claimToken || opts.skipInstall))
+    throw new Error("--bake makes a generic image: no cloud.toml, claim token or --skip-install")
+  if (opts.bake && existsSync("/var/lib/agentbox/state/agentbox.db"))
+    throw new Error("This machine already ran agentbox (it has a database): bake on a fresh VM")
   const arch = debArch()
   const ctx: Ctx = {
     arch,
@@ -176,7 +182,8 @@ export async function up(opts: UpOptions) {
   console.log(`\n${pc.bold("agentbox up")} ${pkg.version} · ${os.pretty} · ${arch}\n`)
   try {
     if (!opts.skipInstall) await install(ctx)
-    const net = await configure(ctx, cloud ? "local" : opts.listen)
+    if (opts.bake) return await bake(ctx)
+    const net = await configure(ctx, cloud ? "local" : opts.listen, cloud)
     await start(ctx)
     if (opts.trustedDevice) await cloudClaim(ctx, opts.trustedDevice)
     await finish(ctx, net, cloud)
@@ -196,6 +203,7 @@ async function install(ctx: Ctx) {
     if (outcome === "changed") ctx.state["unit.agentbox-config.service"] = "restart"
     return outcome
   })
+  await step(ctx, "Swap file", () => script(ctx, "swap", "swap", []))
   await step(ctx, `Node.js ${C.node.version}`, () =>
     script(ctx, "node", "node", [C.node.version], () =>
       binOk(["/usr/local/bin/node", "--version"], new RegExp(C.node.version)),
@@ -309,6 +317,25 @@ async function installSelf(): Promise<Outcome> {
   return changed ? "changed" : "noop"
 }
 
+/** Install scripts that leave per-box material (KasmVNC's key) or that bake undoes (swap). */
+const FIRST_BOOT_SCRIPTS = ["kasmvnc", "swap"]
+
+/** End of `up --bake`: first boot makes every identity (and reruns FIRST_BOOT_SCRIPTS). */
+async function bake(ctx: Ctx) {
+  await step(ctx, "Scrub for the image (identity, logs, caches)", async () => {
+    for (const key of Object.keys(ctx.state))
+      if (FIRST_BOOT_SCRIPTS.includes(key) || key.startsWith("unit.")) delete ctx.state[key]
+    await saveState(ctx.state)
+    const file = join(ctx.work, "scrub.sh")
+    await writeFile(file, SCRIPTS.scrub, { mode: 0o700 })
+    await execOk(["bash", file], { timeoutMs: 10 * 60_000 })
+    return "changed"
+  })
+  console.log(
+    `\n${pc.green("✔")} Baked: everything is installed and no box identity is left.\n  Power off now and take the snapshot (${pc.bold("poweroff")}). Each server made from it gets its\n  own identity on its first ${pc.bold("agentbox up")} (cloud-init).\n`,
+  )
+}
+
 // ---- 2. configure ----------------------------------------------------------------------------
 
 interface Net {
@@ -318,7 +345,7 @@ interface Net {
   fingerprint: string | null
 }
 
-async function configure(ctx: Ctx, listen: "auto" | "lan" | "local"): Promise<Net> {
+async function configure(ctx: Ctx, listen: "auto" | "lan" | "local", cloud: boolean): Promise<Net> {
   const net = await networkFacts()
   const mode: Net["mode"] =
     listen === "auto" ? (net.hasPublic || !net.primary ? "local" : "lan") : listen
@@ -436,11 +463,13 @@ async function configure(ctx: Ctx, listen: "auto" | "lan" | "local"): Promise<Ne
     }
     if (changed) await systemctl("daemon-reload")
     const units = Object.keys(UNITS).filter(
-      (u) => !TRIGGERED_UNITS.includes(u) && (hermesUi || u !== "agentbox-hermes-ui.service"),
+      (u) => !UNITS_NOT_ENABLED.includes(u) && (hermesUi || u !== "agentbox-hermes-ui.service"),
     )
     await systemctl("enable", "--quiet", ...units)
     // Nightly backups (#17), on by default; a changed timer unit takes effect on restart.
     await systemctl(changed ? "restart" : "start", "agentbox-backup.timer")
+    // Hosted boxes update themselves daily (ADR 0021); self-hosted ones opt in.
+    if (cloud) await systemctl("enable", "--now", "--quiet", "agentbox-update.timer")
     await saveState(ctx.state)
     return changed ? "changed" : "noop"
   })

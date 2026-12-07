@@ -27,6 +27,11 @@ TimeoutStopSec=20
 # the agent user, so no NoNewPrivileges and no ProtectSystem: sudo children inherit this unit's
 # mount namespace and a read-only /usr would break apt.
 UMask=0027
+# Memory (ADR 0022): percent of RAM, sized for 8 GB; override with `systemctl edit`.
+MemoryHigh=12%
+MemoryMax=18%
+# An OOM kill of one child (an agent, a tab, an installer) leaves the service running.
+OOMPolicy=continue
 
 [Install]
 WantedBy=agentbox.target

@@ -13,6 +13,8 @@ import kasmvnc from "./host/scripts/kasmvnc.sh" with { type: "text" }
 import node from "./host/scripts/node.sh" with { type: "text" }
 import openUrl from "./host/scripts/open-url.sh" with { type: "text" }
 import paseo from "./host/scripts/paseo.sh" with { type: "text" }
+import scrub from "./host/scripts/scrub.sh" with { type: "text" }
+import swap from "./host/scripts/swap.sh" with { type: "text" }
 import tarball from "./host/scripts/tarball.sh" with { type: "text" }
 import target from "./host/units/agentbox.target" with { type: "text" }
 import backupUnit from "./host/units/agentbox-backup.service" with { type: "text" }
@@ -28,6 +30,8 @@ import irohReloadPath from "./host/units/agentbox-iroh-reload.path" with { type:
 import irohReloadUnit from "./host/units/agentbox-iroh-reload.service" with { type: "text" }
 import kasmvncUnit from "./host/units/agentbox-kasmvnc.service" with { type: "text" }
 import paseoUnit from "./host/units/agentbox-paseo.service" with { type: "text" }
+import updateUnit from "./host/units/agentbox-update.service" with { type: "text" }
+import updateTimer from "./host/units/agentbox-update.timer" with { type: "text" }
 
 export * from "./host/components"
 
@@ -45,6 +49,8 @@ export const SCRIPTS = {
   tarball,
   firewall,
   cli,
+  swap,
+  scrub,
 }
 
 /** Helper files installed to /usr/local/lib/agentbox. */
@@ -69,9 +75,19 @@ export const UNITS: Record<string, string> = {
   "agentbox-chrome.service": chromeUnit,
   "agentbox-backup.service": backupUnit,
   "agentbox-backup.timer": backupTimer,
+  "agentbox-update.service": updateUnit,
+  "agentbox-update.timer": updateTimer,
 }
 
-/** Units `agentbox up` installs but does not enable (started by a path unit or a timer). */
-export const TRIGGERED_UNITS = ["agentbox-iroh-reload.service", "agentbox-backup.service"]
+/**
+ * Units `agentbox up` writes but does not enable: the ones a path unit or a timer starts, and the
+ * update timer, which only hosted boxes turn on (ADR 0021).
+ */
+export const UNITS_NOT_ENABLED = [
+  "agentbox-iroh-reload.service",
+  "agentbox-backup.service",
+  "agentbox-update.service",
+  "agentbox-update.timer",
+]
 
 export const CADDYFILE = caddyfile

@@ -4,10 +4,13 @@
 //   - apps/agentbox/src/host/artifacts.json pointing at them (+ sha256)
 //   - agentbox binaries (linux x64/arm64 for the box, darwin/windows for `agentbox connect`)
 //   - install.sh with the version baked in, SHA256SUMS
+//   - SHA256SUMS.minisig when MINISIGN_SECRET_KEY is set (ADR 0020; scripts/release-key.ts)
 //
 //   bun scripts/release.ts                     full build (needs ../hermes-ui etc. checked out)
 //   bun scripts/release.ts --local             only artifacts with file:///artifacts URLs (VM tests)
 //   bun scripts/release.ts --skip-web --targets linux-arm64
+//   bun scripts/release.ts --require-signature  fail without the secret key or with one that does
+//                                               not match RELEASE_KEY (tag builds)
 import { createHash } from "node:crypto"
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { basename, join } from "node:path"
@@ -15,15 +18,31 @@ import { parseArgs } from "node:util"
 import { $ } from "bun"
 import pkg from "../apps/agentbox/package.json" with { type: "json" }
 import pinned from "../apps/agentbox/src/host/artifacts.json" with { type: "json" }
+import { publicKeyOf, signFile, verifyFile } from "../apps/agentbox/src/minisign"
+import { RELEASE_KEY } from "../apps/agentbox/src/release"
 
 const { values } = parseArgs({
   options: {
     local: { type: "boolean", default: false },
     "skip-web": { type: "boolean", default: false },
     "skip-build": { type: "boolean", default: false },
+    "require-signature": { type: "boolean", default: false },
     targets: { type: "string", default: "linux-x64,linux-arm64,darwin-arm64,darwin-x64" },
   },
 })
+
+// Checked before the long build: a tag must never publish an unsigned or wrongly signed release.
+const secretKey = process.env.MINISIGN_SECRET_KEY?.trim() || null
+if (values["require-signature"]) {
+  if (!secretKey)
+    throw new Error(
+      "MINISIGN_SECRET_KEY is not set: add the release signing key as a GitHub Actions secret (bun scripts/release-key.ts prints the steps)",
+    )
+  if (publicKeyOf(secretKey) !== RELEASE_KEY)
+    throw new Error(
+      "MINISIGN_SECRET_KEY does not belong to RELEASE_KEY in apps/agentbox/src/release.ts and scripts/install.sh",
+    )
+}
 
 const root = join(import.meta.dir, "..")
 const out = join(root, "apps/agentbox/dist/release")
@@ -108,4 +127,14 @@ await writeFile(join(out, "install.sh"), install, { mode: 0o755 })
 const files = (await readdir(out)).filter((f) => f !== "SHA256SUMS" && !f.endsWith(".json")).sort()
 const sums = await Promise.all(files.map(async (f) => `${await sha256(join(out, f))}  ${f}`))
 await writeFile(join(out, "SHA256SUMS"), `${sums.join("\n")}\n`)
+if (secretKey) {
+  // The trusted comment names the version: install.sh and `agentbox update` refuse a signed
+  // SHA256SUMS of another release.
+  const data = await readFile(join(out, "SHA256SUMS"))
+  const comment = `timestamp:${Math.floor(Date.now() / 1000)}\tfile:SHA256SUMS\tversion:${pkg.version}`
+  const minisig = signFile(data, secretKey, comment)
+  verifyFile(data, minisig, publicKeyOf(secretKey))
+  await writeFile(join(out, "SHA256SUMS.minisig"), minisig)
+  files.push("SHA256SUMS.minisig")
+}
 console.log(`release ${pkg.version} in ${out}:\n  ${files.join("\n  ")}`)

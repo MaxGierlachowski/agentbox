@@ -83,7 +83,8 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
 - Agents (`agentbox-agent`) can still use the Docker CLI if the owner installs it (root-equivalent), reach
   the iroh admin API on 127.0.0.1:8090 and read Hermes UI's own edge secret (ADR 0019).
 - One active Claude account for all agents (#10).
-- Releases are checksum-verified only, no signature yet (#5).
+- Releases are signed with minisign (#5, ADR 0020) once the owner sets the key
+  (`bun scripts/release-key.ts`); until then the installer checks the sha256 only.
 
 **Decisions taken by default (change if you disagree)**
 1. No own domain yet: installer and landing on GitHub Pages; base URL is one constant
@@ -127,10 +128,16 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
   (`AGENT_PROCEDURES`). The server reaches the agent's home only through `agentFs`/`agentExec`
   (`apps/agentbox/src/agent.ts`, sudo as the agent); use them for anything new there.
   `agentbox uninstall [--purge]` (#15). VM check: `e2e/vm/isolation.sh` (install job and acceptance).
-- Nightly encrypted backups on the box (#17, ADR 0020): `agentbox backup [--now]`, `agentbox restore`,
+- Nightly encrypted backups on the box (#17, ADR 0023): `agentbox backup [--now]`, `agentbox restore`,
   `agentbox-backup.timer`; code in `apps/agentbox/src/backup/`. Off-box upload is a seam only
   (`BackupUploader`).
-- Still open from the audit: #5 (no release signatures). Blocks a paid launch.
+- #5 release signatures (ADR 0020): the workflow signs `SHA256SUMS` (minisign format, no tool needed),
+  `install.sh` verifies with openssl. Owner step: `bun scripts/release-key.ts --write`, secret
+  `MINISIGN_SECRET_KEY`; tag builds fail without it.
+- #16 `agentbox update` (ADR 0021): signed, health-gated, rolls back binary and database; nightly
+  timer on hosted boxes, `--auto on` for self-hosters. e2e: `update` job in `e2e-install.yml`.
+- B6 image bake (ADR 0022): `agentbox up --bake` then snapshot; memory limits per unit and a swap
+  file on every box. e2e: `bake` job in `e2e-install.yml` (two clones from one baked container).
 - Companion follow-ups: hermes-ui's server pins `@getpaseo/client` 0.15.0 (daemon mode only; the box
   uses paseo-mcp), three stale hermes-ui branches, Paseo 0.20 exists but paseo-mcp and
   paseo-multi-account require `<0.20.0`.
@@ -167,7 +174,9 @@ issues map onto it: v0.1.0 #4 to #8, v0.2 #9 to #19, Cloud #20 to #24, Org #25 t
 - Container recipe, local release build and the real-UI smoke test: see `e2e/vm/` and
   `e2e/video/README.md`.
 - Upgrade E2E: build the new release into `<dir>/v<version>/` (`agentbox-linux-arm64`, `install.sh`
-  with the version baked in, `SHA256SUMS`), then `e2e/upgrade/run.sh <dir>` (fresh container, previous
+  with the version baked in, `SHA256SUMS`, and `SHA256SUMS.minisig` when signed with a throwaway key
+  from `bun scripts/release-key.ts --out <tmp>`, whose public key goes in `AGENTBOX_TEST_RELEASE_KEY`),
+  then `e2e/upgrade/run.sh <dir>` (fresh container, previous
   release from GitHub, `fixture-home.py` makes the Hermes home large and foreign, `check.py` compares).
 - Apps ↔ box: `BOX=https://127.0.0.1:<port> APP_DIST=<hermes-ui>/desktop-app/dist-web E2E_PASSWORD=…
   EXPECT=<card title> bun e2e/vm/app-pairing.ts` (real iroh pairing of the app's web build).
