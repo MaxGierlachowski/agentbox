@@ -37,3 +37,14 @@ bun run --cwd apps/web build              # the static UI next to the mock serve
 HERMES_UI=<hermes-ui checkout with app/dist-web built> bun e2e/video/journey/record.ts
 bun e2e/video/journey/stitch.ts           # → e2e/video/out/journey/agentbox-journey.mp4
 ```
+
+## Hosted video
+
+About a minute of the hosted signup: sign in by mail link, start the trial, create a box, open it.
+The panel and control plane are real (the `dev` role with fake Stripe and fake servers); the
+inbox and the page behind the edge are stand-ins, marked by a badge.
+
+```sh
+bun run --cwd apps/cloud-web build
+bun e2e/video/hosted/record.ts            # → e2e/video/out/hosted/agentbox-hosted.mp4
+```
