@@ -7,7 +7,7 @@ FROM --platform=$BUILDPLATFORM oven/bun:1.4.4 AS build
 ARG TARGETARCH
 WORKDIR /src
 COPY . .
-RUN bun install --frozen-lockfile --filter @workspace/cloud
+RUN bun install --frozen-lockfile --filter @workspace/cloud --filter @workspace/cloud-web
 RUN case "$TARGETARCH" in \
       arm64) target=linux-arm64 ;; \
       amd64) target=linux-x64 ;; \

@@ -8,6 +8,7 @@ import { type Deps, deriveKeys, fillDevSecrets } from "./deps"
 import { simulateBoxes } from "./dev"
 import { createEdge } from "./edge"
 import { createLog, errorMessage } from "./log"
+import { resolvePanelRoot } from "./panel"
 import { FakeProvider } from "./provider/fake"
 import { HetznerProvider } from "./provider/hetzner"
 import { randomIds, systemClock } from "./runtime"
@@ -74,7 +75,10 @@ if (role === "edge") {
   if (role === "worker" || role === "dev") tasks.push(workerLoop(d, worker, stop.signal))
   if (role === "dev" && provider instanceof FakeProvider) simulateBoxes(d, provider, stop.signal)
   // The worker has no ingress; it answers /healthz for the container health check only.
-  fetch = role === "worker" ? (req) => healthOnly(req) : createApi(d).fetch
+  fetch =
+    role === "worker"
+      ? (req) => healthOnly(req)
+      : createApi(d, { panelRoot: resolvePanelRoot() }).fetch
 }
 
 const server = Bun.serve({ port: config.port, fetch })

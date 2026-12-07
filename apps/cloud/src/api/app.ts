@@ -1,4 +1,4 @@
-// The api role: panel API (oRPC), box callback and health on one Hono app.
+// The api role: panel API (oRPC), box callback, health and the panel itself on one Hono app.
 import { RPCHandler } from "@orpc/server/fetch"
 import { Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
@@ -8,12 +8,14 @@ import { serialize } from "hono/utils/cookie"
 import { handleReport } from "../boxes/callback"
 import { CALLBACK_PATH } from "../boxes/provision"
 import type { Deps } from "../deps"
+import { createPanelHandler } from "../panel"
 import { createRouter } from "./router"
 import { createSession, SESSION_COOKIE, userByEmail, userForSession } from "./session"
 
 export const DEV_EMAIL = "dev@agentbox.localhost"
 
-export function createApi(d: Deps) {
+/** `panelRoot`: the panel's static export (see `resolvePanelRoot`); without it only the API. */
+export function createApi(d: Deps, { panelRoot }: { panelRoot?: string | null } = {}) {
   const app = new Hono()
   const secure = d.config.appUrl.startsWith("https://")
   const cookie = { httpOnly: true, secure, sameSite: "Lax" as const, path: "/" }
@@ -60,6 +62,11 @@ export function createApi(d: Deps) {
     for (const v of context.setCookies) response.headers.append("set-cookie", v)
     return response
   })
+
+  if (panelRoot) {
+    const panel = createPanelHandler(panelRoot)
+    app.get("*", (c, next) => (c.req.path.startsWith("/api/") ? next() : panel(c.req.path)))
+  }
 
   app.notFound((c) => c.json({ error: "not found" }, 404))
   app.onError((err, c) => {

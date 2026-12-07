@@ -6,7 +6,7 @@ One binary, one role per process (ADR 0014, [cloud.md](../../docs/plan/cloud.md)
 
 | Role | Does | Port 8080 |
 |---|---|---|
-| `api` | panel API (oRPC, `packages/cloud-contract`) on `/api/rpc`, box callback `POST /api/box/callback` | `/healthz` + API |
+| `api` | the panel at `/`, its API (oRPC, `packages/cloud-contract`) on `/api/rpc`, box callback `POST /api/box/callback` | `/healthz` + panel + API |
 | `worker` | job queue: box reconciler (state machine, cloud.md §4) and the janitor every 10 min | `/healthz` only |
 | `edge` | stub until C5: `/healthz`, 503 otherwise | `/healthz` |
 | `dev` | `api` + `worker` in one process, PGlite, fake provider, fake boxes that report back | 8787 |
@@ -21,10 +21,39 @@ One binary, one role per process (ADR 0014, [cloud.md](../../docs/plan/cloud.md)
   `src/worker.ts` the loop.
 - `src/provider/` `BoxProvider` with `HetznerProvider` (REST via fetch) and `FakeProvider`.
 - `src/api/` Hono app, oRPC router, sessions (sign-in flows are C2).
+- `src/panel.ts` serves the panel's static export: embedded in the binary, from
+  `apps/cloud-web/out` when run from source, or `CLOUD_PANEL_ROOT`.
 - Schema and migrations: `packages/cloud-db`. Box contracts: `packages/box-cloud`.
 
 Desired state (`running`, `stopped`, `deleted`) is what the customer asked for; `state` is what
 the worker observed. The api only changes the desired state and enqueues `reconcile:<box id>`.
+
+## Panel (`apps/cloud-web`)
+
+Next.js static export (no route handlers, server actions, `proxy.ts`, cookies or dynamic segments),
+built with `@workspace/ui`, talking to the api only through `packages/cloud-contract` (TanStack
+Query, nuqs for search params). It may import only `@workspace/cloud-contract` and `@workspace/ui`
+(dependency-cruiser). `scripts/compile.ts` builds it and embeds it (`--skip-web` reuses `out/`).
+
+| Page | Does |
+|---|---|
+| `/sign-in/` | "Continue with GitHub" (`GET /api/auth/github/start`) or a magic link (`auth.requestLink`); `?error=` shows a failed link |
+| `/check-email/?email=` | after the link request |
+| `/` | boxes: state badge, setup progress (polls every 2 s while a box changes), create dialog (name, location, size), Open (`boxes.open`, then the box behind the edge), Stop, Start, Delete with confirmation, "Finish setup" until onboarding is complete, a trial callout without subscription |
+| `/billing/` | subscription status, trial end, boxes used; "Start 7-day trial" (`billing.checkout`) or "Manage billing" (`billing.portal`), both redirect to Stripe |
+| `/account/` | email, sign out |
+
+Every signed-in page shows a banner for `past_due`, `suspended` and `canceled` with the way out
+(Portal or Checkout). `auth.requestLink`, `billing.checkout` and `billing.portal` answer 501 until
+C2 and C4 implement them.
+
+```sh
+bun run --cwd apps/cloud-web build && bun run --cwd apps/cloud dev   # panel on http://localhost:8787
+bun run --cwd apps/cloud dev & bun run --cwd apps/cloud-web dev      # with HMR on :3300 (/api → :8787)
+bun run --cwd e2e test:cloud                                         # Playwright against the dev role
+```
+
+Open http://localhost:8787/api/dev/login to sign in as the dev user.
 
 ## Environment
 
