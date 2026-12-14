@@ -24,7 +24,7 @@ automation between them.
   In Progress, start a CloudCLI session via `POST /api/agent`, comment the session link, comment
   the result, move to In Review.
 - Everything is tailnet-only (`tailscale serve`, ports 443/8443/8444/8445). No Funnel.
-- One admin identity for all tools, entered in the agentbox UI; password only in the secret store.
+- One admin identity for all tools, entered in Agentbox Setup; password only in the secret store.
 
 ## Consequences
 

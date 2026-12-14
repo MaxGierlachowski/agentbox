@@ -105,15 +105,15 @@ export function ApplyStep() {
   return (
     <StepLayout
       title="Install & hand-off"
-      description="One run installs your toolkit and restarts Hermes. Then you're in Hermes UI with your first task ready to send."
+      description="One run installs your toolkit and restarts Hermes. Then you're in Agentbox UI with your first task ready to send."
       onContinue={() => (unfinished ? setConfirming(true) : openHermes())}
-      continueLabel="Open Hermes UI"
+      continueLabel="Open Agentbox UI"
       hideSkip
       hint={
         running
-          ? "Installing… you can open Hermes UI any time; the install keeps running."
+          ? "Installing… you can open Agentbox UI any time; the install keeps running."
           : failed
-            ? "The install did not finish. Retry, or open Hermes UI without the missing items."
+            ? "The install did not finish. Retry, or open Agentbox UI without the missing items."
             : result === "succeeded"
               ? todo.length
                 ? `Installed. ${todo.length} item${todo.length === 1 ? " waits" : "s wait"} for a sign-in or key; add ${todo.length === 1 ? "it" : "them"} again under Toolkit once connected.`
@@ -206,7 +206,7 @@ export function ApplyStep() {
             <CardHeader>
               <CardTitle>Your first task</CardTitle>
               <CardDescription>
-                Hermes UI opens with this in the composer. Nothing is sent until you press Send.
+                Agentbox UI opens with this in the composer. Nothing is sent until you press Send.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -266,10 +266,10 @@ export function ApplyStep() {
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title="Open Hermes UI now?"
+        title="Open Agentbox UI now?"
         description={confirmText}
         cancelLabel="Stay here"
-        confirmLabel="Open Hermes UI anyway"
+        confirmLabel="Open Agentbox UI anyway"
         onConfirm={() => void openHermes()}
       />
     </StepLayout>

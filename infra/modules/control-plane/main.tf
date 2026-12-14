@@ -251,7 +251,7 @@ resource "aws_lb" "this" {
   load_balancer_type = "application"
   subnets            = var.subnet_ids
   security_groups    = [aws_security_group.alb.id]
-  # Browser streams and Hermes UI event streams stay open for a long time.
+  # Browser streams and Agentbox UI event streams stay open for a long time.
   idle_timeout = 3600
 }
 

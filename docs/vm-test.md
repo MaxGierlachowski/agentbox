@@ -10,7 +10,7 @@ Release: https://github.com/MaxGierlachowski/agentbox/releases/tag/v0.1.0-rc.4 (
 
 ## 0. Before you start
 
-- All five repos are merged; Pages serves the installer and the Hermes UI PWA (with `base`, needed
+- All five repos are merged; Pages serves the installer and the Agentbox UI PWA (with `base`, needed
   for phone pairing over iroh). Every companion has its own pre-release; agentbox pins them by sha256.
 - Have ready: a Claude subscription (or an Anthropic API key), a GitHub account, a phone, a laptop.
 - Want to see it first? `agentbox-plan/video/agentbox-setup.mp4` shows the whole run.
@@ -52,7 +52,7 @@ agentbox up 0.1.0-rc.4 · Ubuntu 24.04.x LTS · amd64
   ✔ KasmVNC 1.5.2 (browser stream)               done
   ✔ Google Chrome                                done
   ✔ Hermes v0.23.3 (takes a few minutes)         done
-  ✔ paseo-mcp / hermes-ui / paseo-multi-account / hermes-paseo-bridge
+  ✔ paseo-mcp / Agentbox UI / paseo-multi-account / hermes-paseo-bridge
   ✔ Edge config (LAN https://<vm-ip>:8443)       done
   ✔ Services, Firewall and edge, Paseo daemon and plugins, Hermes, Browser, agentbox …
 
@@ -86,11 +86,11 @@ Check right away (optional): `sudo agentbox up` again → every line `noop`. `ag
 | **SSH & repos** | Generate key → "Add to GitHub"; pick 1–2 repos → Clone | Key appears in GitHub → Settings → SSH keys; clone log runs |
 | **Your agents** | AI drafts 1–3 profiles (e.g. Reviewer, Inbox) → accept/edit | Profiles created (`hermes profile list` on the VM) |
 | **Browser logins** | The box's Chrome streams in the page. Turn on "Take control", log in to sites your agents should use (GitHub, Google…), then "Done" | Logins persist (Chrome profile on the box) |
-| **Install & hand-off** | Apply → watch the run log → **Open Hermes UI** | Hermes UI opens at `/hermes/` with the first task prefilled |
+| **Install & hand-off** | Apply → watch the run log → **Open Agentbox UI** | Agentbox UI opens at `/hermes/` with the first task prefilled |
 
 ## 5. First task (the definition of done)
 
-In Hermes UI, send the prefilled task (e.g. "Clone one of my repos and have a Paseo agent
+In Agentbox UI, send the prefilled task (e.g. "Clone one of my repos and have a Paseo agent
 summarize its architecture and open TODOs").
 
 Expected: Hermes plans, calls the `paseo` MCP to start a Claude Code agent in
@@ -101,17 +101,17 @@ On the VM you can watch: `sudo -iu agentbox paseo ls` (agents), `journalctl -u a
 
 ## 6. Multi-account
 
-Config UI → Settings → AI accounts → "Make default" on the 2nd account. New Paseo agents use it
+Agentbox Setup → Settings → AI accounts → "Make default" on the 2nd account. New Paseo agents use it
 (`sudo -iu agentbox paseo-claude-accounts list`). Per-agent pinning is not in v1 (STATUS.md, decision 5).
 
 ## 7. Pair your laptop (iroh)
 
 1. Download `agentbox-darwin-arm64` (or `-darwin-x64`, `-linux-x64`) from the release, `chmod +x`, move to `/usr/local/bin/agentbox`.
    macOS: `xattr -d com.apple.quarantine /usr/local/bin/agentbox` (unsigned binary).
-2. Config UI → Devices → **Pair a device** → copy the `agentbox connect <id> --code <code>` command.
+2. Agentbox Setup → Devices → **Pair a device** → copy the `agentbox connect <id> --code <code>` command.
 3. Run it on the laptop. Expected: `Pairing … paired`, then `✔ Your box is on http://localhost:8080`
    (`path: direct` on the same LAN, `relay` from elsewhere).
-4. Open http://localhost:8080 → config UI (signed in as your device), `/hermes/`, Browser — all over iroh.
+4. Open http://localhost:8080 → Agentbox Setup (signed in as your device), `/hermes/`, Browser — all over iroh.
 5. Next time just run `agentbox connect`.
 6. Revoke in Devices → the laptop loses access immediately.
 
@@ -119,22 +119,23 @@ Config UI → Settings → AI accounts → "Make default" on the 2nd account. Ne
 
 a) **LAN (works now):** open `https://<vm-ip>:8443/hermes/` on the phone, accept the certificate, sign in.
 b) **iroh, browser:** Devices → Pair a device → scan the QR with the phone's camera →
-   the Hermes UI PWA opens and pairs → "Add to Home Screen". Works from anywhere (mobile data).
+   the Agentbox UI PWA opens and pairs → "Add to Home Screen". Works from anywhere (mobile data).
    Send a task from the phone.
-c) **iroh, Hermes UI phone app:** Devices → Pair a device (Phone tab) → in the app's pairing screen
+c) **iroh, Agentbox UI phone app:** Devices → Pair a device (Phone tab) → in the app's pairing screen
    **Scan QR code** and scan it (or copy the link from the **App** tab and paste it, **Connect**).
 
-## 8b. Pair the Hermes UI desktop app (macOS)
+## 8b. Pair the Agentbox UI desktop app (macOS)
 
-Needs the desktop app from hermes-ui `desktop-spike-12` / `v0.4.0-rc.1` or newer (older builds ignore
-the box's base path).
+Needs the desktop app ("Agentbox UI.app", up to 0.8.0 "Hermes UI.app") from
+[agentbox-ui](https://github.com/MaxGierlachowski/agentbox-ui/releases) `v0.4.0-rc.1` or newer (older
+builds ignore the box's base path).
 
-1. Config UI → Devices → **Pair a device** → **App** tab → copy the link
+1. Agentbox Setup → Devices → **Pair a device** → **App** tab → copy the link
    (`https://…/#iroh=…&pair=…&base=/hermes`). It is valid for 10 minutes and once.
 2. Desktop app: if it is connected to a local backend, Settings → **Forget connection** (this also
    stops its built-in backend; nothing on the Mac is deleted).
 3. Paste the link into **Paste pairing link** → **Connect**. Expected: "Device paired", then the box's
-   board. The device shows up in Devices as "Desktop app · Hermes UI".
+   board. The device shows up in Devices as "Desktop app · Agentbox UI".
 4. Back to the local backend at any time: Forget connection → **Backend on this machine** or
    **Start built-in backend**.
 
@@ -164,7 +165,7 @@ VM=max@<vm-ip> ./e2e/vm/acceptance.sh health claim browser idempotent iroh reboo
 | Box browser blank | `systemctl restart agentbox-kasmvnc` (Chrome follows); Chrome crashing under AppArmor → `journalctl -u agentbox-chrome` |
 | `agentbox connect` hangs | Box offline from the relay? `curl -s 127.0.0.1:8090/status` on the VM shows `online`; corporate networks may block UDP (relay still works over HTTPS) |
 | Phone pairing link opens an old app | Reload the PWA (it caches) |
-| App pairs but the board stays empty / 404 | The app is older than hermes-ui 0.4.0-rc.1 (no `base` support): update it |
+| App pairs but the board stays empty / 404 | The app is older than 0.4.0-rc.1 (no `base` support): update it |
 | `/hermes/` shows "disk I/O error" (rc.3 with a large state.db) | Fixed in rc.4 (#31): `sudo agentbox up` after updating |
 
 ## 11. What was verified before you got this (and what only you can verify)
@@ -195,9 +196,9 @@ Only you can verify (needs your accounts/devices):
 - Phone pairing over iroh, latency on mobile data.
 - Proxmox-specific bits: real VM firewall/AppArmor, DHCP, reboot behaviour (`acceptance.sh reboot`).
 
-## 12. Upgrade an existing box (rc.3 → rc.4)
+## 12. Upgrade an existing box (rc.3 → rc.4 and later)
 
-Nothing of your Hermes home is replaced: SOUL.md, profiles, cron jobs, memories, sessions and Hermes
+Nothing of your Hermes home is replaced: SOUL.md, profiles, cron jobs, memories, sessions and Agentbox
 UI's data (`/var/lib/agentbox/hermes-ui`: board, inbox, automations, media) stay as they are.
 
 ```sh
@@ -205,7 +206,7 @@ ssh <you>@<box>
 curl -fsSL https://maxgierlachowski.github.io/agentbox/install.sh | sudo AGENTBOX_UP=1 sh
 ```
 
-Expected: `hermes-ui 0.4.0 … done`, `Hermes (config, MCP, bridge, skills) … done`,
+Expected: `Agentbox UI 0.9.0 … done` (`hermes-ui 0.4.0` on rc.4), `Hermes (config, MCP, bridge, skills) … done`,
 `✔ Agentbox is running (9/9 services healthy)`, `(already claimed)`. Then:
 
 - `https://<box>/hermes/` shows the board with your chats (not only cron runs), Inbox and Automations.
@@ -213,8 +214,16 @@ Expected: `hermes-ui 0.4.0 … done`, `Hermes (config, MCP, bridge, skills) … 
   `SQLITE_TMPDIR`) are no longer needed; remove them with `sudo rm -r …service.d && sudo systemctl
   daemon-reload && sudo systemctl restart agentbox-hermes-ui`. The same goes for a patched hermes-ui
   0.3.0 store (the new version is a separate directory under `/opt/agentbox/vendor/hermes-ui/`).
-- Scripts and cron jobs on the box can post to the inbox: `$HERMES_HOME/.env` now has
-  `HERMES_UI_NOTIFY_TOKEN` and `HERMES_UI_NOTIFY_URL` (an existing token there is kept), e.g.
-  `curl -H "Authorization: Bearer $HERMES_UI_NOTIFY_TOKEN" -d '{"title":"Backup done"}' "$HERMES_UI_NOTIFY_URL"`.
+- Scripts and cron jobs on the box can post to the inbox: `$HERMES_HOME/.env` has
+  `AGENTBOX_UI_NOTIFY_TOKEN` and `AGENTBOX_UI_NOTIFY_URL` (an existing token there is kept), e.g.
+  `curl -H "Authorization: Bearer $AGENTBOX_UI_NOTIFY_TOKEN" -d '{"title":"Backup done"}' "$AGENTBOX_UI_NOTIFY_URL"`.
+  Boxes from before the rename (Hermes UI ≤ 0.8.0) also have `HERMES_UI_NOTIFY_TOKEN` / `_URL` with the
+  same values; they stay, so older scripts keep working.
+- Upgrading to Agentbox UI 0.9.0 (formerly Hermes UI): it unpacks next to the old version
+  (`/opt/agentbox/vendor/hermes-ui/0.9.0/agentbox-ui/`), `agentbox up` rewrites the unit and the env file
+  and restarts it; data dir, unit name and `/hermes/` stay. New pairing links open the web app at its
+  new address (`maxgierlachowski.github.io/agentbox-ui/app`). The phone and desktop apps stay paired; a
+  phone web app installed from the old address (`…/hermes-ui/app`, GitHub does not redirect Pages)
+  needs pairing again if that address stops loading.
 - Onboarding (if you run it again) never overwrites your own SOUL.md; Reset keeps it as
   `SOUL.md.before-agentbox`.

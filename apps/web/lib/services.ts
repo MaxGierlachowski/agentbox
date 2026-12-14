@@ -6,7 +6,7 @@ const FRIENDLY: Record<string, { name: string; description: string }> = {
   caddy: { name: "Web access", description: "Serves the box over HTTPS on your network" },
   iroh: { name: "Remote access", description: "Encrypted link for your paired devices" },
   hermes: { name: "Hermes agent", description: "Your AI assistant" },
-  "hermes-ui": { name: "Hermes UI", description: "The chat app" },
+  "hermes-ui": { name: "Agentbox UI", description: "The chat app" },
   paseo: { name: "Coding agents", description: "Runs Claude Code tasks for Hermes" },
   kasmvnc: { name: "Browser view", description: "Streams the box's browser to your screen" },
   chrome: { name: "Browser", description: "The box's Chrome, shared with your agents" },

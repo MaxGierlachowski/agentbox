@@ -299,7 +299,7 @@ export function createRouter(getState: () => MockState) {
         lanUrl: "https://192.168.1.50:8443",
         certFingerprint:
           "3F:A1:7C:22:9B:41:0D:E8:55:AA:13:6F:90:C4:2B:7E:11:D3:88:5C:0F:4A:B9:62:EE:07:31:C8:9D:46:2A:9C",
-        pwaUrl: "https://maxgierlachowski.github.io/hermes-ui",
+        pwaUrl: "https://maxgierlachowski.github.io/agentbox-ui",
       })),
       doctor: a.system.doctor.handler(() => ({
         checks: [
@@ -324,7 +324,7 @@ export function createRouter(getState: () => MockState) {
       services: a.system.services.handler(() =>
         [
           ["hermes", "Hermes agent"],
-          ["hermes-ui", "Hermes UI"],
+          ["hermes-ui", "Agentbox UI"],
           ["paseo", "Paseo daemon"],
           ["caddy", "Caddy"],
           ["iroh", "iroh gateway"],
@@ -766,7 +766,7 @@ export function createRouter(getState: () => MockState) {
         const owner = cli.user ?? "me"
         const names: [string, string | null, number, boolean][] = [
           ["agentbox", "Declarative agent workspaces on a single VM", 1, false],
-          ["hermes-ui", "Web UI for the Hermes agent", 2, false],
+          ["agentbox-ui", "Board, inbox and chat for Hermes Agent", 2, false],
           ["dotfiles", "My shell and editor setup", 5, true],
           ["paseo-mcp", "MCP server for Paseo", 9, false],
           ["blog", "Personal site", 30, false],
@@ -862,7 +862,7 @@ export function createRouter(getState: () => MockState) {
           { length: 8 },
           () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 31)],
         ).join("")
-        const pwa = "https://maxgierlachowski.github.io/hermes-ui"
+        const pwa = "https://maxgierlachowski.github.io/agentbox-ui"
         s().pairing = {
           endpointId,
           code,

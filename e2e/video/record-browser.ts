@@ -1,5 +1,5 @@
 // Records the browser part of the setup video against a freshly installed box: claim with the
-// console code → every onboarding step → install → Hermes UI with the first task → Devices QR.
+// console code → every onboarding step → install → Agentbox UI with the first task → Devices QR.
 // Logins are only started (the real Claude link and GitHub code are shown), never completed.
 //
 //   BOX=https://127.0.0.1:8443 OTP="word word …" bun e2e/video/record-browser.ts
@@ -187,7 +187,7 @@ await expect(next(page)).toBeVisible({ timeout: 30_000 })
 await pause(1000)
 await click(next(page))
 
-// ---- Install + Hermes UI -------------------------------------------------------------------------
+// ---- Install + Agentbox UI -------------------------------------------------------------------------
 chapter("hermes")
 await pause(1500)
 const install = page.getByRole("button", { name: /^Install/ })
@@ -201,10 +201,10 @@ if (await install.isVisible()) {
   await pause(3000)
   endHighlight()
 }
-await click(page.getByRole("button", { name: /Open Hermes UI/ }).first())
+await click(page.getByRole("button", { name: /Open Agentbox UI/ }).first())
 await expect(page).toHaveURL(/\/hermes\//, { timeout: 60_000 })
 await pause(2500)
-highlight("hermes-ui")
+highlight("agentbox-ui")
 const send = page.getByRole("button", { name: /send/i }).first()
 const sendBox = (await send.isVisible()) ? await send.boundingBox() : null
 if (sendBox)

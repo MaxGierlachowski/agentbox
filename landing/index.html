@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>agentbox: your own agent box on one VM</title>
-  <meta name="description" content="One command turns a fresh Ubuntu 24.04 VM into your own agent box: Hermes as the orchestrating agent, Claude Code agents through Paseo, a logged-in Chrome they share, and Hermes UI on your laptop and phone over iroh, end-to-end encrypted. No open ports, no accounts with us. Open source, MIT.">
+  <meta name="description" content="One command turns a fresh Ubuntu 24.04 VM into your own agent box: Hermes as the orchestrating agent, Claude Code agents through Paseo, a logged-in Chrome they share, and Agentbox UI on your laptop and phone over iroh, end-to-end encrypted. No open ports, no accounts with us. Open source, MIT.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
@@ -388,7 +388,7 @@
           <li class="reveal"><span class="n">1</span><h3>Install</h3><p>Run the one-liner. It checks the OS, installs every pinned component, starts nine services and prints a URL with a one-time code.</p></li>
           <li class="reveal"><span class="n">2</span><h3>Claim the box</h3><p>Open the URL from a laptop on the same network and enter the six-word code. You become the only owner; the code is burned.</p></li>
           <li class="reveal"><span class="n">3</span><h3>Onboarding</h3><p>Connect your AI, pick your role, review the suggested skills, MCP servers and CLIs, sign in to GitHub and GitLab, add SSH keys and repos, accept agent profiles, and log in to sites in the box's browser.</p></li>
-          <li class="reveal"><span class="n">4</span><h3>Work in Hermes UI</h3><p>The hand-off opens Hermes UI with a first task ready to send. Pair your phone with a QR code and keep working from anywhere.</p></li>
+          <li class="reveal"><span class="n">4</span><h3>Work in Agentbox UI</h3><p>The hand-off opens Agentbox UI with a first task ready to send. Pair your phone with a QR code and keep working from anywhere.</p></li>
         </ol>
         <div class="shots">
           <figure class="reveal">
@@ -402,7 +402,7 @@
   <span class="ok">✔</span> Paseo 0.17.3
   <span class="ok">✔</span> Hermes v0.23.3 (takes a few minutes)
   <span class="ok">✔</span> Browser (KasmVNC + Chrome)
-  <span class="ok">✔</span> agentbox, Hermes UI and iroh gateway
+  <span class="ok">✔</span> agentbox, Agentbox UI and iroh gateway
 
 <span class="ok">✔</span> <b>Agentbox is running (9/9 services healthy)</b>
   Open: <b>https://192.168.1.50:8443/setup/#otp=river-lamp-oak-…</b>
@@ -424,12 +424,12 @@
             <figcaption><span class="s">Step 3</span><span>Browser logins: the box's own Chrome, streamed. Sign in once and your agents can use those sites too.</span></figcaption>
           </figure>
           <figure class="reveal">
-            <a class="shot-frame" href="assets/shots/hermes-ui.webp"><img src="assets/shots/hermes-ui.webp" width="1440" height="1000" loading="lazy" alt="Hermes UI after the hand-off: a New chat dialog with the first task prefilled, asking Hermes to clone a repo and have a Paseo agent summarize its architecture and open TODOs"></a>
-            <figcaption><span class="s">Step 4</span><span>Hand-off: Hermes UI opens with a first task in the composer. Nothing is sent until you press Send.</span></figcaption>
+            <a class="shot-frame" href="assets/shots/agentbox-ui.webp"><img src="assets/shots/agentbox-ui.webp" width="1440" height="1000" loading="lazy" alt="Agentbox UI after the hand-off: a New chat dialog with the first task prefilled, asking Hermes to clone a repo and have a Paseo agent summarize its architecture and open TODOs"></a>
+            <figcaption><span class="s">Step 4</span><span>Hand-off: Agentbox UI opens with a first task in the composer. Nothing is sent until you press Send.</span></figcaption>
           </figure>
           <figure class="reveal">
-            <a class="shot-frame" href="assets/shots/pair-phone.webp"><img src="assets/shots/pair-phone.webp" width="1440" height="1000" loading="lazy" alt="Pair a device dialog: a QR code for the phone, a link to the Hermes UI web app, and an eight-character pairing code that expires in ten minutes"></a>
-            <figcaption><span class="s">Step 4</span><span>Pair a device: scan the QR code and Hermes UI on your phone reaches the box over iroh. Laptops use <code>agentbox connect</code>.</span></figcaption>
+            <a class="shot-frame" href="assets/shots/pair-phone.webp"><img src="assets/shots/pair-phone.webp" width="1440" height="1000" loading="lazy" alt="Pair a device dialog: a QR code for the phone, a link to the Agentbox UI web app, and an eight-character pairing code that expires in ten minutes"></a>
+            <figcaption><span class="s">Step 4</span><span>Pair a device: scan the QR code and Agentbox UI on your phone reaches the box over iroh. Laptops use <code>agentbox connect</code>.</span></figcaption>
           </figure>
         </div>
       </div>
@@ -446,7 +446,7 @@
           <p class="lane-t">Out</p>
           <ol class="chain" aria-label="From you to the coding agent">
             <li><b>You</b><span>laptop or phone</span></li>
-            <li><b>Hermes UI</b><span>board and chat</span></li>
+            <li><b>Agentbox UI</b><span>board and chat</span></li>
             <li class="key"><b>Hermes agent</b><span>plans, remembers, delegates</span></li>
             <li><b>paseo-mcp</b><span>MCP tools: start, steer, watch</span></li>
             <li><b>Paseo</b><span>runs agents in git worktrees</span></li>
@@ -458,7 +458,7 @@
             <li><b>Paseo events</b><span>via paseo-mcp, loopback only</span></li>
             <li class="key"><b>hermes-paseo-bridge</b><span>Hermes plugin</span></li>
             <li><b>Same Hermes session</b><span>resumes with the result</span></li>
-            <li><b>Hermes UI</b><span>shows the answer</span></li>
+            <li><b>Agentbox UI</b><span>shows the answer</span></li>
             <li class="dim"><b>You</b><span>review, reply, approve</span></li>
           </ol>
         </figure>
@@ -466,11 +466,11 @@
         <figure class="diagram reveal">
           <figcaption><b>How you reach the box</b>Every remote request takes the same path. No public port, no VPN to set up.</figcaption>
           <ol class="chain n5" aria-label="From your device to the apps on the box">
-            <li><b>Phone or laptop</b><span>Hermes UI web app, or <code>agentbox connect</code></span></li>
+            <li><b>Phone or laptop</b><span>Agentbox UI web app, or <code>agentbox connect</code></span></li>
             <li class="key"><b>iroh</b><span>QUIC, end-to-end encrypted, direct or via relay</span></li>
             <li><b>iroh-gateway</b><span>admits only paired devices</span></li>
             <li><b>Caddy</b><span>one origin and one login, on 127.0.0.1</span></li>
-            <li><b>Apps</b><span class="apps"><span><code>/</code> config UI</span><span><code>/hermes/</code> Hermes UI</span><span><code>/browser/</code> Chrome stream</span></span></li>
+            <li><b>Apps</b><span class="apps"><span><code>/</code> Agentbox Setup</span><span><code>/hermes/</code> Agentbox UI</span><span><code>/browser/</code> Chrome stream</span></span></li>
           </ol>
           <p class="note">First access only: a browser on the same network opens <code>https://&lt;lan-ip&gt;:8443</code> (self-signed, fingerprint printed) and reaches the same Caddy. On a VM with a public IP that listener stays off and you use an SSH tunnel instead.</p>
         </figure>
@@ -478,7 +478,7 @@
         <div class="glue reveal">
           <div>
             <h3><a href="https://github.com/MaxGierlachowski/agentbox">agentbox</a> <span class="tag lic">MIT</span> <span class="tag ours">this project</span></h3>
-            <p>A single Bun binary: installer and repair (<code>agentbox up</code>), the config UI and onboarding, an age-encrypted secret store, the device registry, and the systemd units that run everything below. Its UI is for setting the box up; Hermes UI is for working with it.</p>
+            <p>A single Bun binary: installer and repair (<code>agentbox up</code>), Agentbox Setup (the console for onboarding, extending the box and its overview), an age-encrypted secret store, the device registry, and the systemd units that run everything below. Agentbox Setup is for setting the box up; Agentbox UI is for working with it.</p>
           </div>
           <a class="btn small" href="https://github.com/MaxGierlachowski/agentbox">Source</a>
         </div>
@@ -491,10 +491,10 @@
             <div class="meta"><span class="tag lic">MIT</span><span class="tag">v0.23.3</span></div>
           </article>
           <article class="proj reveal">
-            <h3><a href="https://github.com/MaxGierlachowski/hermes-ui">Hermes UI</a></h3>
+            <h3><a href="https://github.com/MaxGierlachowski/agentbox-ui">Agentbox UI</a></h3>
             <div class="by">Max Gierlachowski</div>
-            <p>Board and inbox for Hermes sessions, approvals and Paseo agents. Served at <code>/hermes/</code> on the box and as an installable web app on your phone.</p>
-            <div class="meta"><span class="tag lic">MIT</span><span class="tag">0.4.0-rc.1</span><span class="tag ours">same author</span></div>
+            <p>Board and inbox for Hermes sessions, approvals and Paseo agents (formerly Hermes UI). Served at <code>/hermes/</code> on the box, as an installable web app and as phone and desktop apps that pair with the box.</p>
+            <div class="meta"><span class="tag lic">MIT</span><span class="tag">0.9.0</span><span class="tag ours">same author</span></div>
           </article>
           <article class="proj reveal">
             <h3><a href="https://paseo.sh">Paseo</a></h3>
@@ -523,7 +523,7 @@
           <article class="proj reveal">
             <h3><a href="https://github.com/irohkit/iroh-bridge">iroh-gateway and iroh-fetch</a></h3>
             <div class="by">irohkit / iroh-bridge</div>
-            <p><b>iroh-gateway</b> is the box's only remote entry: it forwards HTTP, WebSocket and SSE from allow-listed devices to Caddy. <b>iroh-fetch</b> is the client side, in the Hermes UI web app and in <code>agentbox connect</code>.</p>
+            <p><b>iroh-gateway</b> is the box's only remote entry: it forwards HTTP, WebSocket and SSE from allow-listed devices to Caddy. <b>iroh-fetch</b> is the client side, in the Agentbox UI web app and in <code>agentbox connect</code>.</p>
             <div class="meta"><span class="tag lic">MIT</span><span class="tag">0.6.4</span></div>
           </article>
           <article class="proj reveal">
@@ -547,7 +547,7 @@
           <article class="proj reveal">
             <h3><a href="https://caddyserver.com">Caddy</a></h3>
             <div class="by">Caddy project</div>
-            <p>The single origin on the box: config UI, <code>/hermes/</code> and <code>/browser/</code> behind one login, plus the LAN listener with its self-signed certificate.</p>
+            <p>The single origin on the box: Agentbox Setup, <code>/hermes/</code> and <code>/browser/</code> behind one login, plus the LAN listener with its self-signed certificate.</p>
             <div class="meta"><span class="tag lic">Apache-2.0</span><span class="tag">2.11.9</span></div>
           </article>
           <article class="proj reveal">
@@ -568,7 +568,7 @@
         <p class="sub">The VM is the boundary. Agents run code, so the box is built to be reachable only by you and your paired devices. This is what that means, including what v1 does not do yet.</p>
         <div class="grid3">
           <div class="tile reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg></div><h3>Single owner</h3><p>The first person with the one-time code becomes the owner; after that the claim page is gone. A forgotten password is reset with <code>sudo agentbox reset-owner</code> on the VM.</p></div>
-          <div class="tile reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01"/><path d="M6 18h.01"/></svg></div><h3>Everything on 127.0.0.1</h3><p>Hermes, Hermes UI, Paseo, the browser stream and Chrome's DevTools port all listen on loopback. No container runtime, no Docker socket.</p></div>
+          <div class="tile reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01"/><path d="M6 18h.01"/></svg></div><h3>Everything on 127.0.0.1</h3><p>Hermes, Agentbox UI, Paseo, the browser stream and Chrome's DevTools port all listen on loopback. No container runtime, no Docker socket.</p></div>
           <div class="tile reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg></div><h3>One LAN listener</h3><p>Only <code>:8443</code> faces the network, with a self-signed certificate whose fingerprint the installer prints. It is on only when the VM has private addresses; with a public IP you use an SSH tunnel.</p></div>
           <div class="tile reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg></div><h3>Remote only over iroh</h3><p>Paired devices only. A pairing code is single use and valid for ten minutes; revoking a device takes it off the gateway's allow-list.</p></div>
           <div class="tile reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5"/></svg></div><h3>Secrets stay put</h3><p>Encrypted at rest with age, write-only in the UI (a saved key is never shown again), and redacted from run logs. CLI logins stay in the CLIs' own files, mode 0600.</p></div>
@@ -604,7 +604,7 @@
             <ul>
               <li>Agents run under the same user as the config service (single-owner box).</li>
               <li>One active Claude account for all agents; per-agent pinning is not there yet.</li>
-              <li>Phone pairing needs the Hermes UI web app with base-path support on its Pages site.</li>
+              <li>Phone pairing needs the Agentbox UI web app with base-path support on its Pages site.</li>
               <li>Release binaries are not signed yet: SHA-256 over HTTPS only.</li>
             </ul>
           </div>
@@ -651,7 +651,7 @@
           <details><summary>Which VM do I need?</summary><p>A fresh Ubuntu 24.04 VM with 4 vCPU, 8 GB RAM and 40 GB disk; that is the size the acceptance test uses. Give agentbox a VM of its own: it installs system packages and systemd units and treats the machine as the box.</p></details>
           <details><summary>Cloud VM or a VM at home, like Proxmox?</summary><p>Both work. On a home or office network the VM has only private addresses, so agentbox opens the LAN listener and you claim the box from a laptop on the same network. On a cloud VM with a public IP it listens on loopback only and prints an SSH tunnel command for the first visit. After that, both are reached the same way, over iroh.</p><p>Some sites refuse logins from datacenter IP ranges; a VM at home avoids that.</p></details>
           <details><summary>Claude subscription or API key?</summary><p>Either, or both. A Claude subscription signs in Claude Code on the box the way it would on your laptop, and you can add several. Check that your use fits Anthropic's terms for your plan; for shared or automated use an API key is the safer choice. Hermes itself needs one working model: a Claude sign-in or a key for Anthropic, OpenAI or OpenRouter.</p></details>
-          <details><summary>What leaves the box?</summary><p>Requests to the model providers you connect, and to the sites and APIs your agents use. At install time, downloads of the pinned components from their upstream releases. In the toolkit step, searches against the official MCP Registry. Remote access goes device to device over iroh; when no direct path exists, n0's public relays forward packets they cannot decrypt.</p><p>No telemetry, no account with us, no hosted service in between. The phone link loads the Hermes UI web app from GitHub Pages; it is static and holds none of your data.</p></details>
+          <details><summary>What leaves the box?</summary><p>Requests to the model providers you connect, and to the sites and APIs your agents use. At install time, downloads of the pinned components from their upstream releases. In the toolkit step, searches against the official MCP Registry. Remote access goes device to device over iroh; when no direct path exists, n0's public relays forward packets they cannot decrypt.</p><p>No telemetry, no account with us, no hosted service in between. The phone link loads the Agentbox UI web app from GitHub Pages; it is static and holds none of your data.</p></details>
           <details><summary>How do I reinstall or uninstall?</summary><p>Run the one-liner or <code>sudo agentbox up</code> again at any time: it is idempotent and doubles as the repair. A new one-time code comes from <code>sudo agentbox otp</code>.</p><p>There is no uninstall command in v1. agentbox expects a VM of its own, so the clean way back is a fresh VM. Everything it installs lives in <code>/opt/agentbox</code>, <code>/etc/agentbox</code>, <code>/var/lib/agentbox</code> and <code>/home/agentbox</code>, plus the <code>agentbox-*</code> systemd units.</p></details>
           <details><summary>Does it run on arm64?</summary><p>Yes. The binary, KasmVNC and Google Chrome all exist for arm64, and the install is checked on a clean Ubuntu 24.04 arm64 VM. The full acceptance test runs on x64.</p></details>
           <details><summary>Is there a hosted version?</summary><p>No. agentbox is a private open-source project (MIT) that runs on your VM. There is nothing to sign up for.</p></details>
@@ -687,7 +687,7 @@
         <a href="docs/">Docs</a>
         <a href="https://github.com/MaxGierlachowski/agentbox">GitHub</a>
         <a href="https://github.com/MaxGierlachowski/agentbox/issues">Issues</a>
-        <a href="https://maxgierlachowski.github.io/hermes-ui/">Hermes UI</a>
+        <a href="https://maxgierlachowski.github.io/agentbox-ui/">Agentbox UI</a>
       </nav>
     </div>
   </footer>

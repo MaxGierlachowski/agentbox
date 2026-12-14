@@ -3,6 +3,7 @@
 Status: decision-complete draft, 2026-11-22. Fact-checked against real CLIs/sources the same day; findings and evidence in `05-review.md` (items marked **[resolved 05]** were settled there). Supersedes the topology parts of `agentbox/docs/implementation-plan.md` (§1, §3, §9, §10, §12, §12a) and ADR 0004–0007.
 Inputs: `../agentbox-brief.md`, `01-benchmark-mac-setup.md`, `02-repo-audit.md`, `03-ux-and-catalog.md`, `04-browser-and-runtime.md`.
 Scope: private open-source project. No employer names or systems anywhere in code, docs, catalog or examples.
+Naming (2026-12-14): *Hermes UI* / hermes-ui in this plan is now **Agentbox UI** (repo `agentbox-ui`, tarball `agentbox-ui-<v>.tgz`, `AGENTBOX_UI_*` variables), and the *agentbox config UI* is **Agentbox Setup**. The plan keeps the names of its date; box-side identifiers that still say `hermes-ui` are listed in `docs/HANDOFF.md` §9.
 
 **v1 in one sentence:** on a clean Ubuntu 24.04 x64 VM, `curl -fsSL https://get.agentbox.dev | sh && sudo agentbox up` installs and wires Hermes, Hermes UI, Paseo (+ paseo-mcp, paseo-multi-account, hermes-paseo-bridge), a streamed Chrome and one iroh gateway. The owner claims the box with a one-time code, finishes a guided onboarding in under 10 minutes and lands in Hermes UI with a first task ready to send.
 

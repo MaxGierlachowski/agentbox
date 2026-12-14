@@ -1,8 +1,8 @@
 // Records the journey video: account on the website → new box → Connect AI → setup with Hermes →
 // phone → Mac. The website and cloud panel are a concept (concept.html); the box UI is the real
-// static export against the mock server; Hermes UI runs in its own demo mode.
+// static export against the mock server; Agentbox UI runs in its own demo mode.
 //
-//   HERMES_UI=<hermes-ui checkout, `npm run build` done> bun e2e/video/journey/record.ts
+//   AGENTBOX_UI=<agentbox-ui checkout, `npm run build` done> bun e2e/video/journey/record.ts
 //
 // Output in $OUT (default e2e/video/out/journey): desktop.webm, phone.webm, mac.webm and
 // scenes.json (chapter starts in seconds per recording).
@@ -15,8 +15,10 @@ import { cursorScript } from "../cursor"
 const HERE = import.meta.dir
 const ROOT = join(HERE, "../../..")
 const OUT = process.env.OUT ?? join(HERE, "../out/journey")
-const HERMES_UI = process.env.HERMES_UI
-if (!HERMES_UI) throw new Error("Set HERMES_UI to a hermes-ui checkout with app/dist-web built")
+// HERMES_UI: the variable's name before Hermes UI became Agentbox UI.
+const AGENTBOX_UI = process.env.AGENTBOX_UI ?? process.env.HERMES_UI
+if (!AGENTBOX_UI)
+  throw new Error("Set AGENTBOX_UI to an agentbox-ui checkout with app/dist-web built")
 const WEB = "http://localhost:3199"
 const MOCK = "http://127.0.0.1:7799"
 const CONCEPT = "http://127.0.0.1:4300"
@@ -28,7 +30,7 @@ const PHONE = { width: 390, height: 844 }
 const procs = [
   Bun.spawn(["bun", "mock-server/index.ts"], { cwd: join(ROOT, "e2e"), stdout: "ignore" }),
   Bun.spawn(["bun", "static-server.ts"], { cwd: join(ROOT, "e2e"), stdout: "ignore" }),
-  Bun.spawn(["node", "app/e2e/serve.mjs", "4180"], { cwd: HERMES_UI, stdout: "ignore" }),
+  Bun.spawn(["node", "app/e2e/serve.mjs", "4180"], { cwd: AGENTBOX_UI, stdout: "ignore" }),
 ]
 process.on("exit", () => {
   for (const p of procs) p.kill()
@@ -138,7 +140,7 @@ const slowScroll = async (page: Page, dy: number) => {
   await r.context.request.post(`${WEB}/api/auth/login`, {
     data: { password: "correct-horse-battery-staple" },
   })
-  // Hand-off to Hermes UI lands in its demo mode.
+  // Hand-off to Agentbox UI lands in its demo mode.
   await r.context.route(`${WEB}/hermes/**`, (route) =>
     route.fulfill({ status: 302, headers: { location: `${HUI}/demo` } }),
   )
@@ -242,7 +244,7 @@ const pairing = (await (await fetch(`${MOCK}/__mock/state`)).json()).pairing as 
   code: string
 } | null
 
-// ---- 2. Phone: Hermes UI, a new chat, an approval -------------------------------------------------
+// ---- 2. Phone: Agentbox UI, a new chat, an approval -------------------------------------------------
 {
   const r = await recording("phone", PHONE, true)
   const { page } = r
@@ -275,7 +277,7 @@ const pairing = (await (await fetch(`${MOCK}/__mock/state`)).json()).pairing as 
   await r.done()
 }
 
-// ---- 3. Mac: agentbox connect, then Hermes UI on localhost -----------------------------------------
+// ---- 3. Mac: agentbox connect, then Agentbox UI on localhost -----------------------------------------
 {
   const r = await recording("mac", DESKTOP)
   const { page } = r

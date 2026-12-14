@@ -15,7 +15,7 @@ One website with two paths:
 
 **MVP is done when** a stranger can, without talking to us: sign up on `<domain>`, start the trial,
 create a box, open it about two minutes later in the browser, finish onboarding (connect AI,
-role, first task in Hermes UI), pair a phone, and the box is stopped at trial end if they do not
+role, first task in Agentbox UI), pair a phone, and the box is stopped at trial end if they do not
 pay and keeps running if they do. Self-hosting still works exactly as before.
 
 ## 2. Decisions and defaults
@@ -165,7 +165,7 @@ Every package lands as one or more PRs with green `bun run verify`. Order is by 
 - C4 Billing: Checkout with trial, Portal, webhook handler with signature check and idempotency,
   subscription state driving boxes. Tests with `stripe-mock` and recorded webhook fixtures.
 - C5 Edge role: wildcard host routing, iroh client to the box, signed identity header, WebSockets
-  and long-lived streams (browser, Hermes UI events).
+  and long-lived streams (browser, Agentbox UI events).
 - C6 Panel (`apps/cloud-web`, static export): boxes list, create, open, stop, start, delete,
   "Finish setup", billing link, account. Landing gets pricing and "Start trial".
 - C7 Release pipeline: image to ECR, `tofu apply` per environment through the OIDC role,

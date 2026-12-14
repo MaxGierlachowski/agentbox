@@ -1,7 +1,7 @@
-// Pairs the Hermes UI app with a real box, the way a user does it: the box opens a pairing window
+// Pairs the Agentbox UI app with a real box, the way a user does it: the box opens a pairing window
 // (Devices → Pair a device), the app gets the link (#iroh=…&pair=…&base=/hermes), redeems the code
 // over iroh and then shows the box's board. The app here is the web build the desktop app ships
-// (hermes-ui desktop-app/dist-web, the same code as the Tauri window), in Chromium and WebKit, at a
+// (agentbox-ui desktop-app/dist-web, the same code as the Tauri window), in Chromium and WebKit, at a
 // desktop and a phone size. Every pairing is a new device; all of them are revoked at the end.
 //
 //   BOX=https://127.0.0.1:38543 APP_DIST=…/desktop-app/dist-web E2E_PASSWORD=… \

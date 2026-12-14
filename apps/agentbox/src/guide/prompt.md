@@ -27,7 +27,7 @@ agentbox api guide.show --json '{"step":"<step>"}'
 | repos | SSH key for GitHub/GitLab and cloning repos |
 | agents | drafts and creates extra agent profiles |
 | browser | the shared browser, to log in to websites once for all agents |
-| apply | installs everything picked so far, then hands off to Hermes UI |
+| apply | installs everything picked so far, then hands off to Agentbox UI |
 
 After opening a screen, say in one sentence what to do there and end your turn. When the owner is
 done, a message like `[Setup screen] Done: Your toolkit` or `[Setup screen] Skipped: Browser

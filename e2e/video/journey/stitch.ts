@@ -61,12 +61,12 @@ const CHAPTERS = [
   {
     id: "pair",
     title: "Handy koppeln",
-    text: "QR Code scannen, Hermes UI öffnet sich auf dem Handy. Ende zu Ende verschlüsselt über iroh.",
+    text: "QR Code scannen, Agentbox UI öffnet sich auf dem Handy. Ende zu Ende verschlüsselt über iroh.",
   },
   {
     id: "mac",
     title: "Mac verbinden",
-    text: "Ein Befehl im Terminal, dann läuft die Hermes UI lokal im Browser.",
+    text: "Ein Befehl im Terminal, dann läuft die Agentbox UI lokal im Browser.",
   },
 ]
 const extra = `
@@ -107,16 +107,16 @@ async function renderCards() {
     ["concept", "Konzept"],
     ["terminal", "Terminal nachgestellt"],
     ["mock", "Echte Box UI · Testdaten"],
-    ["demo", "Hermes UI · Demo Daten"],
+    ["demo", "Agentbox UI · Demo Daten"],
   ])
     await shot(`badge-${name}`, `<div class="badge">${text}</div>`, true)
   await shot(
     "phone-bg",
-    `<div class="stage"><div class="text">${logo}<h2>Hermes UI<br>auf dem Handy</h2><p>Neuen Chat starten, Freigaben unterwegs bestätigen.</p></div></div>`,
+    `<div class="stage"><div class="text">${logo}<h2>Agentbox UI<br>auf dem Handy</h2><p>Neuen Chat starten, Freigaben unterwegs bestätigen.</p></div></div>`,
   )
   await shot(
     "phone-fg",
-    `<div class="bezel" style="left:${PHONE.x}px;top:${PHONE.y}px;width:${PHONE.w}px;height:${PHONE.h}px"></div><div class="badge">Hermes UI · Demo Daten</div>`,
+    `<div class="bezel" style="left:${PHONE.x}px;top:${PHONE.y}px;width:${PHONE.w}px;height:${PHONE.h}px"></div><div class="badge">Agentbox UI · Demo Daten</div>`,
     true,
   )
   await browser.close()
