@@ -14,7 +14,7 @@ export interface WizardApi {
   skip: () => Promise<void>
   goto: (step: OnboardingStep) => void
   back: () => void
-  /** Finishes onboarding and opens Hermes UI (full page load). */
+  /** Finishes onboarding and opens Agentbox UI (full page load). */
   openHermes: () => Promise<void>
   busy: boolean
   /** Rendered as a screen inside the setup chat: inline buttons, no step counter. */

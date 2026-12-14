@@ -34,7 +34,7 @@ Target: `agentbox` CLI on a clean Ubuntu VM installs and wires Paseo (+multi-acc
   - Every request carries `X-Iroh-Remote-Id`, which the server checks again.
 - **Could it tunnel the agentbox config UI / a remote browser?**
   - **Config UI: yes, with work.** The gateway is a generic HTTP reverse proxy, but it is locked down today: `IROH_ALLOW_PATHS=/api` and a single `BACKEND_URL`. Options: (a) agentbox runs its own iroh-gateway instance with its own key and the same pairing pattern; (b) one shared gateway in front of a small agentbox router that dispatches `/api/hermes-ui/*` and `/api/agentbox/*` and shares one device registry. (b) gives one pairing for both UIs and fits the "agentbox onboarding → hand-off to Hermes UI" flow.
-  - The UI itself stays static (hosted or served locally) and only the API goes through iroh-fetch. So the agentbox UI must also call its API through iroh-fetch, not through plain same-origin fetch.
+  - The UI itself stays static (hosted or served locally) and only the API goes through iroh-fetch. So Agentbox Setup must also call its API through iroh-fetch, not through plain same-origin fetch.
   - **Remote-browser stream: unclear/likely not as-is.** iroh-fetch is request/response HTTP. WebSocket/streaming support in iroh-gateway needs checking; a video/CDP stream (e.g. noVNC/CDP screencast) would need either WS passthrough or a native iroh stream (QUIC; feasible in the Expo app via `expo-iroh`, harder in a browser). Needs a spike.
 
 ## 3. hermes-paseo-bridge (`~/Projects-private/hermes-paseo-bridge`)
@@ -47,7 +47,7 @@ Target: `agentbox` CLI on a clean Ubuntu VM installs and wires Paseo (+multi-acc
 
 ## 5. paseo-multi-account (`~/Projects-private/paseo-multi-account`)
 - Paseo plugin: several Claude logins behind one provider, one-click switch (separate `CLAUDE_CONFIG_DIR`s). v1.0.0, `private: true`, no tags/releases.
-- **Mac assumptions:** `server/usage.ts` and `warmup.ts` read credentials from the macOS Keychain via `security`, with a `process.platform !== 'darwin'` fallback to the credentials file. Linux should work via `.credentials.json` but this is untested headless. Guided `claude login` per account on a headless VM (device-code/URL flow) needs to be driven from the agentbox UI.
+- **Mac assumptions:** `server/usage.ts` and `warmup.ts` read credentials from the macOS Keychain via `security`, with a `process.platform !== 'darwin'` fallback to the credentials file. Linux should work via `.credentials.json` but this is untested headless. Guided `claude login` per account on a headless VM (device-code/URL flow) needs to be driven from Agentbox Setup.
 - Version skew: `@getpaseo/client`/plugin 0.12.0 vs 0.15.0 in hermes-ui → align to one pinned Paseo version.
 - README example `/Users/you` (fine).
 

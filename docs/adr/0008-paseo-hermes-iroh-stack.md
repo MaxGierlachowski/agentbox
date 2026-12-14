@@ -3,6 +3,9 @@
 - Status: accepted
 - Date: 2026-11-22
 - Supersedes: 0004, 0005, 0006, 0007
+- Note (2026-12-14): Hermes UI is now called **Agentbox UI** (repo `agentbox-ui`), agentbox's own
+  console **Agentbox Setup**. The text below keeps the names of its date; on the box the component id
+  stays `hermes-ui` (docs/HANDOFF.md, "Legacy identifiers").
 
 ## Context
 

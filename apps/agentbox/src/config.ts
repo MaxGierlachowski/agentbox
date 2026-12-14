@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 
-/** Public Hermes UI PWA used in phone pairing links (static, data-free). Configurable. */
-export const DEFAULT_PWA_URL = "https://maxgierlachowski.github.io/hermes-ui/app"
+/** Public Agentbox UI PWA used in phone pairing links (static, data-free). Configurable. */
+export const DEFAULT_PWA_URL = "https://maxgierlachowski.github.io/agentbox-ui/app"
 
 export interface Config {
   mode: "production" | "development"
@@ -69,7 +69,7 @@ export const paths = (c: Config) => ({
   db: join(c.dataDir, "state", "agentbox.db"),
   secrets: join(c.dataDir, "secrets"),
   cliToken: join(c.runtimeDir, "cli.token"),
-  /** Shared with Caddy and Hermes UI through their env files; proves a request came via Caddy. */
+  /** Shared with Caddy and Agentbox UI through their env files; proves a request came via Caddy. */
   proxySecret: join(c.etcDir, "proxy-secret"),
   irohDir: join(c.dataDir, "iroh"),
   /** Rendered allow list for iroh-gateway; a systemd path unit reloads the gateway on change. */

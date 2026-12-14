@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Checks a box after `agentbox up` against the manifest fixture-home.py printed: nothing of the
-user's Hermes home was overwritten and Hermes UI kept using its data. Runs on the box as root:
+user's Hermes home was overwritten and Agentbox UI kept using its data. Runs on the box as root:
 
   python3 check.py snapshot /tmp/before.json            right before the upgrade
   python3 check.py /tmp/manifest.json [/tmp/before.json] after it
 
-The snapshot holds the checksum of every SOUL, profile, cron and Hermes UI file at that moment
+The snapshot holds the checksum of every SOUL, profile, cron and Agentbox UI file at that moment
 (Hermes itself may rewrite jobs.json before; agentbox must not change anything afterwards).
 
 Exits non-zero on the first failure.
@@ -17,7 +17,7 @@ UI = "/var/lib/agentbox/hermes-ui"
 
 
 def tracked():
-    """SOUL.md files, profiles/**, cron/jobs.json files, Hermes UI media: path → sha256."""
+    """SOUL.md files, profiles/**, cron/jobs.json files, Agentbox UI media: path → sha256."""
     out = {}
     for root, dirs, files in os.walk(HOME):
         dirs[:] = [d for d in dirs if d not in ("tools", "installs", "cache", "logs", "skills", "plugins", "sessions", "state")]
@@ -81,9 +81,11 @@ if chats == m["chats"] and runs == m["runs"] and size >= m["state_db_bytes"] * 0
 else:
     fail(f"state.db: {chats}/{m['chats']} chats, {runs}/{m['runs']} runs, {size} bytes")
 
-# 4. Hermes UI: same data dir, the board and inbox from before, served through the box's Caddy setup.
+# 4. Agentbox UI: same data dir, the board and inbox from before, served through the box's Caddy setup.
 env = dict(l.strip().split("=", 1) for l in open("/etc/agentbox/env/hermes-ui.env") if "=" in l)
-headers = {"X-Agentbox-User": "e2e", "X-Agentbox-Proxy-Secret": env["HERMES_UI_PROXY_SECRET"]}
+# AGENTBOX_UI_* since Agentbox UI 0.9.0; boxes from before the rename wrote HERMES_UI_*.
+secret = env.get("AGENTBOX_UI_PROXY_SECRET") or env["HERMES_UI_PROXY_SECRET"]
+headers = {"X-Agentbox-User": "e2e", "X-Agentbox-Proxy-Secret": secret}
 def api(path, timeout=60, **kw):
     req = urllib.request.Request(f"http://127.0.0.1:8787{path}", headers={**headers, **kw.get("headers", {})}, data=kw.get("data"), method=kw.get("method", "GET"))
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -93,7 +95,7 @@ try:
     ids = [c["id"] for c in page["sessions"]]
     chat_cards = [i for i in ids if i.startswith("chat_")]
     if st == 200 and len(chat_cards) >= 190 and not any(i.startswith(("cron_", "webhook_")) for i in ids):
-        ok(f"/hermes/api/sessions: {len(chat_cards)} chat cards on the first page, no cron/webhook runs (#31, hermes-ui #32)")
+        ok(f"/hermes/api/sessions: {len(chat_cards)} chat cards on the first page, no cron/webhook runs (#31, agentbox-ui #32)")
     else:
         fail(f"/hermes/api/sessions: {st}, {len(chat_cards)} chat cards of {len(ids)}")
     by_id = {c["id"]: c for c in page["sessions"]}
@@ -108,13 +110,17 @@ try:
     st, inbox = api("/hermes/api/inbox")
     ok("inbox history kept") if "Fixture inbox entry" in json.dumps(inbox) else fail("inbox entry missing")
 except Exception as e:  # noqa: BLE001
-    fail(f"Hermes UI API: {e}")
+    fail(f"Agentbox UI API: {e}")
 
 # 5. Scripts on the box: notify with the token from $HERMES_HOME/.env, on loopback.
 henv = dict(l.strip().split("=", 1) for l in open(f"{HOME}/.env") if "=" in l and not l.startswith("#"))
-tok = henv.get("HERMES_UI_NOTIFY_TOKEN", "").strip('"')
+# The upgrade adds AGENTBOX_UI_NOTIFY_* next to the HERMES_UI_NOTIFY_* lines of the old release.
+tok = henv.get("AGENTBOX_UI_NOTIFY_TOKEN", "").strip('"')
+old_tok = henv.get("HERMES_UI_NOTIFY_TOKEN", "").strip('"')
+if old_tok and old_tok != tok:
+    fail("AGENTBOX_UI_NOTIFY_TOKEN differs from the HERMES_UI_NOTIFY_TOKEN of the old release")
 try:
-    req = urllib.request.Request(henv.get("HERMES_UI_NOTIFY_URL", "http://127.0.0.1:8787/api/notify").strip('"'),
+    req = urllib.request.Request(henv.get("AGENTBOX_UI_NOTIFY_URL", "http://127.0.0.1:8787/api/notify").strip('"'),
                                  data=json.dumps({"title": "Upgrade check", "text": "notify from a box script"}).encode(),
                                  headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}, method="POST")
     with urllib.request.urlopen(req, timeout=20) as r:

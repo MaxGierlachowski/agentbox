@@ -6,7 +6,9 @@ import { createHash } from "node:crypto"
 import { join } from "node:path"
 
 const OWNER = "https://github.com/MaxGierlachowski"
-const PINS = [
+// `name` is the component id on the box (vendor path, unit, contract); `repo` is the GitHub repository
+// the release lives in, when it differs (hermes-ui is the component id of Agentbox UI, repo agentbox-ui).
+const PINS: { name: string; repo?: string; tag: string; file: string; dir: string }[] = [
   { name: "paseo-mcp", tag: "v0.8.1", file: "paseo-mcp-0.8.1.tgz", dir: "paseo-mcp" },
   {
     name: "paseo-multi-account",
@@ -20,12 +22,18 @@ const PINS = [
     file: "hermes-paseo-bridge-0.3.3.tar.gz",
     dir: "hermes-paseo-bridge",
   },
-  { name: "hermes-ui", tag: "v0.4.0", file: "hermes-ui-0.4.0.tgz", dir: "hermes-ui" },
-] as const
+  {
+    name: "hermes-ui",
+    repo: "agentbox-ui",
+    tag: "v0.9.0",
+    file: "agentbox-ui-0.9.0.tgz",
+    dir: "agentbox-ui",
+  },
+]
 
 const out = []
 for (const p of PINS) {
-  const url = `${OWNER}/${p.name}/releases/download/${p.tag}/${p.file}`
+  const url = `${OWNER}/${p.repo ?? p.name}/releases/download/${p.tag}/${p.file}`
   const res = await fetch(url)
   if (!res.ok) throw new Error(`${url}: ${res.status}`)
   const bytes = new Uint8Array(await res.arrayBuffer())

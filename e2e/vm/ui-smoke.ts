@@ -1,4 +1,4 @@
-// Drives the real config UI of a freshly installed box (no mock): claim → onboarding → Hermes UI.
+// Drives the real config UI of a freshly installed box (no mock): claim → onboarding → Agentbox UI.
 // Logins are only started (the Claude link and the GitHub code must appear), never completed.
 //
 //   BOX=https://192.168.1.50:8443 OTP="word word …" bun e2e/vm/ui-smoke.ts
@@ -134,7 +134,7 @@ if (!RESUME || RESUME === "agents" || RESUME === "browser") {
   })
 }
 
-await step("apply and hand-off to Hermes UI", async () => {
+await step("apply and hand-off to Agentbox UI", async () => {
   await shot("apply")
   const install = page.getByRole("button", { name: /^Install/ })
   if (await install.isVisible()) {
@@ -143,12 +143,12 @@ await step("apply and hand-off to Hermes UI", async () => {
     await shot("apply-done")
   }
   await page
-    .getByRole("button", { name: /Open Hermes UI/ })
+    .getByRole("button", { name: /Open Agentbox UI/ })
     .first()
     .click()
   await expect(page).toHaveURL(/\/hermes\//, { timeout: 60_000 })
   await page.waitForTimeout(5000)
-  await shot("hermes-ui")
+  await shot("agentbox-ui")
 })
 
 await step("devices: pair a laptop from the dialog", async () => {

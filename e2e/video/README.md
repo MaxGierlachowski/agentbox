@@ -1,7 +1,7 @@
 # Setup video
 
 Records the whole setup as a video, from the public one-liner on a clean Ubuntu 24.04 box to the
-first task in Hermes UI and the device pairing QR. Everything shown is real: a fresh systemd
+first task in Agentbox UI and the device pairing QR. Everything shown is real: a fresh systemd
 container installs agentbox with the published installer, and Playwright drives the real config
 UI. Logins are only started (the Claude sign-in link and the GitHub device code appear), never
 completed, so no account or secret is involved.
@@ -19,7 +19,7 @@ Needs Docker, asciinema 3, agg, ffmpeg, bun and Playwright's Chromium (`bunx pla
 | `demo-install.sh` | runs in the box: types the one-liner, runs it for real |
 | `record-terminal.sh` | starts the box, records the install with asciinema, time-lapses the waits (×8, marked) |
 | `timelapse.ts` | speeds up quiet stretches of an asciicast and records where |
-| `record-browser.ts` | Playwright with `recordVideo` (1440×900, visible cursor, click ripples): claim → onboarding → install → Hermes UI → Devices; writes chapter, time-lapse and highlight marks |
+| `record-browser.ts` | Playwright with `recordVideo` (1440×900, visible cursor, click ripples): claim → onboarding → install → Agentbox UI → Devices; writes chapter, time-lapse and highlight marks |
 | `cards.ts` | German chapter cards, captions and the time-lapse badge as PNGs (HTML → screenshot) |
 | `stitch.ts` | ffmpeg: full cut with chapter cards, 60–90 s highlight cut with captions, stills |
 | `cursor.ts` | the visible cursor and click ripples (a touch dot on phones), shared by both recorders |
@@ -29,11 +29,11 @@ Needs Docker, asciinema 3, agg, ffmpeg, bun and Playwright's Chromium (`bunx pla
 The way a hosted customer would go: account on the website, a new box, Connect AI, setup in the
 chat with Hermes, then phone and Mac. The website and cloud panel are a concept
 (`journey/concept.html`), the box UI is the real static export against the mock server, the Mac
-terminal is reenacted (`journey/terminal.html`) and Hermes UI runs in its demo mode. The video says
+terminal is reenacted (`journey/terminal.html`) and Agentbox UI runs in its demo mode. The video says
 so in its intro card and in a badge on every scene.
 
 ```sh
 bun run --cwd apps/web build              # the static UI next to the mock server
-HERMES_UI=<hermes-ui checkout with app/dist-web built> bun e2e/video/journey/record.ts
+AGENTBOX_UI=<agentbox-ui checkout with app/dist-web built> bun e2e/video/journey/record.ts
 bun e2e/video/journey/stitch.ts           # → e2e/video/out/journey/agentbox-journey.mp4
 ```

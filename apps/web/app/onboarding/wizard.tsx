@@ -147,7 +147,7 @@ export function Wizard() {
                 data-testid="skip-to-hermes"
               >
                 {leaving ? <Spinner /> : null}
-                <span className="hidden sm:inline">Skip →</span> Open Hermes UI
+                <span className="hidden sm:inline">Skip →</span> Open Agentbox UI
                 <ArrowRightIcon className="sm:hidden" />
               </Button>
             </div>
@@ -188,7 +188,7 @@ export function Wizard() {
       <ConfirmDialog
         open={confirmSkip}
         onOpenChange={setConfirmSkip}
-        title={rerun ? "Leave setup and open Hermes UI?" : "Skip the rest of setup?"}
+        title={rerun ? "Leave setup and open Agentbox UI?" : "Skip the rest of setup?"}
         description={
           <>
             {todo.length
@@ -198,7 +198,7 @@ export function Wizard() {
           </>
         }
         cancelLabel="Keep setting up"
-        confirmLabel="Open Hermes UI"
+        confirmLabel="Open Agentbox UI"
         onConfirm={() => void api.openHermes()}
       />
     </WizardContext>

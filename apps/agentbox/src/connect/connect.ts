@@ -179,7 +179,7 @@ export async function connect(opts: {
 
   console.log(`\n  ${pc.green("✔")} Your box is on ${pc.bold(`http://localhost:${server.port}`)}`)
   console.log(
-    pc.dim(`    Hermes UI: http://localhost:${server.port}/hermes/   ·   Ctrl-C to stop\n`),
+    pc.dim(`    Agentbox UI: http://localhost:${server.port}/hermes/   ·   Ctrl-C to stop\n`),
   )
   const info = iroh.connectionInfo?.()
   if (info?.kind) console.log(pc.dim(`    path: ${info.kind}`))

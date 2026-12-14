@@ -1,7 +1,7 @@
 # landing/ – the website at the root of GitHub Pages
 
 `index.html` is the product page at <https://maxgierlachowski.github.io/agentbox/>. Its look follows
-[Hermes UI](https://maxgierlachowski.github.io/hermes-ui/) (same tokens, font and components).
+[Agentbox UI](https://maxgierlachowski.github.io/agentbox-ui/) (same tokens, font and components).
 
 `scripts/build-pages.ts` assembles the site (`.github/workflows/pages.yml` runs it):
 
@@ -31,6 +31,6 @@ paths match GitHub Pages.
 
 ## Assets
 
-- `assets/shots/`: screenshots of the config UI on a real box (Playwright run of `e2e/vm/ui-smoke.ts`,
+- `assets/shots/`: screenshots of Agentbox Setup and Agentbox UI on a real box (Playwright run of `e2e/vm/ui-smoke.ts`,
   1440 px wide, cropped to 1440×1000, demo owner `owner@example.org`), as WebP (`cwebp -q 85`):
-  `claim`, `connect-ai`, `toolkit`, `browser`, `hermes-ui`, `pair-phone`.
+  `claim`, `connect-ai`, `toolkit`, `browser`, `agentbox-ui`, `pair-phone`.
