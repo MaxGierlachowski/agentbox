@@ -27,6 +27,9 @@ const get = () => oc.route({ method: "GET" })
  * - `POST /api/stripe/webhook`                        Stripe signature
  * - `POST /api/box/callback`                          per box bearer token
  * - `GET  /api/healthz`
+ * - `GET  /api/config`                                public settings (PublicConfig)
+ *
+ * Request and response bodies of these routes are in `./http.ts`.
  */
 export const cloudContract = {
   me: get().output(Me),

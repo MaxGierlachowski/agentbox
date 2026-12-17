@@ -1,0 +1,50 @@
+import type { BoxSize, Location } from "@workspace/cloud-contract"
+
+export type ServerStatus =
+  | "initializing"
+  | "starting"
+  | "running"
+  | "stopping"
+  | "off"
+  | "deleting"
+  | "unknown"
+
+export interface Server {
+  id: string
+  status: ServerStatus
+  labels: Record<string, string>
+}
+
+export interface CreateServerInput {
+  boxId: string
+  name: string
+  location: Location
+  size: BoxSize
+  userData: string
+}
+
+/** A VM provider. Calls are idempotent where the provider allows it; errors throw. */
+export interface BoxProvider {
+  readonly kind: "fake" | "hetzner"
+  create(input: CreateServerInput): Promise<Server>
+  /** null when the server does not exist (any more). */
+  get(id: string): Promise<Server | null>
+  start(id: string): Promise<void>
+  stop(id: string): Promise<void>
+  destroy(id: string): Promise<void>
+  listByLabel(labels: Record<string, string>): Promise<Server[]>
+}
+
+export const ROLE_LABEL = "agentbox-role"
+export const BOX_LABEL = "agentbox-box-id"
+
+export const boxLabels = (boxId: string) => ({ [ROLE_LABEL]: "box", [BOX_LABEL]: boxId })
+
+/** Hetzner server type per box size: the only place that maps sizes to provider plans. */
+export const SERVER_TYPES: Record<BoxSize, string> = {
+  standard: "cx33",
+  lite: "cx23",
+}
+
+/** Base image until release snapshots exist (cloud.md §4: plain image plus install.sh). */
+export const BASE_IMAGE = "ubuntu-24.04"

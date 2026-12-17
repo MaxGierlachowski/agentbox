@@ -1,0 +1,22 @@
+{
+  "id": "{{event_id}}",
+  "object": "event",
+  "api_version": "2025-11-17.clover",
+  "type": "customer.subscription.updated",
+  "data": {
+    "object": {
+      "id": "{{subscription}}",
+      "object": "subscription",
+      "customer": "{{customer}}",
+      "status": "{{status}}",
+      "trial_end": "{{trial_end}}",
+      "cancel_at_period_end": false,
+      "default_payment_method": "pm_test_card",
+      "metadata": { "box_id": "{{box_id}}", "customer_id": "{{customer_id}}" },
+      "items": {
+        "object": "list",
+        "data": [{ "id": "si_test", "current_period_end": "{{period_end}}" }]
+      }
+    }
+  }
+}
