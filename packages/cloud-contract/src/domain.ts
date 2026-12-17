@@ -1,33 +1,30 @@
 import { z } from "zod"
 
+import {
+  BOX_SLUG,
+  type BoxSize as BoxSizeId,
+  LOCATION_IDS,
+  type Location as LocationId,
+  SIZE_IDS,
+} from "./constants"
+
+export {
+  BOX_SLUG,
+  LOCATIONS,
+  MAX_BOXES,
+  MAX_TRIAL_BOXES,
+  SIZES,
+  TRIAL_DAYS,
+} from "./constants"
+
 /** Box names become `<slug>.box.<domain>`: lowercase, 3 to 32 chars, no leading or trailing dash. */
-export const BoxSlug = z
-  .string()
-  .regex(/^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$/, "3 to 32 characters: a to z, 0 to 9 and dashes")
+export const BoxSlug = z.string().regex(BOX_SLUG, "3 to 32 characters: a to z, 0 to 9 and dashes")
 
-export const Location = z.enum(["fsn1", "nbg1", "hel1"])
-export type Location = z.infer<typeof Location>
+export const Location = z.enum(LOCATION_IDS)
+export type Location = LocationId
 
-export const LOCATIONS: Record<Location, { city: string; country: string }> = {
-  fsn1: { city: "Falkenstein", country: "DE" },
-  nbg1: { city: "Nuremberg", country: "DE" },
-  hel1: { city: "Helsinki", country: "FI" },
-}
-
-export const BoxSize = z.enum(["standard", "lite"])
-export type BoxSize = z.infer<typeof BoxSize>
-
-export const SIZES: Record<
-  BoxSize,
-  { vcpu: number; ramGb: number; diskGb: number; priceEur: number; available: boolean }
-> = {
-  standard: { vcpu: 4, ramGb: 8, diskGb: 80, priceEur: 29, available: true },
-  lite: { vcpu: 2, ramGb: 4, diskGb: 40, priceEur: 15, available: false },
-}
-
-export const TRIAL_DAYS = 7
-export const MAX_BOXES = 3
-export const MAX_TRIAL_BOXES = 1
+export const BoxSize = z.enum(SIZE_IDS)
+export type BoxSize = BoxSizeId
 
 export const BoxState = z.enum([
   "requested",

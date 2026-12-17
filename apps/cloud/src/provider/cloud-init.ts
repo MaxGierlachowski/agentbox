@@ -1,6 +1,10 @@
 /** Installer for boxes until release snapshots exist (docs/HANDOFF.md). */
 export const INSTALL_URL = "https://maxgierlachowski.github.io/agentbox/install.sh"
 
+/** The box's service user and uid (packages/providers install scripts, AGENTBOX_UID default). */
+const SVC_USER = "agentbox"
+const SVC_UID = 10001
+
 export interface CloudInitInput {
   boxId: string
   appUrl: string
@@ -66,10 +70,15 @@ export function buildCloudInit(input: CloudInitInput): string {
 
   return [
     "#cloud-config",
+    // write_files runs before cloud-init's users module: create the service user (same uid and
+    // flags as the install scripts, which then find it) so cloud.toml can belong to its group.
+    "bootcmd:",
+    `  - [sh, -c, "id ${SVC_USER} >/dev/null 2>&1 || useradd --uid ${SVC_UID} --create-home --shell /bin/bash ${SVC_USER}"]`,
     "write_files:",
     "  - path: /etc/agentbox/cloud.toml",
-    "    owner: root:root",
-    '    permissions: "0600"',
+    // Same owner and mode `agentbox up` enforces: the service reads the callback settings.
+    `    owner: root:${SVC_USER}`,
+    '    permissions: "0640"',
     "    content: |",
     indent(toml, 6),
     "  - path: /run/agentbox/claim.jwt",

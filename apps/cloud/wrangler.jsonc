@@ -10,9 +10,14 @@
     "directory": "../cloud-web/out",
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
-    "not_found_handling": "404-page",
-    "run_worker_first": ["/api/*"]
+    // Misses go to the Worker, which serves out/404.html with the security headers (the per-page
+    // `_headers` rules do not cover arbitrary paths). /_not-found is Next's internal route.
+    "not_found_handling": "none",
+    "run_worker_first": ["/api/*", "/_not-found", "/_not-found.*", "/_not-found/*"]
   },
+  // Only the custom domain: a workers.dev or preview hostname would be a second origin.
+  "workers_dev": false,
+  "preview_urls": false,
   "d1_databases": [
     {
       "binding": "DB",

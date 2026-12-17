@@ -24,6 +24,8 @@ const get = () => oc.route({ method: "GET" })
  * - `POST /api/auth/passkey/login/options|verify`     sign in
  * - `POST /api/auth/magic/request`, `GET /api/auth/magic/verify?token=`  email link
  * - `POST /api/auth/logout`
+ * - `GET  /api/auth/session`                          `{ signedIn }`, always 200
+ * - `POST /api/dev/start-trial`                       development only, 404 in production
  * - `POST /api/stripe/webhook`                        Stripe signature
  * - `POST /api/box/callback`                          per box bearer token
  * - `GET  /api/healthz`

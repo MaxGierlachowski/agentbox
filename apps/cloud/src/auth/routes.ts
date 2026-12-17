@@ -5,7 +5,14 @@ import {
   PasskeyVerifyRequest,
   RegisterOptionsRequest,
 } from "@workspace/cloud-contract"
-import { customers, loginTokens, passkeys, users, webauthnChallenges } from "@workspace/cloud-db"
+import {
+  customers,
+  loginTokens,
+  passkeys,
+  sessions,
+  users,
+  webauthnChallenges,
+} from "@workspace/cloud-db"
 import { and, eq, gt, isNull } from "drizzle-orm"
 import { type Context, Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
@@ -364,6 +371,18 @@ export function authRoutes() {
       })
       user = await ctx.db.query.users.findFirst({ where: eq(users.id, id) })
     } else if (!user.emailVerified) {
+      // Account pre-hijacking: anyone can sign up with a passkey under an address they do not
+      // own. Unless this browser is already signed in as that account, the passkeys and sessions
+      // made before the address was proven are not the owner's: remove them.
+      const current = await readSession(ctx, sessionToken(c, ctx))
+      if (current?.user.id !== user.id) {
+        await ctx.db.batch([
+          ctx.db.delete(passkeys).where(eq(passkeys.userId, user.id)),
+          ctx.db.delete(sessions).where(eq(sessions.userId, user.id)),
+          ctx.db.delete(webauthnChallenges).where(eq(webauthnChallenges.userId, user.id)),
+        ])
+        await ctx.audit("account.unverified_credentials_removed", user.id)
+      }
       await ctx.db.update(users).set({ emailVerified: true }).where(eq(users.id, user.id))
     }
     if (!user) return bad()
@@ -371,6 +390,13 @@ export function authRoutes() {
     setSessionCookie(c, ctx, sessionTokenValue)
     await ctx.audit("login.magic", user.id)
     return c.redirect("/", 303)
+  })
+
+  // Lets signed-out pages check the session without a 401 in the console.
+  app.get("/session", async (c) => {
+    const ctx = c.get("ctx")
+    const session = await readSession(ctx, sessionToken(c, ctx))
+    return c.json({ signedIn: session !== null })
   })
 
   app.post("/logout", async (c) => {

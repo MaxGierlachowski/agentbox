@@ -108,6 +108,8 @@ export const subscriptions = sqliteTable(
     /** When the status last changed: drives the past_due grace period and canceled retention. */
     statusChangedAt: time("status_changed_at").notNull(),
     updatedAt: time("updated_at").notNull(),
+    /** `created` of the newest Stripe event applied (ms): older events delivered late are skipped. */
+    lastEventAt: time("last_event_at"),
   },
   (t) => [
     index("subscriptions_customer_idx").on(t.customerId),
@@ -179,7 +181,12 @@ export const jobs = sqliteTable(
     /** "done" or "failed" once finished. */
     outcome: text("outcome"),
   },
-  (t) => [index("jobs_due_idx").on(t.doneAt, t.runAt), index("jobs_box_idx").on(t.boxId)],
+  (t) => [
+    index("jobs_due_idx").on(t.doneAt, t.runAt),
+    index("jobs_box_idx").on(t.boxId),
+    // At most one open job per box, even when two reconcilers overlap.
+    uniqueIndex("jobs_open_box_idx").on(t.boxId).where(sql`done_at IS NULL`),
+  ],
 )
 
 export const claimTokens = sqliteTable("claim_tokens", {

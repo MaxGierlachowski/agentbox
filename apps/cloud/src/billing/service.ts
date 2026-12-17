@@ -1,7 +1,7 @@
 import type { Billing, SubscriptionStatus } from "@workspace/cloud-contract"
 import { TRIAL_DAYS } from "@workspace/cloud-contract"
 import { customers, stripeEvents, subscriptions } from "@workspace/cloud-db"
-import { and, eq, ne } from "drizzle-orm"
+import { and, eq, inArray, ne } from "drizzle-orm"
 import type { CustomerRow, UserRow } from "../auth/session"
 import { ownedBox, primarySubscription, subscriptionForBox, UserError } from "../boxes/service"
 import { entitlement } from "../boxes/state"
@@ -153,8 +153,12 @@ export async function cancelSubscriptions(ctx: Ctx, customerId: string) {
 export interface StripeEvent {
   id: string
   type: string
+  /** Unix seconds. Stripe does not deliver events in order. */
+  created?: number
   data: { object: Record<string, unknown> }
 }
+
+const LIVE: SubscriptionStatus[] = ["trialing", "active", "past_due"]
 
 interface StripeSubscription {
   id: string
@@ -178,7 +182,12 @@ async function customerByStripeId(ctx: Ctx, stripeId: unknown) {
   )
 }
 
-async function upsertSubscription(ctx: Ctx, sub: StripeSubscription, deleted: boolean) {
+async function upsertSubscription(
+  ctx: Ctx,
+  sub: StripeSubscription,
+  deleted: boolean,
+  eventAt: number | null,
+) {
   const customer =
     (await customerByStripeId(ctx, sub.customer)) ??
     (sub.metadata?.customer_id
@@ -191,18 +200,47 @@ async function upsertSubscription(ctx: Ctx, sub: StripeSubscription, deleted: bo
     return
   }
   const now = ctx.now()
-  const status = deleted ? "canceled" : mapStatus(sub.status)
   const existing = await ctx.db.query.subscriptions.findFirst({
     where: eq(subscriptions.id, sub.id),
   })
+  // An older event delivered after a newer one must not undo it (e.g. trialing after deleted).
+  if (eventAt !== null && existing?.lastEventAt != null && eventAt < existing.lastEventAt) return
+  let status = deleted ? "canceled" : mapStatus(sub.status)
+  // Once linked, a subscription keeps its box (a detached duplicate stays detached).
+  let boxId = existing ? existing.boxId : (sub.metadata?.box_id ?? null)
+  let duplicate = false
+  if (LIVE.includes(status) && boxId) {
+    const [other] = await ctx.db
+      .select({ id: subscriptions.id })
+      .from(subscriptions)
+      .where(
+        and(
+          eq(subscriptions.boxId, boxId),
+          ne(subscriptions.id, sub.id),
+          inArray(subscriptions.status, LIVE),
+        ),
+      )
+      .limit(1)
+    // Two checkouts for one box (two tabs): keep the first, cancel and detach this one.
+    duplicate = Boolean(other)
+  }
+  if (duplicate) {
+    if (ctx.cfg.stripe)
+      await stripe(ctx, "DELETE", `/subscriptions/${encodeURIComponent(sub.id)}`).catch(() =>
+        console.warn("stripe webhook: could not cancel a duplicate subscription"),
+      )
+    status = "canceled"
+    boxId = null
+  }
   const values = {
     customerId: customer.id,
-    boxId: sub.metadata?.box_id ?? existing?.boxId ?? null,
+    boxId,
     status,
     trialEnd: ms(sub.trial_end),
     currentPeriodEnd: ms(sub.current_period_end ?? sub.items?.data?.[0]?.current_period_end),
     cancelAtPeriodEnd: Boolean(sub.cancel_at_period_end),
     updatedAt: now,
+    lastEventAt: Math.max(eventAt ?? 0, existing?.lastEventAt ?? 0) || null,
   }
   if (existing) {
     await ctx.db
@@ -212,7 +250,8 @@ async function upsertSubscription(ctx: Ctx, sub: StripeSubscription, deleted: bo
   } else {
     await ctx.db.insert(subscriptions).values({ id: sub.id, ...values, statusChangedAt: now })
   }
-  if (existing?.status !== status)
+  if (duplicate) await ctx.audit("billing.duplicate_canceled", customer.userId, sub.id)
+  else if (existing?.status !== status)
     await ctx.audit("billing.status", customer.userId, sub.id, status)
   if (status === "trialing") await recordTrial(ctx, customer, sub)
 }
@@ -247,11 +286,30 @@ async function recordTrial(ctx: Ctx, customer: CustomerRow, sub: StripeSubscript
   }
 }
 
-/** Processes a verified event once. Returns false for a duplicate delivery. */
+/**
+ * Processes a verified event once. The event id is claimed first (an atomic insert), so two
+ * concurrent deliveries cannot both run; a failure releases the claim so Stripe's retry can.
+ * Returns false for a duplicate delivery.
+ */
 export async function handleStripeEvent(ctx: Ctx, event: StripeEvent): Promise<boolean> {
-  const seen = await ctx.db.query.stripeEvents.findFirst({ where: eq(stripeEvents.id, event.id) })
-  if (seen) return false
+  const [claimed] = await ctx.db
+    .insert(stripeEvents)
+    .values({ id: event.id, type: event.type, processedAt: ctx.now() })
+    .onConflictDoNothing()
+    .returning({ id: stripeEvents.id })
+  if (!claimed) return false
+  try {
+    await applyStripeEvent(ctx, event)
+  } catch (err) {
+    await ctx.db.delete(stripeEvents).where(eq(stripeEvents.id, event.id))
+    throw err
+  }
+  return true
+}
+
+async function applyStripeEvent(ctx: Ctx, event: StripeEvent) {
   const obj = event.data.object
+  const eventAt = typeof event.created === "number" ? event.created * 1000 : null
   switch (event.type) {
     case "checkout.session.completed": {
       const customer = await customerByStripeId(ctx, obj.customer)
@@ -262,12 +320,7 @@ export async function handleStripeEvent(ctx: Ctx, event: StripeEvent): Promise<b
           where: eq(subscriptions.id, obj.subscription),
         })
         const now = ctx.now()
-        if (existing) {
-          await ctx.db
-            .update(subscriptions)
-            .set({ boxId, updatedAt: now })
-            .where(eq(subscriptions.id, obj.subscription))
-        } else {
+        if (!existing) {
           await ctx.db.insert(subscriptions).values({
             id: obj.subscription,
             customerId: customer.id,
@@ -276,6 +329,11 @@ export async function handleStripeEvent(ctx: Ctx, event: StripeEvent): Promise<b
             statusChangedAt: now,
             updatedAt: now,
           })
+        } else if (existing.boxId === null && existing.status !== "canceled") {
+          await ctx.db
+            .update(subscriptions)
+            .set({ boxId, updatedAt: now })
+            .where(eq(subscriptions.id, obj.subscription))
         }
       }
       break
@@ -287,6 +345,7 @@ export async function handleStripeEvent(ctx: Ctx, event: StripeEvent): Promise<b
         ctx,
         obj as unknown as StripeSubscription,
         event.type.endsWith("deleted"),
+        eventAt,
       )
       break
     case "invoice.payment_failed": {
@@ -298,9 +357,32 @@ export async function handleStripeEvent(ctx: Ctx, event: StripeEvent): Promise<b
     default:
       break
   }
-  await ctx.db
-    .insert(stripeEvents)
-    .values({ id: event.id, type: event.type, processedAt: ctx.now() })
-    .onConflictDoNothing()
-  return true
+}
+
+/**
+ * Development only (`POST /api/dev/start-trial`): marks the box's subscription as trialing the
+ * way a `customer.subscription.created` webhook would, without Stripe.
+ */
+export async function startDevTrial(ctx: Ctx, customer: CustomerRow, boxId: string) {
+  if (!ctx.cfg.dev) throw new Error("dev only")
+  const box = await ownedBox(ctx, customer.id, boxId)
+  if (
+    box.state !== "requested" ||
+    entitlement(await subscriptionForBox(ctx, box.id), ctx.now()) === "run"
+  )
+    throw new UserError("CONFLICT", "This box already has a subscription.")
+  const trialEnd = Math.floor(ctx.now() / 1000) + TRIAL_DAYS * 86400
+  await upsertSubscription(
+    ctx,
+    {
+      id: `sub_dev_${box.id}`,
+      customer: customer.stripeCustomerId ?? "",
+      status: "trialing",
+      trial_end: trialEnd,
+      current_period_end: trialEnd,
+      metadata: { box_id: box.id, customer_id: customer.id },
+    },
+    false,
+    ctx.now(),
+  )
 }

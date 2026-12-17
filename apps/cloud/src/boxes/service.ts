@@ -71,14 +71,16 @@ export async function ownedBox(ctx: Ctx, customerId: string, boxId: string): Pro
   return row
 }
 
+const LIVE_STATUSES = ["trialing", "active", "past_due"]
+
+/** The subscription that governs a box: a live one (trialing, active, past_due) first, else the latest. */
 export async function subscriptionForBox(ctx: Ctx, boxId: string) {
-  const [sub] = await ctx.db
+  const rows = await ctx.db
     .select()
     .from(subscriptions)
     .where(eq(subscriptions.boxId, boxId))
     .orderBy(desc(subscriptions.updatedAt))
-    .limit(1)
-  return sub ?? null
+  return rows.find((s) => LIVE_STATUSES.includes(s.status)) ?? rows[0] ?? null
 }
 
 const RESERVED = new Set([
@@ -283,6 +285,6 @@ export async function primarySubscription(
       and(eq(subscriptions.customerId, customerId), ne(subscriptions.status, "incomplete_expired")),
     )
     .orderBy(desc(subscriptions.updatedAt))
-  const live = rows.find((s) => ["trialing", "active", "past_due"].includes(s.status))
+  const live = rows.find((s) => LIVE_STATUSES.includes(s.status))
   return live ?? rows[0] ?? null
 }

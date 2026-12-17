@@ -7,6 +7,16 @@ import {
   RegisterOptionsRequest,
 } from "./index"
 
+describe("constants entry", () => {
+  test("imports nothing (no zod), and the schemas use the same values", async () => {
+    const source = await Bun.file(new URL("./constants.ts", import.meta.url)).text()
+    expect(source).not.toMatch(/^import/m)
+    const constants = await import("./constants")
+    for (const name of ["ab", "studio", "-x1", "x".repeat(32), "x".repeat(33)])
+      expect(constants.BOX_SLUG.test(name)).toBe(BoxSlug.safeParse(name).success)
+  })
+})
+
 describe("cloud contract schemas", () => {
   test("box slugs", () => {
     expect(BoxSlug.safeParse("my-box-1").success).toBe(true)

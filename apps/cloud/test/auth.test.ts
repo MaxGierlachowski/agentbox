@@ -68,6 +68,7 @@ describe("security basics", () => {
       billingConfigured: false,
       emailLoginAvailable: false,
       environment: "production",
+      boxDomain: "box.test.example",
     })
   })
 

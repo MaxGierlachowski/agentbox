@@ -89,15 +89,19 @@ async function hasOpenJob(ctx: Ctx, boxId: string) {
   return Boolean(row)
 }
 
+/** Queues a job unless the box already has an open one (unique index `jobs_open_box_idx`). */
 export async function enqueueJob(ctx: Ctx, boxId: string, kind: JobKind, payload: object = {}) {
-  await ctx.db.insert(jobs).values({
-    id: newId("job"),
-    kind,
-    boxId,
-    payload: JSON.stringify(payload),
-    runAt: ctx.now(),
-    createdAt: ctx.now(),
-  })
+  await ctx.db
+    .insert(jobs)
+    .values({
+      id: newId("job"),
+      kind,
+      boxId,
+      payload: JSON.stringify(payload),
+      runAt: ctx.now(),
+      createdAt: ctx.now(),
+    })
+    .onConflictDoNothing()
 }
 
 async function loadBox(ctx: Ctx, id: string) {
@@ -337,7 +341,12 @@ export async function janitor(ctx: Ctx) {
         isNotNull(subscriptions.boxId),
       ),
     )
-  const ids = expired.map((e) => e.boxId as string)
+  // Only boxes whose governing subscription is still over (not a stray duplicate of a live one).
+  const ids: string[] = []
+  for (const { boxId } of expired) {
+    const sub = await subscriptionForBox(ctx, boxId as string)
+    if (sub && ["canceled", "unpaid"].includes(sub.status)) ids.push(boxId as string)
+  }
   if (ids.length) {
     await ctx.db
       .update(boxes)
@@ -356,18 +365,53 @@ export async function janitor(ctx: Ctx) {
 
 // ---- the tick ------------------------------------------------------------------------------
 
+const LOCK_KEY = "reconcile_lock"
+/** A reconciler pass holds the lock at most this long; a crashed holder is replaced after it. */
+export const RECONCILE_LOCK_MS = JOB_LOCK_MS
+
+/**
+ * Runs `fn` while holding the reconciler lease (D1 has no row locks: one conditional upsert takes
+ * it). Returns null without running when another pass (cron, webhook, dev loop) holds it.
+ */
+export async function withReconcileLock<T>(ctx: Ctx, fn: () => Promise<T>): Promise<T | null> {
+  const owner = newId("lck")
+  const now = ctx.now()
+  const [won] = await ctx.db
+    .insert(systemState)
+    .values({ key: LOCK_KEY, value: owner, updatedAt: now })
+    .onConflictDoUpdate({
+      target: systemState.key,
+      set: { value: owner, updatedAt: now },
+      setWhere: lt(systemState.updatedAt, now - RECONCILE_LOCK_MS),
+    })
+    .returning({ value: systemState.value })
+  if (won?.value !== owner) return null
+  try {
+    return await fn()
+  } finally {
+    await ctx.db
+      .delete(systemState)
+      .where(and(eq(systemState.key, LOCK_KEY), eq(systemState.value, owner)))
+  }
+}
+
 /** One reconciler pass. Returns whether boxes are still moving (worth another tick soon). */
 export async function tick(ctx: Ctx): Promise<{ busy: boolean }> {
   const now = ctx.now()
   await writeSystem(ctx, "last_cron_at", String(now))
-  await reconcileBoxes(ctx)
-  await runJobs(ctx)
-  if (ctx.provider().kind === "fake") await simulateCallbacks(ctx)
-  const lastJanitor = Number((await readSystem(ctx, "last_janitor_at")) ?? 0)
-  if (now - lastJanitor >= JANITOR_EVERY_MS) {
-    await writeSystem(ctx, "last_janitor_at", String(now))
-    await janitor(ctx).catch((err) => console.warn("janitor failed", String(err).slice(0, 200)))
-  }
+  const ran = await withReconcileLock(ctx, async () => {
+    await reconcileBoxes(ctx)
+    await runJobs(ctx)
+    if (ctx.provider().kind === "fake") await simulateCallbacks(ctx)
+    const lastJanitor = Number((await readSystem(ctx, "last_janitor_at")) ?? 0)
+    if (now - lastJanitor >= JANITOR_EVERY_MS) {
+      await writeSystem(ctx, "last_janitor_at", String(now))
+      await janitor(ctx).catch((err) => console.warn("janitor failed", String(err).slice(0, 200)))
+    }
+    return true
+  })
+  // Another pass is running: report busy so the cron loop tries again shortly.
+  if (!ran) return { busy: true }
   const [moving] = await ctx.db
     .select({ n: sql<number>`count(*)` })
     .from(boxes)
@@ -380,3 +424,10 @@ export async function tick(ctx: Ctx): Promise<{ busy: boolean }> {
     .where(isNull(jobs.doneAt))
   return { busy: (moving?.n ?? 0) + (open?.n ?? 0) > 0 }
 }
+
+/** Reconcile and run jobs right away (after a webhook), unless a pass is already running. */
+export const reconcileNow = (ctx: Ctx) =>
+  withReconcileLock(ctx, async () => {
+    await reconcileBoxes(ctx)
+    await runJobs(ctx)
+  })

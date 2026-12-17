@@ -61,7 +61,20 @@ export const PublicConfig = z.object({
   billingConfigured: z.boolean(),
   emailLoginAvailable: z.boolean(),
   environment: z.enum(["production", "development"]),
+  /** Boxes live at `<name>.<boxDomain>`. */
+  boxDomain: z.string(),
 })
 export type PublicConfig = z.infer<typeof PublicConfig>
+
+/** `GET /api/auth/session`: always 200, so signed-out pages need no 401. */
+export const SessionProbeResponse = z.object({ signedIn: z.boolean() })
+export type SessionProbeResponse = z.infer<typeof SessionProbeResponse>
+
+/**
+ * `POST /api/dev/start-trial` (only when ENVIRONMENT=development, 404 otherwise): marks the
+ * caller's box as trialing like the Stripe webhook would. Answers `{ ok: true }`.
+ */
+export const DevStartTrialRequest = z.object({ boxId: z.string().min(1).max(100) })
+export type DevStartTrialRequest = z.infer<typeof DevStartTrialRequest>
 
 export const ErrorResponse = z.object({ error: z.string() })

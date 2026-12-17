@@ -1,17 +1,25 @@
 import { RPCHandler } from "@orpc/server/fetch"
-import { BoxCallback, type PublicConfig } from "@workspace/cloud-contract"
+import { BoxCallback, DevStartTrialRequest, type PublicConfig } from "@workspace/cloud-contract"
 import { boxes } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
-import { Hono } from "hono"
+import { type Context, Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { authRoutes } from "./auth/routes"
 import { readSession, sessionToken } from "./auth/session"
-import { handleStripeEvent, type StripeEvent } from "./billing/service"
+import { handleStripeEvent, type StripeEvent, startDevTrial } from "./billing/service"
 import { verifyStripeSignature } from "./billing/stripe"
-import { applyCallback, readSystem, reconcileBoxes, runJobs } from "./boxes/reconcile"
+import { applyCallback, readSystem, reconcileNow } from "./boxes/reconcile"
+import { UserError } from "./boxes/service"
 import { type AppOptions, createCtx } from "./ctx"
 import { sha256Hex, timingSafeEqual } from "./lib/crypto"
-import { apiHeaders, clientIp, type HonoEnv, originCheck } from "./lib/http"
+import {
+  apiHeaders,
+  clientIp,
+  FALLBACK_PAGE_CSP,
+  type HonoEnv,
+  originCheck,
+  setBaseHeaders,
+} from "./lib/http"
 import { router } from "./rpc/router"
 
 export const VERSION = "0.1.0"
@@ -46,6 +54,7 @@ export function createApp(opts: AppOptions = {}) {
       billingConfigured: cfg.stripe !== null,
       emailLoginAvailable: cfg.mail !== null,
       environment: cfg.dev ? "development" : "production",
+      boxDomain: cfg.boxDomain,
     }
     return c.json(body)
   })
@@ -72,14 +81,26 @@ export function createApp(opts: AppOptions = {}) {
       return c.json({ error: "Invalid event." }, 400)
     }
     const processed = await handleStripeEvent(ctx, event)
-    if (processed && event.type.startsWith("customer.subscription.")) {
-      // Start provisioning right away instead of waiting for the next cron tick.
-      const work = reconcileBoxes(ctx)
-        .then(() => runJobs(ctx))
-        .catch(() => console.warn("post-webhook reconcile failed"))
-      if (!inBackground(c, work)) await work
-    }
+    if (processed && event.type.startsWith("customer.subscription.")) await kickReconcile(c)
     return c.json({ received: true, duplicate: !processed })
+  })
+
+  // Development only: start a trial without Stripe (replaces the panel e2e's database edit).
+  app.post("/api/dev/start-trial", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
+    const ctx = c.get("ctx")
+    if (!ctx.cfg.dev) return c.json({ error: "Not found." }, 404)
+    const session = await readSession(ctx, sessionToken(c, ctx))
+    if (!session) return c.json({ error: "Sign in to continue." }, 401)
+    const input = DevStartTrialRequest.safeParse(await c.req.json().catch(() => null))
+    if (!input.success) return c.json({ error: "boxId is required." }, 400)
+    try {
+      await startDevTrial(ctx, session.customer, input.data.boxId)
+    } catch (err) {
+      if (!(err instanceof UserError)) throw err
+      return c.json({ error: err.message }, err.code === "NOT_FOUND" ? 404 : 409)
+    }
+    await kickReconcile(c)
+    return c.json({ ok: true })
   })
 
   app.post("/api/box/callback", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
@@ -100,6 +121,9 @@ export function createApp(opts: AppOptions = {}) {
   })
 
   app.use("/api/rpc/*", bodyLimit({ maxSize: 64 * 1024 }), async (c, next) => {
+    // Procedures answer GET (reads) and POST (everything else) only.
+    if (c.req.method !== "GET" && c.req.method !== "POST")
+      return c.json({ error: "Method not allowed." }, 405)
     const ctx = c.get("ctx")
     const session = await readSession(ctx, sessionToken(c, ctx))
     const { matched, response } = await rpc.handle(c.req.raw, {
@@ -112,13 +136,42 @@ export function createApp(opts: AppOptions = {}) {
 
   app.all("/api/*", (c) => c.json({ error: "Not found." }, 404))
 
-  // Everything else is the panel (static export served by Workers Static Assets).
-  app.all("*", async (c) => {
-    if (!c.env.ASSETS) return c.text("Not found", 404)
-    return c.env.ASSETS.fetch(c.req.raw)
-  })
+  // Paths no asset matched (and the framework's internal not-found route): the panel's 404 page,
+  // with the security headers the assets' `_headers` file would give a page.
+  app.all("*", (c) => servePanel(c.env.ASSETS, c.req.raw))
 
   return app
+}
+
+type Assets = { fetch(request: Request): Promise<Response> }
+
+export async function servePanel(assets: Assets | undefined, request: Request) {
+  const url = new URL(request.url)
+  let res: Response | null = null
+  if (assets && !url.pathname.startsWith("/_not-found")) res = await assets.fetch(request)
+  if (!res || res.status === 404) {
+    const page = assets ? await assets.fetch(new Request(new URL("/404", url))) : null
+    res = page?.ok
+      ? new Response(request.method === "HEAD" ? null : page.body, {
+          status: 404,
+          headers: page.headers,
+        })
+      : new Response("Not found", { status: 404, headers: { "content-type": "text/plain" } })
+  }
+  const out = new Response(res.body, res)
+  setBaseHeaders(out.headers)
+  if (!out.headers.has("Content-Security-Policy"))
+    out.headers.set("Content-Security-Policy", FALLBACK_PAGE_CSP)
+  if (out.status === 404) out.headers.set("Cache-Control", "no-store")
+  return out
+}
+
+/** Starts provisioning right away instead of waiting for the next cron tick. */
+async function kickReconcile(c: Context<HonoEnv>) {
+  const work = reconcileNow(c.get("ctx")).catch(() =>
+    console.warn("reconcile after webhook failed"),
+  )
+  if (!inBackground(c, work)) await work
 }
 
 /** Hands work to the Worker's waitUntil; false without an execution context (tests, Bun dev). */
