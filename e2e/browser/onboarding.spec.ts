@@ -26,7 +26,7 @@ async function reset(
   expect(res.ok()).toBe(true)
 }
 
-const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name })
+const heading = (page: Page, name: string | RegExp) => page.getByRole("heading", { level: 1, name })
 const next = (page: Page) => page.getByTestId("continue")
 
 test("claim, every onboarding step, hand-off to Agentbox UI", async ({ page }) => {
@@ -44,30 +44,26 @@ test("claim, every onboarding step, hand-off to Agentbox UI", async ({ page }) =
   await page.getByLabel("Email").fill("ada@example.org")
   await page.getByLabel("Password", { exact: true }).fill("short")
   await expect(page.getByText("Use 12 or more characters.")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Claim this box" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Claim and meet Hermes" })).toBeDisabled()
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD)
   await expect(page.getByText(/^Strong|^Very strong/)).toBeVisible()
   await shot(page, "01-setup")
-  await page.getByRole("button", { name: "Claim this box" }).click()
+  await page.getByRole("button", { name: "Claim and meet Hermes" }).click()
 
-  // ---- 1. Connect AI
+  // ---- 1. Connect AI: Hermes asks for a model on the stage
   await expect(page).toHaveURL(/\/onboarding\//)
-  await expect(heading(page, "Connect your AI")).toBeVisible()
-  await page.getByRole("button", { name: "Add account" }).click()
-  await page.getByRole("button", { name: "Start sign-in" }).click()
-  await expect(page.getByRole("link", { name: /Open claude\.ai/ })).toBeVisible()
-  await page.getByLabel(/Paste the code/).fill("abcd-efgh-1234")
-  await page.getByRole("button", { name: "Finish sign-in" }).click()
-  await expect(page.getByText("Signed in as personal@example.org")).toBeVisible()
-  await page.getByRole("button", { name: "Done" }).click()
-  await page.getByLabel("Anthropic").fill(API_KEY)
-  await page.getByRole("button", { name: "Save" }).first().click()
-  await expect(page.getByText("••••9f3k")).toBeVisible()
-  // Write-only: the key never comes back to the page.
+  await expect(heading(page, /Welcome to your box/)).toBeVisible()
+  await expect(page.getByLabel("Message to Hermes")).toBeDisabled()
+  // An API key is write-only: it never comes back to the page.
+  await page.getByRole("radio", { name: /Anthropic API key/ }).click()
+  await page.getByLabel("Anthropic API key").fill(API_KEY)
+  await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByText(/Anthropic key saved/)).toBeVisible()
   expect(await page.content()).not.toContain(API_KEY)
-  // Hermes signs in with its own Claude OAuth (same account, separate login).
+  // Hermes signs in with its own Claude OAuth.
   await page.getByRole("radio", { name: /Claude subscription/ }).click()
-  await page.getByRole("button", { name: "Sign in for Hermes" }).click()
+  await page.getByRole("button", { name: "Sign in with Claude" }).click()
+  await expect(page.getByRole("link", { name: /Open claude\.ai/ })).toBeVisible()
   await page.getByLabel(/Paste the code/).fill("hermes-code-5678")
   await page.getByRole("button", { name: "Finish sign-in" }).click()
   await expect(page.getByText("Signed in as ada@example.org")).toBeVisible()
@@ -76,6 +72,19 @@ test("claim, every onboarding step, hand-off to Agentbox UI", async ({ page }) =
   await page.getByRole("button", { name: "Test Hermes" }).click()
   await expect(page.getByText(/Hermes answered/)).toBeVisible()
   await shot(page, "02-ai")
+
+  // ---- All AI settings: Claude accounts for the coding agents, on the full form
+  await page.getByRole("button", { name: "Open all AI settings" }).click()
+  await expect(heading(page, "Connect your AI")).toBeVisible()
+  await page.getByRole("button", { name: "Add account" }).click()
+  await page.getByRole("button", { name: "Start sign-in" }).click()
+  await expect(page.getByRole("link", { name: /Open claude\.ai/ })).toBeVisible()
+  await page.getByLabel(/Paste the code/).fill("abcd-efgh-1234")
+  await page.getByRole("button", { name: "Finish sign-in" }).click()
+  await expect(page.getByText("Signed in as personal@example.org")).toBeVisible()
+  await page.getByRole("button", { name: "Done" }).click()
+  await expect(page.getByText("••••9f3k")).toBeVisible()
+  await shot(page, "02-ai-settings")
   await next(page).click()
 
   // ---- With a working AI, Hermes takes over in a chat; the forms stay one click away.
@@ -189,11 +198,12 @@ test("claim, every onboarding step, hand-off to Agentbox UI", async ({ page }) =
   await shot(page, "09-browser")
   await page.getByRole("button", { name: "Skip this step" }).click()
 
-  // ---- 9. Install & hand-off: the install starts by itself
-  await expect(heading(page, "Install & hand-off")).toBeVisible()
+  // ---- 9. Hand-off: the install starts by itself
+  await expect(heading(page, /Your box is/)).toBeVisible()
   await expect(page.getByTestId("run-log")).toHaveAttribute("data-status", "succeeded", {
     timeout: 30_000,
   })
+  await expect(heading(page, "Your box is ready.")).toBeVisible()
   await page.getByRole("button", { name: /Show pairing code/ }).click()
   await expect(page.locator("svg[data-slot=qr-code]")).toBeVisible()
   await shot(page, "10-apply")
@@ -212,13 +222,13 @@ test("skip → open Agentbox UI works from the first step", async ({ page }) => 
   await page.goto("/login/?next=/onboarding/")
   await page.getByLabel("Password", { exact: true }).fill("correct-horse-battery-staple")
   await page.getByRole("button", { name: "Sign in" }).click()
-  await expect(heading(page, "Connect your AI")).toBeVisible()
+  await expect(heading(page, /Welcome to your box/)).toBeVisible()
   await page.getByTestId("skip-to-hermes").click()
   // Skipping asks first; "Keep setting up" stays in the wizard.
   const confirm = page.getByRole("alertdialog", { name: "Skip the rest of setup?" })
   await expect(confirm).toBeVisible()
   await confirm.getByRole("button", { name: "Keep setting up" }).click()
-  await expect(heading(page, "Connect your AI")).toBeVisible()
+  await expect(heading(page, /Welcome to your box/)).toBeVisible()
   await page.getByTestId("skip-to-hermes").click()
   await confirm.getByRole("button", { name: "Open Agentbox UI" }).click()
   await expect(page).toHaveURL(/\/hermes\//)
@@ -245,7 +255,7 @@ test("hand-off: install starts by itself, survives a reload, leaving early asks 
   // A slow install, so there is time to act while it runs.
   await reset(page, "claimed", { runLineDelayMs: 400 })
   await signIn(page)
-  await expect(heading(page, "Connect your AI")).toBeVisible()
+  await expect(heading(page, /Welcome to your box/)).toBeVisible()
   const skills = [
     "skill.github",
     "skill.systematic-debugging",
@@ -291,18 +301,28 @@ test("guided setup: Hermes chats and opens each step screen inside the chat", as
   await reset(page, "connected")
   await signIn(page)
   await expect(page.getByTestId("guide-reply").first()).toContainText("Hi Ada!")
+  await expect(page.getByRole("button", { name: "I build web apps" })).toBeVisible()
+  await shot(page, "11-guide-hello")
   await page.getByTestId("guide-input").fill("I build web apps and review PRs.")
   await page.keyboard.press("Enter")
-  await expect(page.getByText("I build web apps and review PRs.")).toBeVisible()
+  await expect(
+    page.getByRole("list", { name: "Setup chat" }).getByText("I build web apps and review PRs."),
+  ).toBeVisible()
 
   // Hermes picked a toolkit and opens the toolkit screen in the chat.
   const toolkit = page.getByTestId("guide-panel-toolkit")
   await expect(toolkit.getByRole("heading", { name: "Your toolkit" })).toBeVisible()
   await expect(toolkit.getByRole("checkbox", { checked: true }).first()).toBeVisible()
   await shot(page, "11-guide-toolkit")
+  // Installing from the proposal starts the toolkit run right away.
+  await expect(toolkit.getByTestId("continue")).toHaveText(/Install \d+ items/)
   await toolkit.getByTestId("continue").click()
   await expect(page.getByText("Done: Your toolkit")).toBeVisible()
   await expect(toolkit).toHaveCount(0)
+
+  // Risky commands wait for Allow or Deny.
+  await page.getByRole("button", { name: "Allow once" }).click()
+  await expect(page.getByText("Answered: Allow once")).toBeVisible()
 
   // The chat survives a reload.
   const accounts = page.getByTestId("guide-panel-accounts")
@@ -317,6 +337,8 @@ test("guided setup: Hermes chats and opens each step screen inside the chat", as
     timeout: 30_000,
   })
   await shot(page, "12-guide-apply")
+  const runs: { kind: string }[] = await rpc(page, "runs/list", { limit: 100 })
+  expect(runs.filter((r) => r.kind === "apply")).toHaveLength(1)
   const state = await (await page.request.get(`${MOCK}/__mock/state`)).json()
   expect(state.onboarding.completed).toEqual(
     expect.arrayContaining(["ai", "role", "toolkit", "accounts"]),

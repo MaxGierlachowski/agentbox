@@ -10,7 +10,7 @@ import type {
 } from "@workspace/contract"
 import { contract, ONBOARDING_STEPS } from "@workspace/contract"
 import { BASE, BUNDLES, bundleIds, byId, CATALOG } from "./catalog"
-import { guideClose, guideSend, guideStart, guideView } from "./guide"
+import { guideApprove, guideClose, guideSend, guideStart, guideView } from "./guide"
 import type { MockState, RunEntry } from "./state"
 
 export interface MockContext {
@@ -399,7 +399,7 @@ export function createRouter(getState: () => MockState) {
           throw new ORPCError("BAD_REQUEST", { message: (err as Error).message })
         }
       }),
-      approve: a.guide.approve.handler(() => guideView(s())),
+      approve: a.guide.approve.handler(({ input }) => guideApprove(s(), input.id, input.choice)),
       reset: a.guide.reset.handler(() => {
         s().guide = { items: [], busy: false }
         return guideView(s())
