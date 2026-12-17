@@ -33,7 +33,7 @@ Last updated: 2026-12-07 · Current release: **v0.1.0-rc.5** (pre-release) · Cl
   the onboarding.
 - **Later:** organisations. A manager builds e.g. a finance profile (skills, MCPs, knowledge) and
   shares it; boxes of the org get it automatically.
-- Landing page / GitHub Pages names every involved open-source project and how they fit together.
+- The product page (`apps/landing`, agentbox.mxgi.io) names every involved open-source project and how they fit together.
 
 ## 2. Repositories
 
