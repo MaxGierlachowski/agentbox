@@ -79,7 +79,10 @@ Worker das sofort. Ohne Webhook kommt eine neue E Mail erst bei der nächsten An
 - **Account Center** (Sign in & account → Account center) aktivieren und erlauben: E Mail, Passwort,
   Passkeys, MFA. Das Panel verlinkt unter Account → Security auf `<endpoint>/account`.
 - **Branding**: Name „Agentbox“, Logo, dunkles Theme, Farbe `#7c7aff`; App Name in der Sign in
-  Seite „Agentbox Cloud“.
+  Seite „Agentbox Cloud“. Die Logos liegen im Panel unter `/brand/logo-dark.svg` und
+  `/brand/logo-light.svg`, das Favicon unter `/icon.svg`.
+- Im Logto Free Plan gesperrt: MFA, Passkey Anmeldung, Blocklist für Wegwerf Adressen und eine
+  zweite M2M App.
 - Optional: Social Sign in (Google, GitHub), Blocklist für Wegwerf Adressen. Der Worker lehnt
   bekannte Wegwerf Domains beim ersten Anmelden zusätzlich selbst ab.
 
