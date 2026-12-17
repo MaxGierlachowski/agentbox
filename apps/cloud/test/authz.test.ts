@@ -42,14 +42,12 @@ describe("authorization", () => {
     expect((await alice.rpc<Box[]>("boxes/list")).map((b) => b.id)).toEqual([box.id])
   })
 
-  test("user B cannot revoke A's sessions or remove A's passkeys", async () => {
+  test("user B cannot revoke A's sessions", async () => {
     const t = await setup()
     const alice = await t.signUp("alice@example.com")
     const bob = await t.signUp("bob@example.com")
     const [aliceSession] = await alice.rpc<{ id: string }[]>("account/sessions")
-    const [alicePasskey] = await alice.rpc<{ id: string }[]>("account/passkeys")
     expect(await bob.rpcStatus("account/revokeSession", { id: aliceSession?.id })).toBe(404)
-    expect(await bob.rpcStatus("account/removePasskey", { id: alicePasskey?.id })).toBe(404)
     expect(await alice.rpcStatus("me")).toBe(200)
     expect(await bob.rpc<unknown[]>("account/sessions")).toHaveLength(1)
   })

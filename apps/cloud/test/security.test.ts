@@ -1,13 +1,11 @@
 import { describe, expect, test } from "bun:test"
 import type { Box } from "@workspace/cloud-contract"
-import { customers, jobs, passkeys, sessions, subscriptions } from "@workspace/cloud-db"
+import { customers, jobs, subscriptions } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
 import { createApp } from "../src/app"
 import { tick } from "../src/boxes/reconcile"
 import { buildCloudInit } from "../src/provider/cloud-init"
 import { fixture, ORIGIN, setup, stripeEnv } from "./helpers"
-
-const mailEnv = { RESEND_API_KEY: "re_test_only", MAIL_FROM: "Agentbox <hello@test.example>" }
 
 const stripeResponses = (call: { url: string; method: string }) => {
   if (!call.url.startsWith("https://api.stripe.com")) return undefined
@@ -159,39 +157,6 @@ describe("reconciler", () => {
     const created = await t.db.select().from(jobs).where(eq(jobs.kind, "create"))
     expect(created).toHaveLength(1)
     expect(await t.provider.listByLabel({})).toHaveLength(1)
-  })
-})
-
-describe("account pre-hijacking", () => {
-  test("proving the email by link removes passkeys and sessions a stranger set up", async () => {
-    const t = await setup({ env: mailEnv })
-    // The attacker signs up with the victim's address (unverified) and keeps a passkey.
-    const attacker = await t.signUp("victim@example.com")
-    expect(await attacker.rpcStatus("me")).toBe(200)
-    // The victim signs in with an email link in their own (signed-out) browser.
-    const victim = t.browser("198.51.100.7")
-    await victim.request("/api/auth/magic/request", { json: { email: "victim@example.com" } })
-    const mail = t.outbound.findLast((c) => c.url.includes("resend"))
-    const token = /token=([A-Za-z0-9_-]+)/.exec(mail?.body ?? "")?.[1]
-    const res = await victim.request(`/api/auth/magic/verify?token=${token}`)
-    expect(res.headers.get("location")).toBe("/")
-    expect(await victim.rpcStatus("me")).toBe(200)
-    expect(await attacker.rpcStatus("me")).toBe(401)
-    expect(await t.db.select().from(passkeys)).toHaveLength(0)
-    expect(await t.db.select().from(sessions)).toHaveLength(1)
-  })
-
-  test("verifying the email from the signed-in browser keeps the passkey", async () => {
-    const t = await setup({ env: mailEnv })
-    const owner = await t.signUp("own@example.com")
-    await owner.request("/api/auth/magic/request", { json: { email: "own@example.com" } })
-    const mail = t.outbound.findLast((c) => c.url.includes("resend"))
-    const token = /token=([A-Za-z0-9_-]+)/.exec(mail?.body ?? "")?.[1]
-    await owner.request(`/api/auth/magic/verify?token=${token}`)
-    expect(await t.db.select().from(passkeys)).toHaveLength(1)
-    expect((await owner.rpc<{ user: { emailVerified: boolean } }>("me")).user.emailVerified).toBe(
-      true,
-    )
   })
 })
 

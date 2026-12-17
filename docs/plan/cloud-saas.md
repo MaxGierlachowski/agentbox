@@ -34,14 +34,13 @@ Boxen in Produktion vor #9 (separater Agent User).
 | Hintergrundjobs | Cron Trigger jede Minute: Reconciler, Jobs Tabelle, Janitor alle 10 min | Keine Queues nötig, idempotente Schritte |
 | API | Hono + oRPC Contract in `packages/cloud-contract` | Wie die Box, Panel und Worker teilen Typen |
 | Panel | Next.js Static Export (wie `apps/web`), shadcn/ui aus `packages/ui`, Assets über Worker Static Assets | Ein Stack, gleiche Komponenten, keine Serverlogik im Frontend |
-| Login | Passkey (WebAuthn) als Standard, Magic Link per E Mail als Fallback und zur E Mail Bestätigung | Kein Passwort, phishingresistent, funktioniert ohne externe Secrets |
-| Bot Schutz | Cloudflare Turnstile auf Signup, Login und Magic Link | Unsichtbar, kostenlos, per API anlegbar |
-| E Mail | Resend über HTTP API (Secret `RESEND_API_KEY`); ohne Key nur Passkey | Workers können kein SMTP |
+| Login und Nutzerverwaltung | Logto als Identity Provider (ADR 0019): OIDC Authorization Code mit PKCE, der Worker ist vertraulicher Client und setzt danach seine eigene Session; Passkeys, Passwort, MFA, E Mail Änderung im Logto Account Center; Löschen über die Management API, optionaler Webhook | Fertige, geprüfte Nutzerverwaltung statt Eigenbau; Logto Cloud oder self hosted über `LOGTO_ENDPOINT` |
+| Bot Schutz, E Mail | in Logto (Sign in Experience, Rate Limits, E Mail Connector) | Kein Turnstile und kein Resend mehr im Worker |
 | Billing | Stripe Checkout Subscription, `trial_period_days: 7`, Karte Pflicht, Customer Portal, Webhooks per Fetch API und eigener HMAC Prüfung (kein schweres SDK) | Kleiner Bundle, volle Kontrolle |
 | VM Anbieter | `BoxProvider` Interface, `HetznerProvider` (fetch) und `FakeProvider`; Auswahl per `PROVIDER` Variable, Start mit `fake` | Ohne Hetzner Token voll testbar, Umschalten ohne Codeänderung |
 | Signaturen | Ed25519 über WebCrypto (Claim Token, Edge Identity), `jose` | Läuft in Workers und Bun gleich |
 | Domain | Panel und API: `app.agentbox.mxgi.io`; Boxen später `<slug>.box.agentbox.mxgi.io` | Root `agentbox.mxgi.io` gehört der Landing |
-| Deploy | GitHub Actions mit `wrangler deploy`, Secret `CLOUDFLARE_API_TOKEN` im Repo; D1, Domain, Turnstile legt Claude über den Cloudflare Connector an | Der Connector kann keine Bundles hochladen und keine Tokens anlegen |
+| Deploy | GitHub Actions mit `wrangler deploy`, Secret `CLOUDFLARE_API_TOKEN` im Repo; D1 und Domain legt Claude über den Cloudflare Connector an | Der Connector kann keine Bundles hochladen und keine Tokens anlegen |
 
 ## 3. Architektur
 
@@ -49,7 +48,8 @@ Boxen in Produktion vor #9 (separater Agent User).
 Browser ──HTTPS──► app.agentbox.mxgi.io  (Worker agentbox-cloud)
                     ├─ /            statische Assets (apps/cloud-web/out)
                     ├─ /api/rpc/*   oRPC (Session Cookie)
-                    ├─ /api/auth/*  Passkey, Magic Link
+                    ├─ /api/auth/*  Logto (OIDC) Sign in, Callback, Logout
+                    ├─ /api/logto/webhook    Logto Signatur
                     ├─ /api/stripe/webhook   Signatur + Idempotenz
                     ├─ /api/box/callback     Bearer Token pro Box
                     └─ scheduled()  Reconciler, Janitor ──► Hetzner API (oder Fake)
@@ -57,8 +57,8 @@ Browser ──HTTPS──► app.agentbox.mxgi.io  (Worker agentbox-cloud)
 Box VM ── cloud-init: claim.jwt, cloud.toml ── agentbox up --claim-token ── Callback alle 5 min
 ```
 
-Datenmodell wie `cloud.md` §5, in SQLite: `users`, `passkeys`, `sessions` (nur Hash des Tokens),
-`login_tokens` (Magic Link, Hash, 15 min, einmalig), `customers`, `subscriptions`, `boxes`,
+Datenmodell wie `cloud.md` §5, in SQLite: `users` (mit `logto_sub`), `sessions` (nur Hash des
+Tokens), `oidc_flows` (state Hash, nonce, PKCE Verifier, 10 min, einmalig), `customers`, `subscriptions`, `boxes`,
 `box_events`, `jobs`, `claim_tokens`, `stripe_events`, `rate_limits`, `audit_log`.
 
 Boxzustände: `requested → provisioning → booting → converging → ready`, `failed`, `stopped`,
@@ -68,17 +68,17 @@ Boxzustände: `requested → provisioning → booting → converging → ready`,
 
 | Route | Frame | Inhalt |
 |---|---|---|
-| `/signup` | Cloud 2 · Create account | E Mail, Name, Passkey anlegen; Fortschritt „Step 1 of 3“ |
-| `/login` | (abgeleitet von Cloud 2) | Passkey oder Magic Link |
+| `/signup` | Cloud 2 · Create account | „Create account“ führt zur Registrierung bei Logto; Fortschritt „Step 1 of 3“ |
+| `/login` | (abgeleitet von Cloud 2) | „Continue to sign in“ führt zu Logto; Fehler aus dem Callback als Hinweis |
 | `/new` | Cloud 3 · Configure box and start trial | Name mit Live Verfügbarkeit, Standort (Falkenstein, Nürnberg, Helsinki), Größe (Standard, Lite „Soon“), Trial Zeitstrahl mit echten Daten, Preise mit €, „Continue to secure checkout“ |
 | `/boxes/provisioning?id=` | Cloud 4 · Your box is being built | Echte Zustände aus der API, Polling alle 2 s, Mail wenn fertig, Fehler mit Retry |
 | `/boxes` | Cloud 5 · Panel | Trial Banner, Boxkarte mit Status, Checkliste, „Finish setup“ / „Open“, Platzhalter „Another box“ |
-| `/billing`, `/account` | (Tabs aus Cloud 5) | Stripe Portal Link, Passkeys verwalten, Sitzungen, Konto löschen |
+| `/billing`, `/account` | (Tabs aus Cloud 5) | Stripe Portal Link, Link ins Logto Account Center (Passwort, Passkeys, MFA, E Mail), Sitzungen, Konto löschen |
 | Box `/onboarding` | Onboarding 0 bis 5 | Claim (Self Host), Connect AI, Hermes wacht auf, Toolkit Vorschlag, Accounts inline, Hand off |
 
 ## 5. Usability Verbesserungen
 
-1. **Kein Passwort**: Passkey in einem Schritt, Magic Link als Rückweg. Kein Formular mit sechs Feldern.
+1. **Ein Klick zum Konto**: Registrierung und Anmeldung bei Logto (Passkey empfohlen), kein Formular mit sechs Feldern im Panel.
 2. **Drei Schritte statt fünf** bis zum Checkout: Konto, Box, Stripe. Fortschritt immer sichtbar.
 3. **Live Prüfung** des Box Namens (Debounce 300 ms, Vorschlag bei Konflikt), Standortwahl mit
    Latenz aus dem Browser gemessen.
@@ -101,12 +101,13 @@ Boxzustände: `requested → provisioning → booting → converging → ready`,
 1. **Sitzung**: Cookie `__Host-ab_session`, `HttpOnly`, `Secure`, `SameSite=Lax`, 30 Tage gleitend,
    in der DB nur SHA 256 des Tokens; Abmelden überall im Account.
 2. **CSRF**: alle ändernden Requests prüfen `Origin` gegen die eigene Domain; oRPC nur per POST JSON.
-3. **Passkeys**: `userVerification: required`, Challenge serverseitig gespeichert, 5 min gültig,
-   einmalig; Zähler geprüft.
-4. **Magic Link**: 32 Byte Zufall, nur Hash gespeichert, 15 min, einmalig, an die Browsersitzung
-   gebunden, die ihn angefordert hat; Antworten verraten nicht, ob ein Konto existiert.
-5. **Rate Limits** pro IP und pro E Mail in D1 (Login 10/15 min, Magic Link 3/h, Signup 5/h, Name
-   prüfen 60/min) plus Turnstile.
+3. **OIDC mit Logto**: PKCE (S256), `state` und `nonce` serverseitig (nur Hash des state), 10 min,
+   einmalig, an den Browser gebunden (HttpOnly Cookie); ID Token gegen JWKS geprüft (Issuer,
+   Audience, Ablauf, Nonce); `next` nur als Pfad auf der eigenen Origin.
+4. **Konten**: Zuordnung über `sub`; ältere Konten nur über eine bei Logto verifizierte E Mail
+   verknüpft. Passwort, Passkeys, MFA und Bot Schutz liegen in Logto.
+5. **Rate Limits** in D1 (Sign in Starts 30/15 min pro IP, Name prüfen 60/min); Anmeldeversuche
+   selbst begrenzt Logto.
 6. **Header**: strikte CSP (`default-src 'self'`, Skripte nur self plus Hashes, `frame-ancestors 'none'`,
    `connect-src 'self'`, Stripe nur als Redirect), HSTS mit preload, `X-Content-Type-Options`,
    `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` minimal.
@@ -130,7 +131,7 @@ und Zod Typen), `packages/cloud-db` (Schema, Migration), Boundaries Regeln, ADR 
 
 | Paket | Agent | Inhalt |
 |---|---|---|
-| P1 API | Agent A | `apps/cloud`: Hono App, Auth (Passkey, Magic Link, Sessions), Rate Limits, Header, Billing (Checkout, Portal, Webhook), Provider (Fake, Hetzner), Reconciler, Janitor, Claim Token, Callback, Tests |
+| P1 API | Agent A | `apps/cloud`: Hono App, Auth (Sessions; seit ADR 0019 Logto statt Passkey und Magic Link), Rate Limits, Header, Billing (Checkout, Portal, Webhook), Provider (Fake, Hetzner), Reconciler, Janitor, Claim Token, Callback, Tests |
 | P2 Panel | Agent B | `apps/cloud-web`: Seiten aus §4 nach Doop, Tokens und Komponenten (ShimmerButton, BeamCard, HermesOrb …) in `packages/ui/src/composites`, Playwright Tests gegen Mock |
 | P3 Onboarding | Agent C | `apps/web/app/onboarding`: Frames Onboarding 0 bis 5, Chat Flow, eingebettete Schritte, e2e Anpassung |
 | P4 Box Hooks | Agent D | `apps/agentbox`: `up --claim-token`, `[cloud]` Konfig, Claim Prüfung, Callback Timer, Tests mit festen Schlüsseln |
@@ -140,7 +141,7 @@ und Zod Typen), `packages/cloud-db` (Schema, Migration), Boundaries Regeln, ADR 
 ## 8. Success Criteria
 
 **Funktion**
-- S1 Signup mit Passkey bis Checkout in unter 90 s (Playwright mit virtuellem Authenticator).
+- S1 Signup über Logto bis Checkout in unter 90 s (Playwright gegen den Mock IdP des Dev Servers).
 - S2 Stripe Testmodus: Checkout mit Trial setzt Abo `trialing`, erzeugt Box, Webhook doppelt
   zugestellt ändert nichts.
 - S3 Fake Provider: Box durchläuft alle Zustände bis `ready` in unter 60 s, Panel zeigt sie live.
@@ -153,7 +154,7 @@ und Zod Typen), `packages/cloud-db` (Schema, Migration), Boundaries Regeln, ADR 
 - S7 Kein Endpunkt liefert Daten einer fremden Box (Test für jede Route).
 - S8 securityheaders.com Note A+, Mozilla Observatory ≥ 100 Punkte.
 - S9 Keine Secrets im Repo (gitleaks sauber), Sessions und Tokens nur gehasht in D1.
-- S10 Rate Limits greifen (Test: 11. Login Versuch → 429).
+- S10 Rate Limits greifen (Test: 31. Sign in Start aus einem Netz → `/login?error=rate`).
 
 **Qualität**
 - S11 `bun run verify` grün inklusive neuer Pakete.
@@ -173,7 +174,7 @@ und Zod Typen), `packages/cloud-db` (Schema, Migration), Boundaries Regeln, ADR 
 |---|---|---|
 | Unit | `bun test` | Zustandsmaschine, Token (feste Schlüssel, Uhr injiziert), Webhook Signatur, Rate Limits, Preislogik |
 | Integration | `bun test`, Hono `app.request`, D1 Shim auf `bun:sqlite`, `FakeProvider`, aufgezeichnete Stripe Events | Komplette Abläufe ohne Netz |
-| UI e2e | Playwright gegen statischen Export + lokalen API Server (Fake Modus) | Signup bis Panel, virtueller WebAuthn Authenticator, axe |
+| UI e2e | Playwright gegen statischen Export + lokalen API Server (Fake Modus, Mock Logto) | Signup bis Panel, axe |
 | Box | bestehende e2e (`e2e/`), Unit Tests in `apps/agentbox` | Onboarding und Claim |
 | Nach Deploy | Smoke Skript gegen `app.agentbox.mxgi.io` | Healthz, Header, Seiten 200, Lighthouse über PageSpeed |
 | Review | separate Agenten | Security Review des Diffs, Usability Abgleich mit Doop |
@@ -183,7 +184,11 @@ und Zod Typen), `packages/cloud-db` (Schema, Migration), Boundaries Regeln, ADR 
 - `CLOUDFLARE_API_TOKEN` als GitHub Repo Secret (Vorlage „Edit Cloudflare Workers“ plus D1 Edit).
 - Stripe Testmodus: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, Preis ID, als Worker Secrets im
   Cloudflare Dashboard. Ohne sie zeigt `/new` „Billing not configured“ und es gibt keinen Trial.
-- Optional `RESEND_API_KEY` (Magic Link), später `HCLOUD_TOKEN` (echte Boxen, erst nach #9).
+- Logto (Anleitung: [docs/cloud-logto-setup.md](../cloud-logto-setup.md)): Traditional Web App
+  (`LOGTO_ENDPOINT`, `LOGTO_APP_ID` als Vars, `LOGTO_APP_SECRET` als Secret), M2M App mit Management
+  API Zugriff (`LOGTO_M2M_APP_ID`, `LOGTO_M2M_APP_SECRET`), optional Webhook (`LOGTO_WEBHOOK_SECRET`).
+  Ohne Logto zeigen `/login` und `/signup` „Sign in is being set up“.
+- Später `HCLOUD_TOKEN` (echte Boxen, erst nach #9).
 
 ## 11. Risiken
 

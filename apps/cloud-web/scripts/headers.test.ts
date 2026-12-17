@@ -8,8 +8,8 @@ test("hashes inline scripts only", () => {
   expect(hashes[0]).toMatch(/^'sha256-[A-Za-z0-9+/=]+'$/)
 })
 
-test("turnstile is allowed only where asked", () => {
-  expect(csp([], false)).not.toContain("challenges.cloudflare.com")
-  expect(csp([], true)).toContain("frame-src https://challenges.cloudflare.com")
-  expect(csp(["'sha256-x'"], false)).toContain("script-src 'self' 'sha256-x'")
+test("no third-party script or frame origins", () => {
+  expect(csp([])).not.toContain("challenges.cloudflare.com")
+  expect(csp([])).toContain("frame-src 'none'")
+  expect(csp(["'sha256-x'"])).toContain("script-src 'self' 'sha256-x'")
 })

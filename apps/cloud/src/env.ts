@@ -8,13 +8,26 @@ export interface Env {
   BOX_DOMAIN: string
   PROVIDER: "fake" | "hetzner"
   ENVIRONMENT: "production" | "development"
-  TURNSTILE_SITE_KEY?: string
+  /**
+   * Logto tenant endpoint, e.g. `https://auth.example.com` or `https://<tenant>.logto.app`
+   * (without `/oidc`). `mock` uses the built-in mock IdP, in development only.
+   */
+  LOGTO_ENDPOINT?: string
+  /** App ID of the Logto "Traditional web" application. */
+  LOGTO_APP_ID?: string
+  /** Logto Account Center (or another profile page); defaults to `<LOGTO_ENDPOINT>/account`. */
+  LOGTO_ACCOUNT_URL?: string
+  LOGTO_APP_SECRET?: string
+  /** Machine-to-machine app with the Management API access role (account deletion). */
+  LOGTO_M2M_APP_ID?: string
+  LOGTO_M2M_APP_SECRET?: string
+  /** Management API resource; defaults to `https://<tenant>.logto.app/api` or `https://default.logto.app/api`. */
+  LOGTO_MANAGEMENT_RESOURCE?: string
+  /** Signing key of the Logto webhook (User.Deleted, User.Data.Updated). */
+  LOGTO_WEBHOOK_SECRET?: string
   STRIPE_SECRET_KEY?: string
   STRIPE_WEBHOOK_SECRET?: string
   STRIPE_PRICE_STANDARD?: string
-  RESEND_API_KEY?: string
-  MAIL_FROM?: string
-  TURNSTILE_SECRET?: string
   /** Ed25519 private key as JWK JSON, signs claim tokens. */
   CLAIM_SIGNING_KEY?: string
   HCLOUD_TOKEN?: string
@@ -24,8 +37,6 @@ export interface Config {
   appUrl: string
   /** Origin of the panel, the only origin allowed to make state-changing requests. */
   origin: string
-  /** WebAuthn relying party id: the panel host name. */
-  rpId: string
   boxDomain: string
   provider: "fake" | "hetzner"
   dev: boolean
@@ -33,11 +44,83 @@ export interface Config {
   sessionCookie: string
   secureCookies: boolean
   stripe: { secretKey: string; webhookSecret: string; price: string } | null
-  mail: { apiKey: string; from: string } | null
-  turnstile: { secret: string } | null
-  turnstileSiteKey: string
+  logto: LogtoConfig | null
   claimSigningKey: string | null
   hcloudToken: string | null
+}
+
+export interface LogtoConfig {
+  /** Tenant endpoint without trailing slash, e.g. `https://auth.example.com`. */
+  endpoint: string
+  /** `<endpoint>/oidc`: the ID token issuer. */
+  issuer: string
+  appId: string
+  appSecret: string
+  /** Where `/api/auth/callback` is reachable: `<APP_URL>/api/auth/callback`. */
+  redirectUri: string
+  postLogoutRedirectUri: string
+  /** Account Center with `redirect` back to the panel's account page. */
+  accountUrl: string
+  /** Management API access for account deletion and profile sync; null without an M2M app. */
+  management: { appId: string; appSecret: string; resource: string } | null
+  webhookSecret: string | null
+  /** The development mock IdP (dev.ts) stands in for Logto. */
+  mock: boolean
+}
+
+/** Path of the development mock IdP on the dev server (`LOGTO_ENDPOINT=mock`). */
+export const MOCK_IDP_PATH = "/__mock-logto"
+
+/** Logto Cloud tenants use `https://<tenant>.logto.app/api`, self-hosted Logto `https://default.logto.app/api`. */
+export function defaultManagementResource(endpoint: string) {
+  const host = new URL(endpoint).hostname
+  return host.endsWith(".logto.app") ? `https://${host}/api` : "https://default.logto.app/api"
+}
+
+function withRedirect(url: string, redirect: string) {
+  const u = new URL(url)
+  if (!u.searchParams.has("redirect")) u.searchParams.set("redirect", redirect)
+  return u.toString()
+}
+
+function loadLogto(env: Env, appUrl: string, dev: boolean): LogtoConfig | null {
+  const raw = filled(env.LOGTO_ENDPOINT)
+  const appId = filled(env.LOGTO_APP_ID)
+  const appSecret = filled(env.LOGTO_APP_SECRET)
+  if (!raw || !appId || !appSecret) return null
+  // The mock IdP exists only on the dev server; in production "mock" means not configured.
+  const mock = raw === "mock"
+  if (mock && !dev) return null
+  let endpoint: string
+  try {
+    const url = new URL(mock ? `${appUrl}${MOCK_IDP_PATH}` : raw)
+    if (url.protocol !== "https:" && !dev) return null
+    endpoint = `${url.origin}${url.pathname}`.replace(/\/+$/, "").replace(/\/oidc$/, "")
+  } catch {
+    return null
+  }
+  const m2mId = filled(env.LOGTO_M2M_APP_ID)
+  const m2mSecret = filled(env.LOGTO_M2M_APP_SECRET)
+  const accountPage = `${appUrl}/account`
+  return {
+    endpoint,
+    issuer: `${endpoint}/oidc`,
+    appId,
+    appSecret,
+    redirectUri: `${appUrl}/api/auth/callback`,
+    postLogoutRedirectUri: `${appUrl}/login`,
+    accountUrl: withRedirect(filled(env.LOGTO_ACCOUNT_URL) ?? `${endpoint}/account`, accountPage),
+    management:
+      m2mId && m2mSecret
+        ? {
+            appId: m2mId,
+            appSecret: m2mSecret,
+            resource: filled(env.LOGTO_MANAGEMENT_RESOURCE) ?? defaultManagementResource(endpoint),
+          }
+        : null,
+    webhookSecret: filled(env.LOGTO_WEBHOOK_SECRET),
+    mock,
+  }
 }
 
 const filled = (v: string | undefined) => (v?.trim() ? v.trim() : null)
@@ -48,13 +131,9 @@ export function loadConfig(env: Env): Config {
   const stripeKey = filled(env.STRIPE_SECRET_KEY)
   const webhookSecret = filled(env.STRIPE_WEBHOOK_SECRET)
   const price = filled(env.STRIPE_PRICE_STANDARD)
-  const resend = filled(env.RESEND_API_KEY)
-  const mailFrom = filled(env.MAIL_FROM)
-  const turnstile = filled(env.TURNSTILE_SECRET)
   return {
     appUrl: url.origin,
     origin: url.origin,
-    rpId: url.hostname,
     boxDomain: env.BOX_DOMAIN,
     provider: env.PROVIDER === "hetzner" ? "hetzner" : "fake",
     dev,
@@ -62,9 +141,7 @@ export function loadConfig(env: Env): Config {
     secureCookies: !dev,
     stripe:
       stripeKey && webhookSecret && price ? { secretKey: stripeKey, webhookSecret, price } : null,
-    mail: resend && mailFrom ? { apiKey: resend, from: mailFrom } : null,
-    turnstile: turnstile ? { secret: turnstile } : null,
-    turnstileSiteKey: env.TURNSTILE_SITE_KEY ?? "",
+    logto: loadLogto(env, url.origin, dev),
     claimSigningKey: filled(env.CLAIM_SIGNING_KEY),
     hcloudToken: filled(env.HCLOUD_TOKEN),
   }

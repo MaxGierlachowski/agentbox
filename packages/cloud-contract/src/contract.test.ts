@@ -1,11 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import {
-  BoxCallback,
-  BoxSlug,
-  MagicLinkRequest,
-  PasskeyVerifyRequest,
-  RegisterOptionsRequest,
-} from "./index"
+import { BoxCallback, BoxSlug, LogoutResponse, SignInQuery } from "./index"
 
 describe("constants entry", () => {
   test("imports nothing (no zod), and the schemas use the same values", async () => {
@@ -24,14 +18,11 @@ describe("cloud contract schemas", () => {
       expect(BoxSlug.safeParse(bad).success).toBe(false)
   })
 
-  test("auth request bodies", () => {
-    expect(RegisterOptionsRequest.safeParse({}).success).toBe(true)
-    expect(RegisterOptionsRequest.safeParse({ email: "nope" }).success).toBe(false)
-    expect(MagicLinkRequest.safeParse({ email: "a@example.com", name: "A" }).success).toBe(true)
-    expect(PasskeyVerifyRequest.safeParse({ flowId: "f", response: { id: "x" } }).success).toBe(
-      true,
-    )
-    expect(PasskeyVerifyRequest.safeParse({ flowId: "f", response: "x" }).success).toBe(false)
+  test("auth routes", () => {
+    expect(SignInQuery.parse({})).toEqual({ mode: "signIn" })
+    expect(SignInQuery.safeParse({ mode: "signUp", next: "/boxes" }).success).toBe(true)
+    expect(SignInQuery.safeParse({ mode: "register" }).success).toBe(false)
+    expect(LogoutResponse.safeParse({ ok: true, endSessionUrl: null }).success).toBe(true)
   })
 
   test("box callback accepts only the documented fields", () => {

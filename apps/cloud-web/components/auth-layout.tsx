@@ -8,7 +8,7 @@ import { TopBar } from "./brand-link"
 const STEPS = [
   {
     title: "Create your account",
-    body: "A passkey on this device. That is the only account you make with us.",
+    body: "Your Agentbox account with a passkey or password. That is the only account you make with us.",
   },
   {
     title: "Start your 7 day trial",

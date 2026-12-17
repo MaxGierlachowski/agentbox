@@ -4,12 +4,11 @@ import {
   claimTokens,
   customers,
   jobs,
-  loginTokens,
+  oidcFlows,
   sessions,
   subscriptions,
   systemState,
   users,
-  webauthnChallenges,
 } from "@workspace/cloud-db"
 import { and, eq, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm"
 import { signClaimToken } from "../claim"
@@ -354,8 +353,7 @@ export async function janitor(ctx: Ctx) {
       .where(and(inArray(boxes.id, ids), inArray(boxes.state, ["suspended", "stopped", "failed"])))
   }
   // Expired auth material and old jobs.
-  await ctx.db.delete(webauthnChallenges).where(lt(webauthnChallenges.expiresAt, now - 60 * 60_000))
-  await ctx.db.delete(loginTokens).where(lt(loginTokens.expiresAt, now - 24 * 60 * 60_000))
+  await ctx.db.delete(oidcFlows).where(lt(oidcFlows.expiresAt, now - 60 * 60_000))
   await ctx.db.delete(sessions).where(lt(sessions.expiresAt, now))
   await ctx.db
     .delete(jobs)

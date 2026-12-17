@@ -4,6 +4,7 @@ import { boxes } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
 import { type Context, Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
+import { applyLogtoEvent, type LogtoWebhookEvent } from "./auth/account"
 import { authRoutes } from "./auth/routes"
 import { readSession, sessionToken } from "./auth/session"
 import { handleStripeEvent, type StripeEvent, startDevTrial } from "./billing/service"
@@ -11,7 +12,7 @@ import { verifyStripeSignature } from "./billing/stripe"
 import { applyCallback, readSystem, reconcileNow } from "./boxes/reconcile"
 import { UserError } from "./boxes/service"
 import { type AppOptions, createCtx } from "./ctx"
-import { sha256Hex, timingSafeEqual } from "./lib/crypto"
+import { hmacSha256Hex, sha256Hex, timingSafeEqual } from "./lib/crypto"
 import {
   apiHeaders,
   clientIp,
@@ -50,9 +51,9 @@ export function createApp(opts: AppOptions = {}) {
   app.get("/api/config", (c) => {
     const { cfg } = c.get("ctx")
     const body: PublicConfig = {
-      turnstileSiteKey: cfg.turnstileSiteKey,
+      authConfigured: cfg.logto !== null,
+      accountUrl: cfg.logto?.accountUrl ?? null,
       billingConfigured: cfg.stripe !== null,
-      emailLoginAvailable: cfg.mail !== null,
       environment: cfg.dev ? "development" : "production",
       boxDomain: cfg.boxDomain,
     }
@@ -60,6 +61,26 @@ export function createApp(opts: AppOptions = {}) {
   })
 
   app.route("/api/auth", authRoutes())
+
+  // Logto webhook (optional): keeps email and name in step, deletes accounts deleted in Logto.
+  app.post("/api/logto/webhook", bodyLimit({ maxSize: 256 * 1024 }), async (c) => {
+    const ctx = c.get("ctx")
+    const secret = ctx.cfg.logto?.webhookSecret
+    if (!secret) return c.json({ error: "Logto webhook is not configured." }, 503)
+    const payload = await c.req.text()
+    const signature = (c.req.header("logto-signature-sha-256") ?? "").trim().toLowerCase()
+    if (!signature || !timingSafeEqual(await hmacSha256Hex(secret, payload), signature))
+      return c.json({ error: "Invalid signature." }, 400)
+    let event: LogtoWebhookEvent
+    try {
+      event = JSON.parse(payload) as LogtoWebhookEvent
+      if (typeof event !== "object" || event === null) throw new Error("shape")
+    } catch {
+      return c.json({ error: "Invalid event." }, 400)
+    }
+    const result = await applyLogtoEvent(ctx, event)
+    return c.json({ received: true, result })
+  })
 
   app.post("/api/stripe/webhook", bodyLimit({ maxSize: 512 * 1024 }), async (c) => {
     const ctx = c.get("ctx")

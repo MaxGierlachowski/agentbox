@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { addVirtualAuthenticator, saveBox, shot, signUp, startTrial, uniqueName } from "./helpers"
+import { completeMockLogto, saveBox, shot, signUp, startTrial, uniqueName } from "./helpers"
 
 test.describe.configure({ mode: "serial" })
 
@@ -9,11 +9,11 @@ test("signed out visitors land on /login", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible()
 })
 
-test("signup with a passkey, box, trial, build, panel, account", async ({ page }) => {
+test("signup through Logto, box, trial, build, panel, account", async ({ page }) => {
   // Cloud 2: create account
   await page.goto("/signup")
   await shot(page, "cloud-2-signup.png")
-  await signUp(page)
+  const { email } = await signUp(page)
 
   // Cloud 3: configure; billing is not configured in dev, so checkout is disabled with a notice
   await expect(page.getByRole("heading", { name: "Configure your box" })).toBeVisible()
@@ -89,34 +89,61 @@ test("signup with a passkey, box, trial, build, panel, account", async ({ page }
   await expect(page.getByRole("heading", { name: "Billing", level: 1 })).toBeVisible()
   await expect(page.getByText("Trial ends")).toBeVisible()
   await page.getByRole("link", { name: "Account", exact: true }).click()
-  await expect(page.getByRole("heading", { name: "Passkeys" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Security" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Manage sign in" })).toHaveAttribute(
+    "href",
+    /\/__mock-logto\/account\?redirect=http%3A%2F%2Flocalhost%3A\d+%2Faccount$/,
+  )
   await expect(page.getByText("This browser")).toBeVisible()
   await page.getByLabel("Name").fill("Ada King")
   await page.getByRole("button", { name: "Save" }).click()
   await expect(page.getByText("Name saved.")).toBeVisible()
 
-  // Sign out, then back in with the same passkey
+  // Sign out (ends the Logto session too, back on /login), then sign in again
   await page.getByRole("button", { name: "Sign out", exact: true }).click()
   await expect(page).toHaveURL(/\/login$/)
-  await page.getByRole("button", { name: "Sign in with a passkey" }).click()
+  await page.getByRole("link", { name: "Continue to sign in" }).click()
+  await completeMockLogto(page, email)
   // The only box was deleted, so the next step is a new box.
   await expect(page).toHaveURL(/\/new$/)
+  await expect(page.getByLabel("Name", { exact: true })).toBeVisible()
 })
 
-test("magic link errors show on /login?error=link", async ({ page }) => {
-  await page.goto("/login?error=link")
+test("sign in errors from the callback show on /login", async ({ page }) => {
+  await page.goto("/login?error=expired")
   await expect(page.getByRole("alert").filter({ hasText: /\w/ })).toContainText(
-    "This sign in link does not work any more",
+    "This sign in took too long",
   )
 })
 
-test("a passkey prompt that fails shows a readable error", async ({ page }) => {
+test("canceling at Logto comes back to /login with a note", async ({ page }) => {
   await page.goto("/login")
-  const { cdp, authenticatorId } = await addVirtualAuthenticator(page)
-  // No credential on this authenticator: the browser rejects the request.
-  await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false })
-  await page.getByRole("button", { name: "Sign in with a passkey" }).click()
-  await expect(page.getByRole("alert").filter({ hasText: /\w/ })).toBeVisible({ timeout: 70_000 })
+  await page.getByRole("link", { name: "Continue to sign in" }).click()
+  await expect(page).toHaveURL(/\/__mock-logto\/oidc\/auth\?/)
+  const cancel = new URL(page.url())
+  cancel.searchParams.set("mock_error", "access_denied")
+  await page.goto(cancel.toString())
+  await expect(page).toHaveURL(/\/login\?error=denied$/)
+  await expect(page.getByRole("alert").filter({ hasText: /\w/ })).toContainText(
+    "Sign in was canceled",
+  )
+})
+
+test("without Logto the sign in pages say sign in is being set up", async ({ page }) => {
+  await page.route("**/api/config", async (r) => {
+    const res = await r.fetch()
+    await r.fulfill({ response: res, json: { ...(await res.json()), authConfigured: false } })
+  })
+  for (const [path, label] of [
+    ["/login", "Continue to sign in"],
+    ["/signup", "Create account"],
+  ] as const) {
+    await page.goto(path)
+    await expect(page.getByRole("alert").filter({ hasText: /\w/ })).toContainText(
+      "Sign in is being set up",
+    )
+    await expect(page.getByRole("button", { name: label })).toBeDisabled()
+  }
 })
 
 test("unknown pages show the 404 page", async ({ page }) => {

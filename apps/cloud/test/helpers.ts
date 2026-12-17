@@ -1,6 +1,6 @@
 import { createTestDb } from "@workspace/cloud-db/testing"
 import { createApp } from "../src/app"
-import type { WebAuthnVerifier } from "../src/auth/webauthn"
+import { createMockIdp, type MockIdp } from "../src/auth/mock-idp"
 import { signStripePayload } from "../src/billing/stripe"
 import { tick } from "../src/boxes/reconcile"
 import { loadClaimKey } from "../src/claim"
@@ -16,25 +16,27 @@ export const ORIGIN = "https://app.test.example"
 export const WEBHOOK_SECRET = "whsec_test_only"
 export const START = Date.UTC(2026, 11, 17, 12, 0, 0)
 
-/**
- * Stub WebAuthn: a registration response `{ id, challenge }` is valid when `challenge` matches
- * the stored one; an authentication response additionally needs `ok: true`.
- */
-export const stubWebAuthn: WebAuthnVerifier = {
-  async verifyRegistration(response, expected) {
-    const r = response as { id?: string; challenge?: string }
-    if (!r.id || r.challenge !== expected.challenge) return null
-    return { id: r.id, publicKey: "cHVibGlj", counter: 0, transports: ["internal"] }
-  },
-  async verifyAuthentication(response, expected, credential) {
-    const r = response as { ok?: boolean; challenge?: string }
-    if (!r.ok || r.challenge !== expected.challenge) return null
-    return { newCounter: credential.counter + 1 }
-  },
+/** The fake Logto tenant of the tests (an in-process mock IdP, see src/auth/mock-idp.ts). */
+export const LOGTO_ENDPOINT = "https://id.test.example"
+export const LOGTO_WEBHOOK_SECRET = "logto_whsec_test_only"
+export const logtoEnv: Partial<Env> = {
+  LOGTO_ENDPOINT,
+  LOGTO_APP_ID: "test-app",
+  LOGTO_APP_SECRET: "test-app-secret",
+  LOGTO_M2M_APP_ID: "test-m2m",
+  LOGTO_M2M_APP_SECRET: "test-m2m-secret",
+  LOGTO_WEBHOOK_SECRET,
 }
 
-/** The stub credential id of a test user (base64url safe). */
-export const credId = (email: string) => `cred-${email.replace(/[^A-Za-z0-9]/g, "_")}`
+export interface SignInOptions {
+  mode?: "signIn" | "signUp"
+  name?: string
+  /** Logto user id; defaults to one derived from the email. */
+  sub?: string
+  next?: string
+  /** Logto answers with this OAuth error instead of a code. */
+  error?: string
+}
 
 export interface Outbound {
   url: string
@@ -44,8 +46,10 @@ export interface Outbound {
 
 export interface TestOptions {
   env?: Partial<Env>
-  /** Answers outbound calls (Stripe, Resend, Turnstile); default 200 `{}`. */
+  /** Answers outbound calls (Stripe, Hetzner); default 200 `{}`. Logto calls go to the mock IdP. */
   respond?: (call: Outbound) => Response | undefined
+  /** false: no Logto configuration at all. */
+  logto?: boolean
 }
 
 export async function setup(options: TestOptions = {}) {
@@ -53,13 +57,22 @@ export async function setup(options: TestOptions = {}) {
   const clock = { now: START }
   const now = () => clock.now
   const outbound: Outbound[] = []
+  const idp: MockIdp = await createMockIdp({
+    endpoint: LOGTO_ENDPOINT,
+    clientId: "test-app",
+    clientSecret: "test-app-secret",
+    m2m: { id: "test-m2m", secret: "test-m2m-secret" },
+    now,
+  })
   const fetch = async (input: string | URL | Request, init?: RequestInit) => {
+    const fromIdp = await idp.handle(new Request(input, init))
     const call = {
       url: String(input instanceof Request ? input.url : input),
       method: init?.method ?? "GET",
       body: init?.body ? String(init.body) : "",
     }
     outbound.push(call)
+    if (fromIdp) return fromIdp
     return options.respond?.(call) ?? Response.json({})
   }
   let provider: FakeProvider | null = null
@@ -67,7 +80,6 @@ export async function setup(options: TestOptions = {}) {
   const opts = {
     now,
     fetch,
-    webauthn: stubWebAuthn,
     claimKey,
     provider: (ctx: Ctx) => {
       provider ??= new FakeProvider(ctx.db, now)
@@ -80,6 +92,7 @@ export async function setup(options: TestOptions = {}) {
     BOX_DOMAIN: "box.test.example",
     PROVIDER: "fake",
     ENVIRONMENT: "production",
+    ...(options.logto === false ? {} : logtoEnv),
     ...options.env,
   }
   const app = createApp(opts)
@@ -133,20 +146,64 @@ export async function setup(options: TestOptions = {}) {
     return { jar, request, rpc, rpcStatus }
   }
 
-  /** Signup with a stubbed passkey; returns the signed-in browser. */
-  const signUp = async (email: string, name = "Test User", ip?: string) => {
+  /**
+   * The whole sign in: `/api/auth/sign-in` → mock Logto (user from the email) → callback.
+   * Returns each hop so tests can tamper with them.
+   */
+  const signInFlow = async (
+    b: ReturnType<typeof browser>,
+    email: string,
+    opts: SignInOptions = {},
+  ) => {
+    const query = new URLSearchParams({ mode: opts.mode ?? "signIn" })
+    if (opts.next !== undefined) query.set("next", opts.next)
+    const start = await b.request(`/api/auth/sign-in?${query}`)
+    const location = start.headers.get("location") ?? ""
+    if (start.status !== 302 || !location.startsWith(LOGTO_ENDPOINT))
+      return { start, authorize: null, callbackUrl: null, callback: null }
+    const authorize = new URL(location)
+    authorize.searchParams.set("login_hint", email)
+    if (opts.name) authorize.searchParams.set("mock_name", opts.name)
+    if (opts.sub) authorize.searchParams.set("mock_sub", opts.sub)
+    if (opts.error) authorize.searchParams.set("mock_error", opts.error)
+    const fromIdp = (await idp.handle(new Request(authorize))) as Response
+    const back = new URL(fromIdp.headers.get("location") ?? "")
+    const callbackUrl = `${back.pathname}${back.search}`
+    const callback = await b.request(callbackUrl)
+    return { start, authorize, callbackUrl, callback }
+  }
+
+  /** Signs up (or in) through the mock Logto; returns the signed-in browser. */
+  const signUp = async (
+    email: string,
+    name = "Test User",
+    ip?: string,
+    opts: SignInOptions = {},
+  ) => {
     const b = browser(ip)
-    const opt = await b.request("/api/auth/passkey/register/options", { json: { email, name } })
-    if (opt.status !== 200) throw new Error(`register options ${opt.status} ${await opt.text()}`)
-    const { flowId, options } = (await opt.json()) as {
-      flowId: string
-      options: { challenge: string }
-    }
-    const ver = await b.request("/api/auth/passkey/register/verify", {
-      json: { flowId, response: { id: credId(email), challenge: options.challenge } },
-    })
-    if (ver.status !== 200) throw new Error(`register verify ${ver.status} ${await ver.text()}`)
+    const { start, callback } = await signInFlow(b, email, { mode: "signUp", name, ...opts })
+    const location = callback?.headers.get("location") ?? start.headers.get("location")
+    if (callback?.status !== 303 || location?.startsWith("/login"))
+      throw new Error(`sign up failed: ${start.status} ${location}`)
     return b
+  }
+
+  /** Delivers a Logto webhook event signed with the test signing key. */
+  const logtoWebhook = async (event: object, secret = LOGTO_WEBHOOK_SECRET) => {
+    const payload = JSON.stringify(event)
+    const { hmacSha256Hex } = await import("../src/lib/crypto")
+    return app.request(
+      `${ORIGIN}/api/logto/webhook`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "logto-signature-sha-256": await hmacSha256Hex(secret, payload),
+        },
+        body: payload,
+      },
+      env,
+    )
   }
 
   const webhook = async (event: object, secret = WEBHOOK_SECRET) => {
@@ -179,8 +236,11 @@ export async function setup(options: TestOptions = {}) {
     clock,
     outbound,
     browser,
+    idp,
+    signInFlow,
     signUp,
     webhook,
+    logtoWebhook,
     advance,
     get provider() {
       return provider as FakeProvider

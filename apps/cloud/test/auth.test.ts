@@ -1,15 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { loginTokens, sessions, webauthnChallenges } from "@workspace/cloud-db"
-import { eq } from "drizzle-orm"
-import { CHALLENGE_TTL_MS, MAGIC_TTL_MS } from "../src/auth/routes"
-import { credId, ORIGIN, setup } from "./helpers"
-
-const mailEnv = { RESEND_API_KEY: "re_test_only", MAIL_FROM: "Agentbox <test@example.com>" }
-
-async function loginOptions(b: ReturnType<Awaited<ReturnType<typeof setup>>["browser"]>) {
-  const res = await b.request("/api/auth/passkey/login/options", { json: {} })
-  return (await res.json()) as { flowId: string; options: { challenge: string; rpId: string } }
-}
+import { customers, sessions, users } from "@workspace/cloud-db"
+import { generateKeyPair } from "jose"
+import { mockSub } from "../src/auth/mock-idp"
+import { FLOW_TTL_MS, safeNextPath } from "../src/auth/routes"
+import { defaultManagementResource, MOCK_IDP_PATH } from "../src/env"
+import { LOGTO_ENDPOINT, ORIGIN, setup } from "./helpers"
 
 describe("security basics", () => {
   test("state-changing API requests need the panel origin", async () => {
@@ -64,9 +59,10 @@ describe("security basics", () => {
     const t = await setup()
     const res = await t.browser().request("/api/config")
     expect(await res.json()).toEqual({
-      turnstileSiteKey: "",
+      authConfigured: true,
+      accountUrl:
+        "https://id.test.example/account?redirect=https%3A%2F%2Fapp.test.example%2Faccount",
       billingConfigured: false,
-      emailLoginAvailable: false,
       environment: "production",
       boxDomain: "box.test.example",
     })
@@ -79,46 +75,85 @@ describe("security basics", () => {
   })
 })
 
-describe("passkey signup and sign in", () => {
-  test("signup sets a host-only, secure session cookie and stores only its hash", async () => {
+const signInPath = (mode = "signIn", next?: string) =>
+  `/api/auth/sign-in?mode=${mode}${next === undefined ? "" : `&next=${encodeURIComponent(next)}`}`
+
+describe("Logto sign up and sign in", () => {
+  test("sign up: PKCE redirect to the registration screen, then a host-only secure session", async () => {
     const t = await setup()
     const b = t.browser()
-    const opt = await b.request("/api/auth/passkey/register/options", {
-      json: { email: "Ana@Example.com", name: "Ana" },
+    const { start, authorize, callback } = await t.signInFlow(b, "Ana@Example.com", {
+      mode: "signUp",
+      name: "Ana",
     })
-    const { flowId, options } = (await opt.json()) as {
-      flowId: string
-      options: {
-        challenge: string
-        rp: unknown
-        authenticatorSelection: { userVerification: string }
-      }
-    }
-    expect(options.rp).toEqual({ name: "Agentbox", id: "app.test.example" })
-    expect(options.authenticatorSelection.userVerification).toBe("required")
-    const res = await b.request("/api/auth/passkey/register/verify", {
-      json: { flowId, response: { id: "cred-ana", challenge: options.challenge } },
-    })
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true, next: "new-box" })
-    const cookie = res.headers.getSetCookie().find((c) => c.startsWith("__Host-ab_session="))
+    expect(start.status).toBe(302)
+    const flowCookie = start.headers.getSetCookie().find((c) => c.startsWith("__Host-ab_oidc="))
+    expect(flowCookie).toContain("HttpOnly")
+    expect(flowCookie).toContain("Secure")
+    expect(flowCookie).toContain("SameSite=Lax")
+    const p = authorize?.searchParams as URLSearchParams
+    expect(authorize?.origin + (authorize?.pathname ?? "")).toBe(`${LOGTO_ENDPOINT}/oidc/auth`)
+    expect(p.get("client_id")).toBe("test-app")
+    expect(p.get("redirect_uri")).toBe(`${ORIGIN}/api/auth/callback`)
+    expect(p.get("response_type")).toBe("code")
+    expect(p.get("scope")).toBe("openid profile email")
+    expect(p.get("code_challenge_method")).toBe("S256")
+    expect(p.get("code_challenge")).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(p.get("first_screen")).toBe("register")
+    expect(p.get("state")).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(p.get("nonce")).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    // Nothing secret travels in the URL: the verifier stays on the server.
+    const flow = await t.db.query.oidcFlows.findFirst()
+    expect(authorize?.toString()).not.toContain(flow?.codeVerifier ?? "-")
+    expect(flow?.stateHash).not.toBe(p.get("state"))
+
+    expect(callback?.status).toBe(303)
+    expect(callback?.headers.get("location")).toBe("/")
+    const cookie = callback?.headers.getSetCookie().find((c) => c.startsWith("__Host-ab_session="))
     expect(cookie).toContain("HttpOnly")
     expect(cookie).toContain("Secure")
     expect(cookie).toContain("SameSite=Lax")
     expect(cookie).toContain("Path=/")
     expect(cookie).not.toContain("Domain")
+    expect(b.jar.has("__Host-ab_oidc")).toBe(false)
     const token = b.jar.get("__Host-ab_session") as string
     const rows = await t.db.select().from(sessions)
     expect(rows).toHaveLength(1)
     expect(rows[0]?.tokenHash).not.toBe(token)
     expect(rows[0]?.tokenHash).toMatch(/^[0-9a-f]{64}$/)
-    const me = await b.rpc<{ user: { email: string; emailVerified: boolean }; next: string }>("me")
-    expect(me.user.email).toBe("ana@example.com")
-    expect(me.user.emailVerified).toBe(false)
+    const me = await b.rpc<{
+      user: { email: string; name: string; emailVerified: boolean }
+      next: string
+    }>("me")
+    expect(me.user).toMatchObject({ email: "ana@example.com", name: "Ana", emailVerified: true })
     expect(me.next).toBe("new-box")
+    const user = await t.db.query.users.findFirst()
+    expect(user?.logtoSub).toBe(await mockSub("ana@example.com"))
   })
 
-  test("development uses a plain cookie that works on http://localhost", async () => {
+  test("signing in again finds the same user by sub; sign in opens the sign in screen", async () => {
+    const t = await setup()
+    await t.signUp("same@example.com")
+    const b = t.browser()
+    const { authorize, callback } = await t.signInFlow(b, "same@example.com")
+    expect(authorize?.searchParams.has("first_screen")).toBe(false)
+    expect(callback?.headers.get("location")).toBe("/")
+    expect(await t.db.select().from(users)).toHaveLength(1)
+    expect(await b.rpcStatus("me")).toBe(200)
+  })
+
+  test("a changed email at Logto follows the user (upsert by sub)", async () => {
+    const t = await setup()
+    await t.signUp("before@example.com", "Bea", undefined, { sub: "logto_user_1" })
+    const b = t.browser()
+    await t.signInFlow(b, "after@example.com", { sub: "logto_user_1" })
+    const all = await t.db.select().from(users)
+    expect(all).toHaveLength(1)
+    expect(all[0]?.email).toBe("after@example.com")
+    expect((await b.rpc<{ user: { email: string } }>("me")).user.email).toBe("after@example.com")
+  })
+
+  test("development uses plain cookies that work on http://localhost", async () => {
     const t = await setup({ env: { ENVIRONMENT: "development" } })
     const b = await t.signUp("dev@example.com")
     expect(b.jar.has("ab_session")).toBe(true)
@@ -126,276 +161,382 @@ describe("passkey signup and sign in", () => {
     expect(await b.rpcStatus("me")).toBe(200)
   })
 
-  test("the pending user exists only after verification", async () => {
+  test("a wrong or missing state does not sign in", async () => {
     const t = await setup()
     const b = t.browser()
-    await b.request("/api/auth/passkey/register/options", {
-      json: { email: "p@example.com", name: "P" },
-    })
-    expect(await t.db.query.users.findMany()).toHaveLength(0)
+    const start = await b.request(signInPath())
+    const authorize = new URL(start.headers.get("location") ?? "")
+    authorize.searchParams.set("login_hint", "x@example.com")
+    const back = new URL(
+      (await t.idp.handle(new Request(authorize)))?.headers.get("location") ?? "",
+    )
+    const wrong = new URL(back)
+    wrong.searchParams.set("state", "not-the-state")
+    const res = await b.request(`${wrong.pathname}${wrong.search}`)
+    expect(res.headers.get("location")).toBe("/login?error=expired")
+    const missing = await t.browser().request(`/api/auth/callback?code=abc`)
+    expect(missing.headers.get("location")).toBe("/login?error=expired")
+    expect(await t.db.select().from(users)).toHaveLength(0)
+    expect(await t.db.select().from(sessions)).toHaveLength(0)
   })
 
-  test("signup refuses disposable domains and existing accounts", async () => {
+  test("a callback is single use and only works in the browser that started it", async () => {
     const t = await setup()
     const b = t.browser()
-    const disposable = await b.request("/api/auth/passkey/register/options", {
-      json: { email: "x@mailinator.com", name: "X" },
-    })
-    expect(disposable.status).toBe(400)
-    await t.signUp("dup@example.com")
-    const dup = await t.browser().request("/api/auth/passkey/register/options", {
-      json: { email: "dup@example.com", name: "D" },
-    })
-    expect(dup.status).toBe(409)
+    const start = await b.request(signInPath())
+    const authorize = new URL(start.headers.get("location") ?? "")
+    authorize.searchParams.set("login_hint", "x@example.com")
+    const back = new URL(
+      (await t.idp.handle(new Request(authorize)))?.headers.get("location") ?? "",
+    )
+    const path = `${back.pathname}${back.search}`
+    // Another browser (an attacker who got the link) has no binding cookie.
+    const other = await t.browser("198.51.100.9").request(path)
+    expect(other.headers.get("location")).toBe("/login?error=expired")
+    expect(await t.db.select().from(sessions)).toHaveLength(0)
+    // The original browser still can, once.
+    const binding = b.jar.get("__Host-ab_oidc") as string
+    const ok = await b.request(path)
+    expect(ok.headers.get("location")).toBe("/")
+    b.jar.set("__Host-ab_oidc", binding)
+    const replay = await b.request(path)
+    expect(replay.headers.get("location")).toBe("/login?error=expired")
+    expect(await t.db.select().from(sessions)).toHaveLength(1)
   })
 
-  test("challenges are single use", async () => {
+  test("a sign in expires after 10 minutes", async () => {
     const t = await setup()
     const b = t.browser()
-    const opt = await b.request("/api/auth/passkey/register/options", {
-      json: { email: "s@example.com", name: "S" },
+    const start = await b.request(signInPath())
+    const authorize = new URL(start.headers.get("location") ?? "")
+    authorize.searchParams.set("login_hint", "slow@example.com")
+    const back = new URL(
+      (await t.idp.handle(new Request(authorize)))?.headers.get("location") ?? "",
+    )
+    t.clock.now += FLOW_TTL_MS + 1000
+    const res = await b.request(`${back.pathname}${back.search}`)
+    expect(res.headers.get("location")).toBe("/login?error=expired")
+  })
+
+  const rejected: [string, (t: Awaited<ReturnType<typeof setup>>) => Promise<void> | void][] = [
+    [
+      "a wrong nonce",
+      (t) => {
+        t.idp.tamper.claims = { nonce: "other" }
+      },
+    ],
+    [
+      "a wrong audience",
+      (t) => {
+        t.idp.tamper.claims = { aud: "another-app" }
+      },
+    ],
+    [
+      "a wrong issuer",
+      (t) => {
+        t.idp.tamper.claims = { iss: "https://evil.example/oidc" }
+      },
+    ],
+    [
+      "an expired token",
+      (t) => {
+        const iat = Math.floor(t.clock.now / 1000) - 7200
+        t.idp.tamper.claims = { iat, exp: iat + 3600 }
+      },
+    ],
+    [
+      "a token signed by another key",
+      async (t) => {
+        const { privateKey } = await generateKeyPair("ES384")
+        t.idp.tamper.key = privateKey
+      },
+    ],
+    [
+      "a token signed by an unknown key id",
+      async (t) => {
+        const { privateKey } = await generateKeyPair("ES384")
+        t.idp.tamper.key = privateKey
+        t.idp.tamper.kid = "unknown"
+      },
+    ],
+  ]
+  for (const [name, tamper] of rejected) {
+    test(`${name} in the ID token does not sign in`, async () => {
+      const t = await setup()
+      await tamper(t)
+      const b = t.browser()
+      const { callback } = await t.signInFlow(b, "victim@example.com")
+      expect(callback?.headers.get("location")).toBe("/login?error=failed")
+      expect(await t.db.select().from(users)).toHaveLength(0)
+      expect(await b.rpcStatus("me")).toBe(401)
     })
-    const { flowId, options } = (await opt.json()) as {
-      flowId: string
-      options: { challenge: string }
+  }
+
+  test("canceling at Logto leads back with a note", async () => {
+    const t = await setup()
+    const { callback } = await t.signInFlow(t.browser(), "c@example.com", {
+      error: "access_denied",
+    })
+    expect(callback?.headers.get("location")).toBe("/login?error=denied")
+  })
+
+  test("an account needs an email address, and not a throwaway one", async () => {
+    const t = await setup()
+    t.idp.tamper.claims = { email: undefined }
+    const none = await t.signInFlow(t.browser(), "noemail@example.com")
+    expect(none.callback?.headers.get("location")).toBe("/login?error=email")
+    t.idp.tamper.claims = {}
+    const throwaway = await t.signInFlow(t.browser(), "x@mailinator.com")
+    expect(throwaway.callback?.headers.get("location")).toBe("/login?error=disposable")
+    expect(await t.db.select().from(users)).toHaveLength(0)
+  })
+
+  test("an account from before Logto is linked by its verified email", async () => {
+    const t = await setup()
+    await t.db.insert(users).values({
+      id: "usr_legacy",
+      email: "legacy@example.com",
+      name: "Legacy",
+      emailVerified: false,
+      createdAt: 1,
+    })
+    await t.db.insert(customers).values({ id: "cus_legacy", userId: "usr_legacy", createdAt: 1 })
+    // A session the unverified account had (maybe not the owner's) ends on linking.
+    await t.db.insert(sessions).values({
+      id: "ses_old",
+      tokenHash: "x".repeat(64),
+      userId: "usr_legacy",
+      createdAt: 1,
+      lastSeenAt: t.clock.now,
+      expiresAt: t.clock.now + 86_400_000,
+    })
+    // An unverified email at Logto does not link.
+    t.idp.tamper.claims = { email_verified: false }
+    const unverified = await t.signInFlow(t.browser(), "legacy@example.com")
+    expect(unverified.callback?.headers.get("location")).toBe("/login?error=conflict")
+    t.idp.tamper.claims = {}
+    const b = t.browser()
+    await t.signInFlow(b, "legacy@example.com")
+    const me = await b.rpc<{ user: { id: string; emailVerified: boolean } }>("me")
+    expect(me.user).toMatchObject({ id: "usr_legacy", emailVerified: true })
+    expect((await t.db.select().from(sessions)).map((s) => s.id)).not.toContain("ses_old")
+  })
+
+  test("an email that belongs to another Logto user is a conflict", async () => {
+    const t = await setup()
+    await t.signUp("taken@example.com", "A", undefined, { sub: "logto_a" })
+    const { callback } = await t.signInFlow(t.browser(), "taken@example.com", { sub: "logto_b" })
+    expect(callback?.headers.get("location")).toBe("/login?error=conflict")
+    expect(await t.db.select().from(users)).toHaveLength(1)
+  })
+
+  test("next is followed only for paths on the panel's own origin", async () => {
+    const t = await setup()
+    const land = async (next: string) => {
+      const { callback } = await t.signInFlow(t.browser(), "nav@example.com", { next })
+      return callback?.headers.get("location")
     }
-    const body = { flowId, response: { id: "cred-s", challenge: options.challenge } }
-    expect((await b.request("/api/auth/passkey/register/verify", { json: body })).status).toBe(200)
-    expect((await b.request("/api/auth/passkey/register/verify", { json: body })).status).toBe(400)
-    const row = await t.db.query.webauthnChallenges.findFirst({
-      where: eq(webauthnChallenges.id, flowId),
-    })
-    expect(row?.usedAt).not.toBeNull()
+    expect(await land("/boxes?id=1#x")).toBe("/boxes?id=1#x")
+    for (const evil of [
+      "https://evil.example/",
+      "//evil.example",
+      "/\\evil.example",
+      "/\\/evil.example",
+      "javascript:alert(1)",
+      " /boxes",
+      "/api/rpc/me",
+      "evil",
+    ])
+      expect(await land(evil)).toBe("/")
   })
 
-  test("challenges expire after 5 minutes", async () => {
+  test("safeNextPath", () => {
+    expect(safeNextPath("/new?box=b1", ORIGIN)).toBe("/new?box=b1")
+    expect(safeNextPath("/%2F%2Fevil.example", ORIGIN)).toBe("/%2F%2Fevil.example")
+    expect(safeNextPath("/a\nb", ORIGIN)).toBeNull()
+    expect(safeNextPath(`/${"a".repeat(600)}`, ORIGIN)).toBeNull()
+    expect(safeNextPath(undefined, ORIGIN)).toBeNull()
+  })
+
+  test("sign in starts are limited per network", async () => {
     const t = await setup()
-    await t.signUp("e@example.com")
-    const b = t.browser()
-    const { flowId, options } = await loginOptions(b)
-    t.clock.now += CHALLENGE_TTL_MS + 1
-    const res = await b.request("/api/auth/passkey/login/verify", {
-      json: {
-        flowId,
-        response: { id: credId("e@example.com"), ok: true, challenge: options.challenge },
-      },
-    })
-    expect(res.status).toBe(400)
+    const b = t.browser("192.0.2.77")
+    for (let i = 0; i < 30; i++) expect((await b.request(signInPath())).status).toBe(302)
+    const res = await b.request(signInPath())
+    expect(res.headers.get("location")).toBe("/login?error=rate")
   })
 
-  test("sign in with a passkey, counter is updated", async () => {
-    const t = await setup()
-    await t.signUp("l@example.com")
-    const b = t.browser()
-    const { flowId, options } = await loginOptions(b)
-    expect(options.rpId).toBe("app.test.example")
-    const res = await b.request("/api/auth/passkey/login/verify", {
-      json: {
-        flowId,
-        response: { id: credId("l@example.com"), ok: true, challenge: options.challenge },
-      },
-    })
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true, next: "new-box" })
-    const pk = await t.db.query.passkeys.findFirst()
-    expect(pk?.counter).toBe(1)
-    expect((await b.rpc<{ user: { email: string } }>("me")).user.email).toBe("l@example.com")
-  })
-
-  test("a wrong signature or unknown passkey does not sign in", async () => {
-    const t = await setup()
-    await t.signUp("w@example.com")
-    const b = t.browser()
-    let o = await loginOptions(b)
-    const bad = await b.request("/api/auth/passkey/login/verify", {
-      json: {
-        flowId: o.flowId,
-        response: { id: credId("w@example.com"), ok: false, challenge: o.options.challenge },
-      },
-    })
-    expect(bad.status).toBe(401)
-    o = await loginOptions(b)
-    const unknown = await b.request("/api/auth/passkey/login/verify", {
-      json: {
-        flowId: o.flowId,
-        response: { id: "cred-nobody", ok: true, challenge: o.options.challenge },
-      },
-    })
-    expect(unknown.status).toBe(401)
-    expect(b.jar.size).toBe(0)
-  })
-
-  test("the 11th login attempt within 15 minutes gets 429", async () => {
-    const t = await setup()
-    await t.signUp("r@example.com")
-    const b = t.browser("198.51.100.7")
-    const statuses: number[] = []
-    for (let i = 0; i < 11; i++) {
-      const { flowId, options } = await loginOptions(b)
-      const res = await b.request("/api/auth/passkey/login/verify", {
-        json: {
-          flowId,
-          response: { id: credId("r@example.com"), ok: false, challenge: options.challenge },
-        },
-      })
-      statuses.push(res.status)
-    }
-    expect(statuses.slice(0, 10).every((s) => s === 401)).toBe(true)
-    expect(statuses[10]).toBe(429)
-    // Another address is not affected, and the window resets.
-    const other = t.browser("198.51.100.8")
-    const o = await loginOptions(other)
-    const ok = await other.request("/api/auth/passkey/login/verify", {
-      json: {
-        flowId: o.flowId,
-        response: { id: credId("r@example.com"), ok: true, challenge: o.options.challenge },
-      },
-    })
-    expect(ok.status).toBe(200)
-    t.clock.now += 15 * 60_000 + 1
-    const again = await loginOptions(b)
-    const afterWindow = await b.request("/api/auth/passkey/login/verify", {
-      json: {
-        flowId: again.flowId,
-        response: { id: credId("r@example.com"), ok: true, challenge: again.options.challenge },
-      },
-    })
-    expect(afterWindow.status).toBe(200)
-  })
-
-  test("signup is limited to 5 per hour per address", async () => {
-    const t = await setup()
-    const b = t.browser("192.0.2.50")
-    const statuses: number[] = []
-    for (let i = 0; i < 6; i++) {
-      const res = await b.request("/api/auth/passkey/register/options", {
-        json: { email: `u${i}@example.com`, name: "U" },
-      })
-      statuses.push(res.status)
-    }
-    expect(statuses).toEqual([200, 200, 200, 200, 200, 429])
-  })
-
-  test("a signed-in user can add a passkey; another user's flow is refused", async () => {
-    const t = await setup()
-    const a = await t.signUp("add@example.com")
-    const opt = await a.request("/api/auth/passkey/register/options", { json: {} })
-    const { flowId, options } = (await opt.json()) as {
-      flowId: string
-      options: { challenge: string; excludeCredentials: unknown[] }
-    }
-    expect(options.excludeCredentials).toHaveLength(1)
-    const intruder = await t.signUp("intruder@example.com")
-    const stolen = await intruder.request("/api/auth/passkey/register/verify", {
-      json: { flowId, response: { id: "cred-x", challenge: options.challenge } },
-    })
-    expect(stolen.status).toBe(401)
-    const opt2 = await a.request("/api/auth/passkey/register/options", { json: {} })
-    const o2 = (await opt2.json()) as { flowId: string; options: { challenge: string } }
-    const res = await a.request("/api/auth/passkey/register/verify", {
-      json: {
-        flowId: o2.flowId,
-        response: { id: "cred-second", challenge: o2.options.challenge },
-        label: "Work laptop",
-      },
-    })
-    expect(res.status).toBe(200)
-    const list = await a.rpc<{ label: string }[]>("account/passkeys")
-    expect(list.map((p) => p.label).sort()).toEqual(["Passkey on Mac", "Work laptop"])
-  })
-
-  test("logout ends the session", async () => {
+  test("logout ends the session and returns Logto's end session URL", async () => {
     const t = await setup()
     const b = await t.signUp("o@example.com")
-    expect((await b.request("/api/auth/logout", { method: "POST" })).status).toBe(200)
+    const res = await b.request("/api/auth/logout", { method: "POST" })
+    const body = (await res.json()) as { ok: boolean; endSessionUrl: string }
+    expect(body.ok).toBe(true)
+    const url = new URL(body.endSessionUrl)
+    expect(`${url.origin}${url.pathname}`).toBe(`${LOGTO_ENDPOINT}/oidc/session/end`)
+    expect(url.searchParams.get("client_id")).toBe("test-app")
+    expect(url.searchParams.get("post_logout_redirect_uri")).toBe(`${ORIGIN}/login`)
     expect(await t.db.select().from(sessions)).toHaveLength(0)
     expect(await b.rpcStatus("me")).toBe(401)
   })
+})
 
-  test("Turnstile is checked when the secret is set", async () => {
+describe("without Logto", () => {
+  test("config says so, sign in leads to a clear note, logout still works", async () => {
+    const t = await setup({ logto: false })
+    const config = (await (await t.browser().request("/api/config")).json()) as {
+      authConfigured: boolean
+      accountUrl: string | null
+    }
+    expect(config).toMatchObject({ authConfigured: false, accountUrl: null })
+    const res = await t.browser().request(signInPath("signUp"))
+    expect(res.headers.get("location")).toBe("/login?error=unavailable")
+    const out = await t.browser().request("/api/auth/logout", { method: "POST" })
+    expect(await out.json()).toEqual({ ok: true, endSessionUrl: null })
+  })
+
+  test("the mock IdP is never enabled in production", async () => {
     const t = await setup({
-      env: { TURNSTILE_SECRET: "ts_test_only" },
-      respond: (call) =>
-        call.url.includes("turnstile")
-          ? Response.json({ success: call.body.includes("response=good") })
-          : undefined,
+      env: { LOGTO_ENDPOINT: "mock", LOGTO_APP_ID: "mock-app", LOGTO_APP_SECRET: "mock-secret" },
     })
-    const b = t.browser()
-    const missing = await b.request("/api/auth/passkey/register/options", {
-      json: { email: "t@example.com", name: "T" },
+    expect(t.ctx.cfg.logto).toBeNull()
+    const res = await t.browser().request(signInPath())
+    expect(res.headers.get("location")).toBe("/login?error=unavailable")
+    const mockPath = await t.browser().request(`${MOCK_IDP_PATH}/oidc/auth?login_hint=a@b.c`)
+    expect(mockPath.status).toBe(404)
+    // In development the same setting points at the dev server's mock.
+    const dev = await setup({
+      env: {
+        ENVIRONMENT: "development",
+        LOGTO_ENDPOINT: "mock",
+        LOGTO_APP_ID: "mock-app",
+        LOGTO_APP_SECRET: "mock-secret",
+      },
     })
-    expect(missing.status).toBe(403)
-    const ok = await b.request("/api/auth/passkey/register/options", {
-      json: { email: "t@example.com", name: "T" },
-      headers: { "x-turnstile-token": "good" },
-    })
-    expect(ok.status).toBe(200)
+    expect(dev.ctx.cfg.logto?.issuer).toBe(`${ORIGIN}${MOCK_IDP_PATH}/oidc`)
+  })
+
+  test("plain http endpoints are refused outside development", async () => {
+    const t = await setup({ env: { LOGTO_ENDPOINT: "http://id.test.example" } })
+    expect(t.ctx.cfg.logto).toBeNull()
+  })
+
+  test("the Management API resource follows the tenant kind", () => {
+    expect(defaultManagementResource("https://abc123.logto.app")).toBe(
+      "https://abc123.logto.app/api",
+    )
+    expect(defaultManagementResource("https://auth.example.com")).toBe(
+      "https://default.logto.app/api",
+    )
   })
 })
 
-describe("magic link", () => {
-  test("is unavailable without a mail key", async () => {
+describe("Logto webhook", () => {
+  const updated = (sub: string, data: object, createdAt = "2026-12-17T12:00:00.000Z") => ({
+    hookId: "hook_1",
+    deliveryId: "dlv_1",
+    event: "User.Data.Updated",
+    createdAt,
+    params: { userId: sub },
+    data: { id: sub, ...data },
+  })
+
+  test("needs the signing key and a valid signature", async () => {
+    const none = await setup({ env: { LOGTO_WEBHOOK_SECRET: "" } })
+    expect((await none.logtoWebhook({ event: "User.Deleted" })).status).toBe(503)
     const t = await setup()
-    const res = await t
-      .browser()
-      .request("/api/auth/magic/request", { json: { email: "m@example.com" } })
-    expect(res.status).toBe(503)
-    expect(((await res.json()) as { error: string }).error).toContain("not available")
+    const bad = await t.logtoWebhook(updated("x", {}), "wrong-key")
+    expect(bad.status).toBe(400)
+    const unsigned = await t.app.request(
+      `${ORIGIN}/api/logto/webhook`,
+      { method: "POST", body: "{}" },
+      t.env,
+    )
+    expect(unsigned.status).toBe(400)
   })
 
-  test("answers the same for known and unknown emails", async () => {
-    const t = await setup({ env: mailEnv })
-    await t.signUp("known@example.com")
-    const known = await t
-      .browser()
-      .request("/api/auth/magic/request", { json: { email: "known@example.com" } })
-    const unknown = await t
-      .browser()
-      .request("/api/auth/magic/request", { json: { email: "new@example.com" } })
-    expect(known.status).toBe(200)
-    expect(unknown.status).toBe(200)
-    expect(await known.json()).toEqual(await unknown.json())
-    expect(t.outbound.filter((c) => c.url.includes("resend"))).toHaveLength(2)
+  test("User.Data.Updated changes email and name; late deliveries are skipped", async () => {
+    const t = await setup()
+    const b = await t.signUp("old@example.com", "Old", undefined, { sub: "logto_w1" })
+    const res = await t.logtoWebhook(
+      updated("logto_w1", { primaryEmail: "New@Example.com", name: "New" }),
+    )
+    expect(await res.json()).toEqual({ received: true, result: "updated" })
+    const me = await b.rpc<{ user: { email: string; name: string } }>("me")
+    expect(me.user).toMatchObject({ email: "new@example.com", name: "New" })
+    // An older event delivered late does not undo the change.
+    await t.logtoWebhook(
+      updated("logto_w1", { primaryEmail: "old@example.com" }, "2026-12-17T11:00:00.000Z"),
+    )
+    expect((await t.db.query.users.findFirst())?.email).toBe("new@example.com")
+    // Unknown users and other events are ignored.
+    const other = await t.logtoWebhook({ event: "User.Created", data: { id: "logto_w1" } })
+    expect(await other.json()).toEqual({ received: true, result: "ignored" })
   })
 
-  const linkFrom = (t: Awaited<ReturnType<typeof setup>>) => {
-    const mail = t.outbound.findLast((c) => c.url.includes("resend"))
-    const match = /token=([A-Za-z0-9_-]+)/.exec(mail?.body ?? "")
-    return `/api/auth/magic/verify?token=${match?.[1]}`
-  }
-
-  test("signs in once, only in the requesting browser, within 15 minutes", async () => {
-    const t = await setup({ env: mailEnv })
-    const b = t.browser()
-    await b.request("/api/auth/magic/request", {
-      json: { email: "link@example.com", name: "Link" },
+  test("User.Deleted deletes the local account", async () => {
+    const t = await setup()
+    const b = await t.signUp("bye@example.com", "Bye", undefined, { sub: "logto_w2" })
+    await b.rpc("boxes/create", { name: "bye-box", location: "fsn1", size: "standard" })
+    const res = await t.logtoWebhook({
+      event: "User.Deleted",
+      createdAt: "2026-12-17T12:00:00.000Z",
+      params: { userId: "logto_w2" },
+      data: null,
     })
-    const link = linkFrom(t)
-    const elsewhere = await t.browser().request(link)
-    expect(elsewhere.status).toBe(303)
-    expect(elsewhere.headers.get("location")).toBe("/login?error=link")
-    const res = await b.request(link)
-    expect(res.headers.get("location")).toBe("/")
-    const me = await b.rpc<{ user: { email: string; name: string; emailVerified: boolean } }>("me")
-    expect(me.user).toMatchObject({ email: "link@example.com", name: "Link", emailVerified: true })
-    const reuse = t.browser()
-    await reuse.request("/api/auth/magic/request", { json: { email: "link@example.com" } })
-    const second = linkFrom(t)
-    t.clock.now += MAGIC_TTL_MS + 1
-    expect((await reuse.request(second)).headers.get("location")).toBe("/login?error=link")
-    const stored = await t.db.select().from(loginTokens)
-    expect(stored.every((r) => r.tokenHash.length === 64)).toBe(true)
+    expect(await res.json()).toEqual({ received: true, result: "deleted" })
+    expect(await b.rpcStatus("me")).toBe(401)
+    const user = await t.db.query.users.findFirst()
+    expect(user?.email).not.toContain("bye@")
+    expect(user?.logtoSub).toBeNull()
+    expect((await t.db.query.boxes.findFirst())?.desiredState).toBe("deleted")
+    // Deleting at Logto does not call Logto back.
+    expect(t.idp.managementCalls).toHaveLength(0)
+  })
+})
+
+describe("account deletion and profile at Logto", () => {
+  test("deleting the account deletes the Logto user through the Management API", async () => {
+    const t = await setup()
+    const b = await t.signUp("del@example.com", "Del", undefined, { sub: "logto_d1" })
+    await b.rpc("account/delete", { confirmEmail: "del@example.com" })
+    expect(t.idp.managementCalls).toEqual([
+      { method: "DELETE", path: "/api/users/logto_d1", body: "" },
+    ])
+    const tokenCall = t.outbound.find(
+      (c) => c.url === `${LOGTO_ENDPOINT}/oidc/token` && c.body.includes("client_credentials"),
+    )
+    expect(tokenCall?.body).toContain(
+      `resource=${encodeURIComponent("https://default.logto.app/api")}`,
+    )
+    expect(await b.rpcStatus("me")).toBe(401)
+    // Signing in again with the same Logto id (if it still existed) makes a new account.
+    expect((await t.db.query.users.findFirst())?.logtoSub).toBeNull()
   })
 
-  test("3 links per hour per email", async () => {
-    const t = await setup({ env: mailEnv })
-    const statuses: number[] = []
-    for (let i = 0; i < 4; i++) {
-      const res = await t
-        .browser(`192.0.2.${i}`)
-        .request("/api/auth/magic/request", { json: { email: "lim@example.com" } })
-      statuses.push(res.status)
-    }
-    expect(statuses).toEqual([200, 200, 200, 429])
+  test("without the M2M app, or when Logto fails, the account stays", async () => {
+    const noM2m = await setup({ env: { LOGTO_M2M_APP_ID: "" } })
+    const a = await noM2m.signUp("keep@example.com")
+    expect(await a.rpcStatus("account/delete", { confirmEmail: "keep@example.com" })).toBe(412)
+    expect(await a.rpcStatus("me")).toBe(200)
+
+    const t = await setup()
+    const b = await t.signUp("keep2@example.com")
+    t.idp.managementStatus = 500
+    expect(await b.rpcStatus("account/delete", { confirmEmail: "keep2@example.com" })).toBe(502)
+    expect(await b.rpcStatus("me")).toBe(200)
+  })
+
+  test("a new name is copied to the Logto profile", async () => {
+    const t = await setup()
+    const b = await t.signUp("name@example.com", "First", undefined, { sub: "logto_n1" })
+    await b.rpc("account/update", { name: "Second" })
+    expect(t.idp.managementCalls).toEqual([
+      { method: "PATCH", path: "/api/users/logto_n1", body: JSON.stringify({ name: "Second" }) },
+    ])
+    // A failing Logto does not block the local change.
+    t.idp.managementStatus = 500
+    await b.rpc("account/update", { name: "Third" })
+    expect((await b.rpc<{ user: { name: string } }>("me")).user.name).toBe("Third")
   })
 })

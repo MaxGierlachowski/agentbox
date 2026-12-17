@@ -1,14 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { Box, BoxProgress, Me } from "@workspace/cloud-contract"
-import {
-  boxes,
-  claimTokens,
-  customers,
-  jobs,
-  passkeys,
-  sessions,
-  subscriptions,
-} from "@workspace/cloud-db"
+import { boxes, claimTokens, customers, jobs, sessions, subscriptions } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
 import { FAILED_MESSAGES } from "../src/boxes/state"
 import { fixture, setup, stripeEnv } from "./helpers"
@@ -388,13 +380,6 @@ describe("account", () => {
     expect(await a.rpcStatus("me")).toBe(200)
   })
 
-  test("the only passkey cannot be removed without email sign in", async () => {
-    const t = await setup()
-    const a = await t.signUp("only@example.com")
-    const [pk] = await a.rpc<{ id: string }[]>("account/passkeys")
-    expect(await a.rpcStatus("account/removePasskey", { id: pk?.id })).toBe(409)
-  })
-
   test("deleting the account cancels billing, schedules box deletion and removes personal data", async () => {
     const { t, b, box, vars } = await paidBox("gone@example.com")
     await t.webhook(
@@ -408,7 +393,6 @@ describe("account", () => {
       ),
     ).toBe(true)
     expect(await t.db.select().from(sessions)).toHaveLength(0)
-    expect(await t.db.select().from(passkeys)).toHaveLength(0)
     const user = await t.db.query.users.findFirst()
     expect(user?.email).not.toContain("gone@")
     expect((await t.db.query.boxes.findFirst({ where: eq(boxes.id, box.id) }))?.desiredState).toBe(

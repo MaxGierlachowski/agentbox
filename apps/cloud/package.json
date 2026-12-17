@@ -11,7 +11,6 @@
   },
   "dependencies": {
     "@orpc/server": "^1.15.3",
-    "@simplewebauthn/server": "^14.2.1",
     "@workspace/cloud-contract": "workspace:*",
     "@workspace/cloud-db": "workspace:*",
     "drizzle-orm": "^0.45",

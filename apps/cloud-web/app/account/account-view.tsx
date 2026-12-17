@@ -5,7 +5,7 @@ import type { Me } from "@workspace/cloud-contract"
 import { toast } from "@workspace/ui/components/sonner"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
-import { KeyRound, Monitor } from "lucide-react"
+import { ExternalLink, Monitor, ShieldCheck } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { type FormEvent, type ReactNode, useState } from "react"
 import { Field, Notice } from "@/components/field"
@@ -17,14 +17,14 @@ import { forgetBanner } from "@/lib/banner"
 import { errorMessage } from "@/lib/errors"
 import { dateTime, deviceName, longDate } from "@/lib/format"
 import { client, orpc } from "@/lib/orpc"
-import { passkeyError, registerPasskey } from "@/lib/passkey"
+import { useConfig } from "@/lib/use-config"
 
 export function AccountView() {
   return (
     <PanelShell
       crumb="Account"
       title="Account"
-      description="Your profile, passkeys and signed in browsers."
+      description="Your profile, sign in security and signed in browsers."
     >
       {(me) => <Account me={me} />}
     </PanelShell>
@@ -35,7 +35,7 @@ function Account({ me }: { me: Me }) {
   return (
     <div className="flex flex-col gap-[18px]">
       <Profile me={me} />
-      <Passkeys />
+      <Security />
       <Sessions />
       <DangerZone me={me} />
     </div>
@@ -88,68 +88,40 @@ function Profile({ me }: { me: Me }) {
   )
 }
 
-function Passkeys() {
-  const queryClient = useQueryClient()
-  const passkeys = useQuery(orpc.account.passkeys.queryOptions())
-  const refresh = () => queryClient.invalidateQueries({ queryKey: orpc.account.passkeys.key() })
-  const only = passkeys.data?.length === 1
-  const add = useMutation({
-    mutationFn: () => registerPasskey({}),
-    onSuccess: () => {
-      toast.success("Passkey added.")
-      return refresh()
-    },
-  })
-  const remove = useMutation({
-    mutationFn: (id: string) => client.account.removePasskey({ id }),
-    onSuccess: () => {
-      toast.success("Passkey removed.")
-      return refresh()
-    },
-    onError: (err) => toast.error(errorMessage(err)),
-  })
+/** Password, passkeys, two-factor and email live in the Agentbox account (Logto Account Center). */
+function Security() {
+  const config = useConfig()
+  const url = config?.accountUrl
   return (
     <Section
-      title="Passkeys"
-      description="Add a passkey on every device you sign in from, so you never get locked out."
+      title="Security"
+      description="Password, passkeys and two-factor are managed in your Agentbox account. Change your email address there too."
       action={
-        <ShimmerButton tone="ghost" loading={add.isPending} onClick={() => add.mutate()}>
-          Add a passkey
-        </ShimmerButton>
+        url ? (
+          <ShimmerButton tone="ghost" asChild>
+            <a
+              href={url}
+              className="outline-none focus-visible:shadow-[0_0_0_3px_var(--stage,#07070a),0_0_0_5px_var(--brand)]"
+            >
+              <span className="relative">Manage sign in</span>
+              <ExternalLink aria-hidden className="relative size-4" />
+            </a>
+          </ShimmerButton>
+        ) : undefined
       }
     >
-      {add.error && (
-        <Notice tone="danger" role="alert" className="mb-4">
-          {passkeyError(add.error)}
-        </Notice>
-      )}
-      <List loading={passkeys.isPending} error={passkeys.error}>
-        {passkeys.data?.map((p) => (
-          <Row
-            key={p.id}
-            icon={<KeyRound aria-hidden className="size-4" />}
-            title={p.label || "Passkey"}
-            meta={`Added ${longDate(p.createdAt)}${p.lastUsedAt ? ` · last used ${dateTime(p.lastUsedAt)}` : ""}`}
-            action={
-              only ? (
-                <span className="text-[12.5px] text-ink-faint">
-                  Your only passkey. Add another to remove it.
-                </span>
-              ) : (
-                <ShimmerButton
-                  tone="ghost"
-                  className="h-8 px-3 text-[13px]"
-                  aria-label={`Remove passkey ${p.label}`}
-                  loading={remove.isPending && remove.variables === p.id}
-                  onClick={() => remove.mutate(p.id)}
-                >
-                  Remove
-                </ShimmerButton>
-              )
-            }
-          />
-        ))}
-      </List>
+      <div className="flex items-start gap-3.5 rounded-2xl border border-hairline px-4 py-3">
+        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-hairline-strong bg-surface-sunken text-ink-muted">
+          <ShieldCheck aria-hidden className="size-4" />
+        </span>
+        <p className="text-ink-muted text-sm leading-relaxed">
+          {url
+            ? "We recommend a passkey on every device you use and two-factor as a backup, so you never get locked out."
+            : config
+              ? "Account settings are being set up. Check back soon."
+              : "Loading…"}
+        </p>
+      </div>
     </Section>
   )
 }
@@ -174,10 +146,12 @@ function Sessions() {
   })
   const logout = useMutation({
     mutationFn: api.logout,
-    onSuccess: () => {
+    onSuccess: ({ endSessionUrl }) => {
       forgetBanner()
       queryClient.clear()
-      router.replace("/login")
+      // End the Logto session too; it sends the browser back to /login.
+      if (endSessionUrl) window.location.assign(endSessionUrl)
+      else router.replace("/login")
     },
     onError: (err) => toast.error(errorMessage(err)),
   })

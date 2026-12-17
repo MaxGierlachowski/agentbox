@@ -16,32 +16,24 @@ const rand = (n: number) => Math.floor(Math.random() * n)
 
 export const uniqueName = (prefix = "e2e") => `${prefix}-${Date.now().toString(36)}${rand(1000)}`
 
-/** A CDP virtual authenticator with a platform passkey that verifies the user (Chromium only). */
-export async function addVirtualAuthenticator(page: Page) {
-  const cdp = await page.context().newCDPSession(page)
-  await cdp.send("WebAuthn.enable")
-  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: {
-      protocol: "ctap2",
-      transport: "internal",
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
-      automaticPresenceSimulation: true,
-    },
-  })
-  return { cdp, authenticatorId }
+/**
+ * The dev server's mock Logto (apps/cloud/src/auth/mock-idp.ts): a small form that signs in any
+ * email without a password, standing in for the Logto sign in page.
+ */
+export async function completeMockLogto(page: Page, email: string, name?: string) {
+  await expect(page).toHaveURL(/\/__mock-logto\/oidc\/auth\?/)
+  await page.getByLabel("Email").fill(email)
+  if (name) await page.getByLabel("Name").fill(name)
+  await page.getByRole("button", { name: "Continue as this user" }).click()
 }
 
-/** Signs up a new account with a passkey; ends on /new. */
+/** Signs up a new account through the mock Logto; ends on /new. */
 export async function signUp(page: Page, name = "Ada Lovelace") {
   await freshContext(page.context())
-  await addVirtualAuthenticator(page)
   const email = `${uniqueName("ada")}@example.com`
   await page.goto("/signup")
-  await page.getByLabel("Name").fill(name)
-  await page.getByLabel("Email").fill(email)
-  await page.getByRole("button", { name: "Create account with a passkey" }).click()
+  await page.getByRole("link", { name: "Create account" }).click()
+  await completeMockLogto(page, email, name)
   await expect(page).toHaveURL(/\/new$/)
   return { email }
 }
