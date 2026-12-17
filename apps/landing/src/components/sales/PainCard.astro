@@ -1,0 +1,29 @@
+---
+// One pain of the status quo in the problem section (Doop component PainCard).
+import { Card } from "@/components/ui/card"
+
+interface Props {
+  tone?: "chat" | "diy"
+  kicker: string
+  title: string
+  text: string
+}
+
+const { tone = "chat", kicker, title, text } = Astro.props
+---
+
+<Card
+  data-tone={tone}
+  className="h-full gap-2.5 rounded-card border border-border bg-surface p-6 py-6 ring-0"
+>
+  <p
+    class:list={[
+      "text-xs leading-[1.5] font-medium tracking-[0.04em] uppercase",
+      tone === "chat" ? "text-amber-ink" : "text-dim",
+    ]}
+  >
+    {kicker}
+  </p>
+  <h3 class="text-lg leading-[1.5] font-[620] tracking-[-0.015em] text-fg">{title}</h3>
+  <p class="text-[14.5px] leading-[1.6] text-dim">{text}</p>
+</Card>

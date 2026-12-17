@@ -1,0 +1,259 @@
+---
+import Logo from "@/components/home/Logo.astro"
+import HermesOrb from "@/components/sales/HermesOrb.astro"
+import LivePill from "@/components/sales/LivePill.astro"
+import ShimmerButton from "@/components/sales/ShimmerButton.astro"
+import { SIGNUP_URL } from "@/lib/site"
+
+const steps = [
+  { label: "Planning with Hermes", state: "done", tone: "text-emerald-ink" },
+  { label: "2 coding agents in parallel", state: "running", tone: "text-brand-ink" },
+  { label: "Checking the preview in Chrome", state: "next", tone: "text-dim" },
+]
+---
+
+<section id="product" class="hero relative -mt-[72px] overflow-hidden pt-[72px] pb-10" aria-labelledby="hero-title">
+  <div class="hero-dots" aria-hidden="true"></div>
+  <div class="hero-glow" aria-hidden="true"></div>
+
+  <div class="wrap relative flex flex-col items-center gap-[22px] pt-14 text-center">
+    <p class="inline-flex h-[30px] items-center gap-2 rounded-full border border-border-strong bg-surface pr-1.5 pl-3 text-[13px] text-dim">
+      Not another chat tab
+      <LivePill tone="brand" label="7 days free" />
+    </p>
+    <h1 id="hero-title" class="max-w-[980px] text-[clamp(40px,8vw,72px)] leading-[1.02] font-[680] tracking-[-0.04em] text-balance">
+      AI that does the work,{" "}<br class="hidden sm:inline" />
+      <span class="hero-grad">not just the talking.</span>
+    </h1>
+    <p class="max-w-[660px] text-[17px] leading-[1.55] text-dim sm:text-xl">
+      Agentbox is your own AI operator on a private server. It plans, writes code, clicks through
+      websites and follows up on its own, while you are in meetings or asleep. Ready in two
+      minutes, no setup weekend.
+    </p>
+    <div class="mt-1.5 flex flex-col items-center gap-3 sm:flex-row">
+      <ShimmerButton href={SIGNUP_URL} size="lg">Start your 7 day free trial</ShimmerButton>
+      <ShimmerButton href="#how" tone="ghost" size="lg" arrow={false}>See how it works</ShimmerButton>
+    </div>
+    <ul class="flex flex-wrap justify-center gap-x-[22px] gap-y-1 text-[13px] text-dim" role="list">
+      <li>Nothing charged for 7 days</li>
+      <li aria-hidden="true">·</li>
+      <li>Cancel in two clicks</li>
+      <li aria-hidden="true">·</li>
+      <li>Hosted in the EU</li>
+    </ul>
+  </div>
+
+  <div class="diagram relative mx-auto mt-10 max-w-[1128px] px-6" aria-label="How a task flows through your box" role="group">
+    <div class="d-col d-in">
+      <div class="node">
+        <span class="ic">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2"></rect><path d="M12 18h.01"></path></svg>
+        </span>
+        <span>“Fix STU-41”<small>from your phone</small></span>
+      </div>
+      <div class="node">
+        <span class="ic">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>
+        </span>
+        <span>Every morning<small>set it up once</small></span>
+      </div>
+    </div>
+
+    <svg class="beams" viewBox="0 0 204 240" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="beam-l" x1="0" x2="1"><stop offset="0" stop-color="#7c7aff" stop-opacity="0"></stop><stop offset=".5" stop-color="#a3a1ff"></stop><stop offset="1" stop-color="#34d399"></stop></linearGradient>
+      </defs>
+      <path d="M0 25C104 25 124 75 204 83" class="rail"></path>
+      <path d="M0 25C104 25 124 75 204 83" stroke="url(#beam-l)" class="beam"></path>
+      <path d="M0 155C104 155 124 125 204 117" class="rail"></path>
+      <path d="M0 155C104 155 124 125 204 117" stroke="url(#beam-l)" class="beam beam-2"></path>
+    </svg>
+
+    <div class="box">
+      <div class="mb-3.5 flex items-center justify-between">
+        <span class="flex items-center gap-2.5 text-sm font-semibold"><HermesOrb />Your agentbox</span>
+        <LivePill tone="live" label="Working" />
+      </div>
+      <ul class="flex flex-col gap-1.5 text-[12.5px] text-dim" role="list">
+        {steps.map((s) => (
+          <li class="flex justify-between gap-3 rounded-[9px] bg-surface-2 px-2.5 py-[7px]">
+            {s.label}
+            <b class:list={["font-medium", s.tone]}>{s.state}</b>
+          </li>
+        ))}
+      </ul>
+    </div>
+
+    <svg class="beams" viewBox="0 0 204 240" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 83C80 75 100 25 204 25" class="rail"></path>
+      <path d="M0 83C80 75 100 25 204 25" stroke="url(#beam-l)" class="beam beam-3"></path>
+      <path d="M0 117C80 125 100 155 204 155" class="rail"></path>
+      <path d="M0 117C80 125 100 155 204 155" stroke="url(#beam-l)" class="beam beam-4"></path>
+    </svg>
+
+    <div class="d-col d-out">
+      <div class="node">
+        <span class="ic"><Logo name="github" size={18} /></span>
+        <span>Pull request<small>ready for review</small></span>
+      </div>
+      <div class="node">
+        <span class="ic"><Logo name="slack" size={18} /></span>
+        <span>Summary sent<small>to you, not by you</small></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .hero-dots {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: radial-gradient(var(--color-grid) 1px, transparent 1px);
+    background-size: 22px 22px;
+    -webkit-mask-image: radial-gradient(ellipse 60% 70% at 50% 15%, #000 20%, transparent 70%);
+    mask-image: radial-gradient(ellipse 60% 70% at 50% 15%, #000 20%, transparent 70%);
+  }
+  .hero-glow {
+    position: absolute;
+    left: 50%;
+    top: -320px;
+    width: min(800px, 140vw);
+    height: 620px;
+    transform: translateX(-50%);
+    border-radius: 50%;
+    pointer-events: none;
+    background: radial-gradient(closest-side, var(--color-accent-glow), transparent);
+  }
+  .hero-grad {
+    background: linear-gradient(90deg, #c4c3ff, var(--color-accent) 55%, #c4c3ff);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Flow diagram: stacked on small screens, a five column row with beams from 1024px. */
+  .diagram {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: 1fr;
+  }
+  .d-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .d-in {
+    order: 1;
+  }
+  .box {
+    order: 0;
+  }
+  .d-out {
+    order: 2;
+  }
+  .beams {
+    display: none;
+  }
+  .node {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    font-size: 13.5px;
+    line-height: 1.5;
+    text-align: left;
+    box-shadow: 0 14px 40px -14px rgba(0, 0, 0, 0.8);
+  }
+  .node small {
+    display: block;
+    font-size: 11.5px;
+    color: var(--color-muted);
+  }
+  .ic {
+    display: inline-flex;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    background: var(--color-surface-2);
+    border: 1px solid var(--color-border);
+  }
+  .box {
+    width: 100%;
+    max-width: 360px;
+    justify-self: center;
+    padding: 18px;
+    text-align: left;
+    border-radius: var(--radius-stage);
+    background: linear-gradient(180deg, var(--color-surface), var(--color-code-bg));
+    border: 1px solid rgba(124, 122, 255, 0.45);
+    box-shadow:
+      0 0 0 6px var(--color-accent-soft),
+      0 40px 100px -30px var(--color-accent-glow);
+  }
+  .rail {
+    fill: none;
+    stroke: var(--color-border-strong);
+    vector-effect: non-scaling-stroke;
+  }
+  .beam {
+    fill: none;
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+    animation: beampulse 2.6s ease-in-out infinite;
+  }
+  .beam-2 {
+    animation-delay: -1.2s;
+  }
+  .beam-3 {
+    animation-delay: -0.6s;
+  }
+  .beam-4 {
+    animation-delay: -1.8s;
+  }
+  @keyframes beampulse {
+    0%,
+    100% {
+      opacity: 0.25;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+  @media (max-width: 479px) {
+    .d-col {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (min-width: 1024px) {
+    .diagram {
+      grid-template-columns: 176px 1fr 320px 1fr 176px;
+      gap: 0;
+      height: 300px;
+      padding-top: 60px;
+      align-items: start;
+    }
+    .d-col {
+      display: flex;
+      flex-direction: column;
+      gap: 80px;
+      order: 0;
+    }
+    .box {
+      order: 0;
+      max-width: none;
+    }
+    .beams {
+      display: block;
+      width: 100%;
+      height: 240px;
+    }
+  }
+</style>

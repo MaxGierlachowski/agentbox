@@ -1,0 +1,96 @@
+---
+// Feature tile in the bento grid (Doop component BentoCard, Magic UI bento grid + border beam).
+// featured="on" adds the moving border light. The visual goes in the "visual" slot.
+interface Props {
+  featured?: "on" | "off"
+  title: string
+  text: string
+  class?: string
+}
+
+const { featured = "off", title, text, class: className } = Astro.props
+---
+
+<article class:list={["bn", className]} data-featured={featured}>
+  {featured === "on" && (
+    <span class="bn-beam" aria-hidden="true"><span class="bn-spin"></span></span>
+  )}
+  <div class="bn-v"><slot name="visual" /></div>
+  <div class="bn-txt">
+    <h3>{title}</h3>
+    <p>{text}</p>
+  </div>
+</article>
+
+<style>
+  @keyframes bnspin {
+    to {
+      transform: translate(-50%, -50%) rotate(360deg);
+    }
+  }
+  .bn {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    border-radius: var(--radius-stage);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    overflow: hidden;
+  }
+  .bn-beam {
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1.5px;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 2;
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+  }
+  .bn-spin {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 150%;
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%) rotate(40deg);
+    background: conic-gradient(
+      transparent 0deg,
+      transparent 250deg,
+      #7c7aff 320deg,
+      #e0dfff 345deg,
+      transparent 360deg
+    );
+    animation: bnspin 7s linear infinite;
+  }
+  .bn-v {
+    flex: 1;
+    min-height: 150px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: radial-gradient(ellipse at 50% 0%, var(--color-accent-soft), transparent 70%);
+  }
+  .bn-txt {
+    padding: 4px 24px 24px;
+  }
+  .bn-txt h3 {
+    margin: 0 0 6px;
+    font-size: 17px;
+    font-weight: 620;
+    letter-spacing: -0.015em;
+    line-height: 1.5;
+  }
+  .bn-txt p {
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--color-muted);
+  }
+</style>

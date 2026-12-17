@@ -1,7 +1,36 @@
 ---
+import Bento from "@/components/home/Bento.astro"
+import ClosingCta from "@/components/home/ClosingCta.astro"
+import CompareTeaser from "@/components/home/CompareTeaser.astro"
+import DayWithBox from "@/components/home/DayWithBox.astro"
+import Faq from "@/components/home/Faq.astro"
+import Hero from "@/components/home/Hero.astro"
+import PricingTeaser from "@/components/home/PricingTeaser.astro"
+import Problem from "@/components/home/Problem.astro"
+import Roi from "@/components/home/Roi.astro"
+import Stats from "@/components/home/Stats.astro"
+import Steps from "@/components/home/Steps.astro"
+import Trust from "@/components/home/Trust.astro"
+import UseCasesTeaser from "@/components/home/UseCasesTeaser.astro"
 import Layout from "@/layouts/Layout.astro"
 ---
 
-<Layout title="Agentbox · AI that does the work" description="Your own AI operator on a private server.">
-  <section class="wrap py-24"><h1 class="text-5xl font-bold">Agentbox</h1></section>
+<Layout
+  title="Agentbox · AI that does the work, not just the talking"
+  description="Your own AI operator on a private EU server. It plans, codes, uses a browser and follows up on its own while you are away. Ready in two minutes, 7 days free."
+  active="none"
+>
+  <Hero />
+  <Stats />
+  <Problem />
+  <DayWithBox />
+  <Bento />
+  <CompareTeaser />
+  <Roi />
+  <Steps />
+  <UseCasesTeaser />
+  <Trust />
+  <PricingTeaser />
+  <Faq />
+  <ClosingCta />
 </Layout>

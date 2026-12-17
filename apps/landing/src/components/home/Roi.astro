@@ -1,0 +1,170 @@
+---
+import FeatureCheck from "@/components/sales/FeatureCheck.astro"
+import SectionHead from "@/components/sales/SectionHead.astro"
+
+// Example values from the design: 4 h a week at €60 an hour against €29 a month.
+const BOX_PRICE = 29
+const hours = 4
+const rate = 60
+const monthHours = (hours * 52) / 12
+const worth = Math.round(monthHours * rate)
+const eur = (n: number) => `€${n.toLocaleString("en-US")}`
+---
+
+<section class="border-y border-border bg-ground-deep py-20 md:py-28" aria-labelledby="roi-title">
+  <div class="wrap grid items-center gap-12 lg:grid-cols-[1fr_520px] lg:gap-16">
+    <div>
+      <SectionHead
+        id="roi-title"
+        align="left"
+        kicker="It pays for itself"
+        sub="Count the tickets, reports, follow ups and copy pasting you would hand off. Most people get several hours back in the first week."
+      >
+        <Fragment slot="title">One saved hour a week<br class="hidden sm:inline" /> covers the box.</Fragment>
+      </SectionHead>
+      <ul class="mt-7 flex flex-col gap-2.5" role="list">
+        <FeatureCheck label="No new subscription for AI: use the Claude plan you already pay for" />
+        <FeatureCheck label="No setup project: Hermes configures the box in a chat" />
+        <FeatureCheck label="No ops: pinned versions, health checks, one command repair" />
+      </ul>
+    </div>
+
+    <form class="calc rounded-stage border border-border bg-surface p-6 sm:p-[30px]" data-roi data-price={BOX_PRICE} aria-labelledby="roi-calc-title">
+      <h3 id="roi-calc-title" class="mb-[22px] text-[15px] font-semibold">Your numbers</h3>
+      <label class="calc-l" for="roi-hours">
+        <span>Hours handed off per week</span>
+        <output id="roi-hours-out" for="roi-hours" class="tabular-nums">{hours} h</output>
+      </label>
+      <input id="roi-hours" name="hours" type="range" min="1" max="15" step="1" value={hours} class="slider s-hours" />
+      <label class="calc-l mt-[26px]" for="roi-rate">
+        <span>What an hour of your time is worth</span>
+        <output id="roi-rate-out" for="roi-rate" class="tabular-nums">{eur(rate)}</output>
+      </label>
+      <input id="roi-rate" name="rate" type="range" min="20" max="120" step="5" value={rate} class="slider s-rate" />
+
+      <div class="mt-[30px] grid grid-cols-1 gap-3 sm:grid-cols-2" aria-live="polite">
+        <div class="rounded-card bg-surface-2 p-4">
+          <p class="text-[12.5px] text-dim">Time back per month</p>
+          <p class="text-[30px] font-[680] tracking-[-0.03em]"><span data-roi-hours>{Math.round(monthHours)}</span> h</p>
+        </div>
+        <div class="rounded-card bg-emerald-soft p-4">
+          <p class="text-[12.5px] text-emerald-ink">Worth per month</p>
+          <p class="text-[30px] font-[680] tracking-[-0.03em]" data-roi-worth>{eur(worth)}</p>
+        </div>
+      </div>
+      <p class="mt-4 text-[13px] text-dim">
+        Against {eur(BOX_PRICE)} for the box, that is <b class="text-fg" data-roi-times>{Math.round(worth / BOX_PRICE)} times</b> what it costs. Example values, move the sliders.
+      </p>
+    </form>
+  </div>
+</section>
+
+<script>
+  for (const form of document.querySelectorAll<HTMLFormElement>("[data-roi]")) {
+    const price = Number(form.dataset.price)
+    const h = form.elements.namedItem("hours") as HTMLInputElement
+    const r = form.elements.namedItem("rate") as HTMLInputElement
+    const set = (sel: string, text: string) => {
+      const el = form.querySelector(sel)
+      if (el) el.textContent = text
+    }
+    const eur = (n: number) => `€${n.toLocaleString("en-US")}`
+    const fill = (i: HTMLInputElement) => {
+      const p = ((+i.value - +i.min) / (+i.max - +i.min)) * 100
+      i.style.setProperty("--fill", `${p}%`)
+    }
+    const update = () => {
+      const month = (+h.value * 52) / 12
+      const worth = Math.round(month * +r.value)
+      set("#roi-hours-out", `${h.value} h`)
+      set("#roi-rate-out", eur(+r.value))
+      set("[data-roi-hours]", String(Math.round(month)))
+      set("[data-roi-worth]", eur(worth))
+      set("[data-roi-times]", `${Math.round(worth / price)} times`)
+      fill(h)
+      fill(r)
+    }
+    form.addEventListener("input", update)
+    form.addEventListener("submit", (e) => e.preventDefault())
+    update()
+  }
+</script>
+
+<style>
+  .calc {
+    box-shadow: 0 40px 90px -40px var(--color-accent-glow);
+  }
+  .calc-l {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 14px;
+    color: var(--color-muted);
+  }
+  .calc-l output {
+    color: var(--color-fg);
+    font-weight: 600;
+  }
+  .slider {
+    --fill: 50%;
+    display: block;
+    width: 100%;
+    height: 20px;
+    margin-top: 6px;
+    background: transparent;
+    appearance: none;
+    -webkit-appearance: none;
+    cursor: pointer;
+  }
+  .s-hours {
+    --fill: 21.4%;
+  }
+  .s-rate {
+    --fill: 40%;
+  }
+  .slider::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 999px;
+    background:
+      linear-gradient(90deg, var(--color-accent), #c4c3ff) 0 / var(--fill) 100% no-repeat,
+      var(--color-surface-2);
+  }
+  .slider::-moz-range-track {
+    height: 6px;
+    border-radius: 999px;
+    background:
+      linear-gradient(90deg, var(--color-accent), #c4c3ff) 0 / var(--fill) 100% no-repeat,
+      var(--color-surface-2);
+  }
+  .slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 20px;
+    height: 20px;
+    margin-top: -7px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--color-fg);
+    box-shadow: 0 0 0 5px var(--color-accent-soft);
+  }
+  .slider::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--color-fg);
+    box-shadow: 0 0 0 5px var(--color-accent-soft);
+  }
+  .slider:focus-visible {
+    outline: none;
+  }
+  .slider:focus-visible::-webkit-slider-thumb {
+    box-shadow:
+      0 0 0 5px var(--color-accent-soft),
+      0 0 0 7px var(--color-accent);
+  }
+  .slider:focus-visible::-moz-range-thumb {
+    box-shadow:
+      0 0 0 5px var(--color-accent-soft),
+      0 0 0 7px var(--color-accent);
+  }
+</style>

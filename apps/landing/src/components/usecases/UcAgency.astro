@@ -1,0 +1,85 @@
+---
+// Agencies and freelancers: one Tuesday before and after, plus the proof numbers (Doop itpLcoIHT5).
+import LivePill from "@/components/sales/LivePill.astro"
+import SectionHead from "@/components/sales/SectionHead.astro"
+import StatBlock from "@/components/sales/StatBlock.astro"
+
+const before = [
+  ["08:30", "Read 40 client emails", "Sort, answer, copy tasks into Linear"],
+  ["10:00", "Fix three small CSS tickets", "Branch, fix, test on mobile, PR, deploy preview"],
+  ["14:00", "Pull numbers for two reports", "Analytics, Search Console, a slide each"],
+  ["19:30", "Still answering Slack", "The actual design work waits for tomorrow"],
+]
+const after = [
+  ["07:00", "Digest waiting on your phone", "Hermes sorted the inbox and filed 9 tickets"],
+  ["09:00", "Three PRs with previews ready", "Agents worked the tickets overnight, you review"],
+  [
+    "11:00",
+    "Reports drafted from live data",
+    "Charts made in the shared browser, sent for your OK",
+  ],
+  ["17:30", "You close the laptop", "Routines keep running, the phone pings if needed"],
+]
+const stats = [
+  ["6 h", "estimated time back per week"],
+  ["3", "agents working tickets in parallel"],
+  ["1 tap", "to approve a deploy from your phone"],
+  ["€29", "per month, less than one billable hour"],
+]
+---
+
+<section id="agencies" class="scroll-mt-20 pt-8 pb-16 md:pb-24">
+  <div class="wrap">
+    <div class="mb-8 grid items-end gap-6 lg:grid-cols-[1fr_380px] lg:gap-12">
+      <SectionHead kicker="Agencies and freelancers" title="Your clients get answers faster. You get your evenings back." align="left" />
+      <p class="text-base text-dim">A two person studio, eight retainer clients, a backlog of small tickets nobody has time for. Here is one Tuesday, before and after.</p>
+    </div>
+
+    <div class="ba">
+      <div class="ba-col bg-surface">
+        <h3 class="ba-h"><LivePill tone="muted" label="Before" /> You do everything</h3>
+        <ol class="ba-list">
+          {before.map(([t, title, note]) => (
+            <li><time datetime={t}>{t}</time><span>{title}<small>{note}</small></span></li>
+          ))}
+        </ol>
+      </div>
+      <div class="ba-col ba-after">
+        <h3 class="ba-h"><LivePill tone="live" label="After" /> Your box does the busywork</h3>
+        <ol class="ba-list">
+          {after.map(([t, title, note]) => (
+            <li><time datetime={t}>{t}</time><span>{title}<small>{note}</small></span></li>
+          ))}
+        </ol>
+      </div>
+    </div>
+
+    <div class="mt-10 grid grid-cols-2 gap-6 lg:grid-cols-4">
+      {stats.map(([value, label]) => <StatBlock value={value} label={label} />)}
+    </div>
+  </div>
+</section>
+
+<style>
+  .ba {
+    display: grid; grid-template-columns: 1fr; overflow: hidden;
+    border-radius: var(--radius-stage); border: 1px solid var(--color-border);
+  }
+  .ba-col { display: flex; flex-direction: column; gap: 14px; padding: 24px; }
+  .ba-after {
+    background: linear-gradient(180deg, var(--color-accent-soft), transparent), var(--color-surface);
+    border-top: 1px solid var(--color-border);
+  }
+  @media (min-width: 768px) {
+    .ba { grid-template-columns: 1fr 1fr; }
+    .ba-col { padding: 32px; }
+    .ba-after { border-top: 0; border-left: 1px solid var(--color-border); }
+  }
+  .ba-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+  .ba-list { display: flex; flex-direction: column; gap: 14px; list-style: none; padding: 0; }
+  .ba-list li { display: flex; gap: 12px; font-size: 14.5px; line-height: 1.5; }
+  .ba-list time {
+    flex-shrink: 0; width: 52px; padding-top: 2px; font: 500 13px var(--font-mono); color: var(--color-muted);
+  }
+  .ba-list small { display: block; font-size: 13px; color: var(--color-muted); }
+</style>

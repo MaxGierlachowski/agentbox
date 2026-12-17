@@ -1,0 +1,127 @@
+---
+import Logo from "@/components/home/Logo.astro"
+import BentoCard from "@/components/sales/BentoCard.astro"
+import HermesOrb from "@/components/sales/HermesOrb.astro"
+import SectionHead from "@/components/sales/SectionHead.astro"
+
+const tools = ["github", "linear", "slack", "gmail", "notion", "vercel"] as const
+---
+
+<section class="py-20 md:py-28" aria-labelledby="bento-title">
+  <div class="wrap">
+    <SectionHead
+      id="bento-title"
+      kicker="Everything in one box"
+      sub="Best in class open source, pinned, tested and wired together. You never touch a config file."
+    >
+      <Fragment slot="title">The setup you would build,<br class="hidden sm:inline" /> if you had a month.</Fragment>
+    </SectionHead>
+    <div class="bento mt-14 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <BentoCard
+        class="md:col-span-2"
+        featured="on"
+        title="A lead agent that plans and delegates"
+        text="Hermes breaks your request into steps, starts Claude Code agents for the coding, waits for their results and reports back in the same chat."
+      >
+        <div slot="visual" class="mock max-w-[520px]" aria-hidden="true">
+          <div class="mrow"><HermesOrb />Plan: fix footer links on mobile<b class="text-emerald-ink">3 steps</b></div>
+          <div class="mrow ml-6">Agent 1 · client-site · fix CSS<b class="text-brand-ink">running</b></div>
+          <div class="mrow ml-6">Agent 2 · add regression test<b class="text-brand-ink">running</b></div>
+          <div class="mrow ml-6">Check preview in Chrome<b>queued</b></div>
+        </div>
+      </BentoCard>
+      <BentoCard
+        title="On your phone, with approvals"
+        text="Assign tasks, answer questions and approve risky steps from the Agentbox app. Push notifications included."
+      >
+        <div slot="visual" class="phone" aria-hidden="true">
+          <span class="font-semibold text-amber-ink">Needs you</span>
+          <span class="text-dim">Run migration on staging?</span>
+          <span class="mt-auto flex gap-1.5">
+            <b class="flex-1 rounded-[7px] bg-fg p-[5px] text-center text-bg">Allow</b>
+            <b class="flex-1 rounded-[7px] border border-border-strong p-[5px] text-center">Deny</b>
+          </span>
+        </div>
+      </BentoCard>
+      <BentoCard
+        title="A browser that is already signed in"
+        text="One Chrome for you and your agents. Log in once, agents handle the dashboards, forms and checks."
+      >
+        <div slot="visual" class="chrome" aria-hidden="true"><Logo name="chrome" size={64} /></div>
+      </BentoCard>
+      <BentoCard
+        title="Routines that run on their own"
+        text="“Every Monday at 9, summarize last week's tickets for the client.” One sentence becomes a schedule."
+      >
+        <div slot="visual" class="font-mono text-[46px] font-semibold tracking-[-0.04em]" aria-hidden="true">
+          09:00<span class="text-sm font-medium tracking-normal text-dim"> Mon</span>
+        </div>
+      </BentoCard>
+      <BentoCard
+        title="Your tools, already connected"
+        text="GitHub, Linear, Slack, mail and dozens more through MCP. Hermes picks what fits your role during setup."
+      >
+        <div slot="visual" class="grid grid-cols-[repeat(3,48px)] gap-2.5" aria-hidden="true">
+          {tools.map((t) => (
+            <span class="inline-flex size-12 items-center justify-center rounded-[14px] border border-border bg-surface-2">
+              <Logo name={t} size={22} />
+            </span>
+          ))}
+        </div>
+      </BentoCard>
+    </div>
+  </div>
+</section>
+
+<style>
+  .bento {
+    grid-auto-rows: minmax(300px, auto);
+  }
+  @media (min-width: 1024px) {
+    .bento {
+      grid-auto-rows: 340px;
+    }
+  }
+  .mock {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px;
+    border-radius: 14px;
+    background: var(--color-code-bg);
+    border: 1px solid var(--color-border);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--color-muted);
+  }
+  .mrow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: var(--color-surface-2);
+  }
+  .mrow b {
+    margin-left: auto;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .phone {
+    width: 150px;
+    height: 150px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px;
+    border-radius: 26px;
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-code-bg);
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .chrome {
+    filter: drop-shadow(0 10px 30px rgba(124, 122, 255, 0.35));
+  }
+</style>

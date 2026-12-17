@@ -1,0 +1,221 @@
+---
+// Comparison table wrapper around the Doop CompareRow rows: the card frame, the column header
+// (What you get / Chat app / DIY agent server / Agentbox) and group labels, built on the shadcn Table.
+// Below 768px every row stacks into a card with the column name in front of each cell.
+// Columns carry the classes c-chat, c-diy and c-box, so a page can hide one (see compare/CompareTabs.astro).
+import type { CompareGroup } from "./CompareTableView"
+import { CompareTableView } from "./CompareTableView"
+
+interface Props {
+  caption: string
+  groups: CompareGroup[]
+  id?: string
+  class?: string
+}
+
+const { caption, groups, id, class: className } = Astro.props
+---
+
+<div id={id} class:list={["ct-card", className]}>
+  <CompareTableView caption={caption} groups={groups} />
+</div>
+
+<style>
+  .ct-card {
+    border-radius: var(--radius-stage);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    overflow: hidden;
+  }
+  .ct-card :global(.ct) {
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+  /* Header */
+  .ct-card :global(.cmph tr) {
+    border-bottom: 1px solid var(--color-border-strong);
+  }
+  .ct-card :global(.cmph tr:hover) {
+    background: transparent;
+  }
+  .ct-card :global(.cmph th) {
+    height: auto;
+    padding: 18px 20px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-fg);
+    white-space: normal;
+    width: 23.25%;
+  }
+  .ct-card :global(.cmph th.h-f) {
+    width: 30.25%;
+    color: var(--color-muted);
+    font-weight: 500;
+  }
+  .ct-card :global(.cmph th.bx) {
+    background: var(--color-accent-soft);
+    color: var(--color-accent-ink);
+  }
+  .ct-card :global(.ct-orb) {
+    position: relative;
+    display: inline-block;
+    vertical-align: middle;
+    width: 28px;
+    height: 28px;
+    margin: -4px 8px -4px 0;
+    border-radius: 50%;
+    background: conic-gradient(from 210deg, #7c7aff, #c4c3ff, #4f39f6, #7c7aff);
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.12) inset,
+      0 0 18px -2px var(--color-accent-glow);
+  }
+  .ct-card :global(.ct-orb > span) {
+    position: absolute;
+    inset: 22%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff 0, rgba(255, 255, 255, 0.6) 25%, rgba(255, 255, 255, 0) 70%);
+  }
+  /* Group labels */
+  .ct-card :global(tbody tr.grp-row) {
+    border-bottom: 1px solid var(--color-border);
+  }
+  .ct-card :global(tr.grp-row:hover) {
+    background: transparent;
+  }
+  .ct-card :global(th.grp) {
+    height: auto;
+    padding: 14px 20px 8px;
+    font-size: 12px;
+    font-weight: 400;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  /* Rows */
+  .ct-card :global(tbody tr.cr) {
+    border-bottom: 1px solid var(--color-border);
+  }
+  .ct-card :global(tbody:last-child tr.cr:last-child) {
+    border-bottom: 0;
+  }
+  .ct-card :global(tr.cr:hover) {
+    background: rgba(255, 255, 255, 0.015);
+  }
+  .ct-card :global(th.cr-f) {
+    height: auto;
+    padding: 16px 20px;
+    font-size: 14.5px;
+    font-weight: 550;
+    line-height: 1.45;
+    color: var(--color-fg);
+    white-space: normal;
+  }
+  .ct-card :global(th.cr-f > span),
+  .ct-card :global(th.cr-f > small) {
+    display: block;
+  }
+  .ct-card :global(th.cr-f > small) {
+    margin-top: 2px;
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--color-muted);
+  }
+  .ct-card :global(td.cr-c) {
+    padding: 16px 20px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--color-muted);
+    white-space: normal;
+  }
+  .ct-card :global(td.c-box) {
+    background: var(--color-accent-soft);
+    color: var(--color-fg);
+  }
+  .ct-card :global(.cr-cw) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  /* Marks */
+  .ct-card :global(.cr-c i) {
+    position: relative;
+    display: inline-flex;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+  }
+  .ct-card :global(.cr-c[data-mark="yes"] i) {
+    background: var(--color-emerald);
+  }
+  .ct-card :global(.cr-c[data-mark="yes"] i::before) {
+    content: "";
+    width: 9px;
+    height: 5px;
+    border-left: 2px solid #062b1f;
+    border-bottom: 2px solid #062b1f;
+    transform: rotate(-45deg) translate(1px, -1px);
+  }
+  .ct-card :global(.cr-c[data-mark="part"] i) {
+    border: 2px solid var(--color-amber);
+    background: linear-gradient(90deg, var(--color-amber) 50%, transparent 50%);
+  }
+  .ct-card :global(.cr-c[data-mark="no"] i) {
+    border: 1.5px solid var(--color-border-strong);
+  }
+  .ct-card :global(.cr-c[data-mark="no"] i::before) {
+    content: "";
+    width: 8px;
+    height: 1.5px;
+    background: var(--color-zinc);
+  }
+
+  /* Small screens: one card per feature, column names in front of each cell. */
+  @media (max-width: 767px) {
+    .ct-card :global(.ct),
+    .ct-card :global(.ct tbody),
+    .ct-card :global(.ct tr),
+    .ct-card :global(.ct th),
+    .ct-card :global(.ct td) {
+      display: block;
+      width: auto;
+    }
+    .ct-card :global(.cmph) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .ct-card :global(tr.cr) {
+      padding: 6px 0 10px;
+    }
+    .ct-card :global(th.cr-f) {
+      padding: 10px 16px 6px;
+    }
+    .ct-card :global(td.cr-c) {
+      display: grid;
+      grid-template-columns: 112px 1fr;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 16px;
+    }
+    .ct-card :global(td.cr-c)::before {
+      content: attr(data-label);
+      font-size: 12px;
+      color: var(--color-muted);
+    }
+    .ct-card :global(td.c-box) {
+      margin: 4px 10px 0;
+      padding: 9px 6px;
+      border-radius: 10px;
+    }
+    .ct-card :global(th.grp) {
+      padding: 14px 16px 8px;
+    }
+  }
+</style>

@@ -1,0 +1,57 @@
+---
+// "Fair is fair: when you do not need Agentbox" (Doop qm8bcaLato).
+import FeatureCheck from "@/components/sales/FeatureCheck.astro"
+import SectionHead from "@/components/sales/SectionHead.astro"
+
+const cards = [
+  {
+    title: "A chat app is enough if…",
+    items: [
+      "you mostly ask questions and write texts",
+      "you are happy to copy results over yourself",
+      "nothing needs to run while you are away",
+    ],
+  },
+  {
+    title: "Agentbox is for you if…",
+    items: [
+      "you want tasks finished in your tools, not just drafted",
+      "you have recurring work that eats hours every week",
+      "you want it on your server, without becoming its admin",
+    ],
+    featured: true,
+  },
+]
+---
+
+<section class="py-16 md:py-24" aria-labelledby="fair-title">
+  <div class="wrap">
+    <SectionHead kicker="Fair is fair" title="When you do not need Agentbox." id="fair-title" />
+    <div class="mt-10 grid gap-4 md:grid-cols-2">
+      {cards.map((c) => (
+        <div class="fc2" data-featured={c.featured ? "" : undefined}>
+          <h3 class="text-lg font-[620]">{c.title}</h3>
+          <ul role="list" class="flex flex-col gap-3 p-0">
+            {c.items.map((label) => <FeatureCheck label={label} />)}
+          </ul>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .fc2 {
+    padding: 28px;
+    border-radius: var(--radius-stage);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .fc2[data-featured] {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 4px var(--color-accent-soft);
+  }
+</style>

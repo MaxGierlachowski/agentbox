@@ -1,0 +1,54 @@
+---
+// Use cases hero (Doop itpLcoIHT5, header): kicker, headline, sub and role chips that jump to examples.
+const chips = [
+  { label: "Agencies", href: "#agencies" },
+  { label: "Founders", href: "#routine-founders" },
+  { label: "Developers", href: "#role-developers" },
+  { label: "Marketing", href: "#routine-marketing" },
+  { label: "Support", href: "#routine-support" },
+  { label: "DevOps", href: "#routine-devops" },
+  { label: "Data", href: "#role-data" },
+]
+---
+
+<section class="hero relative overflow-hidden">
+  <div class="dots" aria-hidden="true"></div>
+  <div class="glow" aria-hidden="true"></div>
+  <div class="wrap relative flex flex-col items-center gap-[18px] pt-14 pb-8 text-center md:pt-[72px]">
+    <p class="kicker">Use cases</p>
+    <h1 class="title">What would you hand off,<br class="hidden sm:inline" /> if someone else did it well?</h1>
+    <p class="sub max-w-[660px]">Pick your work. These are the jobs people give their box in the first week.</p>
+    <nav aria-label="Jump to a role" class="mt-2">
+      <ul class="flex flex-wrap justify-center gap-2">
+        {chips.map((c, i) => (
+          <li><a href={c.href} class="chip" data-on={i === 0 ? "" : undefined}>{c.label}</a></li>
+        ))}
+      </ul>
+    </nav>
+  </div>
+</section>
+
+<style>
+  .hero { margin-top: -72px; padding-top: 72px; }
+  .dots {
+    position: absolute; inset: 0; pointer-events: none;
+    background-image: radial-gradient(var(--color-grid) 1px, transparent 1px); background-size: 22px 22px;
+    -webkit-mask-image: radial-gradient(ellipse 60% 80% at 50% 0%, #000 20%, transparent 70%);
+    mask-image: radial-gradient(ellipse 60% 80% at 50% 0%, #000 20%, transparent 70%);
+  }
+  .glow {
+    position: absolute; left: 50%; top: -300px; width: min(700px, 120vw); height: 560px; translate: -50% 0;
+    border-radius: 50%; background: radial-gradient(closest-side, var(--color-accent-glow), transparent); pointer-events: none;
+  }
+  .title {
+    max-width: 900px; font-size: clamp(38px, 7vw, 64px); line-height: 1.04; font-weight: 680;
+    letter-spacing: var(--tracking-display); text-wrap: balance;
+  }
+  .chip {
+    display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 999px;
+    border: 1px solid var(--color-border-strong); font-size: 14px; color: var(--color-muted);
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .chip:hover { color: var(--color-fg); border-color: var(--color-zinc); }
+  .chip[data-on] { background: var(--color-fg); color: var(--color-bg); border-color: transparent; font-weight: 500; }
+</style>

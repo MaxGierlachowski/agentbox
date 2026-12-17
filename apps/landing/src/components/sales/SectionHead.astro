@@ -1,0 +1,29 @@
+---
+// Kicker, h2 and sub line that open a section (Doop: .kick + .h2 + .sub).
+// align center or left. The title accepts a "title" named slot for line breaks or markup.
+interface Props {
+  kicker: string
+  title?: string
+  sub?: string
+  align?: "center" | "left"
+  id?: string
+  class?: string
+}
+
+const { kicker, title, sub, align = "center", id, class: className } = Astro.props
+---
+
+<div
+  class:list={[
+    "flex flex-col",
+    align === "center" ? "items-center text-center" : "items-start text-left",
+    className,
+  ]}
+>
+  <p class="kicker">{kicker}</p>
+  <h2 id={id} class="h2-lg mt-3">
+    <slot name="title">{title}</slot>
+  </h2>
+  {sub && <p class:list={["sub mt-4 max-w-[640px]", align === "center" && "mx-auto"]}>{sub}</p>}
+  <slot />
+</div>

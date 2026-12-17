@@ -1,0 +1,65 @@
+---
+import FeatureCheck from "@/components/sales/FeatureCheck.astro"
+import PriceCard from "@/components/sales/PriceCard.astro"
+import SectionHead from "@/components/sales/SectionHead.astro"
+import ShimmerButton from "@/components/sales/ShimmerButton.astro"
+import { GITHUB_URL, SIGNUP_URL } from "@/lib/site"
+---
+
+<section class="py-20 md:py-28" aria-labelledby="price-title">
+  <div class="wrap">
+    <SectionHead
+      id="price-title"
+      kicker="Pricing"
+      title="Simple, per box."
+      sub="Bring your own AI: your Claude subscription or an API key. You pay us only for the box."
+    />
+    <div class="mt-14 grid items-stretch gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <PriceCard
+        name="Self host"
+        tag="Free forever"
+        price="€0"
+        per="on your own VM"
+        desc="The full box, MIT licensed. One command on a fresh Ubuntu 24.04 server."
+      >
+        <ShimmerButton slot="cta" href="/self-host/" tone="ghost" arrow={false}>Install guide</ShimmerButton>
+        <Fragment slot="features">
+          <FeatureCheck label="Everything in the box" />
+          <FeatureCheck label="Community support on GitHub" />
+          <FeatureCheck label="You run updates and backups" tone="no" />
+        </Fragment>
+      </PriceCard>
+      <PriceCard
+        name="Cloud"
+        tag="7 days free"
+        price="€29"
+        per="per box / month"
+        desc="We run the server for you. Two minutes from sign up to a running box."
+        featured
+      >
+        <ShimmerButton slot="cta" href={SIGNUP_URL}>Start free trial</ShimmerButton>
+        <Fragment slot="features">
+          <FeatureCheck label="4 vCPU, 8 GB RAM, 80 GB, EU" />
+          <FeatureCheck label="Pre claimed, no setup codes, no certificates" />
+          <FeatureCheck label="Updates, health checks and backups" />
+          <FeatureCheck label="Up to 3 boxes, one per client or project" />
+        </Fragment>
+      </PriceCard>
+      <PriceCard
+        name="Teams"
+        tag="Coming soon"
+        price="Talk to us"
+        per=""
+        desc="Shared agent profiles, central billing and roles for your organization."
+        class="md:col-span-2 lg:col-span-1"
+      >
+        <ShimmerButton slot="cta" href={`${GITHUB_URL}/issues`} tone="ghost" arrow={false}>Join the waitlist</ShimmerButton>
+        <Fragment slot="features">
+          <FeatureCheck label="Everything in Cloud" />
+          <FeatureCheck label="Profiles shared across the team" />
+          <FeatureCheck label="One invoice, EU VAT handled" />
+        </Fragment>
+      </PriceCard>
+    </div>
+  </div>
+</section>

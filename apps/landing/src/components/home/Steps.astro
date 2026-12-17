@@ -1,0 +1,82 @@
+---
+import SectionHead from "@/components/sales/SectionHead.astro"
+
+const steps = [
+  {
+    time: "2 min",
+    title: "Start your trial",
+    text: "Sign in with GitHub or email. We build your private box in the EU while you get a coffee.",
+  },
+  {
+    time: "1 min",
+    title: "Connect your AI",
+    text: "Sign in with your Claude subscription or paste an API key. It stays encrypted on your box.",
+  },
+  {
+    time: "5 min",
+    title: "Tell Hermes what you do",
+    text: "One sentence about your work. Hermes picks tools and agents, asks for the logins it needs, and hands you a first task.",
+  },
+]
+---
+
+<section id="how" class="scroll-mt-20 py-20 md:py-28" aria-labelledby="how-title">
+  <div class="wrap">
+    <SectionHead id="how-title" kicker="Super easy">
+      <Fragment slot="title">From sign up to first task<br class="hidden sm:inline" /> in under ten minutes.</Fragment>
+    </SectionHead>
+    <ol class="mt-14 grid gap-4 md:grid-cols-3" role="list">
+      {steps.map((s, i) => (
+        <li class="step">
+          <span class="n" aria-hidden="true">{i + 1}</span>
+          <span class="t"><span class="sr-only">Takes about </span>{s.time}</span>
+          <h3><span class="sr-only">Step {i + 1}: </span>{s.title}</h3>
+          <p>{s.text}</p>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>
+
+<style>
+  .step {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 28px;
+    border-radius: var(--radius-stage);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+  }
+  .n {
+    display: inline-flex;
+    width: 34px;
+    height: 34px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font: 600 14px var(--font-mono);
+    background: var(--color-accent-solid);
+    color: var(--color-on-accent);
+    box-shadow: 0 0 0 6px var(--color-accent-soft);
+  }
+  .t {
+    position: absolute;
+    right: 24px;
+    top: 30px;
+    font: 500 12.5px var(--font-mono);
+    color: var(--color-muted);
+  }
+  .step h3 {
+    font-size: 19px;
+    font-weight: 620;
+    line-height: 1.5;
+    letter-spacing: -0.015em;
+  }
+  .step p {
+    font-size: 14.5px;
+    line-height: 1.55;
+    color: var(--color-muted);
+  }
+</style>

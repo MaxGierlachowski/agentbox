@@ -1,0 +1,87 @@
+---
+import SectionHead from "@/components/sales/SectionHead.astro"
+// Release status: what a machine checks, what a person checks, what does not work yet.
+// Not in the Doop frame; content from docs/HANDOFF.md and the project page's status section.
+import { Badge } from "@/components/ui/badge"
+import { GITHUB_URL } from "@/lib/site"
+
+const cards = [
+  {
+    tone: "ok",
+    badge: "Verified automatically",
+    items: [
+      [
+        "Clean install on Ubuntu 24.04 x64",
+        " from install.sh: all nine services healthy, claim through the LAN listener, idempotent re-run, agentbox doctor.",
+      ],
+      ["Clean install on Ubuntu 24.04 arm64.", ""],
+      ["The onboarding UI on a real box,", " driven through in a browser."],
+      [
+        "iroh pairing:",
+        " a device pairs with a one time code and reaches the box through the gateway.",
+      ],
+    ],
+  },
+  {
+    tone: "hand",
+    badge: "Tested by hand",
+    items: [
+      [
+        "Real account logins:",
+        " Claude subscription sign in, GitHub and GitLab device flows, and site logins in the box's Chrome.",
+      ],
+      [
+        "",
+        "CI has no real accounts, so anything that depends on them is not covered automatically yet.",
+      ],
+    ],
+  },
+  {
+    tone: "lim",
+    badge: "Known limitations",
+    items: [
+      ["", "Agents run under the same user as the config service (single owner box)."],
+      ["", "One active Claude account for all agents; per agent pinning is not there yet."],
+      ["", "Release binaries are not signed yet: SHA-256 over HTTPS only."],
+    ],
+  },
+] as const
+---
+
+<section id="status" class="scroll-mt-20 border-y border-border bg-ground-deep py-16 md:py-24">
+  <div class="wrap">
+    <SectionHead kicker="Release status" title="A release candidate, tested where it can be." align="left" class="max-w-[820px]">
+      <p class="sub mt-4 max-w-[640px]">Self host is a pre-release today. What a machine checks, what a person checks, and what does not work yet. <a href={`${GITHUB_URL}/releases`} class="text-fg underline underline-offset-2">See all releases</a>.</p>
+    </SectionHead>
+    <div class="mt-10 grid gap-4 lg:grid-cols-3">
+      {cards.map((c) => (
+        <div class="card" data-tone={c.tone}>
+          <h3><Badge className="badge h-6 px-2.5 text-[12.5px]">{c.badge}</Badge></h3>
+          <ul>
+            {c.items.map(([lead, rest]) => (
+              <li>{lead && <b>{lead}</b>}{rest}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .card {
+    --dot: var(--color-emerald-ink);
+    --soft: var(--color-emerald-soft);
+    display: flex; flex-direction: column; gap: 14px; padding: 24px; border-radius: var(--radius-card);
+    background: var(--color-surface); border: 1px solid var(--color-border);
+  }
+  .card[data-tone="hand"] { --dot: var(--color-accent-ink); --soft: var(--color-accent-soft); }
+  .card[data-tone="lim"] { --dot: var(--color-amber-ink); --soft: var(--color-amber-soft); }
+  .card :global(.badge) { background: var(--soft); color: var(--dot); }
+  ul { display: flex; flex-direction: column; gap: 10px; list-style: none; padding: 0; }
+  li { position: relative; padding-left: 18px; font-size: 14.5px; line-height: 1.55; color: var(--color-muted); }
+  li::before {
+    content: ""; position: absolute; left: 0; top: 0.6em; width: 6px; height: 6px; border-radius: 50%; background: var(--dot);
+  }
+  li b { color: var(--color-fg); font-weight: 600; }
+</style>

@@ -1,0 +1,27 @@
+---
+// Rounded pill with a dot for state or a small highlight (Doop component LivePill).
+import { Badge } from "@/components/ui/badge"
+
+interface Props {
+  tone?: "live" | "brand" | "warn" | "muted"
+  label: string
+  class?: string
+}
+
+const { tone = "brand", label, class: className } = Astro.props
+const tones = {
+  live: "text-emerald-ink bg-emerald-soft border-[rgba(16,185,129,0.25)]",
+  brand: "text-brand-ink bg-brand-soft border-[rgba(124,122,255,0.25)]",
+  warn: "text-amber-ink bg-amber-soft border-[rgba(245,158,11,0.25)]",
+  muted: "text-dim bg-transparent border-border-strong",
+}
+---
+
+<Badge
+  variant="outline"
+  data-tone={tone}
+  className={`h-6 gap-1.5 rounded-full px-2.5 text-xs font-medium ${tones[tone]} ${className ?? ""}`}
+>
+  <span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>
+  {label}
+</Badge>
