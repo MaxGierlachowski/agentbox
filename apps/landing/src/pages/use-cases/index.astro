@@ -1,0 +1,20 @@
+---
+import UcAgency from "@/components/usecases/UcAgency.astro"
+import UcCta from "@/components/usecases/UcCta.astro"
+import UcHero from "@/components/usecases/UcHero.astro"
+import UcRoles from "@/components/usecases/UcRoles.astro"
+import UcRoutines from "@/components/usecases/UcRoutines.astro"
+import Layout from "@/layouts/Layout.astro"
+---
+
+<Layout
+  title="Use cases · Agentbox"
+  description="What agencies, founders, developers, marketing, support and DevOps teams hand off to their own AI box: routines set up in one sentence, run on schedule."
+  active="usecases"
+>
+  <UcHero />
+  <UcAgency />
+  <UcRoutines />
+  <UcRoles />
+  <UcCta />
+</Layout>

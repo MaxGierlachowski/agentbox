@@ -1,0 +1,62 @@
+---
+import Layout from "@/layouts/Layout.astro"
+import { GITHUB_URL } from "@/lib/site"
+
+const issues = `${GITHUB_URL}/issues`
+---
+
+<Layout
+  title="Legal · Agentbox"
+  description="Imprint, privacy and terms for the Agentbox website. No cookies, no trackers, no analytics and nothing loaded from third parties. Hosted on Cloudflare."
+>
+  <article class="wrap max-w-[760px] py-16 md:py-24">
+    <p class="kicker">Legal</p>
+    <h1 class="h2-lg mt-3">Legal</h1>
+    <p class="sub mt-4">Imprint, privacy and terms for this website. Short and plain.</p>
+
+    <nav aria-label="On this page" class="mt-8">
+      <ul class="flex flex-wrap gap-2 text-sm">
+        <li><a class="chip" href="#imprint">Imprint</a></li>
+        <li><a class="chip" href="#privacy">Privacy</a></li>
+        <li><a class="chip" href="#terms">Terms</a></li>
+      </ul>
+    </nav>
+
+    <section id="imprint" class="block">
+      <h2>Imprint</h2>
+      <p>Agentbox is an open source project, published under the MIT licence on <a href={GITHUB_URL}>GitHub</a>.</p>
+      <p>The full imprint with the legal entity and postal address will be published here before the paid Cloud plan launches. Until then, please reach us through <a href={issues}>GitHub issues</a>.</p>
+    </section>
+
+    <section id="privacy" class="block">
+      <h2>Privacy</h2>
+      <ul>
+        <li>This website sets no cookies.</li>
+        <li>It uses no trackers and no analytics.</li>
+        <li>It loads nothing from third parties: fonts, images and scripts are served from this site.</li>
+        <li>The site is hosted by Cloudflare. To deliver pages and protect against abuse, Cloudflare processes technical request data such as your IP address. We do not use this data to identify or profile you.</li>
+      </ul>
+      <p>The self hosted box runs on your own server and sends nothing to us. Privacy terms for the Cloud plan will be published before it launches.</p>
+    </section>
+
+    <section id="terms" class="block">
+      <h2>Terms</h2>
+      <p>The Agentbox software is provided under the MIT licence, as is, without warranty of any kind. The licence text is in the <a href={`${GITHUB_URL}/blob/main/LICENSE`}>repository</a>.</p>
+      <p>Full terms of service for the paid Cloud plan will be published here before the paid launch. Questions in the meantime: <a href={issues}>GitHub issues</a>.</p>
+    </section>
+  </article>
+</Layout>
+
+<style>
+  .chip {
+    display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 999px;
+    border: 1px solid var(--color-border-strong); color: var(--color-muted);
+  }
+  .chip:hover { color: var(--color-fg); }
+  .block { margin-top: 48px; scroll-margin-top: 96px; }
+  .block h2 { font-size: 24px; font-weight: 650; letter-spacing: -0.02em; }
+  .block p, .block li { margin-top: 12px; color: var(--color-muted); line-height: 1.65; }
+  .block ul { margin-top: 4px; padding-left: 20px; list-style: disc; }
+  .block li { margin-top: 8px; }
+  .block a { color: var(--color-fg); text-decoration: underline; text-underline-offset: 2px; }
+</style>

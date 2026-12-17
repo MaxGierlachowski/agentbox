@@ -1,0 +1,118 @@
+---
+// Doop component PriceCard. Slots: "cta" (a button) and "features" (FeatureCheck items, rendered in a list).
+interface Props {
+  name?: string
+  tag?: string
+  price?: string
+  per?: string
+  desc?: string
+  featured?: boolean
+  headingLevel?: 2 | 3
+  class?: string
+}
+
+const {
+  name = "Cloud",
+  tag = "7 days free",
+  price = "€29",
+  per = "per box / month",
+  desc = "",
+  featured = false,
+  headingLevel = 3,
+  class: className,
+} = Astro.props
+const Heading = `h${headingLevel}` as "h2" | "h3"
+---
+
+<article class:list={["pr", className]} data-featured={featured ? "on" : "off"}>
+  <div class="pr-h">
+    <Heading class="pr-n">{name}</Heading>
+    {tag && <span class="pr-tag">{tag}</span>}
+  </div>
+  <p class="pr-p">
+    <b>{price}</b>
+    {per && <span>{per}</span>}
+  </p>
+  <p class="pr-d">{desc}</p>
+  <div class="pr-cta"><slot name="cta" /></div>
+  <ul class="pr-f" role="list"><slot name="features" /></ul>
+</article>
+
+<style>
+  .pr {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 28px;
+    border-radius: var(--radius-stage);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    color: var(--color-fg);
+    height: 100%;
+  }
+  .pr[data-featured="on"] {
+    border-color: var(--color-accent);
+    box-shadow:
+      0 0 0 4px var(--color-accent-soft),
+      0 40px 90px -40px var(--color-accent-glow);
+  }
+  .pr-h {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .pr-n {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+  .pr-tag {
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 3px 9px;
+    border-radius: 999px;
+    color: var(--color-accent-ink);
+    background: var(--color-accent-soft);
+    white-space: nowrap;
+  }
+  .pr[data-featured="off"] .pr-tag {
+    color: var(--color-muted);
+    background: var(--color-surface-2);
+  }
+  .pr-p {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    line-height: 1.5;
+  }
+  .pr-p b {
+    font-size: 44px;
+    font-weight: 680;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+  }
+  .pr-p span {
+    font-size: 14px;
+    color: var(--color-muted);
+  }
+  .pr-d {
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 1.55;
+    color: var(--color-muted);
+    min-height: 45px;
+  }
+  .pr-cta > :global(*) {
+    width: 100%;
+  }
+  .pr-f {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0;
+    padding: 18px 0 0;
+    border-top: 1px solid var(--color-border);
+  }
+</style>

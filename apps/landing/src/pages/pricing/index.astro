@@ -1,0 +1,20 @@
+---
+import BillingFaq from "@/components/pricing/BillingFaq.astro"
+import CostMath from "@/components/pricing/CostMath.astro"
+import CtaBand from "@/components/pricing/CtaBand.astro"
+import PricingHero from "@/components/pricing/PricingHero.astro"
+import TrialTimeline from "@/components/pricing/TrialTimeline.astro"
+import Layout from "@/layouts/Layout.astro"
+---
+
+<Layout
+  title="Pricing · Agentbox: €29 per box, 7 days free"
+  description="Agentbox costs €29 per box and month with a 7 day free trial, or €0 self hosted. Bring your own Claude plan or API key: no token markup, no usage bill."
+  active="pricing"
+>
+  <PricingHero />
+  <TrialTimeline />
+  <CostMath />
+  <BillingFaq />
+  <CtaBand title="Try it for a week, on us." sub="Running in two minutes. Cancel in two clicks." />
+</Layout>

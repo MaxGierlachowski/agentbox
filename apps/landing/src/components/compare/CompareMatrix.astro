@@ -1,0 +1,103 @@
+---
+// The comparison table (Doop qm8bcaLato, first section).
+import CompareTable from "@/components/sales/CompareTable.astro"
+import type { CompareGroup } from "@/components/sales/CompareTableView"
+
+const groups: CompareGroup[] = [
+  {
+    label: "Doing the work",
+    rows: [
+      {
+        feature: "Acts in your tools",
+        hint: "Code, browser, mail, tickets",
+        chat: "part",
+        chatnote: "Some agent modes, limited",
+        diynote: "What you wire up",
+        boxnote: "Coding agents, browser, MCP",
+      },
+      {
+        feature: "Several agents in parallel",
+        hint: "One per ticket, own worktree",
+        chatnote: "One conversation",
+        diynote: "Hard to orchestrate",
+        boxnote: "Hermes delegates and waits",
+      },
+      {
+        feature: "Uses a logged in browser",
+        hint: "Dashboards, portals, forms",
+        chat: "part",
+        chatnote: "Sandboxed, no logins",
+        diynote: "Sessions break often",
+        boxnote: "One persistent Chrome",
+      },
+    ],
+  },
+  {
+    label: "Working without you",
+    rows: [
+      {
+        feature: "Routines on a schedule",
+        hint: "Daily digests, weekly reports",
+        chatnote: "Only while you chat",
+        diynote: "Cron plus glue code",
+        boxnote: "One sentence, done",
+      },
+      {
+        feature: "Results come back to you",
+        hint: "Agent finishes, you hear about it",
+        chatnote: "You check back",
+        diy: "no",
+        diynote: "You poll logs",
+        boxnote: "Push to your phone",
+      },
+      {
+        feature: "Approvals for risky steps",
+        hint: "Before deploys, deletes, sends",
+        chat: "part",
+        chatnote: "Not needed, no hands",
+        diy: "no",
+        diynote: "Rarely built",
+        boxnote: "Allow or deny, one tap",
+      },
+    ],
+  },
+  {
+    label: "Owning it",
+    rows: [
+      {
+        feature: "Your keys and data on your server",
+        hint: "Sessions, files, secrets",
+        chatnote: "Lives with the vendor",
+        diy: "yes",
+        diynote: "If you secure it",
+        boxnote: "Encrypted, write only",
+      },
+      {
+        feature: "No maintenance",
+        hint: "Updates, security, uptime",
+        chat: "yes",
+        chatnote: "Vendor handles it",
+        diy: "no",
+        diynote: "All on you",
+        boxnote: "We run it, pinned versions",
+      },
+      {
+        feature: "Time to first result",
+        hint: "From zero to useful",
+        chat: "yes",
+        chatnote: "Seconds",
+        diy: "no",
+        diynote: "Days to weeks",
+        boxnote: "About 6 minutes",
+      },
+    ],
+  },
+]
+---
+
+<section class="pt-6 pb-16 md:pb-24" aria-label="Feature comparison">
+  <div class="wrap">
+    <CompareTable id="table" caption="Chat app, DIY agent server and Agentbox compared feature by feature" groups={groups} />
+    <p class="mt-3.5 text-[12.5px] text-dim">Based on the public consumer apps as of December 2026. Chat apps keep adding agent features, we update this page when they do.</p>
+  </div>
+</section>

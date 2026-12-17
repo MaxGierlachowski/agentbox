@@ -1,0 +1,44 @@
+---
+// The agent's face: a glowing indigo orb (Doop component HermesOrb). Decorative.
+interface Props {
+  size?: "sm" | "lg"
+  class?: string
+}
+
+const { size = "sm", class: className } = Astro.props
+---
+
+<span class:list={["orb", className]} data-size={size} aria-hidden="true"><span class="orb-core"></span></span>
+
+<style>
+  .orb {
+    position: relative;
+    display: inline-flex;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: conic-gradient(from 210deg, #7c7aff, #c4c3ff, #4f39f6, #7c7aff);
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.12) inset,
+      0 0 18px -2px var(--color-accent-glow);
+  }
+  .orb-core {
+    position: absolute;
+    inset: 22%;
+    border-radius: 50%;
+    background: radial-gradient(
+      circle at 35% 30%,
+      #fff 0,
+      rgba(255, 255, 255, 0.6) 25%,
+      rgba(255, 255, 255, 0) 70%
+    );
+  }
+  .orb[data-size="lg"] {
+    width: 72px;
+    height: 72px;
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.14) inset,
+      0 0 50px 4px var(--color-accent-glow);
+  }
+</style>

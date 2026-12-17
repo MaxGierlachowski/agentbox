@@ -1,0 +1,19 @@
+---
+import ShimmerButton from "@/components/sales/ShimmerButton.astro"
+import Layout from "@/layouts/Layout.astro"
+---
+
+<Layout
+  title="Page not found · Agentbox"
+  description="This page does not exist or has moved. Head back to the Agentbox home page or compare the plans on the pricing page to find what you were looking for."
+>
+  <section class="wrap flex min-h-[60vh] flex-col items-center justify-center gap-5 py-24 text-center">
+    <p class="font-mono text-sm text-brand-ink">404</p>
+    <h1 class="text-[clamp(36px,6vw,56px)] leading-[1.05] font-[680] tracking-[-0.04em] text-balance">This page took the day off.</h1>
+    <p class="sub max-w-[520px]">The link may be old or mistyped. Everything else is still where it should be.</p>
+    <div class="mt-2 flex flex-wrap justify-center gap-3">
+      <ShimmerButton href="/">Back to home</ShimmerButton>
+      <ShimmerButton href="/pricing/" tone="ghost" arrow={false}>See pricing</ShimmerButton>
+    </div>
+  </section>
+</Layout>

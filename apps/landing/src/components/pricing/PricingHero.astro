@@ -1,0 +1,129 @@
+---
+// Pricing hero and plan cards (Doop BFYPK0gk0M, header).
+import FeatureCheck from "@/components/sales/FeatureCheck.astro"
+import PriceCard from "@/components/sales/PriceCard.astro"
+import ShimmerButton from "@/components/sales/ShimmerButton.astro"
+import { GITHUB_URL, SIGNUP_URL } from "@/lib/site"
+---
+
+<section class="hero relative overflow-hidden" aria-labelledby="pricing-title">
+  <div class="dots" aria-hidden="true"></div>
+  <div class="glow" aria-hidden="true"></div>
+  <div class="wrap relative flex flex-col items-center gap-[18px] pt-14 text-center md:pt-[72px]">
+    <p class="kicker">Pricing</p>
+    <h1 id="pricing-title" class="title">Pay for the box.<br class="hidden sm:inline" /> Keep the AI you already have.</h1>
+    <p class="sub max-w-[640px]">One flat price per box. Your Claude plan or API key powers it, so there is no markup on tokens and no surprise usage bill from us.</p>
+    <p class="toggle mt-2.5">
+      <span class="on">Monthly</span>
+      <span>Yearly · coming soon</span>
+    </p>
+  </div>
+  <div class="wrap relative mt-12 grid gap-4 pb-10 md:grid-cols-2 lg:grid-cols-3">
+    <PriceCard
+      name="Self host"
+      tag="Free forever"
+      price="€0"
+      per="on your own VM"
+      desc="The full box, MIT licensed. One command on a fresh Ubuntu 24.04 server."
+      headingLevel={2}
+    >
+      <ShimmerButton slot="cta" href="/self-host/" tone="ghost" arrow={false}>Install guide</ShimmerButton>
+      <Fragment slot="features">
+        <FeatureCheck label="Hermes, Claude Code, Paseo, shared Chrome" />
+        <FeatureCheck label="Phone and desktop apps" />
+        <FeatureCheck label="Community support on GitHub" />
+        <FeatureCheck label="You run the server, updates and backups" tone="no" />
+      </Fragment>
+    </PriceCard>
+    <PriceCard
+      name="Cloud"
+      tag="7 days free"
+      price="€29"
+      per="per box / month"
+      desc="We run the server. Two minutes from sign up to a running box, nothing charged for 7 days."
+      featured
+      headingLevel={2}
+    >
+      <ShimmerButton slot="cta" href={SIGNUP_URL}>Start free trial</ShimmerButton>
+      <Fragment slot="features">
+        <FeatureCheck label="Everything in Self host" />
+        <FeatureCheck label="4 vCPU, 8 GB RAM, 80 GB SSD in the EU" />
+        <FeatureCheck label="Pre claimed, ready in your browser" />
+        <FeatureCheck label="Updates, health checks, backups" />
+        <FeatureCheck label="Up to 3 boxes per account" />
+        <FeatureCheck label="Email support" />
+      </Fragment>
+    </PriceCard>
+    <PriceCard
+      name="Teams"
+      tag="Coming soon"
+      price="Talk to us"
+      per=""
+      desc="For organizations that want shared agent profiles and one invoice."
+      headingLevel={2}
+      class="md:col-span-2 lg:col-span-1"
+    >
+      <ShimmerButton slot="cta" href={`${GITHUB_URL}/issues`} tone="ghost" arrow={false}>Join the waitlist</ShimmerButton>
+      <Fragment slot="features">
+        <FeatureCheck label="Everything in Cloud" />
+        <FeatureCheck label="Profiles and skills shared across the team" />
+        <FeatureCheck label="Roles, central billing, EU VAT" />
+        <FeatureCheck label="Onboarding call" />
+      </Fragment>
+    </PriceCard>
+  </div>
+</section>
+
+<style>
+  .hero {
+    margin-top: -72px;
+    padding-top: 72px;
+  }
+  .dots {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: radial-gradient(var(--color-grid) 1px, transparent 1px);
+    background-size: 22px 22px;
+    -webkit-mask-image: radial-gradient(ellipse 60% 80% at 50% 0%, #000 20%, transparent 70%);
+    mask-image: radial-gradient(ellipse 60% 80% at 50% 0%, #000 20%, transparent 70%);
+  }
+  .glow {
+    position: absolute;
+    left: 50%;
+    top: -300px;
+    width: min(700px, 120vw);
+    height: 560px;
+    translate: -50% 0;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, var(--color-accent-glow), transparent);
+    pointer-events: none;
+  }
+  .title {
+    max-width: 860px;
+    font-size: clamp(38px, 7vw, 64px);
+    line-height: 1.04;
+    font-weight: 680;
+    letter-spacing: var(--tracking-display);
+    text-wrap: balance;
+  }
+  .toggle {
+    display: inline-flex;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+  .toggle span {
+    padding: 7px 16px;
+    border-radius: 999px;
+    color: var(--color-muted);
+  }
+  .toggle .on {
+    background: var(--color-fg);
+    color: var(--color-bg);
+    font-weight: 500;
+  }
+</style>

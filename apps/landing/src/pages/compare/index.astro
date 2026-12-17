@@ -1,0 +1,20 @@
+---
+import CompareHero from "@/components/compare/CompareHero.astro"
+import CompareMatrix from "@/components/compare/CompareMatrix.astro"
+import DiyEffort from "@/components/compare/DiyEffort.astro"
+import FairIsFair from "@/components/compare/FairIsFair.astro"
+import CtaBand from "@/components/pricing/CtaBand.astro"
+import Layout from "@/layouts/Layout.astro"
+---
+
+<Layout
+  title="Agentbox vs ChatGPT, Claude and a DIY agent server"
+  description="An honest comparison: chat apps answer, Agentbox gets it done. See how it stacks up against ChatGPT, Claude and the 25 hour DIY agent server setup today."
+  active="compare"
+>
+  <CompareHero />
+  <CompareMatrix />
+  <DiyEffort />
+  <FairIsFair />
+  <CtaBand title="Keep Claude. Give it hands." sub="Seven days free, your box is ready in two minutes." />
+</Layout>

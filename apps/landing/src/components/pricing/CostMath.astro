@@ -1,0 +1,104 @@
+---
+// "The honest math": DIY server vs Agentbox Cloud, first month (Doop BFYPK0gk0M).
+import SectionHead from "@/components/sales/SectionHead.astro"
+
+const cards = [
+  {
+    title: "DIY agent server, first month",
+    lines: [
+      ["Comparable VM", "about €15"],
+      ["Setup: agents, MCP, browser, secrets, remote access", "about 25 h"],
+      ["Upkeep: updates, broken tokens, debugging", "about 3 h / month"],
+    ],
+    total: ["At €60 an hour", "about €1,700"],
+  },
+  {
+    title: "Agentbox Cloud, first month",
+    lines: [
+      ["Box, hosted and maintained", "€29"],
+      ["Setup with Hermes in a chat", "about 6 min"],
+      ["Upkeep", "0 h"],
+    ],
+    total: ["Including your time", "about €35"],
+    featured: true,
+  },
+]
+---
+
+<section class="py-16 md:py-24" aria-labelledby="math-title">
+  <div class="wrap">
+    <SectionHead
+      kicker="The honest math"
+      title="Cheaper than doing it yourself."
+      sub="A self built agent server looks free. It is not, once you count your time."
+      id="math-title"
+    />
+    <div class="mt-12 grid gap-4 md:grid-cols-2">
+      {cards.map((c) => (
+        <div class="cc" data-featured={c.featured ? "" : undefined}>
+          <h3 class="mb-4 text-[17px] font-[620]">{c.title}</h3>
+          <dl>
+            {c.lines.map(([k, v]) => (
+              <div class="cl">
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+            <div class="tot">
+              <dt>{c.total[0]}</dt>
+              <dd>{c.total[1]}</dd>
+            </div>
+          </dl>
+        </div>
+      ))}
+    </div>
+    <p class="mt-4 text-center text-[12.5px] text-dim">Estimates for a typical setup. AI usage is billed by your provider in both cases.</p>
+  </div>
+</section>
+
+<style>
+  .cc {
+    padding: 28px;
+    border-radius: var(--radius-stage);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    line-height: 1.5;
+  }
+  .cc[data-featured] {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 4px var(--color-accent-soft);
+  }
+  .cl,
+  .tot {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .cl {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--color-border);
+    font-size: 14.5px;
+    color: var(--color-muted);
+  }
+  .cl dd {
+    color: var(--color-fg);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    text-align: right;
+  }
+  .tot {
+    padding-top: 16px;
+    font-size: 17px;
+    font-weight: 620;
+  }
+  .tot dd {
+    white-space: nowrap;
+  }
+  .cc[data-featured] .tot dd {
+    color: var(--color-emerald-ink);
+  }
+  dd {
+    margin: 0;
+  }
+</style>

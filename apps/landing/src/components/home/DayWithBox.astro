@@ -1,0 +1,135 @@
+---
+import LivePill from "@/components/sales/LivePill.astro"
+import SectionHead from "@/components/sales/SectionHead.astro"
+import ShimmerButton from "@/components/sales/ShimmerButton.astro"
+
+type Tag = { pill: "live" | "brand"; label: string } | { you: string }
+const day: { time: string; title: string; detail: string; tag: Tag }[] = [
+  {
+    time: "07:00",
+    title: "Inbox and calendar digest on your phone",
+    detail: "Hermes read 41 emails, drafted 6 replies, flagged 2 that need you.",
+    tag: { pill: "live", label: "automatic" },
+  },
+  {
+    time: "09:15",
+    title: "You assign three tickets from the train",
+    detail: "“Fix STU-41, 43 and 44, open PRs, send me previews.”",
+    tag: { you: "you, 20 sec" },
+  },
+  {
+    time: "09:16",
+    title: "Three coding agents start in parallel",
+    detail: "Each in its own worktree, with your repos, keys and conventions.",
+    tag: { pill: "brand", label: "3 running" },
+  },
+  {
+    time: "11:40",
+    title: "“May I run the database migration on staging?”",
+    detail: "One tap on Allow in the inbox. Risky steps always ask first.",
+    tag: { you: "you, 1 tap" },
+  },
+  {
+    time: "12:05",
+    title: "Three pull requests with preview links",
+    detail: "Tested in the shared Chrome, screenshots attached.",
+    tag: { pill: "live", label: "done" },
+  },
+  {
+    time: "18:00",
+    title: "Client status report sent",
+    detail: "A weekly routine you set up once, in one sentence.",
+    tag: { pill: "live", label: "automatic" },
+  },
+]
+---
+
+<section class="border-y border-border bg-ground-deep py-20 md:py-28" aria-labelledby="day-title">
+  <div class="wrap grid items-start gap-12 lg:grid-cols-[420px_1fr] lg:gap-16">
+    <div class="lg:sticky lg:top-24">
+      <SectionHead
+        id="day-title"
+        align="left"
+        kicker="A day with your box"
+        title="You decide. It does the rest."
+        sub="Hermes, your box's lead agent, plans the work, hands coding to Claude Code agents, uses the shared browser for the clicking and only comes back when it needs a yes from you."
+      />
+      <div class="mt-7">
+        <ShimmerButton href="/use-cases/" tone="ghost">See all use cases</ShimmerButton>
+      </div>
+    </div>
+    <ol class="rounded-stage border border-border bg-surface" role="list">
+      {day.map((d) => (
+        <li class="day">
+          <time datetime={d.time}>{d.time}</time>
+          <p>
+            {d.title}
+            <small>{d.detail}</small>
+          </p>
+          <span class="tag">
+            {"you" in d.tag ? (
+              <span class="you">{d.tag.you}</span>
+            ) : (
+              <LivePill tone={d.tag.pill} label={d.tag.label} />
+            )}
+          </span>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>
+
+<style>
+  .day {
+    display: grid;
+    grid-template-columns: 56px 1fr;
+    gap: 8px 16px;
+    align-items: center;
+    padding: 18px 18px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .day:last-child {
+    border-bottom: 0;
+  }
+  .day time {
+    align-self: start;
+    font: 500 14px/1.6 var(--font-mono);
+    color: var(--color-muted);
+  }
+  .day p {
+    font-size: 15.5px;
+    line-height: 1.5;
+  }
+  .day p small {
+    display: block;
+    margin-top: 2px;
+    font-size: 13.5px;
+    color: var(--color-muted);
+  }
+  .tag {
+    grid-column: 2;
+  }
+  .you {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border-strong);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--color-muted);
+    white-space: nowrap;
+  }
+  @media (min-width: 640px) {
+    .day {
+      grid-template-columns: 90px 1fr auto;
+      gap: 20px;
+      padding: 18px 22px;
+    }
+    .day time {
+      align-self: center;
+    }
+    .tag {
+      grid-column: auto;
+    }
+  }
+</style>

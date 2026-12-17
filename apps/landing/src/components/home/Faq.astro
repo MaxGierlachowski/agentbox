@@ -1,0 +1,30 @@
+---
+import FaqItem from "@/components/sales/FaqItem.astro"
+---
+
+<section class="pt-6 pb-20 md:pb-28" aria-labelledby="faq-title">
+  <div class="wrap grid gap-10 lg:grid-cols-[360px_1fr] lg:gap-16">
+    <div>
+      <p class="kicker">FAQ</p>
+      <h2 id="faq-title" class="mt-3 text-[clamp(32px,5vw,40px)] leading-[1.06] font-[680] tracking-[-0.035em]">Questions, answered.</h2>
+      <p class="mt-4 text-base leading-[1.55] text-dim">Anything else? Ask Hermes on your trial box, or write to us.</p>
+    </div>
+    <div class="flex flex-col">
+      <FaqItem question="Do I need to be technical?" open>
+        <p>No. You sign up, sign in with Claude and tell Hermes what you do in plain words. Hermes sets up the rest and asks when it needs a login. Developers get full access to everything underneath.</p>
+      </FaqItem>
+      <FaqItem question="Is the AI included in the price?">
+        <p>No, and that is on purpose. You use your own Claude subscription or API key, so your usage and data stay between you and the AI provider.</p>
+      </FaqItem>
+      <FaqItem question="Can you see what my agents do?">
+        <p>No. We only know that your box is healthy and which version it runs.</p>
+      </FaqItem>
+      <FaqItem question="What happens after the 7 days?">
+        <p>We remind you two days before. If you keep it, billing starts. If you cancel, the box stops and is deleted after 30 days.</p>
+      </FaqItem>
+      <FaqItem question="Can I move from Cloud to my own server later?">
+        <p>Yes. It is the same open source box, so you can export and self host whenever you like.</p>
+      </FaqItem>
+    </div>
+  </div>
+</section>
