@@ -120,6 +120,8 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
 - `bun run verify`: one command for agents and CI (`docs/agent-verify.md`).
 - Cloud: plan (`docs/plan/cloud.md`), ADRs 0014 to 0016, `infra/` (OpenTofu: AWS control plane, Hetzner
   box firewall; `infra/check.sh` runs without any account).
+- Box side cloud hooks (ADR 0016): `cloud.toml`, `agentbox up --claim-token`, cloud mode, box callback.
+  See [docs/cloud-box.md](cloud-box.md). Edge identity is still open.
 - Still open from the audit: #9 (agents share the uid with the secrets, an agent can take over the
   owner), #5 (no release signatures). Both block a paid launch.
 - Companion follow-ups: agentbox-ui's server pins `@getpaseo/client` 0.15.0 (daemon mode only; the box

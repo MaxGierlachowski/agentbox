@@ -3,10 +3,13 @@ import { mkdir } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { openDb } from "@workspace/infra/db"
 import { SecretStore } from "@workspace/infra/secrets"
+import pkg from "../../package.json" with { type: "json" }
 import { AiService } from "../ai/service"
 import { Auth, randomToken } from "../auth/auth"
 import { BrowserService } from "../browser/service"
 import { CATALOG, CatalogService } from "../catalog/service"
+import { CloudCallback } from "../cloud/callback"
+import { cloudMode } from "../cloud/config"
 import { type Config, paths } from "../config"
 import { DeviceService } from "../devices/service"
 import { FlowRegistry } from "../flows/flows"
@@ -198,7 +201,27 @@ export async function startServer(config: Config, webRoot: string | null) {
   })
   log.info({ url: server.url.href }, "agentbox API ready")
 
+  // Hosted boxes report their state to the control plane (ADR 0016).
+  const cloud = config.cloud
+  const callback =
+    cloudMode(cloud) && cloud.callback
+      ? new CloudCallback({
+          boxId: cloud.boxId,
+          version: pkg.version,
+          url: cloud.callback.url,
+          token: cloud.callback.token,
+          report: async () => ({
+            healthy: (await services.system.services()).every((s) => s.healthy),
+            onboarding_complete: onboarding.get().finishedAt !== null,
+            ai_connected: kv.get<boolean>("ai.hermesReady") === true,
+            endpoint_id: (await devices.endpointId()) ?? "",
+          }),
+        })
+      : null
+  callback?.start()
+
   const stop = async () => {
+    callback?.stop()
     flows.stop()
     devices.stop()
     server.stop()

@@ -1,0 +1,79 @@
+import { customers, sessions, users } from "@workspace/cloud-db"
+import { and, eq, gt } from "drizzle-orm"
+import type { Context } from "hono"
+import { deleteCookie, getCookie, setCookie } from "hono/cookie"
+import type { Ctx } from "../ctx"
+import { newId, randomToken, sha256Hex } from "../lib/crypto"
+
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60_000
+/** Sliding expiry is refreshed at most once per hour to keep D1 writes low. */
+const REFRESH_AFTER_MS = 60 * 60_000
+
+export type UserRow = typeof users.$inferSelect
+export type CustomerRow = typeof customers.$inferSelect
+
+export interface SessionInfo {
+  id: string
+  user: UserRow
+  customer: CustomerRow
+}
+
+export async function createSession(ctx: Ctx, userId: string, userAgent: string) {
+  const token = randomToken()
+  const now = ctx.now()
+  await ctx.db.insert(sessions).values({
+    id: newId("ses"),
+    tokenHash: await sha256Hex(token),
+    userId,
+    userAgent: userAgent.slice(0, 300),
+    createdAt: now,
+    lastSeenAt: now,
+    expiresAt: now + SESSION_TTL_MS,
+  })
+  return token
+}
+
+/** Resolves a session token; refreshes the sliding expiry. Null for unknown or expired tokens. */
+export async function readSession(
+  ctx: Ctx,
+  token: string | undefined,
+): Promise<SessionInfo | null> {
+  if (!token || token.length > 100) return null
+  const now = ctx.now()
+  const [row] = await ctx.db
+    .select({ session: sessions, user: users, customer: customers })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .innerJoin(customers, eq(customers.userId, users.id))
+    .where(and(eq(sessions.tokenHash, await sha256Hex(token)), gt(sessions.expiresAt, now)))
+    .limit(1)
+  if (!row || row.user.deletedAt) return null
+  if (now - row.session.lastSeenAt > REFRESH_AFTER_MS) {
+    await ctx.db
+      .update(sessions)
+      .set({ lastSeenAt: now, expiresAt: now + SESSION_TTL_MS })
+      .where(eq(sessions.id, row.session.id))
+  }
+  return { id: row.session.id, user: row.user, customer: row.customer }
+}
+
+export function setSessionCookie(c: Context, ctx: Ctx, token: string) {
+  setCookie(c, ctx.cfg.sessionCookie, token, {
+    httpOnly: true,
+    secure: ctx.cfg.secureCookies,
+    sameSite: "Lax",
+    path: "/",
+    maxAge: SESSION_TTL_MS / 1000,
+  })
+}
+
+export const sessionToken = (c: Context, ctx: Ctx) => getCookie(c, ctx.cfg.sessionCookie)
+
+export function clearSessionCookie(c: Context, ctx: Ctx) {
+  deleteCookie(c, ctx.cfg.sessionCookie, { path: "/", secure: ctx.cfg.secureCookies })
+}
+
+export async function destroySession(ctx: Ctx, token: string | undefined) {
+  if (!token) return
+  await ctx.db.delete(sessions).where(eq(sessions.tokenHash, await sha256Hex(token)))
+}

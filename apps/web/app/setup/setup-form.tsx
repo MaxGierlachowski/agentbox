@@ -4,20 +4,24 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
 import { Checkbox } from "@workspace/ui/components/checkbox"
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import { Spinner } from "@workspace/ui/components/spinner"
-import { CircleAlertIcon } from "lucide-react"
+import { BeamCard } from "@workspace/ui/composites/onboarding/beam-card"
+import { HermesOrb } from "@workspace/ui/composites/onboarding/hermes-orb"
+import { ShimmerButton } from "@workspace/ui/composites/onboarding/shimmer-button"
+import { SignalPill } from "@workspace/ui/composites/onboarding/signal-pill"
+import { cn } from "@workspace/ui/lib/utils"
+import { ArrowRightIcon, CircleAlertIcon } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { type FormEvent, useEffect, useState } from "react"
-import { AuthShell } from "@/components/auth-shell"
+import { type FormEvent, type ReactNode, useEffect, useState } from "react"
 import { CertExplainer } from "@/components/cert-explainer"
 import { FullPageSpinner } from "@/components/gate"
 import { PasswordInput, PasswordMeter } from "@/components/password-field"
 import { ApiError, api, setupStatusQuery } from "@/lib/api"
 import { passwordStrength } from "@/lib/password"
 import { useMounted } from "@/lib/use-mounted"
+import { Stage } from "../onboarding/stage"
 
 export function SetupForm() {
   const mounted = useMounted()
@@ -25,19 +29,27 @@ export function SetupForm() {
   if (!mounted || status.isPending) return <FullPageSpinner />
   if (status.data?.claimed) {
     return (
-      <AuthShell
-        title="This box already has an owner"
-        description="Setup runs only once. Sign in with the owner's password instead."
-      >
-        <div className="flex flex-wrap gap-2">
-          <Button asChild>
-            <Link href="/login/">Sign in</Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link href="/reset/">Forgot the password?</Link>
-          </Button>
-        </div>
-      </AuthShell>
+      <ClaimStage>
+        <BeamCard beam={false} className="space-y-5 p-6 sm:p-8">
+          <div className="space-y-2 text-center">
+            <HermesOrb size={32} className="mx-auto" />
+            <h1 className="font-semibold text-2xl text-ob-ink tracking-tight">
+              This box already has an owner
+            </h1>
+            <p className="text-ob-ink-muted text-sm">
+              Setup runs only once. Sign in with the owner's password instead.
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-2">
+            <ShimmerButton asChild>
+              <Link href="/login/">Sign in</Link>
+            </ShimmerButton>
+            <Button asChild variant="outline" className="h-10 rounded-full px-4">
+              <Link href="/reset/">Forgot the password?</Link>
+            </Button>
+          </div>
+        </BeamCard>
+      </ClaimStage>
     )
   }
   return <ClaimForm />
@@ -113,22 +125,33 @@ function ClaimForm() {
     }
   }
 
+  const words = otp
+    .trim()
+    .split(/[\s-]+/)
+    .filter(Boolean).length
+
   return (
-    <AuthShell
-      title="Claim this box"
-      description="You are the first one here. Create the owner account; nobody else can claim the box after you."
-      aside={<CertExplainer />}
-    >
-      <form onSubmit={onSubmit} noValidate>
-        <FieldGroup>
+    <ClaimStage>
+      <BeamCard className="p-6 sm:p-8">
+        <form onSubmit={onSubmit} noValidate className="space-y-5">
+          <div className="space-y-2 text-center">
+            <HermesOrb size={30} className="mx-auto" />
+            <h1 className="font-[680] text-[28px] text-ob-ink tracking-tight">Claim this box</h1>
+            <p className="text-balance text-ob-ink-muted text-sm leading-relaxed">
+              Whoever enters the code first becomes the only owner.
+              {prefilled ? " We filled it in from the link the installer printed." : ""}
+            </p>
+          </div>
           {error ? (
             <Alert variant="destructive">
               <CircleAlertIcon />
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           ) : null}
-          <Field>
-            <FieldLabel htmlFor="otp">One-time code</FieldLabel>
+          <div className="space-y-2">
+            <label htmlFor="otp" className={LABEL}>
+              One-time code
+            </label>
             <Input
               id="otp"
               name="otp"
@@ -137,19 +160,25 @@ function ClaimForm() {
               autoComplete="one-time-code"
               autoCapitalize="none"
               spellCheck={false}
-              className="font-mono"
               placeholder="river lamp oak mint fold acre"
               required
               aria-describedby="otp-help"
+              className={cn(
+                INPUT,
+                "h-14 text-center font-mono text-[17px] tracking-wide",
+                words === 6 && "border-ob-live/50",
+              )}
             />
-            <FieldDescription id="otp-help">
+            <p id="otp-help" className="text-center text-ob-ink-muted text-xs">
               {prefilled
-                ? "Filled in from the link in your console."
+                ? "Six words from the link in your console."
                 : "Six words printed by sudo agentbox up. Lost it? Run sudo agentbox otp."}
-            </FieldDescription>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="name">Your name</FieldLabel>
+            </p>
+          </div>
+          <div className="space-y-2">
+            <label htmlFor="name" className={LABEL}>
+              Your name
+            </label>
             <Input
               id="name"
               name="name"
@@ -158,10 +187,13 @@ function ClaimForm() {
               autoComplete="name"
               required
               autoFocus={prefilled}
+              className={INPUT}
             />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="email">Email</FieldLabel>
+          </div>
+          <div className="space-y-2">
+            <label htmlFor="email" className={LABEL}>
+              Email
+            </label>
             <Input
               id="email"
               name="email"
@@ -171,41 +203,72 @@ function ClaimForm() {
               autoComplete="email"
               required
               aria-describedby="email-help"
+              className={INPUT}
             />
-            <FieldDescription id="email-help">
+            <p id="email-help" className="text-ob-ink-muted text-xs">
               Your login name and a recovery hint. agentbox never sends mail.
-            </FieldDescription>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="password">Password</FieldLabel>
+            </p>
+          </div>
+          <div className="space-y-2">
+            <label htmlFor="password" className={LABEL}>
+              Password
+            </label>
             <PasswordInput
               id="password"
               name="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="new-password"
+              placeholder="At least 12 characters"
               required
               minLength={12}
               aria-describedby="password-meter"
+              className={INPUT}
             />
             <PasswordMeter id="password-meter" password={password} userInputs={[name, email]} />
-          </Field>
-          <Field orientation="horizontal">
+          </div>
+          <div className="flex items-center gap-2.5">
             <Checkbox
               id="remember"
               checked={remember}
               onCheckedChange={(v) => setRemember(v === true)}
             />
-            <FieldLabel htmlFor="remember" className="font-normal">
+            <label htmlFor="remember" className="text-ob-ink-muted text-sm">
               Keep me signed in on this device for 30 days
-            </FieldLabel>
-          </Field>
-          <Button type="submit" size="lg" disabled={!canSubmit || pending} className="w-full">
+            </label>
+          </div>
+          <ShimmerButton
+            type="submit"
+            size="lg"
+            disabled={!canSubmit || pending}
+            className="w-full"
+          >
             {pending ? <Spinner /> : null}
-            Claim this box
-          </Button>
-        </FieldGroup>
-      </form>
-    </AuthShell>
+            Claim and meet Hermes
+            {!pending ? <ArrowRightIcon /> : null}
+          </ShimmerButton>
+        </form>
+      </BeamCard>
+    </ClaimStage>
+  )
+}
+
+const LABEL = "block font-medium text-ob-ink text-sm"
+const INPUT =
+  "h-11 rounded-xl border-ob-hairline-strong bg-ob-surface-sunken px-3.5 text-[15px] text-ob-ink placeholder:text-ob-ink-muted dark:bg-ob-surface-sunken"
+
+/** Onboarding 0: the claim card on the dark stage, the certificate note under it. */
+function ClaimStage({ children }: { children: ReactNode }) {
+  return (
+    <Stage
+      crumb="Setup"
+      actions={<SignalPill tone="live">Box online</SignalPill>}
+      className="items-center justify-center px-4 py-10 sm:py-16"
+    >
+      <main className="w-full max-w-[440px] space-y-4">
+        {children}
+        <CertExplainer />
+      </main>
+    </Stage>
   )
 }

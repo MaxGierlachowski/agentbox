@@ -1,0 +1,15 @@
+{
+  "id": "{{event_id}}",
+  "object": "event",
+  "api_version": "2025-11-17.clover",
+  "type": "invoice.payment_failed",
+  "data": {
+    "object": {
+      "id": "in_test_1",
+      "object": "invoice",
+      "customer": "{{customer}}",
+      "subscription": "{{subscription}}",
+      "status": "open"
+    }
+  }
+}

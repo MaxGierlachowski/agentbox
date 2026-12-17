@@ -1,0 +1,126 @@
+import { expect, test } from "@playwright/test"
+import { addVirtualAuthenticator, saveBox, shot, signUp, startTrial, uniqueName } from "./helpers"
+
+test.describe.configure({ mode: "serial" })
+
+test("signed out visitors land on /login", async ({ page }) => {
+  await page.goto("/")
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible()
+})
+
+test("signup with a passkey, box, trial, build, panel, account", async ({ page }) => {
+  // Cloud 2: create account
+  await page.goto("/signup")
+  await shot(page, "cloud-2-signup.png")
+  await signUp(page)
+
+  // Cloud 3: configure; billing is not configured in dev, so checkout is disabled with a notice
+  await expect(page.getByRole("heading", { name: "Configure your box" })).toBeVisible()
+  await expect(page.getByText("Billing is not set up on this server yet")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Continue to secure checkout" })).toBeDisabled()
+  const reminder = new Date(Date.now() + 5 * 86_400_000).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  })
+  await expect(page.getByText(reminder)).toBeVisible()
+
+  // Invalid and reserved names
+  const name = page.getByLabel("Name", { exact: true })
+  await name.fill("-x")
+  await expect(page.getByText("Use 3 to 32 characters")).toBeVisible()
+  await expect(name).toHaveAttribute("aria-invalid", "true")
+  await name.fill("admin")
+  await expect(page.getByText("Taken", { exact: true })).toBeVisible()
+
+  await name.fill("studio")
+  await expect(page.getByText("Available", { exact: true })).toBeVisible()
+  await shot(page, "cloud-3-new.png")
+  const box = await saveBox(page, uniqueName("studio"))
+
+  // Inputs are restored from ?box= (returning from a cancelled checkout)
+  await page.reload()
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(box.name)
+  await expect(page.getByText("Your box is saved")).toBeVisible()
+
+  // The panel shows the box waiting for its trial
+  await page.goto("/boxes")
+  await expect(page.getByRole("heading", { name: box.name })).toBeVisible()
+  await expect(page.getByText("Trial not started")).toBeVisible()
+
+  // Stand in for Stripe: the subscription becomes trialing, the reconciler builds the box
+  startTrial(box.boxId)
+  await page.goto("/")
+  await expect(page).toHaveURL(/\/boxes\/provisioning\?id=/)
+  await expect(page.getByRole("heading", { name: /Building/ })).toBeVisible()
+  await expect(page.getByText("Creating your server")).toBeVisible()
+  await page.waitForTimeout(4_000)
+  await shot(page, "cloud-4-provisioning.png")
+
+  // Cloud 5: redirected to the panel once ready
+  await expect(page).toHaveURL(/\/boxes$/, { timeout: 120_000 })
+  const card = page.getByRole("article", { name: box.name })
+  await expect(card.getByText("Running")).toBeVisible()
+  await expect(page.getByText(/days? left/)).toBeVisible()
+  await expect(card.getByText("Box claimed in your name")).toBeVisible()
+  await shot(page, "cloud-5-boxes.png")
+
+  // "Finish setup": not openable yet, the API's message shows inline
+  await card.getByRole("button", { name: "Finish setup" }).click()
+  await expect(card.getByText("Opening boxes from the panel is not available yet")).toBeVisible()
+
+  // Stop, then delete with the typed name
+  await card.getByRole("button", { name: "Stop box" }).click()
+  await expect(card.getByText(/Stopping|Stopped/)).toBeVisible()
+  await card.getByRole("button", { name: "Delete box" }).click()
+  const dialog = page.getByRole("dialog")
+  const confirm = dialog.getByRole("button", { name: "Delete box" })
+  await expect(confirm).toBeDisabled()
+  await dialog.getByLabel("Type the box name to confirm").fill(box.name)
+  await confirm.click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText(`${box.name} is being deleted.`)).toBeVisible()
+  await expect(card).toBeHidden()
+  await expect(page.getByRole("heading", { name: "No box yet" })).toBeVisible()
+
+  // Billing and account
+  await page.getByRole("link", { name: "Billing", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Billing", level: 1 })).toBeVisible()
+  await expect(page.getByText("Trial ends")).toBeVisible()
+  await page.getByRole("link", { name: "Account", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Passkeys" })).toBeVisible()
+  await expect(page.getByText("This browser")).toBeVisible()
+  await page.getByLabel("Name").fill("Ada King")
+  await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByText("Name saved.")).toBeVisible()
+
+  // Sign out, then back in with the same passkey
+  await page.getByRole("button", { name: "Sign out", exact: true }).click()
+  await expect(page).toHaveURL(/\/login$/)
+  await page.getByRole("button", { name: "Sign in with a passkey" }).click()
+  // The only box was deleted, so the next step is a new box.
+  await expect(page).toHaveURL(/\/new$/)
+})
+
+test("magic link errors show on /login?error=link", async ({ page }) => {
+  await page.goto("/login?error=link")
+  await expect(page.getByRole("alert").filter({ hasText: /\w/ })).toContainText(
+    "This sign in link does not work any more",
+  )
+})
+
+test("a passkey prompt that fails shows a readable error", async ({ page }) => {
+  await page.goto("/login")
+  const { cdp, authenticatorId } = await addVirtualAuthenticator(page)
+  // No credential on this authenticator: the browser rejects the request.
+  await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false })
+  await page.getByRole("button", { name: "Sign in with a passkey" }).click()
+  await expect(page.getByRole("alert").filter({ hasText: /\w/ })).toBeVisible({ timeout: 70_000 })
+})
+
+test("unknown pages show the 404 page", async ({ page }) => {
+  const res = await page.goto("/does-not-exist")
+  expect(res?.status()).toBe(404)
+  await expect(page.getByRole("heading", { name: "This page does not exist" })).toBeVisible()
+})

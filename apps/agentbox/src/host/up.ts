@@ -7,6 +7,7 @@ import pc from "picocolors"
 import pkg from "../../package.json" with { type: "json" }
 import { CATALOG } from "../catalog/service"
 import { accessBlock, writeFirstRun } from "../cli/first-run"
+import { type CloudConfig, cloudMode, readCloudConfig } from "../cloud/config"
 import { loadConfig } from "../config"
 import { renderAccess } from "../devices/service"
 import { exec, execOk } from "../exec"
@@ -30,6 +31,7 @@ import {
 
 const STATE_FILE = "/var/lib/agentbox/up-state.json"
 const ETC = "/etc/agentbox"
+const CLOUD_TOML = `${ETC}/cloud.toml`
 const PASEO_HOME = `${SVC_HOME}/.paseo`
 const HERMES_HOME = `${SVC_HOME}/.hermes`
 const PASEO_MCP_PORT = 6790
@@ -50,6 +52,8 @@ interface Ctx {
   state: Record<string, string>
   changed: string[]
   verbose: boolean
+  /** Hosted box settings (ADR 0016); null on a self-hosted box. */
+  cloud: CloudConfig | null
 }
 
 function loadState(): Record<string, string> {
@@ -131,8 +135,21 @@ const binOk = async (argv: string[], match?: RegExp) => {
 
 // ---------------------------------------------------------------------------------------------
 
-export async function up(opts: { listen: "auto" | "lan" | "local"; skipInstall: boolean }) {
+export interface UpOptions {
+  listen: "auto" | "lan" | "local"
+  skipInstall: boolean
+  /** Hosted box: path of the control plane's claim token (never the token itself). */
+  claimToken: string | null
+  trustedDevice: string | null
+}
+
+export async function up(opts: UpOptions) {
   if (process.getuid?.() !== 0) throw new Error("Run as root: sudo agentbox up")
+  const cloud = readCloudConfig(CLOUD_TOML)
+  if (opts.claimToken && !cloudMode(cloud))
+    throw new Error(`--claim-token needs ${CLOUD_TOML} with [cloud] enabled = true`)
+  if (cloudMode(cloud) && opts.listen === "lan")
+    throw new Error("A hosted box has no LAN listener (ADR 0016); use --listen local or auto")
   const os = osRelease()
   if (os.id !== "ubuntu" || os.version !== "24.04")
     throw new Error(`agentbox supports Ubuntu 24.04 (this is ${os.pretty || "unknown"})`)
@@ -144,13 +161,15 @@ export async function up(opts: { listen: "auto" | "lan" | "local"; skipInstall: 
     state: loadState(),
     changed: [],
     verbose: process.env.AGENTBOX_VERBOSE === "1",
+    cloud,
   }
   console.log(`\n${pc.bold("agentbox up")} ${pkg.version} · ${os.pretty} · ${arch}\n`)
   try {
     if (!opts.skipInstall) await install(ctx)
     const net = await configure(ctx, opts.listen)
     await start(ctx)
-    await finish(ctx, net)
+    if (cloudMode(cloud)) await finishCloud(ctx, opts)
+    else await finish(ctx, net)
   } finally {
     await rm(ctx.work, { recursive: true, force: true })
   }
@@ -290,8 +309,14 @@ interface Net {
 
 async function configure(ctx: Ctx, listen: "auto" | "lan" | "local"): Promise<Net> {
   const net = await networkFacts()
-  const mode: Net["mode"] =
-    listen === "auto" ? (net.hasPublic || !net.primary ? "local" : "lan") : listen
+  // A hosted box is reached only through the edge over iroh: never a LAN listener.
+  const mode: Net["mode"] = cloudMode(ctx.cloud)
+    ? "local"
+    : listen === "auto"
+      ? net.hasPublic || !net.primary
+        ? "local"
+        : "lan"
+      : listen
   const result: Net = {
     mode,
     ip: mode === "lan" ? net.primary : null,
@@ -328,6 +353,11 @@ async function configure(ctx: Ctx, listen: "auto" | "lan" | "local"): Promise<Ne
           ? CADDYFILE.replace(/^# @LAN_(BEGIN|END)@\n/gm, "")
           : CADDYFILE.replace(/^# @LAN_BEGIN@\n[\s\S]*?^# @LAN_END@\n/m, "")
       changed = (await writeIfChanged(`${ETC}/Caddyfile`, caddyfile, { mode: 0o644 })) || changed
+      // cloud-init writes cloud.toml root-only; the service reads the callback settings from it.
+      if (existsSync(CLOUD_TOML)) {
+        await execOk(["chown", "root:agentbox", CLOUD_TOML])
+        await execOk(["chmod", "0640", CLOUD_TOML])
+      }
       // `caddy validate` provisions the local CA dir: run it as the edge user.
       const v = await exec(
         [
@@ -851,8 +881,7 @@ async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
 
 // ---- 4. finish --------------------------------------------------------------------------------
 
-async function finish(ctx: Ctx, net: Net) {
-  const config = loadConfig("production")
+async function summary(ctx: Ctx) {
   const services = (await exec(["systemctl", "is-active", ...SERVICE_UNITS])).stdout
     .trim()
     .split("\n")
@@ -864,6 +893,11 @@ async function finish(ctx: Ctx, net: Net) {
   )
   if (!allGood)
     console.log(pc.yellow("  Check `agentbox doctor` and `journalctl -u 'agentbox-*'`."))
+}
+
+async function finish(ctx: Ctx, net: Net) {
+  const config = loadConfig("production")
+  await summary(ctx)
   const token = existsSync("/run/agentbox/cli.token")
     ? readFileSync("/run/agentbox/cli.token", "utf8").trim()
     : null
@@ -883,6 +917,46 @@ async function finish(ctx: Ctx, net: Net) {
   const block = accessBlock(config, { ...otp, path: "/setup/" }, process.env.SUDO_USER || "<you>")
   console.log(`${block}\n`)
   await writeFirstRun("/var/lib/agentbox/first-run.txt", block)
+}
+
+/**
+ * Hosted box (ADR 0016): hands the claim token to the API, which verifies it and creates the
+ * owner. Never issues a claim OTP; `sudo agentbox otp` stays as break glass.
+ */
+async function finishCloud(ctx: Ctx, opts: UpOptions) {
+  await summary(ctx)
+  // TODO(ADR 0016): add the edge as a trusted device once the box verifies X-Agentbox-Edge-Identity;
+  // trusting it earlier would give the edge owner access without a per-user token.
+  if (opts.trustedDevice)
+    console.log(pc.yellow("  --trusted-device is not supported yet; ignored."))
+  if (!opts.claimToken || !existsSync(opts.claimToken)) {
+    const { claimed } = (await fetch("http://127.0.0.1:7777/api/setup/status").then((r) =>
+      r.json(),
+    )) as { claimed: boolean }
+    if (!claimed)
+      throw new Error(
+        "This hosted box is not claimed and has no claim token (break glass: sudo agentbox otp)",
+      )
+    console.log(`  Hosted box, already claimed.\n`)
+    return
+  }
+  const cliToken = readFileSync("/run/agentbox/cli.token", "utf8").trim()
+  const token = readFileSync(opts.claimToken, "utf8").trim()
+  const res = await fetch("http://127.0.0.1:7777/api/cloud/claim", {
+    method: "POST",
+    headers: { authorization: `Bearer ${cliToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ token }),
+  })
+  const body = (await res.json().catch(() => ({}))) as {
+    status?: "claimed" | "unchanged"
+    email?: string
+    error?: string
+  }
+  if (!res.ok) throw new Error(body.error ?? `claim failed (HTTP ${res.status})`)
+  // Single use: the token is gone once the box accepted it.
+  await rm(opts.claimToken, { force: true })
+  const note = body.status === "unchanged" ? pc.dim(" (already claimed)") : ""
+  console.log(`  Claimed for ${pc.bold(body.email ?? "the owner")} through Agentbox Cloud${note}\n`)
 }
 
 export const SERVICE_UNITS = [

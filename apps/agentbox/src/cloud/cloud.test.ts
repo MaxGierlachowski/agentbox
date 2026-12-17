@@ -1,0 +1,321 @@
+import { afterEach, beforeEach, expect, test } from "bun:test"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { openDb, schema } from "@workspace/infra/db"
+import { eq } from "drizzle-orm"
+import { importJWK, type JWTPayload, SignJWT } from "jose"
+import { Auth } from "../auth/auth"
+import { type Config, loadConfig } from "../config"
+import { DeviceService } from "../devices/service"
+import { createApp } from "../server/app"
+import { createRouter } from "../server/router"
+import type { Services } from "../services"
+import { type BoxReport, CloudCallback, REPORT_EVERY_MS } from "./callback"
+import { ClaimError, verifyClaimToken } from "./claim"
+import { type CloudConfig, readCloudConfig } from "./config"
+
+// Fixed Ed25519 test keys (never used anywhere else).
+const CONTROL = {
+  kty: "OKP",
+  crv: "Ed25519",
+  d: "L_GySQfGLIz7JZDcHOI-4cE5JceUTpd4QUDlNfRlbH0",
+  x: "aWwC3jIgNbWDaozZTaVr7NI1sg078amYBpMvCOQY7po",
+}
+const OTHER = {
+  kty: "OKP",
+  crv: "Ed25519",
+  d: "RFK0dEUy23-lhaGtbyPunwOGAt2KmzfhbHmH6gWXRHw",
+  x: "XqArH54RbhQgpGxvyxAt2FT8hwipSJIj4sRo8bRzqfk",
+}
+const ISS = "https://app.agentbox.test"
+const BOX = "box_test_1"
+const NOW = new Date("2026-12-17T12:00:00Z")
+const NOW_S = Math.floor(NOW.getTime() / 1000)
+const CLI = "cli-secret-token"
+
+const cloud: CloudConfig = {
+  enabled: true,
+  boxId: BOX,
+  controlPlane: ISS,
+  publicKey: CONTROL.x,
+  edge: { publicKey: "", endpointId: "" },
+  callback: { url: `${ISS}/api/box/callback`, token: "callback-token-0123456789" },
+}
+
+interface Claims extends JWTPayload {
+  email?: string
+}
+
+async function sign(claims: Claims = {}, key = CONTROL, iat = NOW_S) {
+  const k = await importJWK({ ...key }, "EdDSA")
+  return new SignJWT({ email: "Ada@Example.com", ...claims })
+    .setProtectedHeader({ alg: "EdDSA", typ: "JWT" })
+    .setIssuer(claims.iss ?? ISS)
+    .setAudience(claims.aud ?? BOX)
+    .setSubject(claims.sub ?? "usr_1")
+    .setIssuedAt(claims.iat ?? iat)
+    .setExpirationTime(claims.exp ?? iat + 3600)
+    .setJti(claims.jti ?? "clm_1")
+    .sign(k)
+}
+
+const rejects = async (token: Promise<string>, match: RegExp) => {
+  const err = await verifyClaimToken(await token, cloud, NOW).catch((e) => e)
+  expect(err).toBeInstanceOf(ClaimError)
+  expect((err as Error).message).toMatch(match)
+}
+
+// ---- claim token -------------------------------------------------------------------------------
+
+test("a valid claim token verifies", async () => {
+  expect(await verifyClaimToken(await sign(), cloud, NOW)).toEqual({
+    jti: "clm_1",
+    sub: "usr_1",
+    email: "ada@example.com",
+    name: "Ada",
+  })
+})
+
+test("expired, foreign, forged and overlong claim tokens are rejected", async () => {
+  await rejects(sign({ exp: NOW_S - 600 }, CONTROL, NOW_S - 3600), /exp/)
+  await rejects(sign({ aud: "box_other" }), /aud/)
+  await rejects(sign({ iss: "https://evil.test" }), /iss/)
+  await rejects(sign({}, OTHER), /signature/)
+  await rejects(sign({ exp: NOW_S + 25 * 3600 }), /24 h/)
+  await rejects(sign({ iat: NOW_S - 25 * 3600, exp: NOW_S + 3600 }), /iat/)
+  await rejects(sign({ iat: NOW_S + 3600, exp: NOW_S + 7200 }), /iat/)
+  await rejects(sign({ nbf: NOW_S + 3600 }), /nbf/)
+  await rejects(sign({ email: "not-an-email" }), /email/)
+})
+
+test("tokens with another algorithm are rejected", async () => {
+  const hs = await new SignJWT({ email: "a@b.c" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuer(ISS)
+    .setAudience(BOX)
+    .setSubject("usr_1")
+    .setIssuedAt(NOW_S)
+    .setExpirationTime(NOW_S + 60)
+    .setJti("clm_x")
+    .sign(new TextEncoder().encode("x".repeat(32)))
+  await rejects(Promise.resolve(hs), /alg/)
+})
+
+// ---- owner creation ----------------------------------------------------------------------------
+
+let dir: string
+let config: Config
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "agentbox-cloud-"))
+  config = loadConfig("production", { dataDir: dir, etcDir: dir, runtimeDir: dir, home: dir })
+})
+afterEach(() => rm(dir, { recursive: true, force: true }))
+
+const claim = { jti: "clm_1", sub: "usr_1", email: "ada@example.com", name: "Ada" }
+
+test("a claim creates a passwordless cloud owner once; a re-run is a no-op", async () => {
+  const db = openDb(":memory:")
+  const auth = new Auth(db, config, CLI)
+  expect(auth.claimCloud(claim)).toBe("claimed")
+  const owner = auth.owner()
+  expect(owner).toMatchObject({
+    email: "ada@example.com",
+    authProvider: "cloud",
+    externalId: "usr_1",
+    passwordHash: "",
+  })
+  expect(await auth.verifyPassword("")).toBe(false)
+  expect(auth.claimCloud(claim)).toBe("unchanged")
+  expect(() => auth.claimCloud({ ...claim, jti: "clm_2" })).toThrow(/already claimed/)
+  expect(db.select().from(schema.users).all()).toHaveLength(1)
+})
+
+test("a recorded jti never claims again", () => {
+  const db = openDb(":memory:")
+  const auth = new Auth(db, config, CLI)
+  auth.claimCloud(claim)
+  db.delete(schema.users).where(eq(schema.users.role, "owner")).run()
+  expect(() => auth.claimCloud(claim)).toThrow(/already used/)
+  expect(() => auth.claimCloud({ ...claim, sub: "usr_2", jti: "clm_1" })).toThrow(/already used/)
+})
+
+// ---- server routes -----------------------------------------------------------------------------
+
+async function app(cloudConfig: CloudConfig | null) {
+  const webRoot = join(dir, "web")
+  await mkdir(join(webRoot, "setup"), { recursive: true })
+  await writeFile(join(webRoot, "setup", "index.html"), "setup")
+  await writeFile(join(webRoot, "404.html"), "missing")
+  const db = openDb(":memory:")
+  const cfg = { ...config, cloud: cloudConfig }
+  const auth = new Auth(db, cfg, CLI)
+  const devices = new DeviceService(db, cfg)
+  const router = createRouter({ auth, devices } as unknown as Services)
+  const a = createApp({ config: cfg, auth, router, devices, proxySecret: () => "p", webRoot })
+  const call = (path: string, body?: unknown, headers: Record<string, string> = {}) =>
+    a.fetch(
+      new Request(`http://127.0.0.1:7777${path}`, {
+        method: body === undefined ? "GET" : "POST",
+        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: { host: "127.0.0.1:7777", "content-type": "application/json", ...headers },
+      }),
+    )
+  return { auth, call }
+}
+
+const realSign = (claims: Claims = {}) => sign(claims, CONTROL, Math.floor(Date.now() / 1000))
+const cli = { authorization: `Bearer ${CLI}` }
+const setupClaim = {
+  otp: "x x x x x x",
+  name: "Ada",
+  email: "ada@example.com",
+  password: "correct horse battery",
+}
+
+test("the CLI claims a hosted box; a repeated up is idempotent, another token is rejected", async () => {
+  const { call, auth } = await app(cloud)
+  const token = await realSign()
+  expect((await call("/api/cloud/claim", { token })).status).toBe(401) // no CLI token
+  const first = await call("/api/cloud/claim", { token }, cli)
+  expect(await first.json()).toEqual({ ok: true, status: "claimed", email: "ada@example.com" })
+  const again = await call("/api/cloud/claim", { token }, cli)
+  expect(((await again.json()) as { status: string }).status).toBe("unchanged")
+  const other = await call("/api/cloud/claim", { token: await realSign({ jti: "clm_2" }) }, cli)
+  expect(other.status).toBe(401)
+  expect(auth.owner()?.externalId).toBe("usr_1")
+})
+
+test("cloud mode has no setup page or console claim until root issues a code", async () => {
+  const { call, auth } = await app(cloud)
+  expect((await call("/setup/")).status).toBe(404)
+  expect((await call("/api/setup/claim", setupClaim)).status).toBe(404)
+  // Break glass: `sudo agentbox otp` reopens the console claim.
+  const { otp } = auth.issueOtp("claim")
+  expect((await call("/setup/")).status).toBe(200)
+  const res = await call("/api/setup/claim", { ...setupClaim, otp })
+  expect(res.status).toBe(200)
+  expect(auth.owner()?.authProvider).toBe("local")
+})
+
+test("a self-hosted box keeps the OTP claim and has no cloud claim", async () => {
+  expect(config.cloud).toBeNull()
+  const { call, auth } = await app(null)
+  expect((await call("/api/cloud/claim", { token: await realSign() }, cli)).status).toBe(404)
+  expect((await call("/setup/")).status).toBe(200)
+  const { otp } = auth.issueOtp("claim")
+  expect((await call("/api/setup/claim", { ...setupClaim, otp })).status).toBe(200)
+})
+
+// ---- config ------------------------------------------------------------------------------------
+
+test("cloud.toml as written by cloud-init is read; a malformed one fails loudly", async () => {
+  const file = join(dir, "cloud.toml")
+  await writeFile(
+    file,
+    [
+      "[cloud]",
+      "enabled = true",
+      `box_id = "${BOX}"`,
+      `control_plane = "${ISS}"`,
+      `public_key = "${CONTROL.x}"`,
+      "",
+      "[edge]",
+      'public_key = ""',
+      'endpoint_id = ""',
+      "",
+      "[callback]",
+      `url = "${ISS}/api/box/callback"`,
+      'token = "callback-token-0123456789"',
+      "",
+    ].join("\n"),
+  )
+  expect(loadConfig("production", { etcDir: dir }).cloud).toEqual(cloud)
+  await writeFile(file, '[cloud]\nenabled = true\nbox_id = "b"\ncontrol_plane = "http://x.test"\n')
+  expect(() => readCloudConfig(file)).toThrow(/control_plane|public_key/)
+})
+
+// ---- callback ----------------------------------------------------------------------------------
+
+function reporter(responses: number[]) {
+  const calls: { url: string; init: RequestInit }[] = []
+  const sleeps: number[] = []
+  let now = 0
+  let state: BoxReport = {
+    healthy: true,
+    onboarding_complete: false,
+    ai_connected: false,
+    endpoint_id: "e".repeat(64),
+  }
+  const cb = new CloudCallback({
+    boxId: BOX,
+    version: "1.2.3",
+    url: cloud.callback?.url ?? "",
+    token: cloud.callback?.token ?? "",
+    report: async () => state,
+    fetch: (async (url: string, init: RequestInit) => {
+      calls.push({ url, init })
+      return new Response(null, { status: responses.shift() ?? 200 })
+    }) as unknown as typeof fetch,
+    now: () => now,
+    sleep: async (ms) => {
+      sleeps.push(ms)
+    },
+    random: () => 0.5,
+  })
+  return {
+    cb,
+    calls,
+    sleeps,
+    advance: (ms: number) => {
+      now += ms
+    },
+    set: (patch: Partial<BoxReport>) => {
+      state = { ...state, ...patch }
+    },
+  }
+}
+
+test("the callback posts exactly the agreed body with the bearer token", async () => {
+  const r = reporter([])
+  expect(await r.cb.tick()).toBe(true)
+  const [call] = r.calls
+  expect(call?.url).toBe(`${ISS}/api/box/callback`)
+  expect(call?.init.method).toBe("POST")
+  expect(new Headers(call?.init.headers).get("authorization")).toBe(
+    "Bearer callback-token-0123456789",
+  )
+  expect(JSON.parse(call?.init.body as string)).toEqual({
+    box_id: BOX,
+    version: "1.2.3",
+    healthy: true,
+    onboarding_complete: false,
+    ai_connected: false,
+    endpoint_id: "e".repeat(64),
+  })
+})
+
+test("the callback reports on change and every 5 minutes, not in between", async () => {
+  const r = reporter([])
+  await r.cb.tick()
+  r.advance(60_000)
+  expect(await r.cb.tick()).toBe(false)
+  r.set({ onboarding_complete: true })
+  expect(await r.cb.tick()).toBe(true)
+  r.advance(REPORT_EVERY_MS)
+  expect(await r.cb.tick()).toBe(true)
+  expect(r.calls).toHaveLength(3)
+})
+
+test("the callback retries server errors with jitter and gives up on client errors", async () => {
+  const r = reporter([503, 502, 200])
+  expect(await r.cb.tick()).toBe(true)
+  expect(r.calls).toHaveLength(3)
+  expect(r.sleeps).toEqual([2000, 4000])
+  const denied = reporter([401])
+  expect(await denied.cb.tick()).toBe(false)
+  expect(denied.calls).toHaveLength(1)
+  // Not recorded as sent: the next tick tries again.
+  expect(await denied.cb.tick()).toBe(true)
+})

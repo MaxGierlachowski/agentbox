@@ -1,0 +1,115 @@
+import { randomBytes } from "../lib/crypto"
+import type { Fetch } from "../lib/fetch"
+import {
+  BASE_IMAGE,
+  type BoxProvider,
+  boxLabels,
+  type CreateServerInput,
+  SERVER_TYPES,
+  type Server,
+  type ServerStatus,
+} from "./types"
+
+const API = "https://api.hetzner.cloud/v1"
+
+interface HcloudServer {
+  id: number
+  status: string
+  labels: Record<string, string>
+}
+
+const STATUSES: ServerStatus[] = [
+  "initializing",
+  "starting",
+  "running",
+  "stopping",
+  "off",
+  "deleting",
+]
+
+const toServer = (s: HcloudServer): Server => ({
+  id: String(s.id),
+  status: (STATUSES as string[]).includes(s.status) ? (s.status as ServerStatus) : "unknown",
+  labels: s.labels ?? {},
+})
+
+/** Hetzner Cloud over plain fetch. Errors carry the HTTP status, never the token. */
+export class HetznerProvider implements BoxProvider {
+  readonly kind = "hetzner" as const
+
+  constructor(
+    private readonly token: string,
+    private readonly http: Fetch = (input, init) => fetch(input, init),
+  ) {}
+
+  private async call<T>(method: string, path: string, body?: unknown): Promise<T | null> {
+    const res = await this.http(`${API}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${this.token}`,
+        ...(body ? { "content-type": "application/json" } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    if (res.status === 404) return null
+    if (!res.ok) {
+      const err = (await res.json().catch(() => null)) as { error?: { code?: string } } | null
+      throw new Error(
+        `hetzner ${method} ${path.split("?")[0]}: ${res.status} ${err?.error?.code ?? ""}`,
+      )
+    }
+    return res.status === 204 ? null : ((await res.json()) as T)
+  }
+
+  async create(input: CreateServerInput): Promise<Server> {
+    const suffix = [...randomBytes(3)].map((b) => b.toString(16).padStart(2, "0")).join("")
+    const res = await this.call<{ server: HcloudServer }>("POST", "/servers", {
+      name: `ab-${input.name}-${suffix}`,
+      server_type: SERVER_TYPES[input.size],
+      location: input.location,
+      image: BASE_IMAGE,
+      user_data: input.userData,
+      labels: boxLabels(input.boxId),
+      start_after_create: true,
+      public_net: { enable_ipv4: true, enable_ipv6: true },
+    })
+    if (!res) throw new Error("hetzner create: empty response")
+    return toServer(res.server)
+  }
+
+  async get(id: string) {
+    const res = await this.call<{ server: HcloudServer }>(
+      "GET",
+      `/servers/${encodeURIComponent(id)}`,
+    )
+    return res ? toServer(res.server) : null
+  }
+
+  async start(id: string) {
+    await this.call("POST", `/servers/${encodeURIComponent(id)}/actions/poweron`)
+  }
+
+  async stop(id: string) {
+    await this.call("POST", `/servers/${encodeURIComponent(id)}/actions/shutdown`)
+  }
+
+  async destroy(id: string) {
+    await this.call("DELETE", `/servers/${encodeURIComponent(id)}`)
+  }
+
+  async listByLabel(labels: Record<string, string>) {
+    const selector = Object.entries(labels)
+      .map(([k, v]) => `${k}=${v}`)
+      .join(",")
+    const out: Server[] = []
+    for (let page = 1; page <= 50; page++) {
+      const res = await this.call<{
+        servers: HcloudServer[]
+        meta?: { pagination?: { next_page: number | null } }
+      }>("GET", `/servers?label_selector=${encodeURIComponent(selector)}&per_page=50&page=${page}`)
+      out.push(...(res?.servers ?? []).map(toServer))
+      if (!res?.meta?.pagination?.next_page) break
+    }
+    return out
+  }
+}

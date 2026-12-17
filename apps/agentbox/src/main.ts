@@ -42,9 +42,19 @@ program
       .default("auto" as const),
   )
   .option("--skip-install", "only render config and restart services")
+  .option(
+    "--claim-token <file>",
+    "hosted box: file with the control plane's claim token (needs /etc/agentbox/cloud.toml)",
+  )
+  .option("--trusted-device <endpoint>", "hosted box: the edge's iroh endpoint id (not used yet)")
   .action(async (opts) => {
     const { up } = await import("./host/up")
-    await up({ listen: opts.listen, skipInstall: Boolean(opts.skipInstall) }).catch(fail)
+    await up({
+      listen: opts.listen,
+      skipInstall: Boolean(opts.skipInstall),
+      claimToken: opts.claimToken ?? null,
+      trustedDevice: opts.trustedDevice ?? null,
+    }).catch(fail)
   })
 
 program

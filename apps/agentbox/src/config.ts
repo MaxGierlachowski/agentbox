@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
+import { type CloudConfig, readCloudConfig } from "./cloud/config"
 
 /** Public Agentbox UI PWA used in phone pairing links (static, data-free). Configurable. */
 export const DEFAULT_PWA_URL = "https://maxgierlachowski.github.io/agentbox-ui/app"
@@ -25,6 +26,8 @@ export interface Config {
   e2e: boolean
   /** Development only: identity assumed for local requests without a session. */
   devIdentity: string | null
+  /** Hosted box (ADR 0016) from `cloud.toml`; null on a self-hosted box. */
+  cloud: CloudConfig | null
 }
 
 interface FileConfig {
@@ -61,6 +64,12 @@ export function loadConfig(mode: Config["mode"], overrides: Partial<Config> = {}
     iroh: { relayUrl: file.iroh?.relay_url || null },
     e2e: file.e2e?.enabled === true,
     devIdentity: dev ? (process.env.AGENTBOX_DEV_IDENTITY ?? "dev@localhost") : null,
+    cloud:
+      "cloud" in overrides
+        ? null
+        : readCloudConfig(
+            process.env.AGENTBOX_CLOUD_CONFIG ?? join(overrides.etcDir ?? etcDir, "cloud.toml"),
+          ),
     ...overrides,
   }
 }

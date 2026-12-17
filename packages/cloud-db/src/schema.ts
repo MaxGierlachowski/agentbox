@@ -1,0 +1,244 @@
+import { sql } from "drizzle-orm"
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
+
+/**
+ * Agentbox Cloud schema (D1 / SQLite). Times are unix milliseconds. Tokens are stored only as
+ * SHA-256 hex hashes. Keep `migrations/*.sql` in sync (a test compares both).
+ */
+
+const bool = (name: string) => integer(name, { mode: "boolean" }).notNull().default(false)
+const time = (name: string) => integer(name)
+
+export const users = sqliteTable("users", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  emailVerified: bool("email_verified"),
+  createdAt: time("created_at").notNull(),
+  deletedAt: time("deleted_at"),
+})
+
+export const passkeys = sqliteTable(
+  "passkeys",
+  {
+    /** WebAuthn credential id (base64url). */
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** COSE public key, base64url. */
+    publicKey: text("public_key").notNull(),
+    counter: integer("counter").notNull().default(0),
+    transports: text("transports").notNull().default("[]"),
+    label: text("label").notNull(),
+    createdAt: time("created_at").notNull(),
+    lastUsedAt: time("last_used_at"),
+  },
+  (t) => [index("passkeys_user_idx").on(t.userId)],
+)
+
+export const sessions = sqliteTable(
+  "sessions",
+  {
+    id: text("id").primaryKey(),
+    tokenHash: text("token_hash").notNull().unique(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    userAgent: text("user_agent").notNull().default(""),
+    createdAt: time("created_at").notNull(),
+    lastSeenAt: time("last_seen_at").notNull(),
+    expiresAt: time("expires_at").notNull(),
+  },
+  (t) => [index("sessions_user_idx").on(t.userId)],
+)
+
+/** Magic links: 15 minutes, single use, bound to the browser that asked for them. */
+export const loginTokens = sqliteTable("login_tokens", {
+  tokenHash: text("token_hash").primaryKey(),
+  email: text("email").notNull(),
+  /** Name for an account created through the link (unknown email). */
+  name: text("name"),
+  bindingHash: text("binding_hash").notNull(),
+  createdAt: time("created_at").notNull(),
+  expiresAt: time("expires_at").notNull(),
+  usedAt: time("used_at"),
+})
+
+/** Server-side WebAuthn challenges: 5 minutes, single use. A signup keeps the pending user here. */
+export const webauthnChallenges = sqliteTable("webauthn_challenges", {
+  id: text("id").primaryKey(),
+  kind: text("kind", { enum: ["register", "login"] }).notNull(),
+  challenge: text("challenge").notNull(),
+  /** Set when a signed-in user adds a passkey, or the id of the pending user for a signup. */
+  userId: text("user_id"),
+  pendingEmail: text("pending_email"),
+  pendingName: text("pending_name"),
+  createdAt: time("created_at").notNull(),
+  expiresAt: time("expires_at").notNull(),
+  usedAt: time("used_at"),
+})
+
+export const customers = sqliteTable("customers", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .unique()
+    .references(() => users.id),
+  stripeCustomerId: text("stripe_customer_id").unique(),
+  trialUsed: bool("trial_used"),
+  cardFingerprint: text("card_fingerprint"),
+  abuseFlag: bool("abuse_flag"),
+  createdAt: time("created_at").notNull(),
+})
+
+/** One Stripe subscription per box (client_reference_id / metadata box_id). */
+export const subscriptions = sqliteTable(
+  "subscriptions",
+  {
+    id: text("id").primaryKey(),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    boxId: text("box_id"),
+    status: text("status").notNull(),
+    trialEnd: time("trial_end"),
+    currentPeriodEnd: time("current_period_end"),
+    cancelAtPeriodEnd: bool("cancel_at_period_end"),
+    /** When the status last changed: drives the past_due grace period and canceled retention. */
+    statusChangedAt: time("status_changed_at").notNull(),
+    updatedAt: time("updated_at").notNull(),
+    /** `created` of the newest Stripe event applied (ms): older events delivered late are skipped. */
+    lastEventAt: time("last_event_at"),
+  },
+  (t) => [
+    index("subscriptions_customer_idx").on(t.customerId),
+    index("subscriptions_box_idx").on(t.boxId),
+  ],
+)
+
+export const boxes = sqliteTable(
+  "boxes",
+  {
+    id: text("id").primaryKey(),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    orgId: text("org_id"),
+    name: text("name").notNull(),
+    location: text("location").notNull(),
+    size: text("size").notNull(),
+    state: text("state").notNull(),
+    desiredState: text("desired_state").notNull(),
+    providerServerId: text("provider_server_id"),
+    image: text("image"),
+    version: text("version"),
+    endpointId: text("endpoint_id"),
+    setupClaimed: bool("setup_claimed"),
+    aiConnected: bool("ai_connected"),
+    onboardingComplete: bool("onboarding_complete"),
+    healthy: bool("healthy"),
+    callbackTokenHash: text("callback_token_hash"),
+    error: text("error"),
+    createdAt: time("created_at").notNull(),
+    updatedAt: time("updated_at").notNull(),
+    stateChangedAt: time("state_changed_at").notNull(),
+    readyAt: time("ready_at"),
+    lastSeenAt: time("last_seen_at"),
+    deletedAt: time("deleted_at"),
+  },
+  (t) => [
+    index("boxes_customer_idx").on(t.customerId),
+    uniqueIndex("boxes_name_live_idx").on(t.name).where(sql`deleted_at IS NULL`),
+  ],
+)
+
+export const boxEvents = sqliteTable(
+  "box_events",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    boxId: text("box_id").notNull(),
+    at: time("at").notNull(),
+    kind: text("kind").notNull(),
+    message: text("message").notNull(),
+  },
+  (t) => [index("box_events_box_idx").on(t.boxId, t.at)],
+)
+
+export const jobs = sqliteTable(
+  "jobs",
+  {
+    id: text("id").primaryKey(),
+    kind: text("kind").notNull(),
+    boxId: text("box_id").notNull(),
+    payload: text("payload").notNull().default("{}"),
+    runAt: time("run_at").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    lockedUntil: time("locked_until"),
+    lastError: text("last_error"),
+    createdAt: time("created_at").notNull(),
+    doneAt: time("done_at"),
+    /** "done" or "failed" once finished. */
+    outcome: text("outcome"),
+  },
+  (t) => [
+    index("jobs_due_idx").on(t.doneAt, t.runAt),
+    index("jobs_box_idx").on(t.boxId),
+    // At most one open job per box, even when two reconcilers overlap.
+    uniqueIndex("jobs_open_box_idx").on(t.boxId).where(sql`done_at IS NULL`),
+  ],
+)
+
+export const claimTokens = sqliteTable("claim_tokens", {
+  jti: text("jti").primaryKey(),
+  boxId: text("box_id").notNull(),
+  userId: text("user_id").notNull(),
+  createdAt: time("created_at").notNull(),
+  expiresAt: time("expires_at").notNull(),
+  usedAt: time("used_at"),
+})
+
+export const stripeEvents = sqliteTable("stripe_events", {
+  id: text("id").primaryKey(),
+  type: text("type").notNull(),
+  processedAt: time("processed_at").notNull(),
+})
+
+export const rateLimits = sqliteTable("rate_limits", {
+  key: text("key").primaryKey(),
+  windowStart: time("window_start").notNull(),
+  count: integer("count").notNull(),
+})
+
+export const auditLog = sqliteTable(
+  "audit_log",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    at: time("at").notNull(),
+    userId: text("user_id"),
+    action: text("action").notNull(),
+    target: text("target"),
+    detail: text("detail"),
+  },
+  (t) => [index("audit_log_user_idx").on(t.userId)],
+)
+
+/** Small key/value store for operational state (last cron run, last janitor run). */
+export const systemState = sqliteTable("system_state", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: time("updated_at").notNull(),
+})
+
+/** Servers of the FakeProvider, kept in D1 so they survive across Worker invocations. */
+export const fakeServers = sqliteTable("fake_servers", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  labels: text("labels").notNull(),
+  location: text("location").notNull(),
+  serverType: text("server_type").notNull(),
+  /** running or off; the boot phases derive from created_at. */
+  power: text("power").notNull(),
+  createdAt: time("created_at").notNull(),
+  powerChangedAt: time("power_changed_at").notNull(),
+})

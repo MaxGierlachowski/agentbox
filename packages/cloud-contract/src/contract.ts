@@ -1,0 +1,80 @@
+import { oc } from "@orpc/contract"
+import { z } from "zod"
+import {
+  Billing,
+  Box,
+  BoxProgress,
+  BoxSize,
+  BoxSlug,
+  Location,
+  Me,
+  Passkey,
+  Session,
+} from "./domain"
+
+const Ok = z.object({ ok: z.boolean() })
+const Id = z.object({ id: z.string() })
+const get = () => oc.route({ method: "GET" })
+
+/**
+ * The Agentbox Cloud API, served by the Worker under `/api/rpc` (oRPC, POST JSON, session cookie).
+ *
+ * Plain Hono routes outside this contract (they set cookies, take raw bodies or bearer tokens):
+ * - `POST /api/auth/passkey/register/options|verify`  signup and adding a passkey
+ * - `POST /api/auth/passkey/login/options|verify`     sign in
+ * - `POST /api/auth/magic/request`, `GET /api/auth/magic/verify?token=`  email link
+ * - `POST /api/auth/logout`
+ * - `GET  /api/auth/session`                          `{ signedIn }`, always 200
+ * - `POST /api/dev/start-trial`                       development only, 404 in production
+ * - `POST /api/stripe/webhook`                        Stripe signature
+ * - `POST /api/box/callback`                          per box bearer token
+ * - `GET  /api/healthz`
+ * - `GET  /api/config`                                public settings (PublicConfig)
+ *
+ * Request and response bodies of these routes are in `./http.ts`.
+ */
+export const cloudContract = {
+  me: get().output(Me),
+  account: {
+    update: oc.input(z.object({ name: z.string().min(1).max(80) })).output(Ok),
+    passkeys: get().output(z.array(Passkey)),
+    removePasskey: oc.input(Id).output(Ok),
+    sessions: get().output(z.array(Session)),
+    revokeSession: oc.input(Id).output(Ok),
+    revokeOtherSessions: oc.output(Ok),
+    /** Cancels the subscription, destroys boxes, deletes personal data. Needs the typed email. */
+    delete: oc.input(z.object({ confirmEmail: z.email() })).output(Ok),
+  },
+  boxes: {
+    list: get().output(z.array(Box)),
+    get: get().input(Id).output(Box),
+    progress: get().input(Id).output(BoxProgress),
+    checkName: get()
+      .input(z.object({ name: z.string().max(64) }))
+      .output(
+        z.object({
+          available: z.boolean(),
+          reason: z.string().nullable(),
+          suggestion: z.string().nullable(),
+        }),
+      ),
+    /** Creates the box in state requested. Provisioning starts once the subscription is trialing or active. */
+    create: oc.input(z.object({ name: BoxSlug, location: Location, size: BoxSize })).output(Box),
+    start: oc.input(Id).output(Box),
+    stop: oc.input(Id).output(Box),
+    retry: oc.input(Id).output(Box),
+    delete: oc.input(Id.extend({ confirmName: z.string() })).output(Ok),
+    /** URL of the box onboarding ("Finish setup") or the box itself ("Open"). */
+    openUrl: get()
+      .input(Id)
+      .output(z.object({ url: z.string() })),
+  },
+  billing: {
+    get: get().output(Billing),
+    /** Stripe Checkout with the 7 day trial for the given box. Returns the Stripe URL. */
+    checkout: oc.input(z.object({ boxId: z.string() })).output(z.object({ url: z.string() })),
+    portal: oc.output(z.object({ url: z.string() })),
+  },
+}
+
+export type CloudContract = typeof cloudContract

@@ -1,0 +1,19 @@
+{
+  "id": "{{event_id}}",
+  "object": "event",
+  "api_version": "2025-11-17.clover",
+  "type": "checkout.session.completed",
+  "data": {
+    "object": {
+      "id": "cs_test_a1b2c3",
+      "object": "checkout.session",
+      "mode": "subscription",
+      "status": "complete",
+      "payment_status": "no_payment_required",
+      "client_reference_id": "{{box_id}}",
+      "customer": "{{customer}}",
+      "subscription": "{{subscription}}",
+      "metadata": { "box_id": "{{box_id}}", "customer_id": "{{customer_id}}" }
+    }
+  }
+}

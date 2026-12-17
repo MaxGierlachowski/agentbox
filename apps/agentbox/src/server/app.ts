@@ -7,6 +7,8 @@ import { requestId } from "hono/request-id"
 import { secureHeaders } from "hono/secure-headers"
 import { z } from "zod"
 import { type Auth, edgeVia, RateLimiter, SESSION_COOKIE, type Via } from "../auth/auth"
+import { ClaimError, verifyClaimToken } from "../cloud/claim"
+import { cloudMode } from "../cloud/config"
 import type { Config } from "../config"
 import type { DeviceService } from "../devices/service"
 import { log } from "../log"
@@ -38,6 +40,7 @@ const Claim = z.object({
 })
 const Login = z.object({ password: z.string().min(1).max(1000), remember: z.boolean().optional() })
 const Reset = z.object({ otp: z.string().min(3).max(200), password: z.string().min(12).max(1000) })
+const CloudClaim = z.object({ token: z.string().min(16).max(8192) })
 const Redeem = z.object({ code: z.string().min(4).max(64), name: z.string().max(100).optional() })
 
 /** Paths an unpaired iroh client may reach while a pairing window is open. */
@@ -106,12 +109,20 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
 
   app.get("/healthz", (c) => c.text("ok"))
 
+  /**
+   * The console claim (/setup) is open until the box has an owner. A hosted box is claimed by the
+   * control plane instead (ADR 0016), so there it opens only after root issued a claim code with
+   * `sudo agentbox otp` (break glass).
+   */
+  const setupOpen = () =>
+    !auth.hasOwner() && (!cloudMode(config.cloud) || auth.hasPendingOtp("claim"))
+
   // ---- claim & login (cookies) -------------------------------------------------------------
 
   app.get("/api/setup/status", (c) => c.json({ claimed: auth.hasOwner() }))
 
   app.post("/api/setup/claim", bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
-    if (auth.hasOwner()) return c.json({ error: "not found" }, 404)
+    if (!setupOpen()) return c.json({ error: "not found" }, 404)
     if (c.get("via") === "iroh")
       return c.json({ error: "Claim the box on the LAN or SSH URL" }, 403)
     if (!limiter.attempt(`otp:${clientKey(c)}`))
@@ -135,6 +146,30 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
     setCookie(c, SESSION_COOKIE, value, opts)
     log.info({ via: c.get("via") }, "box claimed")
     return c.json({ ok: true })
+  })
+
+  // `agentbox up --claim-token <file>` hands the control plane's claim token over (CLI token only).
+  app.post("/api/cloud/claim", bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
+    const cloud = config.cloud
+    if (!cloudMode(cloud)) return c.json({ error: "not found" }, 404)
+    const identity = auth.resolve({
+      via: c.get("via"),
+      headers: c.req.raw.headers,
+      sessionToken: undefined,
+    })
+    if (identity?.via !== "cli") return c.json({ error: "unauthorized" }, 401)
+    const parsed = CloudClaim.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: "token required" }, 400)
+    try {
+      const claim = await verifyClaimToken(parsed.data.token, cloud)
+      const status = auth.claimCloud(claim)
+      log.info({ status }, "cloud claim")
+      return c.json({ ok: true, status, email: claim.email })
+    } catch (err) {
+      if (!(err instanceof ClaimError)) throw err
+      log.warn({ reason: err.message }, "cloud claim rejected")
+      return c.json({ error: err.message }, 401)
+    }
   })
 
   app.post("/api/auth/login", bodyLimit({ maxSize: 8 * 1024 }), async (c) => {
@@ -256,8 +291,8 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
       // Unpaired iroh clients see nothing but the pairing endpoint.
       if (!PAIR_PATHS.includes(c.req.path)) return c.text("Not paired", 401)
     }
-    // After the claim, /setup is gone for good.
-    if (c.req.path.startsWith("/setup") && auth.hasOwner()) return c.text("Not found", 404)
+    // After the claim (and on a hosted box), /setup is gone.
+    if (c.req.path.startsWith("/setup") && !setupOpen()) return c.text("Not found", 404)
     return serveStatic
       ? serveStatic(c.req.path)
       : c.text("UI is served by `next dev` on http://localhost:3100 in development.", 404)

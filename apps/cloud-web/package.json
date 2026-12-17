@@ -1,0 +1,44 @@
+{
+  "name": "@workspace/cloud-web",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 3200",
+    "build": "next build && bun scripts/headers.ts",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "bun run build && playwright test",
+    "test": "bun test lib scripts"
+  },
+  "dependencies": {
+    "@orpc/client": "^1.15.3",
+    "@orpc/contract": "^1.15.3",
+    "@orpc/tanstack-query": "^1.15.3",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@tanstack/react-query": "^5",
+    "@workspace/cloud-contract": "workspace:*",
+    "@workspace/ui": "workspace:*",
+    "geist": "^1",
+    "lucide-react": "^1.48.0",
+    "next": "16.3.3",
+    "nuqs": "^2",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
+    "@tailwindcss/postcss": "^4",
+    "@types/bun": "^1.4.5",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@workspace/typescript-config": "workspace:*",
+    "babel-plugin-react-compiler": "^1",
+    "eslint": "^9",
+    "eslint-plugin-react-hooks": "^7",
+    "typescript": "^5.9",
+    "typescript-eslint": "^8"
+  }
+}
