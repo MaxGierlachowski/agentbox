@@ -166,22 +166,27 @@
 
 /* Shared section rhythm. Pages compose these with Tailwind utilities. */
 @utility wrap {
-  max-width: var(--container-page);
+  /* 1160px of content plus the 24px gutters on each side (the Doop .wrap is 1160px wide). */
+  max-width: calc(var(--container-page) + 48px);
   margin-inline: auto;
   padding-inline: 24px;
 }
 @utility kicker {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 550;
   letter-spacing: 0.02em;
   color: var(--color-accent-ink);
 }
 @utility h2-lg {
   font-size: clamp(32px, 5vw, 48px);
   font-weight: 680;
-  line-height: 1.08;
-  letter-spacing: -0.03em;
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+  /* Balanced lines on small screens; from 768px the lines break like the Doop frames. */
   text-wrap: balance;
+  @media (width >= 768px) {
+    text-wrap: wrap;
+  }
 }
 @utility sub {
   font-size: 18px;

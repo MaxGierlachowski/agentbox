@@ -68,7 +68,8 @@ const eur = (n: number) => `€${n.toLocaleString("en-US")}`
       const el = form.querySelector(sel)
       if (el) el.textContent = text
     }
-    const eur = (n: number) => `€${n.toLocaleString("en-US")}`
+    // Plain thousands separator: toLocaleString pulls in ICU on first use, which costs a long task on slow phones.
+    const eur = (n: number) => `€${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`
     const fill = (i: HTMLInputElement) => {
       const p = ((+i.value - +i.min) / (+i.max - +i.min)) * 100
       i.style.setProperty("--fill", `${p}%`)
@@ -86,7 +87,8 @@ const eur = (n: number) => `€${n.toLocaleString("en-US")}`
     }
     form.addEventListener("input", update)
     form.addEventListener("submit", (e) => e.preventDefault())
-    update()
+    // The server rendered the default values; only recompute when the browser restored other ones.
+    if (h.value !== h.defaultValue || r.value !== r.defaultValue) update()
   }
 </script>
 

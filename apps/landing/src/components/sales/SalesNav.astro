@@ -11,7 +11,7 @@ const { active } = Astro.props
 const links = [...NAV, { key: "docs", label: "Docs", href: DOCS_URL }]
 ---
 
-<header class="sticky top-0 z-40 border-b border-transparent bg-[color-mix(in_oklab,var(--color-bg)_78%,transparent)] backdrop-blur-md">
+<header class="site-head sticky top-0 z-40 border-b border-transparent bg-[color-mix(in_oklab,var(--color-bg)_78%,transparent)] backdrop-blur-md">
   <nav class="mx-auto flex h-[72px] max-w-[1280px] items-center justify-between px-6 lg:px-[60px]" aria-label="Main">
     <Brand />
     <div class="hidden gap-7 text-sm text-dim lg:flex">
@@ -39,4 +39,23 @@ const links = [...NAV, { key: "docs", label: "Docs", href: DOCS_URL }]
 
 <style>
   .menu summary::-webkit-details-marker { display: none; }
+  /* At the top of the page the header is see-through like the Doop frames, so the hero glow runs
+     under it; the backdrop fades in over the first 80px of scrolling. */
+  @supports (animation-timeline: scroll()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .site-head {
+        /* Longhands only: the CSS minifier must not fold the timeline into the shorthand. */
+        animation-name: head-fill;
+        animation-duration: auto;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: scroll(root);
+        animation-range: 0 80px;
+      }
+    }
+  }
+  @keyframes head-fill {
+    from { background-color: transparent; border-color: transparent; backdrop-filter: none; }
+    to { border-color: var(--color-border); }
+  }
 </style>
