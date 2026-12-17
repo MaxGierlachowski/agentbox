@@ -5,6 +5,7 @@ import type { Identity } from "@workspace/contract"
 import type { Db } from "@workspace/infra/db"
 import { schema } from "@workspace/infra/db"
 import { and, eq, gt, isNull, lt } from "drizzle-orm"
+import { ClaimError, type CloudClaim } from "../cloud/claim"
 import type { Config } from "../config"
 import { generateOtp, hashOtp } from "./otp"
 
@@ -73,6 +74,9 @@ export class Auth {
         return { login: "cli", name: null, via: "cli" }
     }
     if (via === "iroh") {
+      // TODO(ADR 0016): requests from the trusted edge device carry X-Agentbox-Edge-Identity (Ed25519
+      // JWT, aud = box id, exp 60 s) verified against `[edge] public_key`; not implemented yet, and
+      // the edge is never added as a device until it is.
       // Over iroh only the paired device counts, never a cookie.
       const device = this.deviceFor(headers.get("x-iroh-remote-id"))
       if (!device) return null
@@ -202,9 +206,66 @@ export class Auth {
     return id
   }
 
+  /**
+   * Creates the owner from a verified cloud claim token (ADR 0016). Re-running with the token
+   * that claimed the box is a no-op; any other token is rejected, and a `jti` works only once.
+   */
+  claimCloud(claim: CloudClaim): "claimed" | "unchanged" {
+    return this.db.transaction((tx) => {
+      const used = tx
+        .select()
+        .from(schema.claimTokens)
+        .where(eq(schema.claimTokens.jti, claim.jti))
+        .get()
+      const owner = tx.select().from(schema.users).where(eq(schema.users.role, "owner")).get()
+      if (owner) {
+        const same =
+          used?.sub === claim.sub &&
+          owner.authProvider === "cloud" &&
+          owner.externalId === claim.sub
+        if (same) return "unchanged"
+        throw new ClaimError("This box is already claimed")
+      }
+      if (used) throw new ClaimError("This claim token was already used")
+      const now = new Date()
+      tx.insert(schema.claimTokens).values({ jti: claim.jti, sub: claim.sub, usedAt: now }).run()
+      tx.insert(schema.users)
+        .values({
+          id: crypto.randomUUID(),
+          name: claim.name,
+          email: claim.email,
+          // No password: the owner signs in through the control plane (they may set one later).
+          passwordHash: "",
+          role: "owner",
+          authProvider: "cloud",
+          externalId: claim.sub,
+          createdAt: now,
+        })
+        .run()
+      return "claimed"
+    })
+  }
+
+  /** True while a console-issued OTP of `purpose` is unused and unexpired (break glass). */
+  hasPendingOtp(purpose: "claim" | "reset") {
+    const row = this.db
+      .select({ id: schema.otps.id })
+      .from(schema.otps)
+      .where(
+        and(
+          eq(schema.otps.purpose, purpose),
+          isNull(schema.otps.usedAt),
+          gt(schema.otps.expiresAt, new Date()),
+        ),
+      )
+      .get()
+    return Boolean(row)
+  }
+
   async verifyPassword(password: string) {
     const owner = this.owner()
-    if (!owner) return false
+    // A cloud owner without a password cannot sign in with one.
+    if (!owner?.passwordHash) return false
     return Bun.password.verify(password, owner.passwordHash)
   }
 

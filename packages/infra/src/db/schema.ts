@@ -46,9 +46,15 @@ export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
   email: text("email").notNull(),
   name: text("name").notNull(),
-  /** argon2id hash. */
+  /** argon2id hash; empty for a cloud owner who has not set a password (ADR 0016). */
   passwordHash: text("password_hash").notNull(),
   role: text("role", { enum: ["owner"] }).notNull(),
+  /** `local`: claimed with a console OTP. `cloud`: pre-claimed by the control plane (ADR 0016). */
+  authProvider: text("auth_provider", { enum: ["local", "cloud"] })
+    .notNull()
+    .default("local"),
+  /** Control-plane user id (`sub` of the claim token) for cloud owners. */
+  externalId: text("external_id"),
   orgId: text("org_id"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 })
@@ -61,6 +67,14 @@ export const otps = sqliteTable("otps", {
   purpose: text("purpose", { enum: ["claim", "reset"] }).notNull(),
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
   usedAt: integer("used_at", { mode: "timestamp_ms" }),
+})
+
+/** Cloud claim tokens this box accepted (`jti`), so a token works only once (ADR 0016). */
+export const claimTokens = sqliteTable("claim_tokens", {
+  jti: text("jti").primaryKey(),
+  /** Control-plane user id the token was issued to. */
+  sub: text("sub").notNull(),
+  usedAt: integer("used_at", { mode: "timestamp_ms" }).notNull(),
 })
 
 /** Paired iroh clients (phones, laptops). Rendered into the gateway's allow list. */

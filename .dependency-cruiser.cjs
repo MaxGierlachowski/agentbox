@@ -26,6 +26,19 @@ module.exports = {
       from: { path: "^packages/" },
       to: { path: "^apps/" },
     },
+    {
+      name: "cloud-and-box-stay-apart",
+      comment: "Box code never imports cloud code and vice versa (docs/plan/cloud-saas.md).",
+      severity: "error",
+      from: { path: "^(apps/(agentbox|web)|packages/(contract|infra|providers))" },
+      to: { path: "^(apps/cloud|packages/cloud-)" },
+    },
+    {
+      name: "cloud-web-only-uses-cloud-contract-ui",
+      severity: "error",
+      from: { path: "^apps/cloud-web" },
+      to: { path: "^apps/cloud/|^packages/(cloud-db|infra|providers)|^apps/agentbox" },
+    },
     { name: "no-circular", severity: "error", from: {}, to: { circular: true } },
   ],
   options: {

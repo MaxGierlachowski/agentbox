@@ -2,22 +2,17 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query"
 import type { RunStatus } from "@workspace/contract"
-import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui/components/card"
 import { Label } from "@workspace/ui/components/label"
 import { toast } from "@workspace/ui/components/sonner"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { ConfirmDialog } from "@workspace/ui/composites/confirm-dialog"
+import { BeamCard } from "@workspace/ui/composites/onboarding/beam-card"
+import { OrbitHero } from "@workspace/ui/composites/onboarding/orbit-hero"
+import { ShimmerButton } from "@workspace/ui/composites/onboarding/shimmer-button"
 import { cn } from "@workspace/ui/lib/utils"
-import { CircleCheckIcon, PackageCheckIcon, RotateCwIcon, SmartphoneIcon } from "lucide-react"
+import { ArrowRightIcon, RotateCwIcon, SmartphoneIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { PairPanel } from "@/components/pair-device"
 import { InlineRunLog } from "@/components/run-log"
@@ -58,11 +53,6 @@ export function ApplyStep() {
     }),
   )
 
-  const groups = [
-    { title: "Skills", ids: w.state.selection.skills },
-    { title: "Connectors", ids: w.state.selection.mcps },
-    { title: "CLIs", ids: w.state.selection.clis },
-  ]
   const alternatives = [w.state.firstTask, ...w.state.firstTaskAlternatives].filter(
     (t, i, all) => t && all.indexOf(t) === i,
   )
@@ -102,176 +92,208 @@ export function ApplyStep() {
       ? `The install ${result === "cancelled" ? "was cancelled" : "failed"}: ${missing}. Hermes works without ${them}; retry here or add ${them} later under Toolkit.`
       : `${missing} yet. Hermes works without ${them}; add ${them} later under Toolkit.`
 
-  return (
-    <StepLayout
-      title="Install & hand-off"
-      description="One run installs your toolkit and restarts Hermes. Then you're in Agentbox UI with your first task ready to send."
-      onContinue={() => (unfinished ? setConfirming(true) : openHermes())}
-      continueLabel="Open Agentbox UI"
-      hideSkip
-      hint={
-        running
-          ? "Installing… you can open Agentbox UI any time; the install keeps running."
-          : failed
-            ? "The install did not finish. Retry, or open Agentbox UI without the missing items."
-            : result === "succeeded"
-              ? todo.length
-                ? `Installed. ${todo.length} item${todo.length === 1 ? " waits" : "s wait"} for a sign-in or key; add ${todo.length === 1 ? "it" : "them"} again under Toolkit once connected.`
-                : "Everything is installed."
-              : undefined
-      }
-    >
-      <div className="grid gap-4 xl:grid-cols-[1fr_20rem]">
-        <div className="min-w-0 space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <PackageCheckIcon className="size-4 text-muted-foreground" aria-hidden />
-                What gets installed
-              </CardTitle>
-              <CardDescription>
-                {todo.length
-                  ? `${todo.length} of ${wanted.length} items are new.`
-                  : wanted.length
-                    ? "Everything you picked is already installed."
-                    : "Nothing picked. Hermes works with the basics."}
-                {profiles.data
-                  ? ` · ${profiles.data.length} agent${profiles.data.length === 1 ? "" : "s"}`
-                  : ""}
-                {repos.data?.length
-                  ? ` · ${repos.data.length} repo${repos.data.length === 1 ? "" : "s"} cloned`
-                  : ""}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <dl className="space-y-3">
-                {groups.map((g) => (
-                  <div key={g.title} className="grid gap-1.5 sm:grid-cols-[7rem_1fr]">
-                    <dt className="text-muted-foreground text-sm">
-                      {g.title} <span className="tabular-nums">({g.ids.length})</span>
-                    </dt>
-                    <dd className="flex flex-wrap gap-1">
-                      {g.ids.length ? (
-                        g.ids.map((id) => (
-                          <Badge
-                            key={id}
-                            variant={installed.has(id) ? "outline" : "secondary"}
-                            className="font-normal"
-                          >
-                            {installed.has(id) ? (
-                              <CircleCheckIcon
-                                className="size-3 text-emerald-600"
-                                aria-label="installed"
-                              />
-                            ) : null}
-                            {short(id)}
-                          </Badge>
-                        ))
-                      ) : (
-                        <span className="text-muted-foreground text-sm">none</span>
-                      )}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-              {liveRunId ? (
-                <InlineRunLog
-                  runId={liveRunId}
-                  title="Installing your toolkit"
-                  onFinished={(status) => {
-                    setResult(status)
-                    void toolkit.refetch()
-                  }}
-                />
-              ) : apply.isPending ? (
-                <p className="flex items-center gap-2 text-muted-foreground text-sm">
-                  <Spinner /> Starting the install…
-                </p>
-              ) : null}
-              {!running && toolkit.isSuccess && todo.length > 0 ? (
-                <Button
-                  size="lg"
-                  variant={liveRunId ? "outline" : "default"}
-                  onClick={install}
-                  data-testid="install"
-                >
-                  {liveRunId ? <RotateCwIcon /> : null}
-                  {liveRunId ? `Retry ${items(todo.length)}` : `Install ${items(todo.length)}`}
-                </Button>
-              ) : null}
-            </CardContent>
-          </Card>
+  const hint = running
+    ? "Installing… you can open Agentbox UI any time; the install keeps running."
+    : failed
+      ? "The install did not finish. Retry, or open Agentbox UI without the missing items."
+      : result === "succeeded"
+        ? todo.length
+          ? `Installed. ${todo.length} item${todo.length === 1 ? " waits" : "s wait"} for a sign-in or key; add ${todo.length === 1 ? "it" : "them"} again under Toolkit once connected.`
+          : "Everything is installed."
+        : undefined
+  const onContinue = () => (unfinished ? setConfirming(true) : openHermes())
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Your first task</CardTitle>
-              <CardDescription>
-                Agentbox UI opens with this in the composer. Nothing is sent until you press Send.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <Label htmlFor="first-task" className="sr-only">
-                First task
-              </Label>
-              <Textarea
-                id="first-task"
-                value={task}
-                onChange={(e) => setTask(e.target.value)}
-                className="min-h-20"
-              />
-              {alternatives.length > 1 ? (
-                <fieldset className="flex flex-wrap gap-2">
-                  <legend className="sr-only">Suggested first tasks</legend>
-                  {alternatives.map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setTask(t)}
-                      aria-pressed={t === task}
-                      className={cn(
-                        "rounded-full border px-3 py-1 text-left text-xs outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
-                        t === task && "border-primary/50 bg-primary/5",
-                      )}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </fieldset>
-              ) : null}
-            </CardContent>
-          </Card>
-        </div>
-
-        <Card className="self-start">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <SmartphoneIcon className="size-4 text-muted-foreground" aria-hidden />
-              Pair your phone
-            </CardTitle>
-            <CardDescription>
-              Use Hermes from anywhere. Optional; also under Devices.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {pairing ? (
-              <PairPanel />
-            ) : (
-              <Button variant="outline" className="w-full" onClick={() => setPairing(true)}>
-                Show pairing code
-              </Button>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-      <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title="Open Agentbox UI now?"
-        description={confirmText}
-        cancelLabel="Stay here"
-        confirmLabel="Open Agentbox UI anyway"
-        onConfirm={() => void openHermes()}
-      />
-    </StepLayout>
+  const installArea = (
+    <>
+      {liveRunId ? (
+        <InlineRunLog
+          runId={liveRunId}
+          title="Installing your toolkit"
+          onFinished={(status) => {
+            setResult(status)
+            void toolkit.refetch()
+          }}
+        />
+      ) : apply.isPending ? (
+        <p className="flex items-center gap-2 text-ob-ink-muted text-sm">
+          <Spinner /> Starting the install…
+        </p>
+      ) : null}
+      {!running && toolkit.isSuccess && todo.length > 0 ? (
+        <Button
+          variant={liveRunId ? "outline" : "default"}
+          className="rounded-full"
+          onClick={install}
+          data-testid="install"
+        >
+          {liveRunId ? <RotateCwIcon /> : null}
+          {liveRunId ? `Retry ${items(todo.length)}` : `Install ${items(todo.length)}`}
+        </Button>
+      ) : null}
+    </>
   )
+
+  const taskField = (
+    <div className="space-y-3">
+      <Label htmlFor="first-task" className="sr-only">
+        First task
+      </Label>
+      <Textarea
+        id="first-task"
+        value={task}
+        onChange={(e) => setTask(e.target.value)}
+        className="min-h-20 border-ob-hairline-strong bg-ob-surface-sunken text-[15px] text-ob-ink leading-relaxed dark:bg-ob-surface-sunken"
+      />
+      {alternatives.length > 1 ? (
+        <fieldset className="flex flex-wrap gap-2">
+          <legend className="sr-only">Suggested first tasks</legend>
+          {alternatives.map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTask(t)}
+              aria-pressed={t === task}
+              className={cn(
+                "rounded-full border border-ob-hairline-strong px-3 py-1 text-left text-ob-ink-muted text-xs outline-none transition-colors hover:text-ob-ink focus-visible:ring-2 focus-visible:ring-ob-brand",
+                t === task && "border-ob-brand/50 bg-ob-brand-soft text-ob-ink",
+              )}
+            >
+              {t}
+            </button>
+          ))}
+        </fieldset>
+      ) : null}
+    </div>
+  )
+
+  const confirm = (
+    <ConfirmDialog
+      open={confirming}
+      onOpenChange={setConfirming}
+      title="Open Agentbox UI now?"
+      description={confirmText}
+      cancelLabel="Stay here"
+      confirmLabel="Open Agentbox UI anyway"
+      onConfirm={() => void openHermes()}
+    />
+  )
+
+  // Inside the setup chat: install status and the first task, with the full hand-off one click away.
+  if (w.embedded) {
+    return (
+      <StepLayout
+        title="Install and hand off"
+        description="One run installs your toolkit and restarts Hermes. Then Agentbox UI opens with your first task ready to send."
+        onContinue={onContinue}
+        continueLabel="Start it in Agentbox UI"
+        hint={hint}
+        secondary={
+          <Button
+            variant="outline"
+            className="h-10 rounded-full px-4"
+            onClick={() => w.goto("apply")}
+          >
+            See your box
+          </Button>
+        }
+      >
+        <div className="space-y-4">{installArea}</div>
+        {taskField}
+        {confirm}
+      </StepLayout>
+    )
+  }
+
+  const profileCount = profiles.data?.length ?? 0
+  const repoCount = repos.data?.length ?? 0
+  const orbit = wanted.slice(0, 9).map((id) => monogram(short(id)))
+  const stats = [
+    { value: installed.size, label: installed.size === 1 ? "tool installed" : "tools installed" },
+    { value: profileCount, label: profileCount === 1 ? "agent profile" : "agent profiles" },
+    { value: repoCount, label: repoCount === 1 ? "repo cloned" : "repos cloned" },
+  ]
+
+  return (
+    <section
+      aria-labelledby="handoff-title"
+      className="mx-auto flex w-full max-w-[1060px] flex-col items-center px-4 pb-16"
+    >
+      <OrbitHero items={orbit} className="-mb-4 sm:-mb-6" />
+      <h1
+        id="handoff-title"
+        className="ob-display text-center font-semibold text-[44px] leading-[1.05] sm:text-6xl"
+      >
+        {running ? "Your box is getting ready." : failed ? "Almost ready." : "Your box is ready."}
+      </h1>
+      <p className="mt-4 max-w-xl text-balance text-center text-lg text-ob-ink-muted leading-relaxed">
+        {running
+          ? "Hermes is installing your toolkit. You can give it the first job already; the install keeps running."
+          : "Hermes knows your stack, your agents have their tools, and the shared browser is ready. Give it the first job."}
+      </p>
+      <dl className="mt-7 flex divide-x divide-ob-hairline-strong border-ob-hairline-strong border-x">
+        {stats.map((s) => (
+          <div key={s.label} className="flex flex-col-reverse items-center px-5 sm:px-8">
+            <dt className="text-ob-ink-muted text-xs sm:text-sm">{s.label}</dt>
+            <dd className="font-semibold text-2xl text-ob-ink tabular-nums sm:text-[28px]">
+              {s.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="mt-8 grid w-full grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_340px]">
+        <BeamCard className="space-y-4">
+          <h2 className="font-medium text-[11px] text-ob-ink-muted uppercase tracking-[0.12em]">
+            First task, written by Hermes
+          </h2>
+          {taskField}
+          <p className="text-ob-ink-muted text-xs">
+            Agentbox UI opens with this in the composer. Nothing is sent until you press Send.
+          </p>
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <span className="min-w-0 flex-1 text-ob-ink-muted text-sm">{hint}</span>
+            <ShimmerButton onClick={onContinue} disabled={w.busy} data-testid="continue">
+              {w.busy ? <Spinner /> : null}
+              Start it in Agentbox UI
+              <ArrowRightIcon />
+            </ShimmerButton>
+          </div>
+        </BeamCard>
+        <BeamCard beam={false} className="min-w-0 space-y-4">
+          <div className="flex items-start gap-3">
+            <SmartphoneIcon className="mt-0.5 size-5 shrink-0 text-ob-brand-ink" aria-hidden />
+            <div className="space-y-1">
+              <h2 className="font-semibold text-ob-ink text-sm">Take it with you</h2>
+              <p className="text-ob-ink-muted text-sm leading-relaxed">
+                Scan with the Agentbox app. End to end encrypted over iroh, no open ports.
+              </p>
+            </div>
+          </div>
+          {pairing ? (
+            <PairPanel />
+          ) : (
+            <Button
+              variant="outline"
+              className="w-full rounded-full"
+              onClick={() => setPairing(true)}
+            >
+              Show pairing code
+            </Button>
+          )}
+        </BeamCard>
+      </div>
+
+      {liveRunId || todo.length ? (
+        <div className="mt-4 w-full space-y-3 rounded-[22px] border border-ob-hairline bg-ob-surface-raised p-5">
+          {installArea}
+        </div>
+      ) : null}
+      {confirm}
+    </section>
+  )
+}
+
+const monogram = (name: string) => {
+  const clean = name.replace(/[^a-z0-9]/gi, "")
+  return clean.slice(0, 1).toUpperCase() + clean.slice(1, 2)
 }

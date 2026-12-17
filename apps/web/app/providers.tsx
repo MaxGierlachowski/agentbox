@@ -6,6 +6,7 @@ import { Toaster } from "@workspace/ui/components/sonner"
 import { TooltipProvider } from "@workspace/ui/components/tooltip"
 import { NuqsAdapter } from "nuqs/adapters/next/app"
 import { type ReactNode, useState } from "react"
+import { RouteFocus } from "@/components/route-focus"
 import { ThemeProvider } from "@/components/theme-provider"
 
 const isUnauthorized = (error: unknown) =>
@@ -29,6 +30,7 @@ export function Providers({ children }: { children: ReactNode }) {
         <NuqsAdapter>
           <TooltipProvider>
             {children}
+            <RouteFocus />
             <Toaster richColors closeButton position="top-center" />
           </TooltipProvider>
         </NuqsAdapter>

@@ -26,6 +26,7 @@
     "drizzle-orm": "^0.45",
     "hono": "^4",
     "iroh-fetch": "0.6.4",
+    "jose": "^6.3.1",
     "picocolors": "^1",
     "pino": "^9",
     "yaml": "2",

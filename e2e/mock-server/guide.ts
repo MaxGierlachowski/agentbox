@@ -32,6 +32,12 @@ export function guideStart(st: MockState) {
   if (!st.guide.items.length && !st.guide.busy)
     answer(
       st,
+      {
+        id: id(),
+        kind: "tool",
+        label: "hermes chat --test · first token in 812 ms",
+        status: "done",
+      },
       say(
         `Hi ${st.owner?.name.split(" ")[0] ?? "there"}! I'm Hermes and I'll set up this box with you. What do you do? Tell me in one sentence, for example "I build web apps".`,
       ),
@@ -63,10 +69,19 @@ export function guideSend(st: MockState, text: string, note: boolean) {
   } else if (note && text === "Done: Your toolkit") {
     answer(
       st,
+      { id: id(), kind: "tool", label: "agentbox api toolkit.apply", status: "done" },
       say(
         "Next, sign in to the accounts your tools use. Passwords and keys go only into this screen, never into the chat.",
       ),
       screen("accounts"),
+      {
+        id: id(),
+        kind: "approval",
+        command:
+          'ssh-keygen -t ed25519 -C "agentbox" -f ~/.ssh/id_ed25519 -N ""\ngh ssh-key add ~/.ssh/id_ed25519.pub --title "agentbox"',
+        choices: ["once", "session", "deny"],
+        answer: null,
+      },
     )
   } else if (note && text.endsWith("Connect accounts")) {
     answer(
@@ -88,5 +103,11 @@ export function guideClose(st: MockState, panelId: string, text: string) {
 }
 
 export function guideView(st: MockState) {
+  return view(st)
+}
+
+export function guideApprove(st: MockState, itemId: string, choice: string) {
+  const item = st.guide.items.find((i) => i.id === itemId)
+  if (item?.kind === "approval") item.answer = choice
   return view(st)
 }

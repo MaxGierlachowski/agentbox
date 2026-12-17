@@ -224,7 +224,7 @@ function AddClaudeAccount({
  * Claude's paste-code login (`claude auth login`, Hermes' Anthropic OAuth): open the page, sign
  * in, paste the code it shows back here; then poll the flow until the CLI confirms.
  */
-function PasteLogin({
+export function PasteLogin({
   started,
   idPrefix,
   intro,
@@ -332,7 +332,7 @@ function PasteLogin({
 // ---------------------------------------------------------------------------------------------
 // API keys (write-only: the API returns at most `last4`)
 
-const providers: { id: ApiKeyProvider; name: string; url: string; placeholder: string }[] = [
+export const providers: { id: ApiKeyProvider; name: string; url: string; placeholder: string }[] = [
   {
     id: "anthropic",
     name: "Anthropic",
