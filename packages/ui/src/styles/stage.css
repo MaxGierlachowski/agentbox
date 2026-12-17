@@ -1,0 +1,246 @@
+/*
+ * "Stage": the dark theme of Agentbox Cloud (Doop canvas ANadttsXAf, page feature/onboarding-redesign,
+ * BRIEF tokens). A complete Tailwind entry for apps that opt in with `@import "@workspace/ui/stage.css"`
+ * and their own `@source` lines. apps/web keeps using globals.css and is not affected.
+ *
+ * Differences to the Doop tokens: `--ink-faint` is lighter (#83838e instead of #62626c) so small
+ * text meets WCAG 2.2 AA (4.5:1) on the stage and on raised surfaces.
+ */
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Apps add @source lines for their own files and the vendored components they use. */
+@source "../composites/stage";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  /* shadcn roles, mapped onto the stage palette so vendored components fit in. */
+  --color-background: var(--stage);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface-raised);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface-raised);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--brand-solid);
+  --color-primary-foreground: var(--on-brand);
+  --color-secondary: var(--surface-sunken);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--surface-sunken);
+  --color-muted-foreground: var(--ink-muted);
+  --color-accent: var(--surface-sunken);
+  --color-accent-foreground: var(--ink);
+  --color-destructive: var(--danger);
+  --color-border: var(--hairline);
+  --color-input: var(--hairline-strong);
+  --color-ring: var(--brand);
+
+  /* Stage tokens (Doop names). */
+  --color-stage: var(--stage);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-hairline: var(--hairline);
+  --color-hairline-strong: var(--hairline-strong);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-faint: var(--ink-faint);
+  --color-brand: var(--brand);
+  --color-brand-solid: var(--brand-solid);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-glow: var(--brand-glow);
+  --color-live: var(--live);
+  --color-live-soft: var(--live-soft);
+  --color-caution: var(--caution);
+  --color-caution-soft: var(--caution-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-on-brand: var(--on-brand);
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+  --radius-3xl: 22px;
+  --text-4xl: 40px;
+  --text-4xl--line-height: 1.05;
+  --tracking-display: -0.04em;
+}
+
+.stage {
+  color-scheme: dark;
+  --stage: #07070a;
+  --surface-raised: #111115;
+  --surface-sunken: #0c0c10;
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.14);
+  --ink: #f4f4f6;
+  --ink-muted: #9d9da8;
+  --ink-faint: #83838e;
+  --brand: #7c7aff;
+  --brand-solid: #615fff;
+  --brand-ink: #a3a1ff;
+  --brand-soft: rgba(124, 122, 255, 0.13);
+  --brand-glow: rgba(124, 122, 255, 0.35);
+  --live: #34d399;
+  --live-soft: rgba(52, 211, 153, 0.12);
+  --caution: #fbbf24;
+  --caution-soft: rgba(245, 158, 11, 0.12);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.12);
+  --grid-dot: rgba(255, 255, 255, 0.07);
+  --on-brand: #ffffff;
+  --radius: 0.75rem;
+  /* shadcn variables some vendored components read directly. */
+  --background: var(--stage);
+  --foreground: var(--ink);
+  --popover: var(--surface-raised);
+  --popover-foreground: var(--ink);
+  --border: var(--hairline);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html.stage,
+  .stage body {
+    @apply bg-stage text-ink;
+  }
+  .stage :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+}
+
+/* Dot grid behind hero areas. */
+.stage-dots {
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* ShimmerButton (Magic UI shimmer-button, CSS only). */
+@keyframes stage-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  55%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+.stage-shine {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.3) 50%,
+    transparent 65%
+  );
+  transform: translateX(-100%);
+  animation: stage-shimmer 3.2s ease-in-out infinite;
+}
+
+/*
+ * BeamCard (Magic UI border-beam, CSS only). A large conic gradient rotates behind the card
+ * (transform only, so the compositor animates it off the main thread); ::after covers all but a
+ * 1.5px ring at the edge. Card children sit above both.
+ */
+@keyframes stage-beam {
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+.stage-beam {
+  overflow: hidden;
+  isolation: isolate;
+}
+.stage-beam::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: -2;
+  width: 250%;
+  aspect-ratio: 1;
+  pointer-events: none;
+  background: conic-gradient(
+    transparent 0deg,
+    transparent 250deg,
+    rgba(124, 122, 255, 0) 260deg,
+    #7c7aff 320deg,
+    #e0dfff 345deg,
+    transparent 360deg
+  );
+  transform: translate(-50%, -50%);
+  animation: stage-beam 7s linear infinite;
+  will-change: transform;
+}
+.stage-beam::after {
+  content: "";
+  position: absolute;
+  inset: 1.5px;
+  z-index: -1;
+  border-radius: calc(var(--radius-3xl) - 2px);
+  background: var(--surface-raised);
+  pointer-events: none;
+}
+
+/* HermesOrb. */
+@keyframes stage-orb {
+  50% {
+    transform: scale(0.9);
+    filter: brightness(1.25);
+  }
+}
+.stage-orb {
+  background: conic-gradient(from 210deg, #7c7aff, #c4c3ff, #4f39f6, #7c7aff);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.12) inset,
+    0 0 18px -2px var(--brand-glow);
+}
+.stage-orb::after {
+  content: "";
+  position: absolute;
+  inset: 22%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 35% 30%,
+    #fff 0,
+    rgba(255, 255, 255, 0.6) 25%,
+    rgba(255, 255, 255, 0) 70%
+  );
+}
+.stage-orb[data-state="thinking"] {
+  animation: stage-orb 1.6s ease-in-out infinite;
+}
+
+/* Animated beam along a connector line (Cloud 4). */
+@keyframes stage-flow {
+  to {
+    stroke-dashoffset: -170;
+  }
+}
+.stage-flow {
+  stroke-dasharray: 10 160;
+  animation: stage-flow 1.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-shine,
+  .stage-flow {
+    display: none;
+  }
+  .stage-beam::before,
+  .stage-orb[data-state="thinking"] {
+    animation: none;
+  }
+}

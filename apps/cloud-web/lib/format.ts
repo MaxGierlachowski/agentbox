@@ -1,0 +1,85 @@
+import type { Location } from "@workspace/cloud-contract"
+import { LOCATIONS, SIZES, TRIAL_DAYS } from "./plans"
+
+const DAY_MS = 86_400_000
+
+/** "Thu, Dec 24" */
+export const shortDate = (d: Date | string) =>
+  new Date(d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+
+/** "Dec 24, 2026" */
+export const longDate = (d: Date | string) =>
+  new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+
+export const dateTime = (d: Date | string) =>
+  new Date(d).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  })
+
+export const addDays = (d: Date, days: number) => new Date(d.getTime() + days * DAY_MS)
+
+/** Trial timeline from today: reminder on day 5, first charge on day 7 (cloud-saas.md §5.4). */
+export function trialDates(today = new Date()) {
+  return {
+    today,
+    reminder: addDays(today, TRIAL_DAYS - 2),
+    trialEnd: addDays(today, TRIAL_DAYS),
+  }
+}
+
+/** Whole days left until `iso`, at least 0. */
+export const daysUntil = (iso: string, now = Date.now()) =>
+  Math.max(0, Math.ceil((new Date(iso).getTime() - now) / DAY_MS))
+
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
+
+export const locationLabel = (l: Location) => `${LOCATIONS[l].city}, ${LOCATIONS[l].country}`
+
+export const eur = (n: number) => `€${n}`
+
+export const sizeLabel = (s: keyof typeof SIZES) => `${SIZES[s].vcpu} vCPU · ${SIZES[s].ramGb} GB`
+
+/** "2 minutes", "3 hours", "5 days" since `iso`. */
+export function since(iso: string, now = Date.now()) {
+  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000))
+  if (s < 60) return "less than a minute"
+  const m = Math.round(s / 60)
+  if (m < 60) return plural(m, "minute")
+  const h = Math.round(m / 60)
+  if (h < 48) return plural(h, "hour")
+  return plural(Math.round(h / 24), "day")
+}
+
+/** "1:12" */
+export function clock(seconds: number) {
+  const s = Math.max(0, Math.round(seconds))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
+}
+
+/** Short browser name from a user agent, for the sessions list. */
+export function deviceName(ua: string) {
+  const browser = /Edg\//.test(ua)
+    ? "Edge"
+    : /Firefox\//.test(ua)
+      ? "Firefox"
+      : /Chrome\//.test(ua)
+        ? "Chrome"
+        : /Safari\//.test(ua)
+          ? "Safari"
+          : "Browser"
+  const os = /Windows/.test(ua)
+    ? "Windows"
+    : /Mac OS X/.test(ua) && !/Mobile/.test(ua)
+      ? "macOS"
+      : /iPhone|iPad/.test(ua)
+        ? "iOS"
+        : /Android/.test(ua)
+          ? "Android"
+          : /Linux/.test(ua)
+            ? "Linux"
+            : ""
+  return os ? `${browser} on ${os}` : browser
+}
