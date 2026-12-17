@@ -1,0 +1,401 @@
+"use client"
+
+import { useMutation, useQuery } from "@tanstack/react-query"
+import type { BoxSize, Location } from "@workspace/cloud-contract"
+import { BeamCard } from "@workspace/ui/composites/stage/beam-card"
+import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
+import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
+import { cn } from "@workspace/ui/lib/utils"
+import { CreditCard, Sparkles } from "lucide-react"
+import { useQueryState } from "nuqs"
+import { useEffect, useState } from "react"
+import { Field, Notice } from "@/components/field"
+import { PageLoading } from "@/components/loading"
+import { BOX_DOMAIN } from "@/lib/constants"
+import { errorMessage } from "@/lib/errors"
+import { eur, shortDate, trialDates } from "@/lib/format"
+import { client, orpc } from "@/lib/orpc"
+import { BOX_SLUG, LOCATIONS, SIZES } from "@/lib/plans"
+import { useMe } from "@/lib/session"
+
+const LOCATION_NOTES: Record<Location, string> = {
+  fsn1: "Saxony, central Europe",
+  nbg1: "Bavaria, central Europe",
+  hel1: "Northern Europe",
+}
+
+/** Debounced value, 300 ms (cloud-saas.md §5.3). */
+function useDebounced<T>(value: T, ms = 300) {
+  const [debounced, setDebounced] = useState(value)
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(value), ms)
+    return () => clearTimeout(t)
+  }, [value, ms])
+  return debounced
+}
+
+export function NewBox() {
+  const me = useMe()
+  const [boxId, setBoxId] = useQueryState("box")
+  const saved = useQuery({
+    ...orpc.boxes.get.queryOptions({ input: { id: boxId ?? "" } }),
+    enabled: Boolean(boxId),
+  })
+  if (me.isPending || (boxId && saved.isPending)) return <PageLoading />
+  if (!me.data) return <PageLoading />
+  return (
+    <Configure
+      // Remount with the saved box once it is loaded, so its values become the initial state.
+      key={saved.data?.id ?? "new"}
+      initial={saved.data ?? null}
+      billingConfigured={me.data.billing.configured}
+      onSaved={(id) => setBoxId(id)}
+    />
+  )
+}
+
+function Configure({
+  initial,
+  billingConfigured,
+  onSaved,
+}: {
+  initial: { id: string; name: string; location: Location; size: BoxSize } | null
+  billingConfigured: boolean
+  onSaved: (id: string) => void
+}) {
+  const [name, setName] = useState(initial?.name ?? "")
+  const [location, setLocation] = useState<Location>(initial?.location ?? "fsn1")
+  const [size, setSize] = useState<BoxSize>(initial?.size ?? "standard")
+  const [touched, setTouched] = useState(false)
+  const slug = name.trim().toLowerCase()
+  const debounced = useDebounced(slug)
+  const valid = BOX_SLUG.test(slug)
+  const check = useQuery({
+    ...orpc.boxes.checkName.queryOptions({ input: { name: debounced } }),
+    enabled: valid && debounced === slug && debounced !== initial?.name,
+    staleTime: 5_000,
+  })
+  const ownName = initial !== null && slug === initial.name
+  const available = ownName || (check.data?.available ?? false)
+  const checking = valid && !ownName && (debounced !== slug || check.isFetching)
+
+  const nameError =
+    !touched || !slug
+      ? null
+      : !valid
+        ? "Use 3 to 32 characters: a to z, 0 to 9 and dashes, not at the start or end."
+        : !checking && !available && check.data
+          ? (check.data.reason ?? "This name is taken.")
+          : null
+
+  const save = async () => {
+    const box = await client.boxes.create({ name: slug, location, size })
+    onSaved(box.id)
+    return box
+  }
+  const checkout = useMutation({
+    mutationFn: async () => {
+      const box = await save()
+      const { url } = await client.billing.checkout({ boxId: box.id })
+      window.location.assign(url)
+      return url
+    },
+  })
+  const saveOnly = useMutation({ mutationFn: save })
+  const busy = checkout.isPending || saveOnly.isPending || checkout.isSuccess
+  const ready = valid && available && !checking
+  const error = checkout.error ?? saveOnly.error
+  const dates = trialDates()
+  const city = LOCATIONS[location].city
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault()
+    setTouched(true)
+    if (!ready || !billingConfigured) return
+    checkout.mutate()
+  }
+
+  return (
+    <form
+      noValidate
+      onSubmit={submit}
+      className="relative mx-auto grid max-w-[1140px] gap-10 px-5 pt-10 pb-20 sm:px-8 lg:grid-cols-[minmax(0,640px)_410px] lg:justify-between lg:gap-12 lg:pt-[105px] xl:px-0"
+    >
+      <section className="flex flex-col gap-[30px]">
+        <div>
+          <h1 className="font-[680] text-4xl tracking-display">Configure your box</h1>
+          <p className="mt-2.5 text-[15.5px] text-ink-muted">
+            You can rename it later. Everything else can change with one click.
+          </p>
+        </div>
+        {initial && !checkout.isPending && (
+          <Notice role="status">
+            Your box is saved. Start the trial when you are ready, nothing was charged.
+          </Notice>
+        )}
+
+        <Field
+          label="Name"
+          hint="Your address for the browser"
+          name="box-name"
+          autoComplete="off"
+          spellCheck={false}
+          autoCapitalize="none"
+          placeholder="studio"
+          value={name}
+          maxLength={32}
+          onChange={(e) => {
+            setName(e.target.value.toLowerCase())
+            setTouched(true)
+          }}
+          error={nameError}
+          inputClassName="h-[50px] gap-0.5"
+          autoSize
+          suffix={
+            <>
+              <span
+                aria-hidden
+                className="hidden shrink-0 font-mono text-ink-faint text-sm sm:inline"
+              >
+                .{BOX_DOMAIN}
+              </span>
+              <span aria-live="polite" className="ml-auto shrink-0">
+                {slug &&
+                  valid &&
+                  (checking ? (
+                    <SignalPill tone="muted">Checking</SignalPill>
+                  ) : available ? (
+                    <SignalPill tone="live">Available</SignalPill>
+                  ) : check.data ? (
+                    <SignalPill tone="caution">Taken</SignalPill>
+                  ) : null)}
+              </span>
+            </>
+          }
+        />
+        {!checking && check.data?.suggestion && !available && (
+          <p className="-mt-5 text-[13px] text-ink-muted">
+            How about{" "}
+            <button
+              type="button"
+              className="cursor-pointer rounded font-mono text-brand-ink underline underline-offset-4"
+              onClick={() => setName(check.data?.suggestion ?? "")}
+            >
+              {check.data.suggestion}
+            </button>
+            ?
+          </p>
+        )}
+
+        <fieldset>
+          <legend className="mb-2.5 flex w-full justify-between font-medium text-[13.5px]">
+            Location
+            <span className="font-normal text-[12.5px] text-ink-faint">
+              Pick the one closest to you
+            </span>
+          </legend>
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            {(Object.keys(LOCATIONS) as Location[]).map((l) => (
+              <Option
+                key={l}
+                name="location"
+                checked={location === l}
+                onChange={() => setLocation(l)}
+              >
+                <span className="font-mono font-semibold text-[10.5px] text-ink-faint tracking-[.06em]">
+                  {LOCATIONS[l].country}
+                </span>
+                <b className="font-[550] text-sm">{LOCATIONS[l].city}</b>
+                <small className="text-[12.5px] text-ink-muted">{LOCATION_NOTES[l]}</small>
+              </Option>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend className="mb-2.5 font-medium text-[13.5px]">Size</legend>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {(Object.keys(SIZES) as BoxSize[]).map((s) => {
+              const spec = SIZES[s]
+              return (
+                <Option
+                  key={s}
+                  name="size"
+                  checked={size === s}
+                  disabled={!spec.available}
+                  onChange={() => setSize(s)}
+                >
+                  <span className="flex justify-between">
+                    <b className="font-[550] text-sm capitalize">{s}</b>
+                    {spec.available ? (
+                      <b className="font-[550] text-sm">
+                        {eur(spec.priceEur)}
+                        <small className="font-normal text-[12.5px] text-ink-muted"> / month</small>
+                      </b>
+                    ) : (
+                      <b className="font-[550] text-sm">Soon</b>
+                    )}
+                  </span>
+                  <small className="text-[12.5px] text-ink-muted">
+                    {s === "standard"
+                      ? "Room for Hermes, 3 parallel coding agents and the shared Chrome."
+                      : "One agent at a time. For trying things out."}
+                  </small>
+                  <span className="mt-2 flex gap-4 font-mono text-[12.5px] text-ink-muted">
+                    <span>{spec.vcpu} vCPU</span>
+                    <span>{spec.ramGb} GB</span>
+                    <span>{spec.diskGb} GB</span>
+                  </span>
+                </Option>
+              )
+            })}
+          </div>
+        </fieldset>
+      </section>
+
+      <aside className="flex flex-col gap-3.5">
+        <BeamCard beam>
+          <div className="flex flex-col gap-5">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="font-semibold text-[15px]">Your trial</h2>
+              <p className="truncate text-[13px] text-ink-faint">
+                {slug || "your box"} · {city}
+              </p>
+            </div>
+            <p className="flex items-baseline gap-2">
+              <span className="font-[680] text-[52px] leading-none tracking-[-0.04em]">€0</span>
+              <span className="text-ink-muted text-sm">today</span>
+            </p>
+            <ol className="flex flex-col">
+              <TimelineItem active title="Today" note="Box starts, full access" amount="€0" />
+              <TimelineItem title={shortDate(dates.reminder)} note="We email you a reminder" />
+              <TimelineItem
+                last
+                title={shortDate(dates.trialEnd)}
+                note="Trial ends, monthly billing starts"
+                amount={eur(SIZES[size].priceEur)}
+              />
+            </ol>
+            {!billingConfigured && (
+              <Notice tone="caution" role="status">
+                Billing is not set up on this server yet, so trials cannot start. Save your box now
+                and continue when checkout is available.
+              </Notice>
+            )}
+            {error && (
+              <Notice tone="danger" role="alert">
+                {errorMessage(error)}
+              </Notice>
+            )}
+            <ShimmerButton
+              type="submit"
+              size="lg"
+              arrow
+              className="w-full"
+              loading={checkout.isPending || checkout.isSuccess}
+              disabled={!billingConfigured || (touched && !ready) || busy}
+            >
+              Continue to secure checkout
+            </ShimmerButton>
+            {!billingConfigured && (
+              <ShimmerButton
+                type="button"
+                tone="ghost"
+                className="w-full"
+                loading={saveOnly.isPending}
+                disabled={!ready || busy}
+                onClick={() => {
+                  setTouched(true)
+                  saveOnly.mutate()
+                }}
+              >
+                {saveOnly.isSuccess ? "Saved" : "Save box for later"}
+              </ShimmerButton>
+            )}
+            <p className="flex items-center justify-center gap-1.5 text-center text-ink-faint text-xs">
+              <CreditCard aria-hidden className="size-3.5 shrink-0" />
+              Payments by Stripe · cancel any time in two clicks
+            </p>
+          </div>
+        </BeamCard>
+        <div className="flex gap-2.5 rounded-xl border border-hairline bg-surface-sunken px-3.5 py-3 text-[12.5px] text-ink-muted leading-normal">
+          <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-[#d97757]" />
+          AI is not included. You connect your own Claude subscription or API key on the box, so
+          your usage stays between you and Anthropic.
+        </div>
+      </aside>
+    </form>
+  )
+}
+
+/** A card-like radio button (location and size). Native radios keep arrow key navigation. */
+function Option({
+  name,
+  checked,
+  disabled,
+  onChange,
+  children,
+}: {
+  name: string
+  checked: boolean
+  disabled?: boolean
+  onChange: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <label
+      className={cn(
+        "relative flex cursor-pointer flex-col gap-1 rounded-[14px] border border-hairline-strong bg-surface-raised p-3.5 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand has-[:focus-visible]:outline-offset-2",
+        checked && "border-brand bg-brand-soft shadow-[0_0_0_4px_rgba(124,122,255,.1)]",
+        disabled && "cursor-not-allowed opacity-60",
+      )}
+    >
+      <input
+        type="radio"
+        name={name}
+        checked={checked}
+        disabled={disabled}
+        onChange={onChange}
+        className="sr-only"
+      />
+      {children}
+    </label>
+  )
+}
+
+function TimelineItem({
+  title,
+  note,
+  amount,
+  active,
+  last,
+}: {
+  title: string
+  note: string
+  amount?: string
+  active?: boolean
+  last?: boolean
+}) {
+  return (
+    <li className={cn("relative flex gap-3.5", !last && "pb-[18px]")}>
+      {!last && (
+        <span
+          aria-hidden
+          className="absolute top-3 bottom-0 left-[4.5px] w-px bg-hairline-strong"
+        />
+      )}
+      <span
+        aria-hidden
+        className={cn(
+          "relative z-[1] mt-[5px] size-2.5 shrink-0 rounded-full bg-hairline-strong",
+          active && "bg-live shadow-[0_0_0_4px_rgba(52,211,153,.18)]",
+        )}
+      />
+      <p className="text-[13.5px] leading-[1.45]">
+        {title}
+        <small className="block text-[12.5px] text-ink-faint">{note}</small>
+      </p>
+      {amount && <span className="ml-auto text-[13.5px] tabular-nums">{amount}</span>}
+    </li>
+  )
+}
