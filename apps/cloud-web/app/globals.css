@@ -7,3 +7,18 @@
 @source "../../../packages/ui/src/components/button.tsx";
 @source "../../../packages/ui/src/components/dialog.tsx";
 @source "../../../packages/ui/src/components/sonner.tsx";
+
+/* Headings get focus after a navigation (components/route-focus.tsx); that needs no ring. */
+h1[tabindex="-1"]:focus {
+  outline: none;
+}
+
+/*
+ * The billing banner arrives with the user's data. When the last visit showed one, an inline
+ * script in the layout sets data-banner before the first paint, so its slot is reserved and
+ * the page below does not jump when it renders.
+ */
+html[data-banner] .banner-slot:empty {
+  /* min-h-11 of the banner plus its bottom border */
+  min-height: calc(2.75rem + 1px);
+}

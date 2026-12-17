@@ -136,7 +136,7 @@ function ClaimForm() {
         <form onSubmit={onSubmit} noValidate className="space-y-5">
           <div className="space-y-2 text-center">
             <HermesOrb size={30} className="mx-auto" />
-            <h1 className="font-semibold text-[28px] text-ob-ink tracking-tight">Claim this box</h1>
+            <h1 className="font-[680] text-[28px] text-ob-ink tracking-tight">Claim this box</h1>
             <p className="text-balance text-ob-ink-muted text-sm leading-relaxed">
               Whoever enters the code first becomes the only owner.
               {prefilled ? " We filled it in from the link the installer printed." : ""}

@@ -9,7 +9,12 @@ import { PageError, PageLoading } from "@/components/loading"
 import { PanelShell } from "@/components/panel-shell"
 import { errorMessage } from "@/lib/errors"
 import { orpc } from "@/lib/orpc"
+
+import { useMe } from "@/lib/session"
 import { BoxCard } from "./box-card"
+
+/** Same as MAX_BOXES in @workspace/cloud-contract (lib/plans.ts explains why it is copied). */
+const MAX_BOXES = 3
 
 const MOVING = ["requested", "provisioning", "booting", "converging", "destroying"]
 
@@ -19,23 +24,54 @@ export function BoxesView() {
       crumb="Boxes"
       title="Your boxes"
       description="One box during the trial, up to three after."
-      action={
-        <ShimmerButton tone="ghost" asChild>
-          <Link href="/new">New box</Link>
-        </ShimmerButton>
-      }
+      action={<NewBoxAction />}
     >
       {(me) => <Boxes me={me} />}
     </PanelShell>
   )
 }
 
-function Boxes({ me }: { me: Me }) {
-  const boxes = useQuery({
+const useBoxes = () =>
+  useQuery({
     ...orpc.boxes.list.queryOptions(),
     refetchInterval: (q) => (q.state.data?.some(inFlight) ? 3_000 : 30_000),
   })
-  const trial = me.billing.status === "trialing"
+
+/** Why another box cannot be added right now, or null. */
+function blockedReason(me: Me | undefined, boxes: Box[] | undefined) {
+  if (!me || !boxes) return null
+  const live = boxes.filter((b) => b.desiredState !== "deleted" && b.state !== "deleted")
+  if (me.billing.status === "trialing" && live.length > 0) return "Available after the trial."
+  if (live.length >= MAX_BOXES) return `You can have up to ${MAX_BOXES} boxes.`
+  return null
+}
+
+/** "New box" in the heading; disabled with its reason while another box is not possible. */
+function NewBoxAction() {
+  const me = useMe()
+  const boxes = useBoxes()
+  const reason = blockedReason(me.data, boxes.data)
+  if (reason)
+    return (
+      <div className="flex flex-col items-start gap-1 sm:items-end">
+        <ShimmerButton tone="ghost" disabled aria-describedby="new-box-reason">
+          New box
+        </ShimmerButton>
+        <span id="new-box-reason" className="text-[12.5px] text-ink-faint">
+          {reason}
+        </span>
+      </div>
+    )
+  return (
+    <ShimmerButton tone="ghost" asChild>
+      <Link href="/new">New box</Link>
+    </ShimmerButton>
+  )
+}
+
+function Boxes({ me }: { me: Me }) {
+  const boxes = useBoxes()
+  const reason = blockedReason(me, boxes.data)
 
   return (
     <>
@@ -56,7 +92,7 @@ function Boxes({ me }: { me: Me }) {
               ))}
             </ul>
           )}
-          <AnotherBox disabled={trial} />
+          <AnotherBox reason={reason} />
         </div>
       )}
     </>
@@ -83,7 +119,8 @@ function EmptyState() {
   )
 }
 
-function AnotherBox({ disabled }: { disabled: boolean }) {
+function AnotherBox({ reason }: { reason: string | null }) {
+  const disabled = reason !== null
   const body = (
     <>
       <span className="inline-flex size-10 items-center justify-center rounded-xl border border-hairline-strong text-ink-muted">
@@ -92,7 +129,7 @@ function AnotherBox({ disabled }: { disabled: boolean }) {
       <span className="font-[550] text-ink">Another box</span>
       <span className="max-w-[220px] text-[12.5px] leading-normal">
         One per project or client keeps agents, accounts and secrets apart.
-        {disabled ? " Available after the trial." : ""}
+        {reason ? ` ${reason}` : ""}
       </span>
     </>
   )

@@ -6,7 +6,8 @@ import { type FormEvent, type ReactNode, useState } from "react"
 
 /**
  * A write-only secret: lock, masked mono input and an inline Save. The value is cleared after a
- * save and never shown again.
+ * save and never shown again. `onSave` may return `false` (or reject) when saving failed: the
+ * value then stays, so a retry does not mean pasting the key again.
  */
 export function SecretField({
   id,
@@ -34,8 +35,11 @@ export function SecretField({
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (!ok) return
-    await onSave(value.trim())
-    setValue("")
+    const saved = await Promise.resolve(onSave(value.trim())).then(
+      (r) => r !== false,
+      () => false,
+    )
+    if (saved) setValue("")
   }
   return (
     <form className="space-y-2" onSubmit={(e) => void submit(e)} data-slot="secret-field">
@@ -61,6 +65,7 @@ export function SecretField({
           autoComplete="off"
           spellCheck={false}
           aria-invalid={error ? true : undefined}
+          aria-describedby={error || hint ? `${id}-note` : undefined}
           className="h-9 min-w-0 flex-1 bg-transparent font-mono text-ob-ink text-sm outline-none placeholder:text-ob-ink-muted"
         />
         <button
@@ -72,11 +77,13 @@ export function SecretField({
         </button>
       </div>
       {error ? (
-        <p className="text-destructive text-xs" role="alert">
+        <p id={`${id}-note`} className="text-destructive text-xs" role="alert">
           {error}
         </p>
       ) : hint ? (
-        <p className="text-ob-ink-muted text-xs">{hint}</p>
+        <p id={`${id}-note`} className="text-ob-ink-muted text-xs">
+          {hint}
+        </p>
       ) : null}
     </form>
   )

@@ -437,3 +437,27 @@ test("console: a query that fails shows an error with Retry", async ({ page }) =
   await expect(error).toHaveCount(0)
   await expect(page.getByText("Ada's laptop")).toBeVisible()
 })
+
+test("connect AI: an API key survives a failed save, the error is readable, focus starts at the heading", async ({
+  page,
+}) => {
+  await reset(page, "claimed")
+  await signIn(page)
+  // After the sign in navigation, focus starts at Hermes' heading.
+  await expect(heading(page, /Welcome to your box/)).toBeFocused()
+  await page.getByRole("radio", { name: /Anthropic API key/ }).click()
+  const key = page.getByLabel("Anthropic API key")
+  await key.fill(API_KEY)
+  await page.route("**/api/rpc/**", (r) =>
+    r.request().method() === "POST" ? r.abort() : r.continue(),
+  )
+  await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByText("The box cannot be reached. Check your connection")).toBeVisible()
+  await expect(page.getByText("Failed to fetch")).toHaveCount(0)
+  // The key is still in the field: retrying does not mean pasting it again.
+  await expect(key).toHaveValue(API_KEY)
+  await expect(key).toHaveAccessibleDescription(/cannot be reached/)
+  await page.unroute("**/api/rpc/**")
+  await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByText(/Anthropic key saved/)).toBeVisible()
+})

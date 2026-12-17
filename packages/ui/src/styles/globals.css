@@ -129,3 +129,8 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Headings receive focus after a navigation (apps/web/components/route-focus.tsx): no ring. */
+h1[tabindex="-1"]:focus {
+  outline: none;
+}

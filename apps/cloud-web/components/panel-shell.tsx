@@ -5,7 +5,8 @@ import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
 import { cn } from "@workspace/ui/lib/utils"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import type { ReactNode } from "react"
+import { type ReactNode, useEffect } from "react"
+import { BANNER_KEY } from "@/lib/banner"
 import { DOCS_URL, SUPPORT_URL } from "@/lib/constants"
 import { errorMessage, isUnauthorized } from "@/lib/errors"
 import { daysUntil, eur, plural, shortDate } from "@/lib/format"
@@ -55,7 +56,7 @@ export function PanelShell({
 
   return (
     <div className="flex min-h-dvh flex-col">
-      {me.data && <BillingBanner me={me.data} />}
+      <div className="banner-slot">{me.data && <BillingBanner me={me.data} />}</div>
       <TopBar
         crumb={crumb}
         actions={
@@ -63,7 +64,7 @@ export function PanelShell({
             <a href={DOCS_URL} className="hidden rounded hover:text-ink sm:inline">
               Docs
             </a>
-            <a href={SUPPORT_URL} className="hidden rounded hover:text-ink sm:inline">
+            <a href={SUPPORT_URL} className="rounded hover:text-ink">
               Support
             </a>
             {me.data && (
@@ -124,13 +125,20 @@ function BillingBanner({ me }: { me: Me }) {
     pill = "Trial"
     text = billing.cancelAtPeriodEnd ? (
       <>
-        <b className="font-[550] text-ink">{plural(days, "day")} left</b> in your trial. It ends on{" "}
-        {shortDate(billing.trialEndsAt)} and you will not be charged.
+        <b className="font-[550] text-ink">{plural(days, "day")} left</b>
+        <span className="hidden sm:inline">
+          {" "}
+          in your trial. It ends on {shortDate(billing.trialEndsAt)} and you will not be charged.
+        </span>
       </>
     ) : (
       <>
-        <b className="font-[550] text-ink">{plural(days, "day")} left</b> in your trial. Your card
-        is charged {price} on {shortDate(billing.trialEndsAt)} unless you cancel.
+        <b className="font-[550] text-ink">{plural(days, "day")} left</b>
+        <span className="hidden sm:inline">
+          {" "}
+          in your trial. Your card is charged {price} on {shortDate(billing.trialEndsAt)} unless you
+          cancel.
+        </span>
       </>
     )
   } else if (billing.status === "past_due") {
@@ -142,11 +150,12 @@ function BillingBanner({ me }: { me: Me }) {
     pill = "Ended"
     text = "Your subscription ended. Your boxes are powered off, their disks are kept for 30 days."
   }
+  useBannerHint(Boolean(text))
   if (!text) return null
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center gap-x-3 gap-y-1 border-hairline border-b px-4 py-2.5 text-[13.5px] text-ink-muted sm:min-h-11 sm:px-7",
+        "flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-hairline border-b px-4 py-2.5 text-[13.5px] text-ink-muted sm:px-7",
         tone === "brand"
           ? "bg-[linear-gradient(90deg,var(--brand-soft),transparent)]"
           : "bg-[linear-gradient(90deg,var(--caution-soft),transparent)]",
@@ -159,4 +168,16 @@ function BillingBanner({ me }: { me: Me }) {
       </Link>
     </div>
   )
+}
+
+/** Remembers whether a banner showed, so the next first paint reserves its slot (layout.tsx). */
+function useBannerHint(shown: boolean) {
+  useEffect(() => {
+    try {
+      if (shown) localStorage.setItem(BANNER_KEY, "1")
+      else localStorage.removeItem(BANNER_KEY)
+    } catch {}
+    if (shown) document.documentElement.dataset.banner = "1"
+    else delete document.documentElement.dataset.banner
+  }, [shown])
 }
