@@ -112,13 +112,6 @@ export const BoxProgress = z.object({
 })
 export type BoxProgress = z.infer<typeof BoxProgress>
 
-export const Passkey = z.object({
-  id: z.string(),
-  label: z.string(),
-  createdAt: z.iso.datetime(),
-  lastUsedAt: z.iso.datetime().nullable(),
-})
-
 export const Session = z.object({
   id: z.string(),
   current: z.boolean(),

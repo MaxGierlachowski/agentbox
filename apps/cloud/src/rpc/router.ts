@@ -1,14 +1,9 @@
 import { implement, ORPCError } from "@orpc/server"
 import { cloudContract } from "@workspace/cloud-contract"
-import {
-  boxes,
-  loginTokens,
-  passkeys,
-  sessions,
-  users,
-  webauthnChallenges,
-} from "@workspace/cloud-db"
-import { and, desc, eq, isNull, ne } from "drizzle-orm"
+import { sessions, users } from "@workspace/cloud-db"
+import { and, desc, eq, ne } from "drizzle-orm"
+import { deleteLocalAccount } from "../auth/account"
+import { deleteLogtoUser, OidcError, updateLogtoName } from "../auth/oidc"
 import type { SessionInfo } from "../auth/session"
 import { cancelSubscriptions, createCheckout, createPortal, getBilling } from "../billing/service"
 import { StripeError } from "../billing/stripe"
@@ -54,6 +49,12 @@ async function guard<T>(fn: () => Promise<T>): Promise<T> {
       throw new ORPCError("BAD_GATEWAY", {
         message: "Billing is unavailable right now. Try again.",
       })
+    if (err instanceof OidcError) {
+      console.error("logto error", err.message.slice(0, 200))
+      throw new ORPCError("BAD_GATEWAY", {
+        message: "The sign in service is unavailable right now. Try again.",
+      })
+    }
     console.error("rpc error", err instanceof Error ? err.message.slice(0, 200) : "unknown")
     throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Something went wrong. Try again." })
   }
@@ -86,45 +87,14 @@ export const router = (() => {
     account: {
       update: a.account.update.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
-          await ctx.db
-            .update(users)
-            .set({ name: input.name.trim() })
-            .where(eq(users.id, session.user.id))
-          return { ok: true }
-        }),
-      ),
-      passkeys: a.account.passkeys.handler(({ context: { ctx, session } }) =>
-        guard(async () => {
-          const rows = await ctx.db
-            .select()
-            .from(passkeys)
-            .where(eq(passkeys.userId, session.user.id))
-            .orderBy(desc(passkeys.createdAt))
-          return rows.map((p) => ({
-            id: p.id,
-            label: p.label,
-            createdAt: iso(p.createdAt),
-            lastUsedAt: p.lastUsedAt === null ? null : iso(p.lastUsedAt),
-          }))
-        }),
-      ),
-      removePasskey: a.account.removePasskey.handler(({ input, context: { ctx, session } }) =>
-        guard(async () => {
-          const mine = await ctx.db
-            .select({ id: passkeys.id })
-            .from(passkeys)
-            .where(eq(passkeys.userId, session.user.id))
-          if (!mine.some((p) => p.id === input.id))
-            throw new UserError("NOT_FOUND", "Passkey not found")
-          if (mine.length === 1 && !(ctx.cfg.mail && session.user.emailVerified))
-            throw new UserError(
-              "CONFLICT",
-              "This is your only way to sign in. Add another passkey first.",
+          const name = input.name.trim()
+          await ctx.db.update(users).set({ name }).where(eq(users.id, session.user.id))
+          // Best effort: the Logto profile shows the same name (needs the M2M app).
+          const { logto } = ctx.cfg
+          if (logto?.management && session.user.logtoSub)
+            await updateLogtoName(ctx, logto, session.user.logtoSub, name).catch(() =>
+              console.warn("logto name sync failed"),
             )
-          await ctx.db
-            .delete(passkeys)
-            .where(and(eq(passkeys.id, input.id), eq(passkeys.userId, session.user.id)))
-          await ctx.audit("passkey.removed", session.user.id)
           return { ok: true }
         }),
       ),
@@ -167,21 +137,16 @@ export const router = (() => {
           const user = session.user
           if (input.confirmEmail.trim().toLowerCase() !== user.email)
             throw new UserError("BAD_REQUEST", "Type your email address to confirm.")
+          const { logto } = ctx.cfg
+          if (user.logtoSub && !logto?.management)
+            throw new UserError(
+              "PRECONDITION_FAILED",
+              "Account deletion is not available yet. Write to support and we delete it for you.",
+            )
+          // Stripe first: a failure there must not leave a paid subscription without an account.
           await cancelSubscriptions(ctx, session.customer.id)
-          const now = ctx.now()
-          await ctx.db
-            .update(boxes)
-            .set({ desiredState: "deleted", updatedAt: now })
-            .where(and(eq(boxes.customerId, session.customer.id), isNull(boxes.deletedAt)))
-          await ctx.db.delete(loginTokens).where(eq(loginTokens.email, user.email))
-          await ctx.db.delete(webauthnChallenges).where(eq(webauthnChallenges.userId, user.id))
-          await ctx.db.delete(passkeys).where(eq(passkeys.userId, user.id))
-          await ctx.db.delete(sessions).where(eq(sessions.userId, user.id))
-          await ctx.db
-            .update(users)
-            .set({ email: `deleted-${user.id}@invalid`, name: "", deletedAt: now })
-            .where(eq(users.id, user.id))
-          await ctx.audit("account.deleted", user.id)
+          if (user.logtoSub && logto) await deleteLogtoUser(ctx, logto, user.logtoSub)
+          await deleteLocalAccount(ctx, user, "user")
           return { ok: true }
         }),
       ),

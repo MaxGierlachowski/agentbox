@@ -2,13 +2,10 @@ import { rateLimits } from "@workspace/cloud-db"
 import { sql } from "drizzle-orm"
 import type { Ctx } from "../ctx"
 
-/** Limits from cloud-saas.md §6.5. */
+/** Limits from cloud-saas.md §6.5 (sign in attempts themselves are limited by Logto). */
 export const LIMITS = {
-  login: { limit: 10, windowMs: 15 * 60_000 },
-  loginOptions: { limit: 30, windowMs: 15 * 60_000 },
-  magic: { limit: 3, windowMs: 60 * 60_000 },
-  magicIp: { limit: 10, windowMs: 60 * 60_000 },
-  signup: { limit: 5, windowMs: 60 * 60_000 },
+  /** Sign in starts per IP (each creates an OIDC flow row); Logto limits the sign in itself. */
+  signIn: { limit: 30, windowMs: 15 * 60_000 },
   checkName: { limit: 60, windowMs: 60_000 },
 } as const
 

@@ -1,16 +1,6 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
-import {
-  Billing,
-  Box,
-  BoxProgress,
-  BoxSize,
-  BoxSlug,
-  Location,
-  Me,
-  Passkey,
-  Session,
-} from "./domain"
+import { Billing, Box, BoxProgress, BoxSize, BoxSlug, Location, Me, Session } from "./domain"
 
 const Ok = z.object({ ok: z.boolean() })
 const Id = z.object({ id: z.string() })
@@ -20,10 +10,10 @@ const get = () => oc.route({ method: "GET" })
  * The Agentbox Cloud API, served by the Worker under `/api/rpc` (oRPC, POST JSON, session cookie).
  *
  * Plain Hono routes outside this contract (they set cookies, take raw bodies or bearer tokens):
- * - `POST /api/auth/passkey/register/options|verify`  signup and adding a passkey
- * - `POST /api/auth/passkey/login/options|verify`     sign in
- * - `POST /api/auth/magic/request`, `GET /api/auth/magic/verify?token=`  email link
- * - `POST /api/auth/logout`
+ * - `GET  /api/auth/sign-in?mode=&next=`             redirect to Logto (sign in or sign up)
+ * - `GET  /api/auth/callback`                         Logto redirect target, sets the session
+ * - `POST /api/auth/logout`                           ends the session, returns Logto's end session URL
+ * - `POST /api/logto/webhook`                         Logto webhook signature (User.Deleted, User.Data.Updated)
  * - `GET  /api/auth/session`                          `{ signedIn }`, always 200
  * - `POST /api/dev/start-trial`                       development only, 404 in production
  * - `POST /api/stripe/webhook`                        Stripe signature
@@ -37,12 +27,13 @@ export const cloudContract = {
   me: get().output(Me),
   account: {
     update: oc.input(z.object({ name: z.string().min(1).max(80) })).output(Ok),
-    passkeys: get().output(z.array(Passkey)),
-    removePasskey: oc.input(Id).output(Ok),
     sessions: get().output(z.array(Session)),
     revokeSession: oc.input(Id).output(Ok),
     revokeOtherSessions: oc.output(Ok),
-    /** Cancels the subscription, destroys boxes, deletes personal data. Needs the typed email. */
+    /**
+     * Deletes the Logto user, cancels the subscription, destroys boxes, deletes personal data.
+     * Needs the typed email.
+     */
     delete: oc.input(z.object({ confirmEmail: z.email() })).output(Ok),
   },
   boxes: {

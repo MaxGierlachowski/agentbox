@@ -11,17 +11,21 @@ bunx wrangler d1 migrations apply agentbox-cloud --remote # migrations: packages
 ```
 
 The dev server serves the panel export from `../cloud-web/out` (clean URLs) and uses the cookie
-`ab_session` without `Secure`; production uses `__Host-ab_session`.
+`ab_session` without `Secure`; production uses `__Host-ab_session`. Sign in on the dev server goes
+to a mock Logto (`LOGTO_ENDPOINT=mock`, the default there) under `/__mock-logto` that signs in any
+email without a password; set `LOGTO_ENDPOINT`, `LOGTO_APP_ID`, `LOGTO_APP_SECRET` to use a real
+tenant (redirect URI `http://localhost:8788/api/auth/callback`). The mock exists only in `dev.ts`
+and tests; the Worker treats `mock` as "not configured".
 
 ## Routes
 
 | Route | Auth | |
 |---|---|---|
 | `GET`/`POST /api/rpc/*` | session cookie | oRPC `cloudContract` (`packages/cloud-contract`); other methods 405 |
-| `POST /api/auth/passkey/register/options` · `/verify` | Turnstile on signup | signup (signed out) or add a passkey (signed in) |
-| `POST /api/auth/passkey/login/options` · `/verify` | | sign in |
-| `POST /api/auth/magic/request`, `GET /api/auth/magic/verify?token=` | Turnstile | email link, bound to the requesting browser |
-| `POST /api/auth/logout` | | |
+| `GET /api/auth/sign-in?mode=signIn\|signUp&next=` | | redirects to Logto (PKCE, `state` and `nonce` kept in D1, bound to a cookie); `signUp` opens the registration screen; `next` only same-origin paths |
+| `GET /api/auth/callback` | `state` + browser binding | code exchange, ID token check (JWKS, issuer, audience, expiry, nonce), user by `sub`, session cookie; errors go to `/login?error=` |
+| `POST /api/auth/logout` | | ends the session, answers `{ ok, endSessionUrl }` (Logto sign out back to `/login`) |
+| `POST /api/logto/webhook` | `logto-signature-sha-256` | `User.Deleted` deletes the local account, `User.Data.Updated` copies email and name; 503 without `LOGTO_WEBHOOK_SECRET` |
 | `GET /api/auth/session` | | `{ signedIn }`, always 200 |
 | `POST /api/stripe/webhook` | Stripe-Signature | idempotent: the event id is claimed before processing; older events delivered late are skipped; a second live subscription for one box is canceled |
 | `POST /api/box/callback` | per-box bearer | ADR 0016 callback |
@@ -30,23 +34,32 @@ The dev server serves the panel export from `../cloud-web/out` (clean URLs) and 
 | everything else | | Workers Static Assets (`env.ASSETS`); misses get `404.html` from the Worker with the security headers and a script-free fallback CSP |
 
 Bodies of the plain routes are zod schemas in `packages/cloud-contract/src/http.ts`. Every `/api`
-request other than GET and HEAD (OPTIONS included) must carry `Origin: <APP_URL>` (except webhook
-and callback). The Worker answers only on the custom domain (`workers_dev` and preview URLs off).
-In a signed-out browser, proving an email address by link removes passkeys and sessions an
-unverified account had (account pre-hijacking).
+request other than GET and HEAD (OPTIONS included) must carry `Origin: <APP_URL>` (except the
+webhooks and the box callback). The Worker answers only on the custom domain (`workers_dev` and
+preview URLs off). An account from before Logto is linked to a Logto user only by a verified email;
+the sessions it had end then (account pre-hijacking). Account deletion cancels Stripe, deletes the
+Logto user (Management API), then the local data.
 
 ## Configuration
 
 Vars (`wrangler.jsonc`): `APP_URL`, `BOX_DOMAIN`, `PROVIDER` (`fake` | `hetzner`), `ENVIRONMENT`,
-`TURNSTILE_SITE_KEY`.
+and for Logto (setup in German: `docs/cloud-logto-setup.md`, ADR 0019):
+
+| Var | |
+|---|---|
+| `LOGTO_ENDPOINT` | tenant endpoint without `/oidc`, e.g. `https://auth.mxgi.io` (self hosted, custom domain) or `https://<tenant>.logto.app`; https only outside development |
+| `LOGTO_APP_ID` | App ID of the "Traditional web" app |
+| `LOGTO_ACCOUNT_URL` | optional: account page the panel links to; default `<LOGTO_ENDPOINT>/account` (Account Center), `?redirect=<APP_URL>/account` is added |
 
 Secrets (`wrangler secret put`, all optional):
 
 | Secret | Without it |
 |---|---|
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_STANDARD` | `billing.get` says `configured: false`, checkout fails with a clear message, webhook answers 503 |
-| `RESEND_API_KEY`, `MAIL_FROM` | magic link answers 503 "Email sign in is not available" |
-| `TURNSTILE_SECRET` | Turnstile is skipped |
+| `LOGTO_APP_SECRET` (with the two vars above) | `/api/config` says `authConfigured: false`, `/login` and `/signup` say "Sign in is being set up", sign in redirects to `/login?error=unavailable` |
+| `LOGTO_M2M_APP_ID`, `LOGTO_M2M_APP_SECRET` | account deletion answers 412 "not available yet"; name changes are not copied to Logto |
+| `LOGTO_MANAGEMENT_RESOURCE` | default `https://<tenant>.logto.app/api` for `*.logto.app` endpoints, else `https://default.logto.app/api` (self hosted). Set it for Logto Cloud behind a custom domain |
+| `LOGTO_WEBHOOK_SECRET` | `/api/logto/webhook` answers 503 (email changes then reach us at the next sign in) |
 | `CLAIM_SIGNING_KEY` (Ed25519 private JWK JSON) | fake mode uses an ephemeral key; `hetzner` refuses to provision |
 | `HCLOUD_TOKEN` | `hetzner` jobs fail |
 

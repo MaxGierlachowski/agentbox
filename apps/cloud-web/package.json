@@ -15,7 +15,6 @@
     "@orpc/client": "^1.15.3",
     "@orpc/contract": "^1.15.3",
     "@orpc/tanstack-query": "^1.15.3",
-    "@simplewebauthn/browser": "^14.2.0",
     "@tanstack/react-query": "^5",
     "@workspace/cloud-contract": "workspace:*",
     "@workspace/ui": "workspace:*",

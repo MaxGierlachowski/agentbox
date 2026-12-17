@@ -11,9 +11,6 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path"
 
 const OUT = join(import.meta.dir, "..", "out")
-const TURNSTILE = "https://challenges.cloudflare.com"
-/** Only these pages load Turnstile. */
-const TURNSTILE_PAGES = new Set(["/signup", "/login"])
 const MAX_LINE = 2000
 
 function htmlFiles(dir: string): string[] {
@@ -41,12 +38,16 @@ export function inlineScriptHashes(html: string) {
   return [...hashes].sort()
 }
 
-export function csp(hashes: string[], turnstile: boolean) {
-  const script = ["'self'", ...hashes, ...(turnstile ? [TURNSTILE] : [])].join(" ")
+/**
+ * Sign in goes to Logto by top-level navigation (links, redirects), which CSP does not restrict,
+ * so no Logto origin appears here.
+ */
+export function csp(hashes: string[]) {
+  const script = ["'self'", ...hashes].join(" ")
   return [
     "default-src 'self'",
     `script-src ${script}`,
-    turnstile ? `frame-src ${TURNSTILE}` : "frame-src 'none'",
+    "frame-src 'none'",
     "connect-src 'self'",
     "img-src 'self' data:",
     "style-src 'self' 'unsafe-inline'",
@@ -77,7 +78,7 @@ function main() {
     .filter((p) => p.route !== "/_not-found")
     .sort((a, b) => a.route.localeCompare(b.route))
   for (const { route, html } of pages) {
-    const policy = csp(inlineScriptHashes(html), TURNSTILE_PAGES.has(route))
+    const policy = csp(inlineScriptHashes(html))
     const line = `  Content-Security-Policy: ${policy}`
     if (line.length > MAX_LINE)
       throw new Error(`CSP for ${route} is ${line.length} characters, over the ${MAX_LINE} limit`)

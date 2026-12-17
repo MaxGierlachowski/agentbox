@@ -20,6 +20,7 @@ small CRUD and billing app with a reconciler. AWS adds about 75 USD a month befo
 - The edge (`*.box.<domain>`, iroh client of the box) does not run on Workers. It stays a separate
   service, decided when real boxes launch. Until then boxes are not openable from the panel.
 - Sign in is passkey first with an email link fallback (no passwords); Turnstile on public forms.
+  Superseded by ADR 0019: sign in runs through Logto.
 - Deploys run from GitHub Actions with wrangler.
 
 ## Consequences

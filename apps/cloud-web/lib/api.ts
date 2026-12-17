@@ -1,14 +1,8 @@
-import type {
-  MagicLinkRequest,
-  PasskeyOptionsResponse,
-  PasskeyVerifyRequest,
-  PublicConfig,
-  RegisterOptionsRequest,
-  SignedInResponse,
-} from "@workspace/cloud-contract"
+import type { LogoutResponse, PublicConfig } from "@workspace/cloud-contract"
 
 /**
- * Plain auth routes of the control plane (they set cookies, so they live outside oRPC).
+ * Plain routes of the control plane (they set cookies, so they live outside oRPC). Sign in is a
+ * top-level navigation to `/api/auth/sign-in` (see lib/auth.ts), not a fetch.
  * Errors come back as `{ error }` with a matching status.
  */
 export class ApiError extends Error {
@@ -40,17 +34,7 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
 
 export const api = {
   config: () => call<PublicConfig>("GET", "/api/config"),
-  registerOptions: (input: RegisterOptionsRequest) =>
-    call<PasskeyOptionsResponse>("POST", "/api/auth/passkey/register/options", input),
-  registerVerify: (input: PasskeyVerifyRequest) =>
-    call<SignedInResponse>("POST", "/api/auth/passkey/register/verify", input),
-  loginOptions: (input: { email?: string }) =>
-    call<PasskeyOptionsResponse>("POST", "/api/auth/passkey/login/options", input),
-  loginVerify: (input: PasskeyVerifyRequest) =>
-    call<SignedInResponse>("POST", "/api/auth/passkey/login/verify", input),
-  magicLink: (input: MagicLinkRequest) =>
-    call<{ ok: true }>("POST", "/api/auth/magic/request", input),
-  logout: () => call<{ ok: true }>("POST", "/api/auth/logout"),
+  logout: () => call<LogoutResponse>("POST", "/api/auth/logout"),
 }
 
 export const configQuery = {

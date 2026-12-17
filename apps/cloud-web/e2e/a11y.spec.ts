@@ -3,7 +3,7 @@ import { expectNoAxeViolations, saveBox, signUp } from "./helpers"
 
 test.describe.configure({ mode: "serial" })
 
-const PUBLIC = ["/login", "/login?error=link", "/signup", "/does-not-exist"]
+const PUBLIC = ["/login", "/login?error=expired", "/signup", "/does-not-exist"]
 
 async function settle(page: Page) {
   await page.waitForLoadState("networkidle")
@@ -54,13 +54,16 @@ test("reduced motion turns off shimmer and beams", async ({ browser }) => {
   await context.close()
 })
 
-test("keyboard: tab reaches the signup form with a visible focus ring", async ({ page }) => {
+test("keyboard: tab reaches the signup action with a visible focus ring", async ({ page }) => {
   await page.goto("/signup")
-  await page.keyboard.press("Tab")
-  await page.keyboard.press("Tab")
-  const focused = page.locator(":focus")
-  await expect(focused).toHaveAttribute("name", "name")
-  // The field wrapper draws the ring (focus-within).
-  const outline = await focused.locator("xpath=..").evaluate((el) => getComputedStyle(el).boxShadow)
-  expect(outline).not.toBe("none")
+  const action = page.getByRole("link", { name: "Create account" })
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press("Tab")
+    if (await action.evaluate((el) => el === document.activeElement)) break
+  }
+  await expect(action).toBeFocused()
+  const focused = await action.evaluate((el) => getComputedStyle(el).boxShadow)
+  await action.evaluate((el) => (el as HTMLElement).blur())
+  const blurred = await action.evaluate((el) => getComputedStyle(el).boxShadow)
+  expect(focused).not.toBe(blurred)
 })

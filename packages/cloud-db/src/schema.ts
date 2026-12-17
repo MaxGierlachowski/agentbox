@@ -9,32 +9,21 @@ import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqli
 const bool = (name: string) => integer(name, { mode: "boolean" }).notNull().default(false)
 const time = (name: string) => integer(name)
 
-export const users = sqliteTable("users", {
-  id: text("id").primaryKey(),
-  email: text("email").notNull().unique(),
-  name: text("name").notNull(),
-  emailVerified: bool("email_verified"),
-  createdAt: time("created_at").notNull(),
-  deletedAt: time("deleted_at"),
-})
-
-export const passkeys = sqliteTable(
-  "passkeys",
+export const users = sqliteTable(
+  "users",
   {
-    /** WebAuthn credential id (base64url). */
     id: text("id").primaryKey(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    /** COSE public key, base64url. */
-    publicKey: text("public_key").notNull(),
-    counter: integer("counter").notNull().default(0),
-    transports: text("transports").notNull().default("[]"),
-    label: text("label").notNull(),
+    email: text("email").notNull().unique(),
+    name: text("name").notNull(),
+    emailVerified: bool("email_verified"),
+    /** Logto user id (ID token `sub`); null for accounts not yet linked (ADR 0019). */
+    logtoSub: text("logto_sub"),
+    /** `createdAt` of the newest Logto webhook applied (ms). */
+    logtoSyncedAt: time("logto_synced_at"),
     createdAt: time("created_at").notNull(),
-    lastUsedAt: time("last_used_at"),
+    deletedAt: time("deleted_at"),
   },
-  (t) => [index("passkeys_user_idx").on(t.userId)],
+  (t) => [uniqueIndex("users_logto_sub_idx").on(t.logtoSub)],
 )
 
 export const sessions = sqliteTable(
@@ -53,27 +42,18 @@ export const sessions = sqliteTable(
   (t) => [index("sessions_user_idx").on(t.userId)],
 )
 
-/** Magic links: 15 minutes, single use, bound to the browser that asked for them. */
-export const loginTokens = sqliteTable("login_tokens", {
-  tokenHash: text("token_hash").primaryKey(),
-  email: text("email").notNull(),
-  /** Name for an account created through the link (unknown email). */
-  name: text("name"),
+/**
+ * OIDC sign in flows with Logto: 10 minutes, single use. Keyed by the hash of `state`, bound to
+ * the browser by a cookie whose hash is `bindingHash`. Holds the PKCE verifier and the nonce.
+ */
+export const oidcFlows = sqliteTable("oidc_flows", {
+  stateHash: text("state_hash").primaryKey(),
   bindingHash: text("binding_hash").notNull(),
-  createdAt: time("created_at").notNull(),
-  expiresAt: time("expires_at").notNull(),
-  usedAt: time("used_at"),
-})
-
-/** Server-side WebAuthn challenges: 5 minutes, single use. A signup keeps the pending user here. */
-export const webauthnChallenges = sqliteTable("webauthn_challenges", {
-  id: text("id").primaryKey(),
-  kind: text("kind", { enum: ["register", "login"] }).notNull(),
-  challenge: text("challenge").notNull(),
-  /** Set when a signed-in user adds a passkey, or the id of the pending user for a signup. */
-  userId: text("user_id"),
-  pendingEmail: text("pending_email"),
-  pendingName: text("pending_name"),
+  nonce: text("nonce").notNull(),
+  codeVerifier: text("code_verifier").notNull(),
+  mode: text("mode", { enum: ["signIn", "signUp"] }).notNull(),
+  /** Same-origin path to land on after sign in. */
+  nextPath: text("next_path"),
   createdAt: time("created_at").notNull(),
   expiresAt: time("expires_at").notNull(),
   usedAt: time("used_at"),

@@ -1,6 +1,8 @@
-// Agentbox Cloud control plane (ADR 0018). Secrets are set with `wrangler secret put`:
-// STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_STANDARD, RESEND_API_KEY, MAIL_FROM,
-// TURNSTILE_SECRET, CLAIM_SIGNING_KEY, HCLOUD_TOKEN. All optional: features degrade safely.
+// Agentbox Cloud control plane (ADR 0018). Sign in through Logto (ADR 0019, docs/cloud-logto-setup.md).
+// Secrets are set with `wrangler secret put`: LOGTO_APP_SECRET, LOGTO_M2M_APP_ID,
+// LOGTO_M2M_APP_SECRET, LOGTO_MANAGEMENT_RESOURCE, LOGTO_WEBHOOK_SECRET, STRIPE_SECRET_KEY,
+// STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_STANDARD, CLAIM_SIGNING_KEY, HCLOUD_TOKEN.
+// All optional: features degrade safely (without Logto the panel says sign in is being set up).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "agentbox-cloud",
@@ -33,7 +35,12 @@
     "BOX_DOMAIN": "box.agentbox.mxgi.io",
     "PROVIDER": "fake",
     "ENVIRONMENT": "production",
-    "TURNSTILE_SITE_KEY": ""
+    // Logto tenant endpoint without /oidc, e.g. https://auth.mxgi.io or https://<tenant>.logto.app
+    "LOGTO_ENDPOINT": "",
+    // App ID of the Logto "Traditional web" application
+    "LOGTO_APP_ID": "",
+    // Optional: profile page instead of the Logto Account Center (<LOGTO_ENDPOINT>/account)
+    "LOGTO_ACCOUNT_URL": ""
   },
   "observability": { "enabled": true }
 }

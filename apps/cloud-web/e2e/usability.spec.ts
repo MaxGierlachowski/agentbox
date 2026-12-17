@@ -5,11 +5,18 @@ import { saveBox, signUp, startTrial, uniqueName } from "./helpers"
 
 test.describe.configure({ mode: "serial" })
 
-test("signup: an empty submit puts focus on the first field with a problem", async ({ page }) => {
+test("signup: one clear action that opens the sign up screen and keeps next", async ({ page }) => {
   await page.goto("/signup")
-  await page.getByRole("button", { name: "Create account with a passkey" }).click()
-  await expect(page.getByLabel("Name")).toBeFocused()
-  await expect(page.getByLabel("Name")).toHaveAttribute("aria-invalid", "true")
+  await expect(page.getByText("Step 1 of 3")).toBeVisible()
+  await expect(page.getByRole("link", { name: "Create account" })).toHaveAttribute(
+    "href",
+    "/api/auth/sign-in?mode=signUp",
+  )
+  await page.goto("/login?next=%2Fbilling")
+  await expect(page.getByRole("link", { name: "Continue to sign in" })).toHaveAttribute(
+    "href",
+    "/api/auth/sign-in?mode=signIn&next=%2Fbilling",
+  )
 })
 
 test("focus follows navigation and saving; network failures read as such", async ({ page }) => {
@@ -46,7 +53,7 @@ test("focus follows navigation and saving; network failures read as such", async
   expect(creates).toBe(1)
 })
 
-test("trial: banner space is reserved, New box says why it is off, one passkey stays", async ({
+test("trial: banner space is reserved, New box says why it is off, security links out", async ({
   page,
 }) => {
   await signUp(page)
@@ -75,10 +82,12 @@ test("trial: banner space is reserved, New box says why it is off, one passkey s
   expect(after).toBe(before)
   await page.unroute("**/api/rpc/me**")
 
-  // The only passkey cannot be removed (that would lock the account out); the row says so.
+  // Passkeys, password and two-factor live in the Agentbox account (Logto), one link away.
   await page.getByRole("link", { name: "Account", exact: true }).click()
   await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeFocused()
-  await expect(page.getByText("Your only passkey. Add another to remove it.")).toBeVisible()
+  await expect(
+    page.getByText("Password, passkeys and two-factor are managed in your Agentbox account."),
+  ).toBeVisible()
   await expect(page.getByRole("button", { name: /Remove passkey/ })).toHaveCount(0)
 })
 
