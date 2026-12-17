@@ -5,6 +5,7 @@ import {
   WebAuthnError,
 } from "@simplewebauthn/browser"
 import { api } from "./api"
+import { isNetworkError, OFFLINE_MESSAGE } from "./errors"
 import { deviceName } from "./format"
 
 export { browserSupportsWebAuthn }
@@ -44,6 +45,7 @@ export function passkeyError(error: unknown): string {
   if (name === "NotAllowedError" || name === "AbortError")
     return "The passkey prompt was closed or timed out. Try again."
   if (name === "InvalidStateError") return "This device already has a passkey for this account."
+  if (isNetworkError(error)) return OFFLINE_MESSAGE
   if (error instanceof Error && error.message) return error.message
   return "Something went wrong with the passkey. Try again."
 }

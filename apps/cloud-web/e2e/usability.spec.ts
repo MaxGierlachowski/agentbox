@@ -1,0 +1,103 @@
+import { expect, test } from "@playwright/test"
+import { saveBox, signUp, startTrial, uniqueName } from "./helpers"
+
+/** Regression tests for the usability review (QA pass, cloud-saas.md §5). */
+
+test.describe.configure({ mode: "serial" })
+
+test("signup: an empty submit puts focus on the first field with a problem", async ({ page }) => {
+  await page.goto("/signup")
+  await page.getByRole("button", { name: "Create account with a passkey" }).click()
+  await expect(page.getByLabel("Name")).toBeFocused()
+  await expect(page.getByLabel("Name")).toHaveAttribute("aria-invalid", "true")
+})
+
+test("focus follows navigation and saving; network failures read as such", async ({ page }) => {
+  await signUp(page)
+  // After the client side navigation to /new, focus starts at the page heading.
+  await expect(page.getByRole("heading", { level: 1, name: "Configure your box" })).toBeFocused()
+
+  const name = page.getByLabel("Name", { exact: true })
+  // The name check cannot reach the server: no endless "Checking", but a reason and a retry.
+  await page.route("**/api/rpc/boxes/checkName**", (r) => r.abort())
+  await name.fill(uniqueName("offline"))
+  await expect(page.getByText("We could not check this name")).toBeVisible()
+  await page.unroute("**/api/rpc/boxes/checkName**")
+  await page.getByRole("button", { name: "Check again" }).click()
+  await expect(page.getByText("Available", { exact: true })).toBeVisible()
+
+  // Saving fails on the network: readable copy instead of "Failed to fetch".
+  await page.route("**/api/rpc/boxes/create**", (r) => r.abort())
+  await page.getByRole("button", { name: "Save box for later" }).click()
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Agentbox Cloud cannot be reached" }),
+  ).toHaveText("Agentbox Cloud cannot be reached. Check your connection and try again.")
+  await expect(page.getByText("Failed to fetch")).toHaveCount(0)
+  await page.unroute("**/api/rpc/boxes/create**")
+
+  // A double click saves once, and focus lands on the confirmation.
+  let creates = 0
+  page.on("request", (r) => {
+    if (r.url().includes("/boxes/create")) creates++
+  })
+  await page.getByRole("button", { name: "Save box for later" }).dblclick()
+  await expect(page).toHaveURL(/\/new\?box=/)
+  await expect(page.getByText("Your box is saved")).toBeFocused()
+  expect(creates).toBe(1)
+})
+
+test("trial: banner space is reserved, New box says why it is off, one passkey stays", async ({
+  page,
+}) => {
+  await signUp(page)
+  const { boxId } = await saveBox(page)
+  startTrial(boxId)
+  await page.goto("/boxes")
+  await expect(page.getByText(/days? left/)).toBeVisible()
+
+  // During the trial a second box is not possible: the button is off and says why.
+  const newBox = page.getByRole("button", { name: "New box" })
+  await expect(newBox).toBeDisabled()
+  await expect(newBox).toHaveAccessibleDescription("Available after the trial.")
+
+  // Reload with a slow /me: the banner's slot is already there before the data arrives, so the
+  // heading does not move when the banner renders.
+  await page.route("**/api/rpc/me**", async (r) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_500))
+    await r.continue()
+  })
+  await page.reload()
+  const heading = page.getByRole("heading", { level: 1, name: "Your boxes" })
+  await expect(heading).toBeVisible()
+  const before = (await heading.boundingBox())?.y
+  await expect(page.getByText(/days? left/)).toBeVisible()
+  const after = (await heading.boundingBox())?.y
+  expect(after).toBe(before)
+  await page.unroute("**/api/rpc/me**")
+
+  // The only passkey cannot be removed (that would lock the account out); the row says so.
+  await page.getByRole("link", { name: "Account", exact: true }).click()
+  await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeFocused()
+  await expect(page.getByText("Your only passkey. Add another to remove it.")).toBeVisible()
+  await expect(page.getByRole("button", { name: /Remove passkey/ })).toHaveCount(0)
+})
+
+test("an expired session during an action leads to sign in with a note", async ({ page }) => {
+  await signUp(page)
+  await page.getByLabel("Name", { exact: true }).fill(uniqueName("expired"))
+  await expect(page.getByText("Available", { exact: true })).toBeVisible()
+  await page.context().clearCookies()
+  await page.getByRole("button", { name: "Save box for later" }).click()
+  await expect(page).toHaveURL(/\/login\?expired=1$/)
+  await expect(page.getByText("Your session ended. Sign in again to continue.")).toBeVisible()
+})
+
+test("panel links: Docs goes to the landing page, Support is a mail link", async ({ page }) => {
+  await signUp(page)
+  await page.goto("/billing")
+  await expect(page.getByRole("link", { name: "Docs" })).toHaveAttribute(
+    "href",
+    "https://agentbox.mxgi.io",
+  )
+  await expect(page.getByRole("link", { name: "Support" })).toHaveAttribute("href", /^mailto:.+@.+/)
+})

@@ -13,6 +13,7 @@ import { PanelShell } from "@/components/panel-shell"
 import { Section } from "@/components/section"
 import { TypedConfirm } from "@/components/typed-confirm"
 import { api } from "@/lib/api"
+import { forgetBanner } from "@/lib/banner"
 import { errorMessage } from "@/lib/errors"
 import { dateTime, deviceName, longDate } from "@/lib/format"
 import { client, orpc } from "@/lib/orpc"
@@ -91,6 +92,7 @@ function Passkeys() {
   const queryClient = useQueryClient()
   const passkeys = useQuery(orpc.account.passkeys.queryOptions())
   const refresh = () => queryClient.invalidateQueries({ queryKey: orpc.account.passkeys.key() })
+  const only = passkeys.data?.length === 1
   const add = useMutation({
     mutationFn: () => registerPasskey({}),
     onSuccess: () => {
@@ -129,15 +131,21 @@ function Passkeys() {
             title={p.label || "Passkey"}
             meta={`Added ${longDate(p.createdAt)}${p.lastUsedAt ? ` · last used ${dateTime(p.lastUsedAt)}` : ""}`}
             action={
-              <ShimmerButton
-                tone="ghost"
-                className="h-8 px-3 text-[13px]"
-                aria-label={`Remove passkey ${p.label}`}
-                loading={remove.isPending && remove.variables === p.id}
-                onClick={() => remove.mutate(p.id)}
-              >
-                Remove
-              </ShimmerButton>
+              only ? (
+                <span className="text-[12.5px] text-ink-faint">
+                  Your only passkey. Add another to remove it.
+                </span>
+              ) : (
+                <ShimmerButton
+                  tone="ghost"
+                  className="h-8 px-3 text-[13px]"
+                  aria-label={`Remove passkey ${p.label}`}
+                  loading={remove.isPending && remove.variables === p.id}
+                  onClick={() => remove.mutate(p.id)}
+                >
+                  Remove
+                </ShimmerButton>
+              )
             }
           />
         ))}
@@ -167,6 +175,7 @@ function Sessions() {
   const logout = useMutation({
     mutationFn: api.logout,
     onSuccess: () => {
+      forgetBanner()
       queryClient.clear()
       router.replace("/login")
     },
@@ -250,6 +259,7 @@ function DangerZone({ me }: { me: Me }) {
         confirmLabel="Delete account"
         onConfirm={async (typed) => {
           await client.account.delete({ confirmEmail: typed })
+          forgetBanner()
           queryClient.clear()
           router.replace("/signup")
         }}

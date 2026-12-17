@@ -39,6 +39,13 @@ export function SignupForm() {
       next.form =
         "This browser does not support passkeys. Use a current Chrome, Safari, Edge or Firefox."
     setErrors(next)
+    if (next.name || next.email) {
+      // Start the fix where the first problem is.
+      document
+        .querySelector<HTMLInputElement>(`input[name="${next.name ? "name" : "email"}"]`)
+        ?.focus()
+      return
+    }
     if (Object.keys(next).length) return
     setBusy(true)
     try {

@@ -15,6 +15,7 @@ import { parseAsStringLiteral, useQueryState } from "nuqs"
 import { useState } from "react"
 import { Brand } from "@/components/brand"
 import { FullPageSpinner } from "@/components/gate"
+import { RouteFocus } from "@/components/route-focus"
 import { go } from "@/lib/api"
 import { errorMessage } from "@/lib/errors"
 import { nextStep, prevStep, STEPS, withItem, without } from "@/lib/onboarding"
@@ -210,6 +211,7 @@ export function Wizard() {
           )}
         </Stage>
         {skipDialog}
+        <RouteFocus watch={param ?? ""} />
       </WizardContext>
     )
   }
@@ -283,6 +285,7 @@ export function Wizard() {
         </div>
       </div>
       {skipDialog}
+      <RouteFocus watch={param ?? ""} />
     </WizardContext>
   )
 }

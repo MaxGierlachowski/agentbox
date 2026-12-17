@@ -8,7 +8,7 @@ import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
 import { cn } from "@workspace/ui/lib/utils"
 import { CreditCard, Sparkles } from "lucide-react"
 import { useQueryState } from "nuqs"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Field, Notice } from "@/components/field"
 import { PageLoading } from "@/components/loading"
 import { BOX_DOMAIN } from "@/lib/constants"
@@ -34,6 +34,8 @@ function useDebounced<T>(value: T, ms = 300) {
   return debounced
 }
 
+const FORM_ID = "new-box"
+
 export function NewBox() {
   const me = useMe()
   const [boxId, setBoxId] = useQueryState("box")
@@ -41,8 +43,12 @@ export function NewBox() {
     ...orpc.boxes.get.queryOptions({ input: { id: boxId ?? "" } }),
     enabled: Boolean(boxId),
   })
-  if (me.isPending || (boxId && saved.isPending)) return <PageLoading />
-  if (!me.data) return <PageLoading />
+  if (me.isPending || (boxId && saved.isPending) || !me.data)
+    return (
+      <div className="lg:col-start-1">
+        <PageLoading label="Loading your box" />
+      </div>
+    )
   return (
     <Configure
       // Remount with the saved box once it is loaded, so its values become the initial state.
@@ -67,6 +73,12 @@ function Configure({
   const [location, setLocation] = useState<Location>(initial?.location ?? "fsn1")
   const [size, setSize] = useState<BoxSize>(initial?.size ?? "standard")
   const [touched, setTouched] = useState(false)
+  const savedNotice = useRef<HTMLDivElement>(null)
+  // Saving remounts this form with the saved box (see NewBox), which drops focus from the
+  // button that was pressed: put it on the confirmation instead.
+  useEffect(() => {
+    if (initial && document.activeElement === document.body) savedNotice.current?.focus()
+  }, [initial])
   const slug = name.trim().toLowerCase()
   const debounced = useDebounced(slug)
   const valid = BOX_SLUG.test(slug)
@@ -74,6 +86,9 @@ function Configure({
     ...orpc.boxes.checkName.queryOptions({ input: { name: debounced } }),
     enabled: valid && debounced === slug && debounced !== initial?.name,
     staleTime: 5_000,
+    // One quick retry: the pill should not sit on "Checking" for long when offline.
+    retry: 1,
+    retryDelay: 500,
   })
   const ownName = initial !== null && slug === initial.name
   const available = ownName || (check.data?.available ?? false)
@@ -86,7 +101,9 @@ function Configure({
         ? "Use 3 to 32 characters: a to z, 0 to 9 and dashes, not at the start or end."
         : !checking && !available && check.data
           ? (check.data.reason ?? "This name is taken.")
-          : null
+          : !checking && !ownName && check.isError
+            ? "We could not check this name. Check your connection and try again."
+            : null
 
   const save = async () => {
     const box = await client.boxes.create({ name: slug, location, size })
@@ -111,25 +128,26 @@ function Configure({
   function submit(e: React.FormEvent) {
     e.preventDefault()
     setTouched(true)
-    if (!ready || !billingConfigured) return
+    if (!ready) {
+      document.querySelector<HTMLInputElement>('input[name="box-name"]')?.focus()
+      return
+    }
+    if (!billingConfigured) return
     checkout.mutate()
   }
 
   return (
-    <form
-      noValidate
-      onSubmit={submit}
-      className="relative mx-auto grid max-w-[1140px] gap-10 px-5 pt-10 pb-20 sm:px-8 lg:grid-cols-[minmax(0,640px)_410px] lg:justify-between lg:gap-12 lg:pt-[105px] xl:px-0"
-    >
-      <section className="flex flex-col gap-[30px]">
-        <div>
-          <h1 className="font-[680] text-4xl tracking-display">Configure your box</h1>
-          <p className="mt-2.5 text-[15.5px] text-ink-muted">
-            You can rename it later. Everything else can change with one click.
-          </p>
-        </div>
+    <>
+      {/* The heading is static in page.tsx (first paint); the aside sits in the page grid. */}
+      <form
+        id={FORM_ID}
+        noValidate
+        onSubmit={submit}
+        aria-labelledby="new-box-title"
+        className="flex flex-col gap-[30px] lg:col-start-1"
+      >
         {initial && !checkout.isPending && (
-          <Notice role="status">
+          <Notice role="status" tabIndex={-1} ref={savedNotice} className="outline-none">
             Your box is saved. Start the trial when you are ready, nothing was charged.
           </Notice>
         )}
@@ -168,6 +186,14 @@ function Configure({
                     <SignalPill tone="live">Available</SignalPill>
                   ) : check.data ? (
                     <SignalPill tone="caution">Taken</SignalPill>
+                  ) : check.isError ? (
+                    <button
+                      type="button"
+                      onClick={() => check.refetch()}
+                      className="cursor-pointer rounded text-[12.5px] text-brand-ink underline underline-offset-4"
+                    >
+                      Check again
+                    </button>
                   ) : null)}
               </span>
             </>
@@ -251,9 +277,9 @@ function Configure({
             })}
           </div>
         </fieldset>
-      </section>
+      </form>
 
-      <aside className="flex flex-col gap-3.5">
+      <aside className="mt-2.5 flex flex-col gap-3.5 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0">
         <BeamCard beam>
           <div className="flex flex-col gap-5">
             <div className="flex items-baseline justify-between gap-3">
@@ -262,11 +288,11 @@ function Configure({
                 {slug || "your box"} · {city}
               </p>
             </div>
-            <p className="flex items-baseline gap-2">
+            <p className="mt-1 flex items-baseline gap-2">
               <span className="font-[680] text-[52px] leading-none tracking-[-0.04em]">€0</span>
               <span className="text-ink-muted text-sm">today</span>
             </p>
-            <ol className="flex flex-col">
+            <ol className="mt-2 flex flex-col">
               <TimelineItem active title="Today" note="Box starts, full access" amount="€0" />
               <TimelineItem title={shortDate(dates.reminder)} note="We email you a reminder" />
               <TimelineItem
@@ -289,6 +315,7 @@ function Configure({
             )}
             <ShimmerButton
               type="submit"
+              form={FORM_ID}
               size="lg"
               arrow
               className="w-full"
@@ -324,7 +351,7 @@ function Configure({
           your usage stays between you and Anthropic.
         </div>
       </aside>
-    </form>
+    </>
   )
 }
 

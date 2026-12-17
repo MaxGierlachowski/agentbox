@@ -72,6 +72,13 @@ export function LoginForm() {
 /** `?error=link` from GET /api/auth/magic/verify. Only this part waits for the search params. */
 function LinkError() {
   const [error] = useQueryState("error")
+  const [expired] = useQueryState("expired")
+  if (expired && error !== "link")
+    return (
+      <Notice tone="caution" role="status">
+        Your session ended. Sign in again to continue.
+      </Notice>
+    )
   if (error !== "link") return null
   return (
     <Notice tone="danger" role="alert">
@@ -92,7 +99,11 @@ function MagicLinkForm({ siteKey }: { siteKey: string }) {
   async function submit(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    if (!EMAIL.test(email.trim())) return setFieldError("Enter a valid email address.")
+    if (!EMAIL.test(email.trim())) {
+      setFieldError("Enter a valid email address.")
+      document.querySelector<HTMLInputElement>('form input[name="email"]')?.focus()
+      return
+    }
     setFieldError(null)
     if (siteKey && !token) return setError("Wait for the security check to finish.")
     setBusy(true)

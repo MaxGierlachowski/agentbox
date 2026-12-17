@@ -5,7 +5,7 @@ import type { BoxProgress } from "@workspace/cloud-contract"
 import { HermesOrb } from "@workspace/ui/composites/stage/hermes-orb"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { cn } from "@workspace/ui/lib/utils"
-import { Box, Check, CreditCard, LoaderCircle, Server, X } from "lucide-react"
+import { Box, Check, CreditCard, LoaderCircle, Power, Server, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQueryState } from "nuqs"
@@ -64,7 +64,15 @@ export function Provisioning() {
         <PageError message={errorMessage(progress.error)} onRetry={() => progress.refetch()} />
       </Shell>
     )
-  if (!progress.data || !box) return <PageLoading />
+  if (!progress.data || !box)
+    return (
+      <Shell crumb="Building">
+        <main className="relative">
+          <h1 className="sr-only">Building your box</h1>
+          <PageLoading label="Loading your box" />
+        </main>
+      </Shell>
+    )
 
   const { steps, etaSeconds } = progress.data
   const failed = box.state === "failed"
@@ -96,11 +104,11 @@ export function Provisioning() {
         aria-hidden
         className="pointer-events-none absolute top-[60px] left-1/2 h-[400px] w-[500px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(124,122,255,.3),transparent)]"
       />
-      <main className="relative mx-auto flex max-w-[900px] flex-col items-center gap-12 px-5 pt-12 pb-20 sm:px-8 lg:pt-[95px]">
+      <main className="relative mx-auto flex max-w-[964px] flex-col items-center gap-10 px-5 pt-12 pb-20 sm:gap-12 sm:px-8 lg:gap-[70px] lg:pt-[95px]">
         <div className="flex flex-col items-center gap-2.5 text-center">
-          <h1 className="break-all font-[680] text-[28px] leading-tight tracking-display sm:break-normal sm:text-4xl">
+          <h1 className="font-[680] text-[28px] leading-tight tracking-display sm:text-4xl">
             {ready ? "Ready: " : failed ? "We could not build " : "Building "}
-            {box.host}
+            <Breakable text={box.host} />
           </h1>
           <p className="text-[15.5px] text-ink-muted">
             {failed
@@ -125,7 +133,7 @@ export function Provisioning() {
           />
           <ol
             aria-label="Build progress"
-            className="relative grid w-full grid-cols-2 gap-y-8 sm:grid-cols-5"
+            className="relative grid w-full grid-cols-5 gap-x-1 sm:gap-x-0"
           >
             <Node
               status={trialStarted ? "done" : "pending"}
@@ -143,7 +151,7 @@ export function Provisioning() {
               status={byId.boot.status}
               title="System started"
               note="Ubuntu 24.04"
-              icon={<LoaderCircle className="size-6" />}
+              icon={<Power className="size-6" />}
             />
             <Node
               status={installStatus}
@@ -333,13 +341,13 @@ function Node({
   return (
     <li
       className={cn(
-        "flex flex-col items-center gap-2.5 text-center",
+        "flex min-w-0 flex-col items-center gap-2 text-center sm:gap-2.5",
         status === "pending" && "text-ink-muted",
       )}
     >
       <span
         className={cn(
-          "flex size-16 items-center justify-center rounded-[18px] border border-hairline-strong bg-surface-raised text-ink-muted shadow-[0_14px_40px_-14px_rgba(0,0,0,.8)]",
+          "flex size-12 items-center justify-center rounded-[14px] border border-hairline-strong bg-surface-raised text-ink-muted shadow-[0_14px_40px_-14px_rgba(0,0,0,.8)] sm:size-16 sm:rounded-[18px] [&_svg]:size-5 sm:[&_svg]:size-6",
           status === "pending" && "opacity-50",
           status === "done" && "border-[rgba(52,211,153,.35)] text-live",
           status === "running" &&
@@ -349,8 +357,8 @@ function Node({
       >
         {icon}
       </span>
-      <span className="font-[550] text-[13.5px]">{title}</span>
-      <span className="-mt-1.5 text-ink-faint text-xs">{note}</span>
+      <span className="font-[550] text-[11.5px] leading-tight sm:text-[13.5px]">{title}</span>
+      <span className="-mt-1.5 hidden text-ink-faint text-xs sm:block">{note}</span>
       <span className="sr-only">{STATUS_TEXT[status]}</span>
     </li>
   )
@@ -367,8 +375,23 @@ function StepIcon({ status }: { status: Status }) {
       />
     )
   return (
-    <span aria-hidden className="size-3.5 shrink-0 text-center text-ink-faint">
-      ·
+    <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center">
+      <i className="size-1 rounded-full bg-ink-faint" />
     </span>
+  )
+}
+
+/** A host name that may wrap after its dots and dashes, never inside a word. */
+function Breakable({ text }: { text: string }) {
+  const parts = text.split(/(?<=[.-])/)
+  return (
+    <>
+      {parts.map((p, i) => (
+        <span key={i}>
+          {p}
+          {i < parts.length - 1 && <wbr />}
+        </span>
+      ))}
+    </>
   )
 }

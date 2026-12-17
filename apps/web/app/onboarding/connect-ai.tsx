@@ -317,7 +317,12 @@ function KeyPath({
               <ExternalLinkIcon className="size-3" aria-hidden />
             </a>
           }
-          onSave={(key) => save.mutateAsync({ provider: prov, key }).catch(() => {})}
+          onSave={(key) =>
+            save.mutateAsync({ provider: prov, key }).then(
+              () => true,
+              () => false,
+            )
+          }
         />
       )}
       {hasKey ? (

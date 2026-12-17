@@ -82,14 +82,19 @@ export function BoxCard({ box, billing }: { box: Box; billing: Billing }) {
     <BeamCard beam={ready && !setupDone} className="p-6 sm:p-7">
       <article aria-labelledby={`box-${box.id}`} className="flex flex-col gap-[22px]">
         <header className="flex items-center gap-3.5">
-          <AgentboxMark className="size-12 rounded-[14px] [&_svg]:size-[22px]" />
+          <AgentboxMark className="hidden size-12 shrink-0 rounded-[14px] sm:inline-flex [&_svg]:size-[22px]" />
           <div className="min-w-0 flex-1">
-            <h2 id={`box-${box.id}`} className="font-[650] text-xl tracking-[-0.02em]">
+            <h2
+              id={`box-${box.id}`}
+              className="break-all font-[650] text-xl tracking-[-0.02em] sm:break-normal"
+            >
               {box.name}
             </h2>
             <p className="truncate font-mono text-[13px] text-ink-muted">{box.host}</p>
           </div>
-          <SignalPill tone={pill.tone}>{pill.label}</SignalPill>
+          <SignalPill tone={pill.tone} className="shrink-0 self-start sm:self-center">
+            {pill.label}
+          </SignalPill>
         </header>
 
         <dl className="grid grid-cols-2 gap-4 border-hairline border-y py-4 sm:grid-cols-4">
