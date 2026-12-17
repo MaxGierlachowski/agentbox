@@ -1,0 +1,14 @@
+// Cloudflare Worker that serves the static Astro build (no Worker code, assets only).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "agentbox-landing",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "routes": [{ "pattern": "agentbox.mxgi.io", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}
