@@ -3,14 +3,17 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import type { CatalogHit, CatalogKind, Selection } from "@workspace/contract"
 import { Badge } from "@workspace/ui/components/badge"
+import { Button } from "@workspace/ui/components/button"
 import { Checkbox } from "@workspace/ui/components/checkbox"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { toast } from "@workspace/ui/components/sonner"
 import { CatalogItemRow } from "@workspace/ui/composites/catalog-item"
 import { CatalogSearch } from "@workspace/ui/composites/catalog-search"
+import { SignalPill } from "@workspace/ui/composites/onboarding/signal-pill"
 import { BlocksIcon, PlugIcon, TerminalIcon } from "lucide-react"
 import { useState } from "react"
 import { selectionIds, toSelection, useCatalogHits } from "@/lib/catalog"
+import { errorMessage } from "@/lib/errors"
 import { AUTH_CLIS } from "@/lib/onboarding"
 import { client, orpc } from "@/lib/orpc"
 import { useWizard } from "../context"
@@ -26,6 +29,14 @@ const COLUMNS: {
   { kind: "mcp", key: "mcps", title: "Connectors", icon: PlugIcon },
   { kind: "cli", key: "clis", title: "CLIs", icon: TerminalIcon },
 ]
+
+const COLLAPSED = 4
+
+const PROPOSAL = [
+  { kind: "mcp", title: "MCP servers", icon: PlugIcon },
+  { kind: "skill", title: "Skills", icon: BlocksIcon },
+  { kind: "cli", title: "CLIs", icon: TerminalIcon },
+] as const
 
 export function ToolkitStep() {
   const w = useWizard()
@@ -48,6 +59,9 @@ export function ToolkitStep() {
   const hits = useCatalogHits(selected, known)
   const listed = [...new Set([...known.map((h) => h.id), ...selected])]
 
+  const [changing, setChanging] = useState(false)
+  const [expanded, setExpanded] = useState<string[]>([])
+  const already = () => new Set(installed.data ? selectionIds(installed.data.installed) : [])
   const toggle = (id: string) =>
     setPicked(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id])
 
@@ -69,6 +83,122 @@ export function ToolkitStep() {
         .catch(() => {})
     }
     await w.advance({ selection })
+  }
+
+  if (w.embedded) {
+    const todo = selected.filter((id) => !already().has(id))
+    return (
+      <StepLayout
+        title="Your toolkit"
+        description={`${selected.length} items · Hermes picked these for you. Nothing is installed until you say so.`}
+        actions={<SignalPill tone="brand">Picked for you</SignalPill>}
+        onContinue={async () => {
+          const selection = toSelection(selected)
+          // The install runs in the background; the hand-off reattaches to its log.
+          if (todo.length) {
+            try {
+              const run = await apply.mutateAsync({ add: todo, remove: [] })
+              await w.advance({ selection, applyRunId: run.id })
+              return
+            } catch (err) {
+              toast.error("Could not start the install", { description: errorMessage(err) })
+            }
+          }
+          await w.advance({ selection })
+        }}
+        continueLabel={todo.length ? `Install ${todo.length} items` : "Use these"}
+        continueDisabled={!selected.length}
+        pending={apply.isPending}
+        secondary={
+          <Button
+            variant="outline"
+            className="h-10 rounded-full px-4"
+            aria-expanded={changing}
+            onClick={() => setChanging((c) => !c)}
+          >
+            {changing ? "Done changing" : "Change something"}
+          </Button>
+        }
+      >
+        {changing ? (
+          <CatalogSearch
+            search={search}
+            selected={selected}
+            onToggle={(item) => {
+              if (!known.some((h) => h.id === item.id)) setExtra((e) => [...e, item])
+              toggle(item.id)
+            }}
+          />
+        ) : null}
+        <div className="grid gap-5 sm:grid-cols-3">
+          {PROPOSAL.map((col) => {
+            const all = listed.filter((id) => id.startsWith(`${col.kind}.`))
+            const open = expanded.includes(col.kind) || changing
+            const ids = open ? all : all.slice(0, COLLAPSED)
+            const more = all.length - ids.length
+            return (
+              <section
+                key={col.kind}
+                aria-labelledby={`prop-${col.kind}`}
+                className="min-w-0 space-y-2"
+              >
+                <h3
+                  id={`prop-${col.kind}`}
+                  className="font-medium text-[11px] text-ob-ink-muted uppercase tracking-[0.12em]"
+                >
+                  {col.title}
+                </h3>
+                <ul className="space-y-2">
+                  {suggestion.isPending && !ids.length ? (
+                    <li>
+                      <Skeleton className="h-10 rounded-xl" />
+                    </li>
+                  ) : null}
+                  {ids.map((id) => {
+                    const hit = hits.get(id)
+                    const cb = `pick-${id}`
+                    const name = hit?.name ?? id.replace(/^\w+\./, "")
+                    return (
+                      <li key={id}>
+                        <label
+                          htmlFor={cb}
+                          title={hit?.summary}
+                          className="flex h-10 cursor-pointer items-center gap-2.5 rounded-xl border border-ob-hairline-strong bg-ob-surface-sunken px-3 text-ob-ink text-sm transition-colors hover:border-ob-brand/40 has-data-checked:border-ob-brand/30"
+                        >
+                          <Checkbox
+                            id={cb}
+                            checked={selected.includes(id)}
+                            onCheckedChange={() => toggle(id)}
+                            aria-label={name}
+                            className="data-checked:border-ob-brand-solid data-checked:bg-ob-brand-solid data-checked:text-white dark:data-checked:bg-ob-brand-solid"
+                          />
+                          <col.icon className="size-3.5 shrink-0 text-ob-ink-muted" aria-hidden />
+                          <span className="truncate">{name}</span>
+                        </label>
+                      </li>
+                    )
+                  })}
+                  {!suggestion.isPending && !ids.length ? (
+                    <li className="text-ob-ink-muted text-xs">None picked.</li>
+                  ) : null}
+                  {more > 0 ? (
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => setExpanded((e) => [...e, col.kind])}
+                        className="h-8 rounded-lg px-1 text-ob-brand-ink text-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ob-brand"
+                      >
+                        {`Show ${more} more`}
+                      </button>
+                    </li>
+                  ) : null}
+                </ul>
+              </section>
+            )
+          })}
+        </div>
+      </StepLayout>
+    )
   }
 
   return (
