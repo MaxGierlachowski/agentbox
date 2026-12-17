@@ -160,9 +160,12 @@ export async function servePanel(assets: Assets | undefined, request: Request) {
   }
   const out = new Response(res.body, res)
   setBaseHeaders(out.headers)
-  if (!out.headers.has("Content-Security-Policy"))
-    out.headers.set("Content-Security-Policy", FALLBACK_PAGE_CSP)
-  if (out.status === 404) out.headers.set("Cache-Control", "no-store")
+  // Pages reach the Worker only as 404s in production (assets serve the rest with _headers).
+  if (out.status === 404) {
+    if (!out.headers.has("Content-Security-Policy"))
+      out.headers.set("Content-Security-Policy", FALLBACK_PAGE_CSP)
+    out.headers.set("Cache-Control", "no-store")
+  }
   return out
 }
 

@@ -311,9 +311,12 @@ describe("boxes", () => {
     expect((await b.rpc<Me>("me")).billing.configured).toBe(false)
   })
 
-  test("the second checkout of a customer has no trial", async () => {
+  test("one box during the trial; the next checkout after it has no trial", async () => {
     const { t, b, vars } = await paidBox()
     await t.webhook(await fixture("customer.subscription.created", { ...vars, event_id: "evt_t" }))
+    const input = { name: "second", location: "fsn1", size: "standard" }
+    expect(await b.rpcStatus("boxes/create", input)).toBe(412)
+    await t.db.update(subscriptions).set({ status: "active" })
     const box2 = await b.rpc<Box>("boxes/create", {
       name: "second",
       location: "fsn1",

@@ -5,6 +5,7 @@ import {
   type BoxState,
   type Location,
   MAX_BOXES,
+  MAX_TRIAL_BOXES,
   type Me,
   SIZES,
 } from "@workspace/cloud-contract"
@@ -133,6 +134,13 @@ export async function checkName(ctx: Ctx, name: string, exceptBoxId?: string) {
  * Creates a box in state requested. A customer has at most one unpaid requested box: creating
  * again (for example after leaving the checkout) updates that box instead.
  */
+async function inTrial(ctx: Ctx, live: BoxRow[]): Promise<boolean> {
+  for (const box of live) {
+    if ((await subscriptionForBox(ctx, box.id))?.status === "trialing") return true
+  }
+  return false
+}
+
 export async function createBox(
   ctx: Ctx,
   customer: CustomerRow,
@@ -158,6 +166,8 @@ export async function createBox(
   }
   if (live.length >= MAX_BOXES)
     throw new UserError("PRECONDITION_FAILED", `You can have up to ${MAX_BOXES} boxes.`)
+  if (live.length >= MAX_TRIAL_BOXES && (await inTrial(ctx, live)))
+    throw new UserError("PRECONDITION_FAILED", "More boxes are available after the trial.")
   const [row] = await ctx.db
     .insert(boxes)
     .values({

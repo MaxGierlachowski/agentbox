@@ -5,6 +5,7 @@
 export {
   BOX_SLUG,
   LOCATIONS,
+  MAX_BOXES,
   SIZES,
   TRIAL_DAYS,
 } from "@workspace/cloud-contract/constants"

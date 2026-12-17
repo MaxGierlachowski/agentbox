@@ -9,12 +9,10 @@ import { PageError, PageLoading } from "@/components/loading"
 import { PanelShell } from "@/components/panel-shell"
 import { errorMessage } from "@/lib/errors"
 import { orpc } from "@/lib/orpc"
+import { MAX_BOXES } from "@/lib/plans"
 
 import { useMe } from "@/lib/session"
 import { BoxCard } from "./box-card"
-
-/** Same as MAX_BOXES in @workspace/cloud-contract (lib/plans.ts explains why it is copied). */
-const MAX_BOXES = 3
 
 const MOVING = ["requested", "provisioning", "booting", "converging", "destroying"]
 
