@@ -1,0 +1,56 @@
+# Deploys Agentbox Cloud (apps/cloud Worker + apps/cloud-web panel) to the Cloudflare Worker
+# "agentbox-cloud" on app.agentbox.mxgi.io. Applies pending D1 migrations first.
+# Needs the repo secrets CLOUDFLARE_API_TOKEN (Workers Scripts: Edit, Workers Routes: Edit,
+# D1: Edit, Zone DNS: Edit for mxgi.io) and CLOUDFLARE_ACCOUNT_ID.
+name: Deploy cloud
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/cloud/**'
+      - 'apps/cloud-web/**'
+      - 'packages/cloud-*/**'
+      - 'packages/ui/**'
+      - '.github/workflows/deploy-cloud.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-cloud
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    environment:
+      name: cloud
+      url: https://app.agentbox.mxgi.io
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      NEXT_TELEMETRY_DISABLED: "1"
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Unit tests
+        run: bunx turbo test --filter=@workspace/cloud --filter=@workspace/cloud-db --filter=@workspace/cloud-contract --filter=@workspace/cloud-web
+      - name: Build panel
+        run: bun run --cwd apps/cloud-web build
+      - name: Apply D1 migrations
+        working-directory: apps/cloud
+        run: bunx wrangler d1 migrations apply agentbox-cloud --remote
+      - name: Deploy worker
+        working-directory: apps/cloud
+        run: bunx wrangler deploy
+      - name: Smoke test
+        run: |
+          sleep 10
+          curl -fsS https://app.agentbox.mxgi.io/api/healthz
+          curl -fsS -o /dev/null -w '%{http_code}\n' https://app.agentbox.mxgi.io/login
