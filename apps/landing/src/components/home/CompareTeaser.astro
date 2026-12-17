@@ -1,0 +1,113 @@
+---
+import CompareTable from "@/components/sales/CompareTable.astro"
+import type { CompareGroup } from "@/components/sales/CompareTableView"
+import SectionHead from "@/components/sales/SectionHead.astro"
+
+const groups: CompareGroup[] = [
+  {
+    label: "At a glance",
+    rows: [
+      {
+        feature: "Works while you are away",
+        hint: "Routines, long tasks, follow ups",
+        chat: "no",
+        chatnote: "Only while you chat",
+        diy: "part",
+        diynote: "If you script it",
+        box: "yes",
+        boxnote: "Runs 24/7 on your box",
+      },
+      {
+        feature: "Does the work, not just the text",
+        hint: "Pushes code, clicks, sends",
+        chat: "part",
+        chatnote: "Some agent modes",
+        diy: "part",
+        diynote: "What you wire up",
+        box: "yes",
+        boxnote: "Coding agents and a browser",
+      },
+      {
+        feature: "Several agents in parallel",
+        hint: "One per ticket, own worktree",
+        chat: "no",
+        chatnote: "One conversation",
+        diy: "part",
+        diynote: "Hard to orchestrate",
+        box: "yes",
+        boxnote: "Hermes delegates and waits",
+      },
+      {
+        feature: "Knows your stack and accounts",
+        hint: "Repos, logins, preferences",
+        chat: "part",
+        chatnote: "Memory, no access",
+        diy: "yes",
+        diynote: "Once you set it up",
+        box: "yes",
+        boxnote: "Asked once at setup",
+      },
+      {
+        feature: "Asks before risky steps",
+        hint: "Approvals on your phone",
+        chat: "part",
+        chatnote: "Not needed, no hands",
+        diy: "no",
+        diynote: "Usually nothing",
+        box: "yes",
+        boxnote: "Allow or deny, one tap",
+      },
+      {
+        feature: "Your data stays yours",
+        hint: "Keys, sessions, files",
+        chat: "no",
+        chatnote: "Lives with the vendor",
+        diy: "part",
+        diynote: "If you secure it",
+        box: "yes",
+        boxnote: "Encrypted on your box",
+      },
+      {
+        feature: "Time to first result",
+        hint: "From zero to useful",
+        chat: "yes",
+        chatnote: "Seconds",
+        diy: "no",
+        diynote: "Days to weeks",
+        box: "yes",
+        boxnote: "About 6 minutes",
+      },
+    ],
+  },
+]
+---
+
+<section class="pt-10 pb-20 md:pb-28" aria-labelledby="cmp-title">
+  <div class="wrap">
+    <SectionHead
+      id="cmp-title"
+      kicker="Compare"
+      title="Why not just use ChatGPT or Claude?"
+      sub="Keep using them. Agentbox runs Claude for you, with hands, memory and a schedule."
+    />
+    <div class="teaser mt-12">
+      <CompareTable caption="Chat app, DIY agent server and Agentbox compared" groups={groups} />
+    </div>
+    <p class="mt-[18px] text-center text-[13.5px] text-dim">
+      Full breakdown with setup hours and running costs{" "}
+      <a href="/compare/" class="text-brand-ink underline underline-offset-4 hover:decoration-2">on the compare page</a>
+    </p>
+  </div>
+</section>
+
+<style>
+  /* The teaser has a single group: keep its label for screen readers only. */
+  .teaser :global(tr.grp-row) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+</style>

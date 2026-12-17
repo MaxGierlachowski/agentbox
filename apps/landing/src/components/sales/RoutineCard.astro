@@ -1,0 +1,84 @@
+---
+// Routine card from the use cases page (Doop frame itpLcoIHT5, .rt): a role color on the top edge,
+// icon, role and job, the trigger chip, the one sentence brief, a result preview and the tools used.
+export type RoutineTone = "brand" | "amber" | "emerald" | "sky" | "rose" | "fuchsia"
+
+interface Props {
+  tone?: RoutineTone
+  role: string
+  job: string
+  trigger: string
+  quote: string
+  tools?: string[]
+  /** Monospace result preview (code-like output). */
+  mono?: boolean
+  id?: string
+}
+
+const { tone = "brand", role, job, trigger, quote, tools = [], mono = false, id } = Astro.props
+---
+
+<article class="rt" id={id} data-tone={tone}>
+  <div class="rt-top">
+    <span class="rt-ic" aria-hidden="true"><slot name="icon" /></span>
+    <div class="min-w-0">
+      <h3 class="rt-role">{role}</h3>
+      <p class="rt-job">{job}</p>
+    </div>
+    <span class="trig"><span class="sr-only">Trigger: </span>{trigger}</span>
+  </div>
+  <p class="q">“{quote}”</p>
+  <div class="out" data-mono={mono ? "" : undefined}>
+    <span class="sr-only">Result: </span>
+    <slot name="result" />
+  </div>
+  {tools.length > 0 && (
+    <ul class="tools" aria-label="Tools">
+      {tools.map((t) => <li>{t}</li>)}
+    </ul>
+  )}
+</article>
+
+<style>
+  .rt {
+    --c: var(--color-accent-ink);
+    --cs: var(--color-accent-soft);
+    scroll-margin-top: 96px;
+    display: flex; flex-direction: column; gap: 16px; padding: 22px; border-radius: 18px;
+    background: linear-gradient(180deg, var(--cs), transparent 55%), var(--color-surface);
+    border: 1px solid var(--color-border); border-top: 2px solid var(--c);
+  }
+  .rt[data-tone="amber"] { --c: var(--color-amber-ink); --cs: var(--color-amber-soft); }
+  .rt[data-tone="emerald"] { --c: var(--color-emerald-ink); --cs: var(--color-emerald-soft); }
+  .rt[data-tone="sky"] { --c: var(--color-sky-ink); --cs: var(--color-sky-soft); }
+  .rt[data-tone="rose"] { --c: var(--color-rose-ink); --cs: var(--color-rose-soft); }
+  .rt[data-tone="fuchsia"] { --c: var(--color-fuchsia-ink); --cs: var(--color-fuchsia-soft); }
+  .rt-top { display: flex; align-items: center; gap: 12px; }
+  .rt-ic {
+    display: grid; place-items: center; width: 38px; height: 38px; flex-shrink: 0; border-radius: 11px;
+    background: var(--cs); color: var(--c);
+  }
+  .rt-role { font-size: 14px; font-weight: 600; line-height: 1.5; color: var(--c); }
+  .rt-job { font-size: 12.5px; line-height: 1.5; color: var(--color-muted); }
+  .trig {
+    margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px;
+    border-radius: 999px; border: 1px solid var(--color-border-strong);
+    font: 500 12px/1 var(--font-mono); color: var(--color-muted); white-space: nowrap;
+  }
+  .q { font-size: 15.5px; line-height: 1.5; }
+  .out {
+    min-height: 66px; padding: 12px 14px; border-radius: 12px; background: var(--color-bg);
+    border: 1px solid var(--color-border); font-size: 13px; line-height: 1.5; color: var(--color-muted);
+  }
+  .out[data-mono] { font-family: var(--font-mono); font-size: 12.5px; }
+  .out :global(b) { color: var(--color-fg); font-weight: 550; }
+  .tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; list-style: none; padding: 0; }
+  .tools li {
+    padding: 3px 9px; border-radius: 6px; font-size: 12px; line-height: 1.5;
+    background: var(--color-surface-2); color: var(--color-muted);
+  }
+  @media (max-width: 420px) {
+    .rt-top { flex-wrap: wrap; }
+    .trig { margin-left: 50px; }
+  }
+</style>

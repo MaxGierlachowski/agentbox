@@ -1,0 +1,22 @@
+---
+import ShCompare from "@/components/selfhost/ShCompare.astro"
+import ShFaq from "@/components/selfhost/ShFaq.astro"
+import ShHero from "@/components/selfhost/ShHero.astro"
+import ShSecurity from "@/components/selfhost/ShSecurity.astro"
+import ShStatus from "@/components/selfhost/ShStatus.astro"
+import ShSteps from "@/components/selfhost/ShSteps.astro"
+import Layout from "@/layouts/Layout.astro"
+---
+
+<Layout
+  title="Self host Agentbox · Free and open source"
+  description="Run Agentbox on your own Ubuntu 24.04 server with one command. Free, MIT licensed, no open ports. Requirements, security model and release status."
+  active="selfhost"
+>
+  <ShHero />
+  <ShSteps />
+  <ShCompare />
+  <ShSecurity />
+  <ShStatus />
+  <ShFaq />
+</Layout>

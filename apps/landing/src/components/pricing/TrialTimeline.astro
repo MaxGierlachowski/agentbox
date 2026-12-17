@@ -1,0 +1,104 @@
+---
+// "How the trial works": four steps on a gradient line (Doop BFYPK0gk0M).
+import SectionHead from "@/components/sales/SectionHead.astro"
+
+const steps = [
+  { title: "Today", text: "Your box runs with everything included. €0.", done: true },
+  { title: "Day 1 to 5", text: "Hand it real work. Hermes checks in on how it is going." },
+  { title: "Day 5", text: "We email a reminder with what your box did this week." },
+  { title: "Day 7", text: "Keep it for €29 a month, or cancel in two clicks." },
+]
+---
+
+<section class="border-y border-border bg-ground-deep py-16 md:py-24" aria-labelledby="trial-title">
+  <div class="wrap">
+    <SectionHead kicker="How the trial works" title="Seven days, no surprises." id="trial-title" />
+    <ol class="tl mt-12" role="list">
+      {steps.map((s) => (
+        <li class="tli" data-done={s.done ? "" : undefined}>
+          <i aria-hidden="true"></i>
+          <h3 class="text-[15px] font-semibold">{s.title}</h3>
+          <p>{s.text}</p>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>
+
+<style>
+  .tl {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    position: relative;
+    margin-bottom: 0;
+    padding: 0;
+  }
+  .tl::before {
+    content: "";
+    position: absolute;
+    left: 12.5%;
+    right: 12.5%;
+    top: 9px;
+    height: 2px;
+    background: linear-gradient(90deg, var(--color-emerald), var(--color-accent), var(--color-border-strong));
+  }
+  .tli {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 6px;
+    position: relative;
+    line-height: 1.5;
+  }
+  .tli i {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--color-bg);
+    border: 2px solid var(--color-accent);
+    margin-bottom: 8px;
+  }
+  .tli[data-done] i {
+    background: var(--color-emerald);
+    border-color: var(--color-emerald);
+  }
+  .tli p {
+    font-size: 13.5px;
+    color: var(--color-muted);
+    max-width: 220px;
+  }
+  /* Small screens: vertical timeline, line on the left. */
+  @media (max-width: 767px) {
+    .tl {
+      grid-template-columns: 1fr;
+      gap: 28px;
+      max-width: 420px;
+      margin-inline: auto;
+    }
+    .tl::before {
+      left: 9px;
+      right: auto;
+      top: 10px;
+      bottom: 10px;
+      width: 2px;
+      height: auto;
+      background: linear-gradient(180deg, var(--color-emerald), var(--color-accent), var(--color-border-strong));
+    }
+    .tli {
+      display: grid;
+      grid-template-columns: 20px 1fr;
+      column-gap: 16px;
+      row-gap: 2px;
+      align-items: start;
+      text-align: left;
+    }
+    .tli i {
+      grid-row: span 2;
+      margin: 2px 0 0;
+    }
+    .tli p {
+      max-width: none;
+    }
+  }
+</style>

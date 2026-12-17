@@ -1,0 +1,86 @@
+---
+import Logo from "@/components/home/Logo.astro"
+import HermesOrb from "@/components/sales/HermesOrb.astro"
+import PainCard from "@/components/sales/PainCard.astro"
+import SectionHead from "@/components/sales/SectionHead.astro"
+import ShimmerButton from "@/components/sales/ShimmerButton.astro"
+import { SIGNUP_URL } from "@/lib/site"
+
+const chat = [
+  {
+    kicker: "You are the glue",
+    title: "It stops when you close the tab",
+    text: "Every task starts with you typing and ends with you copying the result somewhere else. Nothing happens while you are in a meeting.",
+  },
+  {
+    kicker: "No hands",
+    title: "It cannot click, push or send",
+    text: "It writes the email, the fix or the report, then waits for you to paste it into the inbox, the repo or the CMS yourself.",
+  },
+  {
+    kicker: "Starts from zero",
+    title: "It does not know your tools",
+    text: "Your repos, accounts and logins live elsewhere, so every chat begins with context you type in again.",
+  },
+]
+const diy = [
+  {
+    kicker: "Weeks, not minutes",
+    title: "A weekend turns into a month",
+    text: "Server, agent framework, MCP servers, a headless browser, secrets, remote access, phone app. Each piece works alone, the glue is on you.",
+  },
+  {
+    kicker: "Fragile",
+    title: "One update and it breaks",
+    text: "Versions drift, tokens expire, a port is open that should not be. You become the ops team of your own assistant.",
+  },
+  {
+    kicker: "Never finished",
+    title: "The automations never get built",
+    text: "By the time it runs, there is no energy left for the routines that were the point. The setup is the project.",
+  },
+]
+---
+
+<section class="py-20 md:py-28" aria-labelledby="problem-title">
+  <div class="wrap">
+    <SectionHead
+      id="problem-title"
+      kicker="The problem"
+      title="AI got smart. Your setup did not."
+      sub="Most people use AI in one of two ways. Both leave the real work, and most of the value, on your desk."
+    />
+    <div class="mt-14 grid gap-7 md:grid-cols-2">
+      <div class="flex flex-col gap-3.5">
+        <p class="flex items-center gap-2.5 text-[15px] font-semibold">
+          <Logo name="claude" /><Logo name="openai" />Claude or ChatGPT in a browser tab
+        </p>
+        {chat.map((p) => <PainCard tone="chat" {...p} />)}
+      </div>
+      <div class="flex flex-col gap-3.5">
+        <p class="flex items-center gap-2.5 text-[15px] font-semibold">
+          <span class="inline-flex size-[22px] items-center justify-center rounded-md border border-border bg-surface-2" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg>
+          </span>
+          Your own agent server, built by hand
+        </p>
+        {diy.map((p) => <PainCard tone="diy" {...p} />)}
+      </div>
+    </div>
+    <div class="third mt-7 flex flex-col items-start gap-4 rounded-stage border px-[26px] py-[22px] sm:flex-row sm:items-center sm:gap-[18px]">
+      <HermesOrb />
+      <p class="flex-1 text-[17px] leading-[1.5]">
+        <b class="font-[620]">Agentbox is the third way.</b>{" "}
+        <span class="text-dim">A complete, tested agent setup on your own private server, configured for you by an AI that asks what you do. Two minutes, not two weekends.</span>
+      </p>
+      <ShimmerButton href={SIGNUP_URL}>Try it free</ShimmerButton>
+    </div>
+  </div>
+</section>
+
+<style>
+  .third {
+    border-color: rgba(124, 122, 255, 0.45);
+    background: linear-gradient(90deg, var(--color-accent-soft), transparent);
+  }
+</style>

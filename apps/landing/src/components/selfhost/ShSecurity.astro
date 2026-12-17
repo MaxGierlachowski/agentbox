@@ -1,0 +1,40 @@
+---
+import SectionHead from "@/components/sales/SectionHead.astro"
+// Security model of a self hosted box. Not in the Doop frame; content from the security section of the
+// project page (landing/index.html), drawn with the Doop SecurityTile component.
+import SecurityTile from "@/components/sales/SecurityTile.astro"
+import { GITHUB_URL } from "@/lib/site"
+---
+
+<section id="security" class="scroll-mt-20 py-16 md:py-24">
+  <div class="wrap">
+    <SectionHead kicker="Security model" title="One owner, one port on the LAN, nothing on the internet." sub="The VM is the boundary. Agents run code, so the box is built to be reachable only by you and your paired devices. This is what that means, including what v1 does not do yet." align="left" class="max-w-[820px]" />
+    <div class="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <SecurityTile title="Single owner">
+        <svg slot="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5" /><path d="M20 21a8 8 0 0 0-16 0" /></svg>
+        The first person with the one time code becomes the owner; after that the claim page is gone. A forgotten password is reset with <code>sudo agentbox reset-owner</code> on the VM.
+      </SecurityTile>
+      <SecurityTile title="Everything on 127.0.0.1">
+        <svg slot="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="8" x="2" y="2" rx="2" /><rect width="20" height="8" x="2" y="14" rx="2" /><path d="M6 6h.01" /><path d="M6 18h.01" /></svg>
+        Hermes, Agentbox UI, Paseo, the browser stream and Chrome's DevTools port all listen on loopback. No container runtime, no Docker socket.
+      </SecurityTile>
+      <SecurityTile title="One LAN listener">
+        <svg slot="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" /></svg>
+        Only <code>:8443</code> faces the network, with a self signed certificate whose fingerprint the installer prints. It is on only when the VM has private addresses; with a public IP you use an SSH tunnel.
+      </SecurityTile>
+      <SecurityTile title="Remote only over iroh">
+        <svg slot="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" /><path d="M12 18h.01" /></svg>
+        Paired devices only. A pairing code is single use and valid for ten minutes; revoking a device takes it off the gateway's allow list.
+      </SecurityTile>
+      <SecurityTile title="Secrets stay put">
+        <svg slot="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /><circle cx="16.5" cy="7.5" r=".5" /></svg>
+        Encrypted at rest with age, write only in the UI (a saved key is never shown again), and redacted from run logs. CLI logins stay in the CLIs' own files, mode 0600.
+      </SecurityTile>
+      <SecurityTile tone="warn" title="Known v1 limitation">
+        <svg slot="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>
+        Your agents run as the same Linux user as the config service, so they could read the secret store. The box trusts its owner's agents with the owner's secrets. A separate agent user is planned.
+      </SecurityTile>
+    </div>
+    <p class="mt-6 text-sm text-dim">Found a security issue? Please report it privately through <a href={`${GITHUB_URL}/security`} class="text-fg underline underline-offset-2">GitHub security advisories</a>.</p>
+  </div>
+</section>

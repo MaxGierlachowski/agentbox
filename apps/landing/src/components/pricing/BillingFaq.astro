@@ -1,0 +1,39 @@
+---
+// "Billing FAQ" (Doop BFYPK0gk0M): heading left, FAQ items right.
+import FaqItem from "@/components/sales/FaqItem.astro"
+
+const faqs = [
+  {
+    q: "Why is AI not included?",
+    a: "Most people already pay for Claude. Using your own plan or key means no markup, no shared rate limits and your conversations stay between you and the provider.",
+  },
+  {
+    q: "Which Claude plans work?",
+    a: "A Claude Pro or Max subscription, or an Anthropic API key. Hermes can also run on OpenAI compatible models.",
+  },
+  {
+    q: "Can I cancel any time?",
+    a: "Yes, from the billing page in two clicks. Your box stops at the end of the period and is deleted 30 days later.",
+  },
+  {
+    q: "Do you charge VAT?",
+    a: "Prices are shown without VAT. Stripe adds the right rate for your country at checkout.",
+  },
+]
+---
+
+<section class="pt-6 pb-16 md:pb-24" aria-labelledby="billing-faq-title">
+  <div class="wrap grid gap-8 lg:grid-cols-[360px_1fr] lg:gap-16">
+    <div>
+      <p class="kicker">Billing FAQ</p>
+      <h2 id="billing-faq-title" class="mt-3 text-[clamp(30px,4.5vw,40px)] leading-[1.06] font-[680] tracking-[-0.035em] text-balance md:text-wrap">The fine print, in plain words.</h2>
+    </div>
+    <div>
+      {faqs.map((f, i) => (
+        <FaqItem question={f.q} open={i === 0}>
+          <p>{f.a}</p>
+        </FaqItem>
+      ))}
+    </div>
+  </div>
+</section>

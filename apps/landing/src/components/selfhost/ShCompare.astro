@@ -1,0 +1,47 @@
+---
+// "Self host or Cloud · Same box. Different chores." (Doop pKNMINc_gO)
+import FeatureCheck from "@/components/sales/FeatureCheck.astro"
+import SectionHead from "@/components/sales/SectionHead.astro"
+import ShimmerButton from "@/components/sales/ShimmerButton.astro"
+import { DOCS_URL, SIGNUP_URL } from "@/lib/site"
+---
+
+<section class="border-y border-border bg-ground-deep py-16 md:py-24">
+  <div class="wrap">
+    <SectionHead kicker="Self host or Cloud" title="Same box. Different chores." />
+    <div class="mt-10 grid gap-4 md:grid-cols-2">
+      <div class="card">
+        <h3>Self host, free</h3>
+        <ul class="flex flex-col gap-3">
+          <FeatureCheck label="Full control over the server and the data" />
+          <FeatureCheck label="Runs in your home network or your own cloud" />
+          <FeatureCheck tone="no" label="You patch the OS, run updates and backups" />
+          <FeatureCheck tone="no" label="Self signed certificate on the LAN" />
+        </ul>
+        <div class="mt-2"><ShimmerButton href={DOCS_URL} tone="ghost" arrow={false}>Read the docs</ShimmerButton></div>
+      </div>
+      <div class="card featured">
+        <h3>Cloud, €29 a month</h3>
+        <ul class="flex flex-col gap-3">
+          <FeatureCheck label="Running in two minutes, no VM to manage" />
+          <FeatureCheck label="Pre claimed, opens in your browser" />
+          <FeatureCheck label="Updates, health checks and backups by us" />
+          <FeatureCheck label="Move to self host any time" />
+        </ul>
+        <div class="mt-2"><ShimmerButton href={SIGNUP_URL}>Start free trial</ShimmerButton></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .card {
+    display: flex; flex-direction: column; gap: 12px; padding: 28px; border-radius: var(--radius-stage);
+    border: 1px solid var(--color-border); background: var(--color-surface);
+  }
+  .card.featured {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 4px var(--color-accent-soft), 0 40px 90px -40px var(--color-accent-glow);
+  }
+  h3 { font-size: 18px; font-weight: 620; }
+</style>

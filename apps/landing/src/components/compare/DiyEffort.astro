@@ -1,0 +1,137 @@
+---
+// "What DIY really takes" (Doop qm8bcaLato): hours per task as amber bars. Anchor #diy.
+const tasks = [
+  {
+    title: "Harden a server",
+    hint: "Firewall, users, SSH, no open ports",
+    hours: 3,
+    bar: "w-[40%]",
+  },
+  {
+    title: "Orchestrator agent and models",
+    hint: "Install, config, memory, profiles",
+    hours: 4,
+    bar: "w-[55%]",
+  },
+  {
+    title: "Coding agents that run headless",
+    hint: "Worktrees, permissions, handing results back",
+    hours: 5,
+    bar: "w-[70%]",
+  },
+  {
+    title: "A browser agents can share",
+    hint: "Persistent profile, remote view, CDP",
+    hours: 4,
+    bar: "w-[55%]",
+  },
+  {
+    title: "MCP servers and CLIs",
+    hint: "GitHub, tickets, mail, auth for each",
+    hours: 3,
+    bar: "w-[40%]",
+  },
+  {
+    title: "Secrets that never leak",
+    hint: "Encrypted store, redacted logs",
+    hours: 2,
+    bar: "w-[28%]",
+  },
+  {
+    title: "Phone access and notifications",
+    hint: "Encrypted remote access, pairing, push",
+    hours: 4,
+    bar: "w-[55%]",
+  },
+]
+---
+
+<section id="diy" class="scroll-mt-20 border-y border-border bg-ground-deep py-16 md:py-24" aria-labelledby="diy-title">
+  <div class="wrap grid items-start gap-10 lg:grid-cols-[400px_1fr] lg:gap-14">
+    <div>
+      <p class="kicker">What DIY really takes</p>
+      <h2 id="diy-title" class="h2-lg mt-3">About 25 hours before your agent does anything useful.</h2>
+      <p class="sub mt-4">This is what we built, tested and pinned, so you do not have to. Estimates for someone who knows Linux.</p>
+      <div class="mt-7 rounded-2xl border border-border bg-surface p-5">
+        <p class="text-[13px] text-dim">With Agentbox</p>
+        <p class="text-[40px] leading-[1.5] font-[680] tracking-[-0.04em] text-emerald-ink">6 minutes</p>
+        <p class="text-[13.5px] text-dim">and a chat with Hermes</p>
+      </div>
+    </div>
+    <div class="overflow-hidden rounded-[var(--radius-stage)] border border-border bg-surface">
+      <ul role="list" aria-label="DIY setup tasks and hours">
+        {tasks.map((t) => (
+          <li class="task">
+            <span>{t.title}<small>{t.hint}</small></span>
+            <span class="bar" aria-hidden="true"><i class={t.bar}></i></span>
+            <span class="hrs">{t.hours} h</span>
+          </li>
+        ))}
+      </ul>
+      <p class="task task-total">
+        <b>Total, before the first real task</b>
+        <span aria-hidden="true"></span>
+        <span class="hrs text-base">25 h</span>
+      </p>
+    </div>
+  </div>
+</section>
+
+<style>
+  .task {
+    display: grid;
+    grid-template-columns: 1fr 120px 1fr;
+    gap: 20px;
+    align-items: center;
+    padding: 14px 22px;
+    border-bottom: 1px solid var(--color-border);
+    font-size: 14.5px;
+    line-height: 1.5;
+  }
+  .task small {
+    display: block;
+    font-size: 13px;
+    color: var(--color-muted);
+  }
+  .task-total {
+    border-bottom: 0;
+    background: var(--color-amber-soft);
+  }
+  .bar {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--color-amber-soft);
+    position: relative;
+  }
+  .bar i {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    border-radius: inherit;
+    background: var(--color-amber);
+  }
+  .hrs {
+    font: 500 14px var(--font-mono);
+    text-align: right;
+    color: var(--color-amber-ink);
+    white-space: nowrap;
+  }
+  .task-total .hrs {
+    font-size: 16px;
+  }
+  @media (max-width: 559px) {
+    .task {
+      grid-template-columns: 1fr auto;
+      gap: 8px 16px;
+      padding: 14px 16px;
+    }
+    .bar {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+    .task-total > span:empty {
+      display: none;
+    }
+  }
+</style>

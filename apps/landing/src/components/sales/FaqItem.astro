@@ -1,0 +1,69 @@
+---
+// A collapsible FAQ entry with a chevron (Doop component FaqItem), native <details>.
+// The answer goes in the default slot (or the "answer" named slot) as one or more <p>.
+interface Props {
+  open?: boolean | "true" | "false"
+  question: string
+  name?: string
+}
+
+const { open = false, question, name } = Astro.props
+const isOpen = open === true || open === "true"
+---
+
+<details class="faq" open={isOpen} name={name}>
+  <summary class="q"><span>{question}</span></summary>
+  <div class="a">
+    <slot name="answer"><slot /></slot>
+  </div>
+</details>
+
+<style>
+  .faq {
+    border-bottom: 1px solid var(--color-border);
+    line-height: 1.6;
+  }
+  .q {
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding: 20px 2px;
+    font-weight: 600;
+    font-size: 18px;
+  }
+  .q::-webkit-details-marker {
+    display: none;
+  }
+  .q::after {
+    content: "";
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-right: 2px solid var(--color-muted);
+    border-bottom: 2px solid var(--color-muted);
+    transform: rotate(45deg) translate(-3px, -3px);
+    transition: transform 0.2s;
+  }
+  .faq[open] .q::after {
+    transform: rotate(225deg) translate(-3px, -3px);
+  }
+  .a :global(p) {
+    margin: 0 0 14px;
+    color: var(--color-muted);
+    max-width: 46em;
+  }
+  .a :global(p:last-child) {
+    margin-bottom: 22px;
+  }
+  .a :global(code) {
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+    background: var(--color-surface-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    padding: 0.1em 0.35em;
+  }
+</style>

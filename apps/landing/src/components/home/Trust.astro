@@ -1,0 +1,45 @@
+---
+import SectionHead from "@/components/sales/SectionHead.astro"
+import SecurityTile from "@/components/sales/SecurityTile.astro"
+
+const tiles = [
+  {
+    title: "No open ports",
+    text: "Your box only talks out. Phone and laptop reach it end to end encrypted over iroh.",
+    icon: '<rect width="18" height="11" x="3" y="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path>',
+  },
+  {
+    title: "Secrets stay on the box",
+    text: "Keys and passwords are encrypted with age, write only, never in logs or on our servers.",
+    icon: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"></path><circle cx="16.5" cy="7.5" r=".5"></circle>',
+  },
+  {
+    title: "You approve risky steps",
+    text: "Agents ask before commands that change things. Allow once, for the chat, or deny.",
+    icon: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path>',
+  },
+  {
+    title: "Open source, EU hosted",
+    text: "Every part is open source and pinned. Cloud boxes run on Hetzner in Germany and Finland.",
+    icon: '<circle cx="12" cy="12" r="10"></circle><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path><path d="M2 12h20"></path>',
+  },
+]
+---
+
+<section class="border-y border-border bg-ground-deep py-20 md:py-28" aria-labelledby="trust-title">
+  <div class="wrap">
+    <SectionHead
+      id="trust-title"
+      kicker="Trust"
+      title="Your box. Your keys. Your data."
+      sub="We run the server, we never see what is on it."
+    />
+    <div class="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {tiles.map((t) => (
+        <SecurityTile title={t.title} text={t.text}>
+          <svg slot="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" set:html={t.icon} />
+        </SecurityTile>
+      ))}
+    </div>
+  </div>
+</section>

@@ -1,0 +1,59 @@
+---
+import { DOCS_URL, GITHUB_URL } from "@/lib/site"
+
+const columns = [
+  {
+    title: "Product",
+    links: [
+      ["How it works", "/#how"],
+      ["Use cases", "/use-cases/"],
+      ["Pricing", "/pricing/"],
+      ["Changelog", `${GITHUB_URL}/releases`],
+    ],
+  },
+  {
+    title: "Compare",
+    links: [
+      ["vs ChatGPT and Claude", "/compare/"],
+      ["vs a DIY server", "/compare/#diy"],
+      ["Self host", "/self-host/"],
+    ],
+  },
+  {
+    title: "Resources",
+    links: [
+      ["Docs", DOCS_URL],
+      ["Security", "/self-host/#security"],
+      ["GitHub", GITHUB_URL],
+      ["Status", "/self-host/#status"],
+    ],
+  },
+  {
+    title: "Company",
+    links: [
+      ["Imprint", "/legal/"],
+      ["Privacy", "/legal/#privacy"],
+      ["Terms", "/legal/#terms"],
+      ["Contact", `${GITHUB_URL}/issues`],
+    ],
+  },
+]
+---
+
+<footer class="border-t border-border text-sm text-dim">
+  <div class="mx-auto max-w-[1280px] px-6 pt-14 pb-9 lg:px-[60px]">
+    <div class="grid grid-cols-2 gap-8 md:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
+      <div class="col-span-2 md:col-span-1">
+        <p class="text-base font-[650] text-fg">agentbox</p>
+        <p class="mt-1.5 text-[13.5px]">Your own AI operator, on a private server.</p>
+      </div>
+      {columns.map((c) => (
+        <div class="flex flex-col gap-2.5">
+          <p class="text-[13.5px] font-[550] text-fg">{c.title}</p>
+          {c.links.map(([label, href]) => <a href={href} class="transition-colors hover:text-fg">{label}</a>)}
+        </div>
+      ))}
+    </div>
+    <p class="mt-10 text-[12.5px] text-dim">Agentbox is open source under the MIT licence. Cloud boxes run in the EU.</p>
+  </div>
+</footer>

@@ -14,7 +14,10 @@
       "!**/dist",
       "!**/.turbo",
       "!**/drizzle/meta",
-      "!**/landing",
+      "!landing",
+      "!**/.astro",
+      "!apps/landing/public",
+      "!apps/landing/src/components/ui",
       "!**/_site"
     ]
   },
@@ -73,6 +76,20 @@
             "noDocumentCookie": "off",
             "noArrayIndexKey": "off",
             "noDoubleEquals": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/landing/**/*.astro", "apps/landing/src/styles/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedVariables": "off",
+            "noUnusedImports": "off"
+          },
+          "complexity": {
+            "noImportantStyles": "off"
           }
         }
       }

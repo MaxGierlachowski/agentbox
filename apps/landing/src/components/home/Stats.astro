@@ -1,0 +1,16 @@
+---
+import StatBlock from "@/components/sales/StatBlock.astro"
+
+const stats = [
+  { value: "2 min", label: "from sign up to a running box" },
+  { value: "24/7", label: "routines and agents keep working when you log off" },
+  { value: "0", label: "open ports, reached end to end encrypted over iroh" },
+  { value: "100%", label: "of your keys and data stay on your box" },
+]
+---
+
+<section class="border-y border-border bg-ground-deep" aria-label="Agentbox in numbers">
+  <div class="wrap grid grid-cols-2 gap-6 py-10 md:grid-cols-4">
+    {stats.map((s) => <StatBlock value={s.value} label={s.label} />)}
+  </div>
+</section>

@@ -1,0 +1,63 @@
+---
+// Self host hero (Doop pKNMINc_gO): pill, headline, install command and the system requirements.
+import InstallBlock from "@/components/sales/InstallBlock.astro"
+import LivePill from "@/components/sales/LivePill.astro"
+
+const reqs = [
+  ["System", "Ubuntu 24.04", "x64 or arm64"],
+  ["CPU and memory", "4 vCPU · 8 GB", "recommended"],
+  ["Disk", "40 GB", "or more"],
+  ["Network", "Outbound only", "no ports to open"],
+]
+---
+
+<section class="hero relative overflow-hidden">
+  <div class="dots" aria-hidden="true"></div>
+  <div class="glow" aria-hidden="true"></div>
+  <div class="wrap relative flex flex-col items-center gap-[18px] pt-14 pb-6 text-center md:pt-[72px]">
+    <LivePill tone="live" label="Free · MIT licensed" />
+    <h1 class="title">Run it on your own server.<br /> One command.</h1>
+    <p class="sub max-w-[660px]">The exact same box we host, on any fresh Ubuntu 24.04 VM: a cloud server, a homelab or a Proxmox VM under your desk.</p>
+  </div>
+  <div class="wrap relative pb-4">
+    <InstallBlock head="On a fresh Ubuntu 24.04 VM, as root">
+      <p slot="foot">Takes about 3 minutes. Prints a link and a one time code to claim the box.</p>
+    </InstallBlock>
+    <dl class="req">
+      {reqs.map(([k, v, n]) => (
+        <div>
+          <dt>{k}</dt>
+          <dd><b>{v}</b><span>{n}</span></dd>
+        </div>
+      ))}
+    </dl>
+  </div>
+</section>
+
+<style>
+  .hero { margin-top: -72px; padding-top: 72px; }
+  .dots {
+    position: absolute; inset: 0; pointer-events: none;
+    background-image: radial-gradient(var(--color-grid) 1px, transparent 1px); background-size: 22px 22px;
+    -webkit-mask-image: radial-gradient(ellipse 60% 80% at 50% 0%, #000 20%, transparent 70%);
+    mask-image: radial-gradient(ellipse 60% 80% at 50% 0%, #000 20%, transparent 70%);
+  }
+  .glow {
+    position: absolute; left: 50%; top: -300px; width: min(700px, 120vw); height: 560px; translate: -50% 0;
+    border-radius: 50%; background: radial-gradient(closest-side, var(--color-accent-glow), transparent); pointer-events: none;
+  }
+  .title {
+    max-width: 900px; font-size: clamp(38px, 7vw, 64px); line-height: 1.04; font-weight: 680;
+    letter-spacing: var(--tracking-display); text-wrap: balance;
+  }
+  .req {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; margin-top: 40px; overflow: hidden;
+    background: var(--color-border); border: 1px solid var(--color-border); border-radius: var(--radius-stage);
+  }
+  @media (min-width: 1024px) { .req { grid-template-columns: repeat(4, 1fr); } }
+  .req > div { padding: 18px; background: var(--color-surface); }
+  @media (min-width: 640px) { .req > div { padding: 22px; } }
+  .req dt { font-size: 12.5px; color: var(--color-muted); }
+  .req b { display: block; margin-top: 4px; font-size: clamp(16px, 4.4vw, 20px); font-weight: 650; letter-spacing: -0.02em; }
+  .req span { font-size: 13px; color: var(--color-muted); }
+</style>

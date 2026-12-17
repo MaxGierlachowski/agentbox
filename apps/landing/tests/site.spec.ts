@@ -1,0 +1,247 @@
+import AxeBuilder from "@axe-core/playwright"
+import { expect, type Page, test } from "@playwright/test"
+import { INSTALL_COMMAND, LOGIN_URL, SIGNUP_URL } from "../src/lib/site"
+
+const PAGES = ["/", "/pricing/", "/compare/", "/use-cases/", "/self-host/", "/legal/"]
+const WIDTHS = [360, 390, 768, 1024, 1440]
+const ORIGIN = `http://127.0.0.1:${process.env.LANDING_PORT ?? 4410}`
+
+/** Collects console errors, page errors and requests that leave the site's origin. */
+function watch(page: Page) {
+  const errors: string[] = []
+  const foreign: string[] = []
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text())
+  })
+  page.on("pageerror", (e) => errors.push(e.message))
+  page.on("request", (r) => {
+    const url = new URL(r.url())
+    if (["http:", "https:"].includes(url.protocol) && url.origin !== ORIGIN) foreign.push(r.url())
+  })
+  return { errors, foreign }
+}
+
+for (const path of PAGES) {
+  test.describe(`page ${path}`, () => {
+    test("loads with one h1, title and description, no errors, no foreign requests", async ({
+      page,
+    }) => {
+      const seen = watch(page)
+      const res = await page.goto(path, { waitUntil: "networkidle" })
+      expect(res?.status()).toBe(200)
+      await expect(page.locator("h1")).toHaveCount(1)
+      expect((await page.title()).length).toBeGreaterThan(10)
+      const desc = await page.locator('meta[name="description"]').getAttribute("content")
+      expect(desc?.length ?? 0).toBeGreaterThan(50)
+      // Scroll through so lazy content would load too.
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+      await page.waitForLoadState("networkidle")
+      expect(seen.errors, "console errors").toEqual([])
+      expect(seen.foreign, "requests to other origins").toEqual([])
+    })
+
+    test("no horizontal overflow at any width", async ({ page }) => {
+      await page.goto(path)
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: 900 })
+        const { scroll, inner, culprits } = await page.evaluate(() => {
+          const inner = document.documentElement.clientWidth
+          const culprits = [...document.querySelectorAll("body *")]
+            .filter((el) => {
+              const r = el.getBoundingClientRect()
+              return r.width > 0 && r.right > inner + 1 && !el.closest("[data-allow-overflow]")
+            })
+            .slice(0, 5)
+            .map((el) => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)}`)
+          return { scroll: document.documentElement.scrollWidth, inner, culprits }
+        })
+        expect(scroll, `scrollWidth at ${width}px (${culprits.join(" | ")})`).toBeLessThanOrEqual(
+          inner,
+        )
+      }
+    })
+
+    test("axe finds no WCAG A/AA violations", async ({ page }) => {
+      await page.goto(path)
+      const results = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze()
+      const summary = results.violations.map(
+        (v) =>
+          `${v.id}: ${v.help} -> ${v.nodes
+            .map((n) => n.target.join(" "))
+            .slice(0, 4)
+            .join(", ")}`,
+      )
+      expect(summary).toEqual([])
+    })
+
+    test("axe at 390px", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto(path)
+      const results = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze()
+      expect(
+        results.violations.map(
+          (v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 4)}`,
+        ),
+      ).toEqual([])
+    })
+
+    test("trial and sign in links point to the app", async ({ page }) => {
+      await page.goto(path)
+      const trials = page.getByRole("link", { name: /start free trial/i })
+      expect(await trials.count()).toBeGreaterThan(0)
+      for (const href of await trials.evaluateAll((els) =>
+        els.map((e) => e.getAttribute("href")),
+      )) {
+        expect(href).toBe(SIGNUP_URL)
+      }
+      const signins = page.locator("a", { hasText: /^\s*Sign in\s*$/ })
+      expect(await signins.count()).toBeGreaterThan(0)
+      for (const href of await signins.evaluateAll((els) =>
+        els.map((e) => e.getAttribute("href")),
+      )) {
+        expect(href).toBe(LOGIN_URL)
+      }
+    })
+  })
+}
+
+test("unknown path serves the 404 page", async ({ page }) => {
+  const seen = watch(page)
+  const res = await page.goto("/does-not-exist/")
+  expect(res?.status()).toBe(404)
+  await expect(page.locator("h1")).toHaveCount(1)
+  await expect(page).toHaveTitle(/not found|404/i)
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze()
+  expect(results.violations.map((v) => v.id)).toEqual([])
+  // The 404 status of the document itself is logged by the browser; anything else is a bug.
+  expect(seen.errors.filter((e) => !e.includes("status of 404"))).toEqual([])
+})
+
+test("all internal links resolve to a page and an existing anchor", async ({ page, request }) => {
+  const targets = new Map<string, Set<string>>() // href -> pages that link to it
+  for (const path of [...PAGES, "/404.html"]) {
+    await page.goto(path)
+    const hrefs = await page
+      .locator("a[href]")
+      .evaluateAll((els) => els.map((e) => e.getAttribute("href") ?? ""))
+    for (const href of hrefs) {
+      if (!href.startsWith("/") && !href.startsWith("#")) continue
+      const abs = href.startsWith("#") ? `${path === "/404.html" ? "/" : path}${href}` : href
+      if (!targets.has(abs)) targets.set(abs, new Set())
+      targets.get(abs)?.add(path)
+    }
+  }
+  const broken: string[] = []
+  const ids = new Map<string, string[]>()
+  for (const [href, from] of targets) {
+    const [pathname, hash] = href.split("#")
+    const res = await request.get(pathname || "/", { maxRedirects: 0 })
+    if (res.status() !== 200) {
+      broken.push(`${href} (${res.status()}) from ${[...from].join(", ")}`)
+      continue
+    }
+    if (!hash) continue
+    if (!ids.has(pathname)) {
+      await page.goto(pathname)
+      ids.set(pathname, await page.locator("[id]").evaluateAll((els) => els.map((e) => e.id)))
+    }
+    if (!ids.get(pathname)?.includes(decodeURIComponent(hash)))
+      broken.push(`${href} (no #${hash}) from ${[...from].join(", ")}`)
+  }
+  expect(broken).toEqual([])
+})
+
+test("/install.sh is served", async ({ request }) => {
+  const res = await request.get("/install.sh")
+  expect(res.status()).toBe(200)
+  expect((await res.text()).startsWith("#!")).toBe(true)
+})
+
+test("mobile menu opens with the keyboard", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/")
+  const menu = page.locator("header details")
+  const summary = menu.locator("summary")
+  await expect(summary).toBeVisible()
+  // Tab from the start of the page until the menu button has focus.
+  for (let i = 0; i < 10; i++) {
+    await page.keyboard.press("Tab")
+    if (await summary.evaluate((el) => el === document.activeElement)) break
+  }
+  await expect(summary).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(menu).toHaveAttribute("open", "")
+  const pricing = menu.getByRole("link", { name: "Pricing" })
+  await expect(pricing).toBeVisible()
+  await page.keyboard.press("Tab")
+  await expect(menu.getByRole("link").first()).toBeFocused()
+  await page.keyboard.press("Shift+Tab")
+  await page.keyboard.press("Enter")
+  await expect(menu).not.toHaveAttribute("open", "")
+})
+
+test("FAQ items open with the keyboard", async ({ page }) => {
+  for (const path of ["/", "/pricing/", "/self-host/"]) {
+    await page.goto(path)
+    const items = page.locator("details.faq")
+    if ((await items.count()) === 0) continue
+    const index = await items.evaluateAll((els) => els.findIndex((el) => !el.hasAttribute("open")))
+    const closed = items.nth(index)
+    const q = closed.locator("summary")
+    await q.focus()
+    await page.keyboard.press("Enter")
+    await expect(closed).toHaveAttribute("open", "")
+    await page.keyboard.press(" ")
+    await expect(closed).not.toHaveAttribute("open", "")
+  }
+})
+
+test("install copy button copies the command and announces it", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await page.goto("/self-host/")
+  const btn = page.getByRole("button", { name: "Copy install command" }).first()
+  await btn.click()
+  await expect(page.locator("[data-copy-status]").first()).toHaveText("Copied")
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(INSTALL_COMMAND)
+})
+
+test("ROI sliders update the numbers", async ({ page }) => {
+  await page.goto("/")
+  const worth = page.locator("[data-roi-worth]")
+  const before = await worth.textContent()
+  await page.locator("#roi-hours").fill("10")
+  await expect(page.locator("#roi-hours-out")).toHaveText("10 h")
+  await expect(page.locator("[data-roi-hours]")).toHaveText("43")
+  await page.locator("#roi-rate").focus()
+  await page.keyboard.press("ArrowRight")
+  await expect(page.locator("#roi-rate-out")).toHaveText("€65")
+  await expect(worth).toHaveText("€2,817")
+  expect(before).not.toBe(await worth.textContent())
+  await expect(page.locator("[data-roi-times]")).toHaveText("97 times")
+})
+
+test("compare view switch hides columns", async ({ page }) => {
+  await page.goto("/compare/")
+  const table = page.locator(".ct-card").first()
+  const chat = table.locator(".c-chat").first()
+  const diy = table.locator(".c-diy").first()
+  await expect(chat).toBeVisible()
+  await expect(diy).toBeVisible()
+  await page.locator("label[for=cmp-v-chat]").click()
+  await expect(diy).toBeHidden()
+  await expect(chat).toBeVisible()
+  await page.locator("label[for=cmp-v-diy]").click()
+  await expect(chat).toBeHidden()
+  await expect(diy).toBeVisible()
+  // Keyboard: arrow keys move between the radios.
+  await page.locator("#cmp-v-diy").focus()
+  await page.keyboard.press("ArrowLeft")
+  await expect(page.locator("#cmp-v-chat")).toBeChecked()
+  await expect(diy).toBeHidden()
+})

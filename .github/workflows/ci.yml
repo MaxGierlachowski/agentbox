@@ -38,3 +38,23 @@ jobs:
           path: apps/agentbox/dist/agentbox-linux-*
           retention-days: 7
 
+
+  landing:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/landing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - run: bunx playwright install --with-deps chromium
+      - run: bunx astro check
+      - run: bun run build
+      - name: E2E, accessibility and links
+        run: bun run test:e2e
+      - name: Lighthouse (all pages, mobile and desktop, 100 required)
+        run: bun run lighthouse

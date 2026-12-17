@@ -1,0 +1,24 @@
+---
+// "Self host FAQ · Before you install." (Doop pKNMINc_gO)
+import FaqItem from "@/components/sales/FaqItem.astro"
+---
+
+<section class="py-16 md:py-24">
+  <div class="wrap grid gap-8 lg:grid-cols-[360px_1fr] lg:gap-16">
+    <div>
+      <p class="kicker">Self host FAQ</p>
+      <h2 class="mt-3 text-[clamp(30px,4.5vw,40px)] leading-[1.06] font-[680] tracking-[-0.035em]">Before you install.</h2>
+    </div>
+    <div>
+      <FaqItem question="Can I use my existing server?" open>
+        <p>Use a fresh VM just for the box. The installer changes firewall rules, users and services that would get in the way of other software.</p>
+      </FaqItem>
+      <FaqItem question="Does it work with a public IP?">
+        <p>Yes. The LAN listener only starts on private addresses. With a public IP you reach setup over an SSH tunnel, after that over iroh.</p>
+      </FaqItem>
+      <FaqItem question="How do I update?">
+        <p>Run agentbox up again. It is idempotent and repairs anything that drifted.</p>
+      </FaqItem>
+    </div>
+  </div>
+</section>
