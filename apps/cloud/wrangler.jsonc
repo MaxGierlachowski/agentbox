@@ -36,9 +36,9 @@
     "PROVIDER": "fake",
     "ENVIRONMENT": "production",
     // Logto tenant endpoint without /oidc, e.g. https://auth.mxgi.io or https://<tenant>.logto.app
-    "LOGTO_ENDPOINT": "https://ca4e5x.logto.app",
+    "LOGTO_ENDPOINT": "https://auth.hosting.home.mxgi.io",
     // App ID of the Logto "Traditional web" application
-    "LOGTO_APP_ID": "z3133j1lv0sthvy6bhnzw",
+    "LOGTO_APP_ID": "sm8bwssmhu2g32hp3ymt6",
     // Optional: profile page instead of the Logto Account Center (<LOGTO_ENDPOINT>/account)
     "LOGTO_ACCOUNT_URL": ""
   },

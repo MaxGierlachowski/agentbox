@@ -81,8 +81,9 @@ Worker das sofort. Ohne Webhook kommt eine neue E Mail erst bei der nächsten An
 - **Branding**: Name „Agentbox“, Logo, dunkles Theme, Farbe `#7c7aff`; App Name in der Sign in
   Seite „Agentbox Cloud“. Die Logos liegen im Panel unter `/brand/logo-dark.svg` und
   `/brand/logo-light.svg`, das Favicon unter `/icon.svg`.
-- Im Logto Free Plan gesperrt: MFA, Passkey Anmeldung, Blocklist für Wegwerf Adressen und eine
-  zweite M2M App.
+- Produktion nutzt self hosted Logto (OSS) auf `https://auth.hosting.home.mxgi.io` (Dokploy Projekt
+  „Auth“, Admin Konsole `https://auth-admin.hosting.home.mxgi.io`). Dort sind MFA, Passkeys und
+  beliebig viele M2M Apps frei; nur die Wegwerf Mail Sperre fehlt (der Worker prüft selbst).
 - Optional: Social Sign in (Google, GitHub), Blocklist für Wegwerf Adressen. Der Worker lehnt
   bekannte Wegwerf Domains beim ersten Anmelden zusätzlich selbst ab.
 
