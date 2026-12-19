@@ -25,8 +25,8 @@ const PINS: { name: string; repo?: string; tag: string; file: string; dir: strin
   {
     name: "hermes-ui",
     repo: "agentbox-ui",
-    tag: "v0.12.1",
-    file: "agentbox-ui-0.12.1.tgz",
+    tag: "v0.13.0",
+    file: "agentbox-ui-0.13.0.tgz",
     dir: "agentbox-ui",
   },
 ]
