@@ -1,6 +1,6 @@
 // Assembles the GitHub Pages site into _site/:
 //
-//   landing/*                      -> /            (product page, without its README)
+//   landing/*                      -> /            (redirect to agentbox.mxgi.io, without its README)
 //   docs/plan/00-master-plan.md    -> /docs/plan/
 //   docs/adr/NNNN-*.md             -> /docs/adr/NNNN-*/
 //   (index of all documents)       -> /docs/
@@ -121,9 +121,9 @@ footer { border-top: 1px solid var(--border); color: var(--muted); font-size: 14
 </style>
 </head>
 <body>
-<nav class="top"><div class="in"><a class="brand" href="${up}"><img src="${up}favicon.svg" alt="" width="26" height="26">agentbox</a><div class="links"><a href="${up}docs/">Docs</a><a href="${up}docs/plan/">Plan</a><a href="${repo}">GitHub</a></div></div></nav>
+<nav class="top"><div class="in"><a class="brand" href="https://agentbox.mxgi.io/"><img src="${up}favicon.svg" alt="" width="26" height="26">agentbox</a><div class="links"><a href="${up}docs/">Docs</a><a href="${up}docs/plan/">Plan</a><a href="${repo}">GitHub</a></div></div></nav>
 <div class="layout"><article>${o.source ? `<p class="meta">Rendered from <a href="${repo}/blob/main/${o.source}"><code>${o.source}</code></a></p>` : ""}${o.body}</article>${toc}</div>
-<footer><div class="in">agentbox · MIT license · <a href="${up}">Product page</a></div></footer>
+<footer><div class="in">agentbox · MIT license · <a href="https://agentbox.mxgi.io/">Product page</a></div></footer>
 </body>
 </html>
 `
