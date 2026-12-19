@@ -245,3 +245,41 @@ test("compare view switch hides columns", async ({ page }) => {
   await expect(page.locator("#cmp-v-chat")).toBeChecked()
   await expect(diy).toBeHidden()
 })
+
+test.describe("home hero orb", () => {
+  test("shows the decorative orb canvas instead of the old node diagram", async ({ page }) => {
+    await page.goto("/")
+    const orb = page.locator("[data-orb]")
+    await expect(orb).toHaveAttribute("aria-hidden", "true")
+    await expect(orb.locator("canvas")).toBeVisible()
+    const size = await orb.locator("canvas").evaluate((c: HTMLCanvasElement) => [c.width, c.height])
+    expect(size[0]).toBeGreaterThan(0)
+    expect(size[1]).toBeGreaterThan(0)
+    await expect(page.locator("#product .diagram, #product .node, #product .beams")).toHaveCount(0)
+    await expect(page.getByText("Your agentbox", { exact: false }).first()).toBeAttached()
+  })
+
+  test("animates, and sits above the copy on mobile", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto("/")
+    const typed = page.locator("[data-ask-text]")
+    const first = await typed.textContent()
+    await expect(typed).not.toHaveText(first ?? "", { timeout: 5000 })
+    const orb = await page.locator("[data-orb]").boundingBox()
+    const h1 = await page.locator("h1").boundingBox()
+    expect(orb && h1 && orb.y < h1.y).toBe(true)
+  })
+
+  test("reduced motion shows a still frame", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.goto("/")
+    const state = page.locator("[data-state]")
+    const typed = page.locator("[data-ask-text]")
+    await expect(state).toHaveText("Planning")
+    const text = await typed.textContent()
+    expect(text?.length).toBeGreaterThan(5)
+    await page.waitForTimeout(1500)
+    await expect(typed).toHaveText(text ?? "")
+    await expect(state).toHaveText("Planning")
+  })
+})
