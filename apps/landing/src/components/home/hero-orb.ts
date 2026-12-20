@@ -1,4 +1,4 @@
-// "Mat orb" hero animation (Doop canvas "Agentbox Landing", frame Landing · Desktop).
+// "Ace orb" hero animation (Doop canvas "Agentbox Landing", frame Landing · Desktop).
 // 1000 particles on a 16 s loop: stars gather into a sphere, the sphere "talks" while the task
 // is typed, splits into three helpers, turns into a green check and dissolves again.
 // Colors come from the CSS variables in global.css. Reduced motion shows the frame at t = 4 s.
