@@ -17,7 +17,7 @@
     },
     "apps/agentbox": {
       "name": "@workspace/agentbox",
-      "version": "0.1.0-rc.5",
+      "version": "0.1.0-rc.6",
       "bin": {
         "agentbox": "./src/main.ts",
       },
