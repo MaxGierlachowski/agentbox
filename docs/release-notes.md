@@ -5,7 +5,7 @@ Changes since rc.5:
 - **Linux only:** the Mac bootstrap is gone (ADR 0013). The darwin builds stay as the laptop client for
   `agentbox connect`.
 - **Current companions on the box:** Paseo 0.19.1, Hermes v0.23.4 (its commit is checked at install),
-  paseo-mcp 0.8.1, paseo-multi-account 1.1.1, hermes-paseo-bridge 0.3.3, Agentbox UI 0.17.0. Before, the box
+  paseo-mcp 0.8.1, paseo-multi-account 1.1.1, hermes-paseo-bridge 0.3.3, Agentbox UI 0.17.1. Before, the box
   shipped paseo-mcp 0.5.0-rc.1, the bridge 0.1.0, Paseo 0.17.3 and Hermes UI 0.4.0.
 - **Hermes UI is now Agentbox UI:** the daily workspace (board, chat, inbox, phone and desktop apps) is
   called Agentbox UI, its repository is [agentbox-ui](https://github.com/MaxGierlachowski/agentbox-ui)
