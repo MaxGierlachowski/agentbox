@@ -3,6 +3,7 @@ import { z } from "zod"
 import {
   AiStatus,
   ApiKeyProvider,
+  BoxUpdate,
   BrowserStatus,
   CatalogHit,
   CatalogKind,
@@ -59,6 +60,9 @@ export const contract = {
     info: get().output(SystemInfo),
     doctor: get().output(z.object({ checks: z.array(Check) })),
     services: get().output(z.array(ServiceStatus)),
+    update: get().output(BoxUpdate),
+    /** Installs release `version` (from `update`) with `agentbox up`; returns at once. */
+    updateStart: oc.input(z.object({ version: z.string() })).output(Ok),
   },
   auth: {
     me: get().output(Identity),

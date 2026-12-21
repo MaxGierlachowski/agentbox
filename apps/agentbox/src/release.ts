@@ -8,6 +8,9 @@ import artifacts from "./host/artifacts.json" with { type: "json" }
  * (`install.sh` has the same constant).
  */
 export const AGENTBOX_BASE_URL = "https://github.com/MaxGierlachowski/agentbox/releases/download"
+/** Published releases, newest first (the box asks before offering an update). */
+export const AGENTBOX_RELEASES_API =
+  "https://api.github.com/repos/MaxGierlachowski/agentbox/releases"
 export const RELEASE_TAG = `v${pkg.version}`
 
 /** Companion-repo tarballs this build installs (written by scripts/release.ts). */

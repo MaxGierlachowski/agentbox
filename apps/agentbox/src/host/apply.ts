@@ -3,6 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { COMPONENTS, SCRIPTS } from "@workspace/providers"
 import { exec } from "../exec"
+import { UPDATE_UNIT, updateCommand } from "../system/update"
 import { debArch, HOST_LOCK } from "./system"
 
 /** Units the service may restart through sudo (`agentbox host apply restart <id>`). */
@@ -59,5 +60,14 @@ export async function hostApplyAction(action: string, target: string) {
     await runScript("cli", [target])
     return
   }
-  throw new Error(`Unknown action "${action}" (restart | cli)`)
+  if (action === "update") {
+    const argv = updateCommand(target)
+    // A failed earlier run keeps the unit name taken until it is reset.
+    await exec(["systemctl", "reset-failed", UPDATE_UNIT], { timeoutMs: 10_000 })
+    const r = await exec(argv, { timeoutMs: 30_000 })
+    if (r.code !== 0) throw new Error(`starting the update failed: ${r.stderr.trim()}`)
+    console.log(`update to ${target} started (journalctl -u ${UPDATE_UNIT})`)
+    return
+  }
+  throw new Error(`Unknown action "${action}" (restart | cli | update)`)
 }

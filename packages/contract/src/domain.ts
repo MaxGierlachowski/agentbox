@@ -50,6 +50,18 @@ export const ServiceStatus = z.object({
 })
 export type ServiceStatus = z.infer<typeof ServiceStatus>
 
+/** Is a newer agentbox release out, and is an update running (Agentbox UI, Settings → About)? */
+export const BoxUpdate = z.object({
+  current: z.string(),
+  /** Newest published release; null when GitHub could not be asked. */
+  latest: z.string().nullable(),
+  available: z.boolean(),
+  running: z.boolean(),
+  /** The last update run failed (`journalctl -u agentbox-update` on the box). */
+  failed: z.boolean(),
+})
+export type BoxUpdate = z.infer<typeof BoxUpdate>
+
 export const Identity = z.object({
   login: z.string(),
   name: z.string().nullable(),

@@ -1,8 +1,10 @@
 import { hostname } from "node:os"
-import type { Check, ServiceStatus, SystemInfo } from "@workspace/contract"
+import type { BoxUpdate, Check, ServiceStatus, SystemInfo } from "@workspace/contract"
 import pkg from "../../package.json" with { type: "json" }
 import type { Config } from "../config"
 import { exec } from "../exec"
+import { hostApply } from "../host/helper"
+import { fetchNewestRelease, isNewer, UPDATE_UNIT } from "./update"
 
 interface UnitSpec {
   id: string
@@ -77,6 +79,37 @@ export class SystemService {
     private readonly config: Config,
     private readonly startedAt: Date,
   ) {}
+
+  /** GitHub allows 60 anonymous requests an hour: ask at most every 10 minutes. */
+  private newest: { at: number; version: string } | null = null
+
+  async update(): Promise<BoxUpdate> {
+    if (!this.newest || Date.now() - this.newest.at > 10 * 60_000) {
+      const version = await fetchNewestRelease()
+      if (version) this.newest = { at: Date.now(), version }
+    }
+    const latest = this.newest?.version ?? null
+    const state = (
+      await exec(["systemctl", "is-active", UPDATE_UNIT], { timeoutMs: 5000 })
+    ).stdout.trim()
+    return {
+      current: pkg.version,
+      latest,
+      available: latest !== null && isNewer(latest, pkg.version),
+      running: state === "active" || state === "activating",
+      failed: state === "failed",
+    }
+  }
+
+  /** Only the release `update` offered, so the owner gets exactly the version they saw. */
+  async startUpdate(version: string) {
+    const state = await this.update()
+    if (state.running) throw new Error("An update is already running")
+    if (!state.available || version !== state.latest)
+      throw new Error(`${version} is not the newest release`)
+    await hostApply({ action: "update", version })
+    return { ok: true }
+  }
 
   info(): SystemInfo {
     return {
