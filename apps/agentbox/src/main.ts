@@ -145,8 +145,8 @@ const host = program
   .description("Root-only host actions (used through sudo by the agentbox service)")
 host
   .command("apply")
-  .argument("<action>", "restart | cli")
-  .argument("<target>", "unit id or CLI id")
+  .argument("<action>", "restart | cli | update")
+  .argument("<target>", "unit id, CLI id or release version")
   .action(async (action, target) => {
     const { hostApplyAction } = await import("./host/apply")
     await hostApplyAction(action, target).catch(fail)

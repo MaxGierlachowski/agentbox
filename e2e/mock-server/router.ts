@@ -321,6 +321,14 @@ export function createRouter(getState: () => MockState) {
           },
         ],
       })),
+      update: a.system.update.handler(() => ({
+        current: "0.1.0-mock",
+        latest: "0.1.0",
+        available: true,
+        running: false,
+        failed: false,
+      })),
+      updateStart: a.system.updateStart.handler(() => ({ ok: true })),
       services: a.system.services.handler(() =>
         [
           ["hermes", "Hermes agent"],

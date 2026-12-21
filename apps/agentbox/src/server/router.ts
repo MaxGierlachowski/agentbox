@@ -37,6 +37,10 @@ export function createRouter(s: Services) {
       info: a.system.info.handler(() => s.system.info()),
       doctor: a.system.doctor.handler(() => guard(() => s.system.doctor())),
       services: a.system.services.handler(() => guard(() => s.system.services())),
+      update: a.system.update.handler(() => guard(() => s.system.update())),
+      updateStart: a.system.updateStart.handler(({ input }) =>
+        guard(() => s.system.startUpdate(input.version)),
+      ),
     },
     auth: {
       me: a.auth.me.handler(({ context }) => context.identity),
