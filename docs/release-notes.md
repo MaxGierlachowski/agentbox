@@ -1,6 +1,10 @@
 Release candidate 7 of agentbox v1: your own agent box on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
 
+Changes since rc.7 (on main, not released yet):
+- **Agentbox UI 0.17.4:** Ace puts a card whose task is verified done on Done when only an optional follow-up
+  is left, and asks about that step in the same post; declining it keeps the card in Done.
+
 Changes since rc.6:
 - **Update the box from Agentbox UI:** Settings → About shows the box's agentbox version and, when a newer
   release is out, "Jetzt updaten". It reruns the installer of that release on the box (`agentbox up`). From
