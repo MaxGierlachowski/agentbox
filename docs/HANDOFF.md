@@ -40,7 +40,7 @@ Last updated: 2026-12-21 · Current release: **v0.1.0-rc.7** (pre-release) · Cl
 | Repo | Role | Release |
 |---|---|---|
 | [agentbox](https://github.com/MaxGierlachowski/agentbox) | Installer, config UI, onboarding, catalog, iroh gateway, `agentbox connect`, and (planned) the cloud control plane and `infra/` | v0.1.0-rc.5 |
-| [agentbox-ui](https://github.com/MaxGierlachowski/agentbox-ui) | The Agentbox app, formerly Hermes UI (repo renamed from `hermes-ui`): workspace UI (Kanban, chat, inbox + automations, PWA, desktop and phone app, iroh pairing). The box pins a `main` release; component id on the box stays `hermes-ui` (§9) | v0.17.4 |
+| [agentbox-ui](https://github.com/MaxGierlachowski/agentbox-ui) | The Agentbox app, formerly Hermes UI (repo renamed from `hermes-ui`): workspace UI (Kanban, chat, inbox + automations, PWA, desktop and phone app, iroh pairing). The box pins a `main` release; component id on the box stays `hermes-ui` (§9) | v0.19.1 |
 | [paseo-mcp](https://github.com/MaxGierlachowski/paseo-mcp) | MCP server: orchestrator agents start/steer Paseo agents | v0.8.1 |
 | [paseo-multi-account](https://github.com/MaxGierlachowski/paseo-multi-account) | Paseo plugin: several Claude accounts | v1.1.1 |
 | [hermes-paseo-bridge](https://github.com/MaxGierlachowski/hermes-paseo-bridge) | Hermes plugin: Paseo agent events continue the Hermes session that started them (one per profile) | v0.3.3 |
