@@ -26,7 +26,7 @@ import { useEffect, useState } from "react"
 import { errorMessage } from "@/lib/errors"
 import { orpc } from "@/lib/orpc"
 
-/** "app": the Agentbox UI desktop or phone app (pairs with the same link as the phone browser). */
+/** "app": the Agentbox desktop or phone app (pairs with the same link as the phone browser). */
 type Kind = "phone" | "laptop" | "app"
 const apiKind = (k: Kind) => (k === "app" ? "other" : k)
 
@@ -133,20 +133,20 @@ export function PairPanel({ initialKind = "phone" }: { initialKind?: Kind }) {
             <div className="flex justify-center">
               <QrCode
                 value={window_.pwaLink}
-                label="QR code that opens Agentbox UI on your phone and pairs it with this box"
+                label="QR code that opens Agentbox on your phone and pairs it with this box"
                 className="w-56 border p-1"
               />
             </div>
             <ol className="list-decimal space-y-1 pl-5 text-muted-foreground text-sm">
               <li>Scan the code with your phone's camera.</li>
-              <li>Agentbox UI opens and pairs with this box. Add it to your home screen.</li>
+              <li>Agentbox opens and pairs with this box. Add it to your home screen.</li>
             </ol>
             <CopyField value={window_.pwaLink} />
           </TabsContent>
           <TabsContent value="app" className="space-y-3">
             <p className="text-muted-foreground text-sm">
-              The Agentbox UI apps pair with this link. Your board, inbox and chats then come from
-              this box.
+              The Agentbox apps pair with this link. Your board, inbox and chats then come from this
+              box.
             </p>
             <ol className="list-decimal space-y-1 pl-5 text-muted-foreground text-sm">
               <li>

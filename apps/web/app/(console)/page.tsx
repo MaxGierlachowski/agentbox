@@ -50,15 +50,15 @@ export default function OverviewPage() {
                 : "Your box is ready."}
             </h1>
             <p className="max-w-xl text-muted-foreground">
-              Daily work happens in Agentbox UI. Agentbox Setup, this console, is for setting the
-              box up, extending it and keeping it healthy.
+              Daily work happens in Agentbox. Agentbox Setup, this console, is for setting the box
+              up, extending it and keeping it healthy.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button size="lg" asChild>
               <a href="/hermes/">
                 <MessageSquareIcon />
-                Open Agentbox UI
+                Open Agentbox
                 <ArrowUpRightIcon />
               </a>
             </Button>

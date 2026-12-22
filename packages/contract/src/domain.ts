@@ -28,7 +28,7 @@ export const SystemInfo = z.object({
   lanUrl: z.string().nullable(),
   /** SHA-256 fingerprint of the LAN TLS certificate (colon-separated hex). */
   certFingerprint: z.string().nullable(),
-  /** Public Agentbox UI PWA used in phone pairing links. */
+  /** Public agentbox-ui PWA used in phone pairing links. */
   pwaUrl: z.string(),
 })
 export type SystemInfo = z.infer<typeof SystemInfo>
@@ -50,7 +50,7 @@ export const ServiceStatus = z.object({
 })
 export type ServiceStatus = z.infer<typeof ServiceStatus>
 
-/** Is a newer agentbox release out, and is an update running (Agentbox UI, Settings → About)? */
+/** Is a newer agentbox release out, and is an update running (agentbox-ui, Settings → About)? */
 export const BoxUpdate = z.object({
   current: z.string(),
   /** Newest published release; null when GitHub could not be asked. */
@@ -105,7 +105,7 @@ export const OnboardingState = z.object({
   /** Language Hermes answers in, as an English name ("German"); empty until picked. */
   language: z.string(),
   selection: Selection,
-  /** Text prefilled in the Agentbox UI composer after hand-off. */
+  /** Text prefilled in the agentbox-ui composer after hand-off. */
   firstTask: z.string(),
   firstTaskAlternatives: z.array(z.string()),
   suggestedSites: z.array(z.string()),
@@ -312,7 +312,7 @@ export const PairingWindow = z.object({
   endpointId: z.string(),
   code: z.string(),
   expiresAt: z.iso.datetime(),
-  /** Phone: opens the Agentbox UI PWA, which pairs over iroh. */
+  /** Phone: opens the agentbox-ui PWA, which pairs over iroh. */
   pwaLink: z.string(),
   /** Laptop: run this command. */
   connectCommand: z.string(),

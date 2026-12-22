@@ -6,7 +6,7 @@ import { Providers } from "./providers"
 
 export const metadata: Metadata = {
   title: { default: "Agentbox Cloud", template: "%s · Agentbox Cloud" },
-  description: "Your private agent box, ready in minutes.",
+  description: "Your private agentbox, ready in minutes.",
   robots: { index: false, follow: false },
 }
 

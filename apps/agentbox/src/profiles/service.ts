@@ -157,7 +157,7 @@ export class ProfileService {
     const ctx = this.d.context()
     const installed = new Set(ctx.installed)
     const prompt = [
-      "You design specialist assistant profiles for a personal agent box.",
+      "You design specialist assistant profiles for a personal agentbox.",
       `User roles: ${ctx.roles.join(", ") || "unknown"}. About the user: ${ctx.about || "n/a"}.`,
       `Repos: ${ctx.repos.join(", ") || "none yet"}.`,
       `Installed skills and MCP servers (use only these ids): ${[...installed].join(", ") || "none"}.`,

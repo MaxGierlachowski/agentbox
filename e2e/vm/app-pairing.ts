@@ -1,4 +1,4 @@
-// Pairs the Agentbox UI app with a real box, the way a user does it: the box opens a pairing window
+// Pairs the Agentbox app with a real box, the way a user does it: the box opens a pairing window
 // (Devices → Pair a device), the app gets the link (#iroh=…&pair=…&base=/hermes), redeems the code
 // over iroh and then shows the box's board. The app here is the web build the desktop app ships
 // (agentbox-ui desktop-app/dist-web, the same code as the Tauri window), in Chromium and WebKit, at a

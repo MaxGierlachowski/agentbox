@@ -1,4 +1,4 @@
-Release candidate 7 of agentbox v1: your own agent box on one Ubuntu 24.04 VM. One install for
+Release candidate 7 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
 
 Changes since rc.7 (on main, not released yet):

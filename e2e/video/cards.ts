@@ -40,8 +40,8 @@ export const CHAPTERS = [
   {
     id: "hermes",
     n: 6,
-    title: "Agentbox UI",
-    text: "Alles installieren, dann weiter in die Agentbox UI: die erste Aufgabe ist schon vorbereitet.",
+    title: "Agentbox",
+    text: "Alles installieren, dann weiter in Agentbox: die erste Aufgabe ist schon vorbereitet.",
   },
   {
     id: "pair",
@@ -61,7 +61,7 @@ export const SHORT_CAPTIONS: Record<string, string> = {
   browser: "Ein gemeinsamer, eingeloggter Chrome",
   "browser-full": "Der Chrome der Box, live gestreamt",
   "install-done": "Ein Klick installiert dein Toolkit",
-  "agentbox-ui": "Agentbox UI: erste Aufgabe bereit",
+  "agentbox-ui": "Agentbox: erste Aufgabe bereit",
   qr: "Handy koppeln per iroh",
 }
 
@@ -96,7 +96,7 @@ export async function renderCards(dir: string) {
   }
   await shot(
     "intro",
-    `<div class="card">${logo}<h1>Von der leeren VM<br>zur ersten Aufgabe</h1><p>Hermes, Paseo, Agentbox UI und ein gemeinsamer Chrome, mit einem Befehl eingerichtet und über iroh von überall erreichbar.</p><div class="small">curl -fsSL https://maxgierlachowski.github.io/agentbox/install.sh | sudo AGENTBOX_UP=1 sh</div></div>`,
+    `<div class="card">${logo}<h1>Von der leeren VM<br>zur ersten Aufgabe</h1><p>Hermes, Paseo, Agentbox und ein gemeinsamer Chrome, mit einem Befehl eingerichtet und über iroh von überall erreichbar.</p><div class="small">curl -fsSL https://maxgierlachowski.github.io/agentbox/install.sh | sudo AGENTBOX_UP=1 sh</div></div>`,
   )
   for (const c of CHAPTERS)
     await shot(

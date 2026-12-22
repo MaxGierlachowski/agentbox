@@ -37,7 +37,7 @@ import { orpc } from "@/lib/orpc"
 const icons = { phone: SmartphoneIcon, laptop: LaptopIcon, other: MonitorSmartphoneIcon }
 
 export function DevicesView() {
-  // Agentbox UI links here with ?pair=1 (AGENTBOX_UI_PAIRING_URL).
+  // Agentbox links here with ?pair=1 (AGENTBOX_UI_PAIRING_URL).
   const [pairParam, setPairParam] = useQueryState("pair", parseAsString)
   const pair = pairParam === "1" || pairParam === "true"
   const setPair = (open: boolean) => setPairParam(open ? "1" : null)
@@ -77,8 +77,7 @@ export function DevicesView() {
             </EmptyMedia>
             <EmptyTitle>No paired devices</EmptyTitle>
             <EmptyDescription>
-              Pair your phone to use Agentbox UI on the go, or a laptop to reach the box without a
-              VPN.
+              Pair your phone to use Agentbox on the go, or a laptop to reach the box without a VPN.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>

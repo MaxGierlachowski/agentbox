@@ -1,6 +1,6 @@
 // Records the journey video: account on the website → new box → Connect AI → setup with Hermes →
 // phone → Mac. The website and cloud panel are a concept (concept.html); the box UI is the real
-// static export against the mock server; Agentbox UI runs in its own demo mode.
+// static export against the mock server; Agentbox runs in its own demo mode.
 //
 //   AGENTBOX_UI=<agentbox-ui checkout, `npm run build` done> bun e2e/video/journey/record.ts
 //
@@ -140,7 +140,7 @@ const slowScroll = async (page: Page, dy: number) => {
   await r.context.request.post(`${WEB}/api/auth/login`, {
     data: { password: "correct-horse-battery-staple" },
   })
-  // Hand-off to Agentbox UI lands in its demo mode.
+  // Hand-off to Agentbox lands in its demo mode.
   await r.context.route(`${WEB}/hermes/**`, (route) =>
     route.fulfill({ status: 302, headers: { location: `${HUI}/demo` } }),
   )
@@ -244,7 +244,7 @@ const pairing = (await (await fetch(`${MOCK}/__mock/state`)).json()).pairing as 
   code: string
 } | null
 
-// ---- 2. Phone: Agentbox UI, a new chat, an approval -------------------------------------------------
+// ---- 2. Phone: Agentbox, a new chat, an approval -------------------------------------------------
 {
   const r = await recording("phone", PHONE, true)
   const { page } = r
@@ -277,7 +277,7 @@ const pairing = (await (await fetch(`${MOCK}/__mock/state`)).json()).pairing as 
   await r.done()
 }
 
-// ---- 3. Mac: agentbox connect, then Agentbox UI on localhost -----------------------------------------
+// ---- 3. Mac: agentbox connect, then Agentbox on localhost -----------------------------------------
 {
   const r = await recording("mac", DESKTOP)
   const { page } = r

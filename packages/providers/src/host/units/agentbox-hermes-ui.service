@@ -1,7 +1,7 @@
 [Unit]
-# Agentbox UI (formerly Hermes UI). The unit name, env file and data dir keep the old component id
+# agentbox-ui (formerly Hermes UI). The unit name, env file and data dir keep the old component id
 # hermes-ui on purpose: they are state on installed boxes (docs/HANDOFF.md, "Legacy identifiers").
-Description=agentbox: Agentbox UI (127.0.0.1:8787, behind /hermes/)
+Description=agentbox: agentbox-ui (127.0.0.1:8787, behind /hermes/)
 After=network-online.target agentbox-hermes.service agentbox-paseo.service
 PartOf=agentbox.target
 

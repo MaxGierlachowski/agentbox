@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Upgrade E2E: an existing box with the previous release and a large, foreign Hermes home is raised
-# to the new release with `agentbox up`; nothing of the user's setup may change and Agentbox UI must keep
+# to the new release with `agentbox up`; nothing of the user's setup may change and agentbox-ui must keep
 # its data. Runs in a fresh systemd container (native arm64 on Apple silicon, x64 elsewhere).
 #
 #   e2e/upgrade/run.sh <release-dir>            release-dir holds v<new>/{agentbox-linux-<arch>,install.sh,SHA256SUMS}
@@ -39,7 +39,7 @@ box "python3 /tmp/wait-state.py"
 box "systemctl stop agentbox-hermes-ui agentbox-hermes && sudo -u agentbox python3 /tmp/fixture-home.py \
   --home /home/agentbox/.hermes --ui-data /var/lib/agentbox/hermes-ui --runs ${RUNS:-150000} --pad-kb ${PAD_KB:-2} >/tmp/manifest.json \
   && systemctl start agentbox-hermes agentbox-hermes-ui && ls -la /home/agentbox/.hermes/state.db"
-sleep 45 # Hermes normalises its cron files on start; Agentbox UI loads its data
+sleep 45 # Hermes normalises its cron files on start; agentbox-ui loads its data
 
 step "previous release with this home"
 box 'S=$(grep PROXY_SECRET /etc/agentbox/env/hermes-ui.env | cut -d= -f2); curl -s -m 120 -H "X-Agentbox-User: e2e" -H "X-Agentbox-Proxy-Secret: $S" http://127.0.0.1:8787/hermes/api/sessions | head -c 200; echo'
@@ -48,7 +48,7 @@ step "snapshot, then upgrade to $NEW"
 box "python3 /tmp/check.py snapshot /tmp/before.json"
 box "AGENTBOX_BASE_URL=file:///rel AGENTBOX_UP=1 AGENTBOX_LISTEN=lan sh /rel/v$NEW/install.sh" >"$OUT/new.log" 2>&1 \
   || box "agentbox up" >>"$OUT/new.log" 2>&1
-grep -E 'hermes-ui|Agentbox UI|services healthy' "$OUT/new.log" | sed 's/^.*  ✔/  ✔/'
+grep -E 'hermes-ui|agentbox-ui|services healthy' "$OUT/new.log" | sed 's/^.*  ✔/  ✔/'
 grep -q 'services healthy' "$OUT/new.log" || { tail -20 "$OUT/new.log"; exit 1; }
 
 step "check"

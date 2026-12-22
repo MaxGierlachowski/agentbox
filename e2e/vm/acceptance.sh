@@ -72,8 +72,8 @@ st_claim() {
   ok "claimed"
   [ "$(code "https://$HOST:8443/setup/")" = 404 ] || fail "/setup still served"
   ok "/setup is gone"
-  [ "$(code -b "$JAR" "https://$HOST:8443/hermes/")" = 200 ] || fail "Agentbox UI with session"
-  ok "Agentbox UI behind the login"
+  [ "$(code -b "$JAR" "https://$HOST:8443/hermes/")" = 200 ] || fail "Agentbox with session"
+  ok "Agentbox behind the login"
   [ "$(code -b "$JAR" "https://$HOST:8443/browser/?path=browser/websockify")" = 200 ] || fail "browser stream with session"
   ok "browser stream behind the login"
 }
@@ -102,8 +102,8 @@ st_iroh() {
   for _ in $(seq 1 30); do grep -q 'localhost:18080' "$WORK/connect.log" && break; sleep 1; done
   curl -fsS http://localhost:18080/api/rpc/auth/me | jq -e '.json.via == "device"' >/dev/null || fail "config API over iroh"
   ok "config API over iroh (paired device)"
-  [ "$(code http://localhost:18080/hermes/)" = 200 ] || fail "Agentbox UI over iroh"
-  ok "Agentbox UI over iroh"
+  [ "$(code http://localhost:18080/hermes/)" = 200 ] || fail "Agentbox over iroh"
+  ok "Agentbox over iroh"
   [ "$(code http://localhost:18080/browser/?path=browser/websockify)" = 200 ] || fail "browser stream over iroh"
   ok "browser stream over iroh"
   dev="$(curl -sk -b "$JAR" "https://$HOST:8443/api/rpc/devices/list" | jq -r '.json[0].id')"

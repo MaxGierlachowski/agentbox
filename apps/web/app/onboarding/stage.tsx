@@ -85,7 +85,7 @@ const GROUPS: Group[] = [
   },
   {
     title: "Install and hand off",
-    hint: "First task in Agentbox UI",
+    hint: "First task in Agentbox",
     steps: ["apply"],
     doneHint: () => "Ready",
   },

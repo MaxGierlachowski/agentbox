@@ -22,7 +22,7 @@
 	request_header -X-Agentbox-Via
 }
 
-# Proves to agentbox and Agentbox UI that the request came through Caddy, and how.
+# Proves to agentbox and agentbox-ui that the request came through Caddy, and how.
 (edge) {
 	request_header X-Agentbox-Proxy-Secret {env.AGENTBOX_PROXY_SECRET}
 	request_header X-Agentbox-Via {args[0]}
@@ -32,7 +32,7 @@
 	handle /healthz {
 		respond "ok" 200
 	}
-	# Phone pairing through the Agentbox UI PWA lands in agentbox's device registry.
+	# Phone pairing through the agentbox-ui PWA lands in agentbox's device registry.
 	handle /hermes/api/pair/redeem {
 		rewrite * /api/devices/pair/redeem
 		reverse_proxy 127.0.0.1:7777
@@ -45,13 +45,13 @@
 		not query path=*
 	}
 	redir @kasm_no_path /browser/?path=browser/websockify 302
-	# Agentbox UI and the streamed browser: agentbox decides (session cookie or paired device).
+	# agentbox-ui and the streamed browser: agentbox decides (session cookie or paired device).
 	@protected path /hermes/* /browser/*
 	forward_auth @protected 127.0.0.1:7777 {
 		uri /api/auth/check
 		copy_headers X-Agentbox-User
 	}
-	# Agentbox UI's box update (Settings → About) reaches these two agentbox procedures only.
+	# agentbox-ui's box update (Settings → About) reaches these two agentbox procedures only.
 	handle /hermes/api/box/update {
 		rewrite * /api/rpc/system/update
 		reverse_proxy 127.0.0.1:7777

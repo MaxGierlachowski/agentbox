@@ -17,16 +17,16 @@ Last updated: 2026-12-21 · Current release: **v0.1.0-rc.7** (pre-release) · Cl
 - **Two separate UIs:**
   1. **Agentbox Setup** (served by the agentbox binary, `apps/web`): only setup, extension and overview
      of the box: what is installed, which capabilities it has, what it can access.
-  2. **Agentbox UI** (formerly Hermes UI, repo `agentbox-ui`): the daily workspace once the box is set
+  2. **Agentbox** (formerly Hermes UI, repo and component `agentbox-ui`): the daily workspace once the box is set
      up. Hosted and connected automatically; phone and laptop pair over iroh.
 - **Stack, installed and wired automatically:** Paseo (+ paseo-multi-account, paseo-mcp),
-  Hermes agent (+ hermes-paseo-bridge plugin), Agentbox UI, a streamed Chrome for site logins.
+  Hermes agent (+ hermes-paseo-bridge plugin), Agentbox, a streamed Chrome for site logins.
 - **Removed for good:** Plane, MetaMCP, CloudCLI, Tailscale. **Remote access only via iroh.**
 - **Onboarding with the least possible manual work**, aiming at "first task sent" as fast as possible:
   connect AI → pick a role (developer, manager, …) → skills and MCPs preconfigured for that role,
   extendable through autocomplete over a large library (no repo browsing, no uploads) → pre-filled
   Hermes SOUL files → CLIs (gh, glab, …) with guided auth → SSH keys and repos → AI-drafted agent
-  profiles → site logins in the streamed Chrome → hand-off into Agentbox UI with the first task prefilled.
+  profiles → site logins in the streamed Chrome → hand-off into Agentbox with the first task prefilled.
 - **Benchmark for v1:** a power user's local agent setup (orchestrator agent delegating to Paseo coding
   agents, logged-in Chrome for agents, mail via MCP, cron routines, specialist bot profiles,
   multi-account switching, phone access) must work on a clean Ubuntu 24.04 VM after the CLI and
@@ -40,7 +40,7 @@ Last updated: 2026-12-21 · Current release: **v0.1.0-rc.7** (pre-release) · Cl
 | Repo | Role | Release |
 |---|---|---|
 | [agentbox](https://github.com/MaxGierlachowski/agentbox) | Installer, config UI, onboarding, catalog, iroh gateway, `agentbox connect`, and (planned) the cloud control plane and `infra/` | v0.1.0-rc.5 |
-| [agentbox-ui](https://github.com/MaxGierlachowski/agentbox-ui) | Agentbox UI, formerly Hermes UI (repo renamed from `hermes-ui`): workspace UI (Kanban, chat, inbox + automations, PWA, desktop and phone app, iroh pairing). The box pins a `main` release; component id on the box stays `hermes-ui` (§9) | v0.17.4 |
+| [agentbox-ui](https://github.com/MaxGierlachowski/agentbox-ui) | The Agentbox app, formerly Hermes UI (repo renamed from `hermes-ui`): workspace UI (Kanban, chat, inbox + automations, PWA, desktop and phone app, iroh pairing). The box pins a `main` release; component id on the box stays `hermes-ui` (§9) | v0.17.4 |
 | [paseo-mcp](https://github.com/MaxGierlachowski/paseo-mcp) | MCP server: orchestrator agents start/steer Paseo agents | v0.8.1 |
 | [paseo-multi-account](https://github.com/MaxGierlachowski/paseo-multi-account) | Paseo plugin: several Claude accounts | v1.1.1 |
 | [hermes-paseo-bridge](https://github.com/MaxGierlachowski/hermes-paseo-bridge) | Hermes plugin: Paseo agent events continue the Hermes session that started them (one per profile) | v0.3.3 |
@@ -71,9 +71,9 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
 - Clean Ubuntu 24.04 (arm64 systemd container and x64 GitHub Actions VMs): install → 9/9 services
   healthy in ~3 min, idempotent re-run, OTP claim, all 9 onboarding steps through the real UI, real
   catalog + live MCP Registry search, Claude sign-in link and GitHub device code shown, streamed
-  Chrome, toolkit install, hand-off into Agentbox UI with the first task prefilled, laptop paired over iroh.
+  Chrome, toolkit install, hand-off into Agentbox with the first task prefilled, laptop paired over iroh.
 - Setup video (3:13) and a short cut (1:16) recorded from the public one-liner.
-- Agentbox UI plays video attachments (`MEDIA:` mp4/webm/mov with range requests) since 0.3.1.
+- agentbox-ui plays video attachments (`MEDIA:` mp4/webm/mov with range requests) since 0.3.1.
 
 **Not yet verified (needs real accounts)**
 - Completing real Claude / GitHub / GitLab / Google logins, a Paseo agent run on a real account,
@@ -108,7 +108,7 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
 **Since rc.5 (2026-12-07, branch work, not released yet)**
 - The Mac bootstrap is gone (ADR 0013): one Linux install for self-host and hosted.
 - One version line: Paseo 0.19.1, Hermes v0.23.4 (commit checked at install), paseo-mcp 0.8.1,
-  paseo-multi-account 1.1.1, hermes-paseo-bridge 0.3.3, Agentbox UI 0.17.3. paseo-mcp's Linux smoke test and
+  paseo-multi-account 1.1.1, hermes-paseo-bridge 0.3.3, agentbox-ui 0.17.3. paseo-mcp's Linux smoke test and
   the multi-account plugin pass against a real Paseo 0.19.1 daemon. Named Hermes profiles now get the
   paseo MCP server and their own bridge (`agentbox up` and on profile creation).
 - Security fixes from the audit (fail-closed firewall, rate limits on the real peer, multi-line secret
@@ -184,7 +184,7 @@ issues map onto it: v0.1.0 #4 to #8, v0.2 #9 to #19, Cloud #20 to #24, Org #25 t
 
 ## 9. Legacy identifiers
 
-Agentbox UI was called Hermes UI up to 0.8.0. The rename changed what people see (texts, docs, the
+The app (now "Agentbox", component `agentbox-ui`) was called Hermes UI up to 0.8.0. The rename changed what people see (texts, docs, the
 landing page), the repo (`MaxGierlachowski/agentbox-ui`), its Pages path
 (`maxgierlachowski.github.io/agentbox-ui/`, GitHub does not redirect Pages), the release assets
 (`agentbox-ui-<v>.tgz`, unpacked as `agentbox-ui/`, entry `bin/agentbox-ui.mjs`) and the variables the
@@ -197,13 +197,13 @@ renaming them would need a migration of units, env files, secrets and data for n
 | `agentbox-hermes-ui.service` | `packages/providers/src/host/units/`, `e2e/`, CI |
 | `/opt/agentbox/vendor/hermes-ui/<version>/` | vendor path from the component id (`artifactDir` in `apps/agentbox/src/release.ts`); since 0.9.0 the tarball unpacks `agentbox-ui/` inside it |
 | `/etc/agentbox/env/hermes-ui.env` | the unit's `EnvironmentFile` (secrets) |
-| `/etc/agentbox/secrets/hermes-ui-notify`, `/etc/agentbox/secrets/paseo-mcp-hermes-ui` | the notify token and Agentbox UI's paseo-mcp token |
+| `/etc/agentbox/secrets/hermes-ui-notify`, `/etc/agentbox/secrets/paseo-mcp-hermes-ui` | the notify token and agentbox-ui's paseo-mcp token |
 | paseo-mcp token id/label/origin `hermes-ui` | `paseo-mcp.managed.json`; the origin label of agents started through that token |
-| `/var/lib/agentbox/hermes-ui` | Agentbox UI's data dir (board, inbox, media, SQLite temp dir) |
+| `/var/lib/agentbox/hermes-ui` | agentbox-ui's data dir (board, inbox, media, SQLite temp dir) |
 | `/hermes/*` | the Caddy route (and `base=/hermes` in pairing links); paired apps store it |
 | `HERMES_UI_NOTIFY_TOKEN` / `HERMES_UI_NOTIFY_URL` in `$HERMES_HOME/.env` | written by boxes before the rename; kept for scripts that use them, next to the new `AGENTBOX_UI_NOTIFY_*` |
 
-Agentbox UI ≥ 0.9.0 reads every `HERMES_UI_*` variable as a fallback for `AGENTBOX_UI_*`, and still ships
+agentbox-ui ≥ 0.9.0 reads every `HERMES_UI_*` variable as a fallback for `AGENTBOX_UI_*`, and still ships
 `bin/hermes-ui.mjs` as an alias. Its own list: `docs/legacy-identifiers.md` in the agentbox-ui repo.
 "Hermes" on its own (Hermes Agent, its gateway, profiles, sessions, `HERMES_HOME`, hermes-paseo-bridge)
 is not part of the rename.
