@@ -12,7 +12,7 @@ import { isUnauthorized } from "@/lib/errors"
 import { samePath } from "@/lib/nav"
 import { orpc } from "@/lib/orpc"
 
-/** Console pages reachable before onboarding is finished (Agentbox UI links to pairing). */
+/** Console pages reachable before onboarding is finished (Agentbox links to pairing). */
 const OPEN_DURING_ONBOARDING = ["/devices/"]
 
 export function FullPageSpinner() {

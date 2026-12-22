@@ -156,8 +156,8 @@ const server = Bun.serve({
     if (path.startsWith("/hermes")) {
       const compose = url.searchParams.get("compose") ?? ""
       return page(
-        "Agentbox UI (mock)",
-        `<main><h1>Agentbox UI</h1><p>Mock stand-in. Composer prefilled with:</p>
+        "Agentbox (mock)",
+        `<main><h1>Agentbox</h1><p>Mock stand-in. Composer prefilled with:</p>
 <p data-testid="compose"><code>${Bun.escapeHTML(compose) || "(empty)"}</code></p></main>`,
       )
     }

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Checks a box after `agentbox up` against the manifest fixture-home.py printed: nothing of the
-user's Hermes home was overwritten and Agentbox UI kept using its data. Runs on the box as root:
+user's Hermes home was overwritten and agentbox-ui kept using its data. Runs on the box as root:
 
   python3 check.py snapshot /tmp/before.json            right before the upgrade
   python3 check.py /tmp/manifest.json [/tmp/before.json] after it
 
-The snapshot holds the checksum of every SOUL, profile, cron and Agentbox UI file at that moment
+The snapshot holds the checksum of every SOUL, profile, cron and agentbox-ui file at that moment
 (Hermes itself may rewrite jobs.json before; agentbox must not change anything afterwards).
 
 Exits non-zero on the first failure.
@@ -17,7 +17,7 @@ UI = "/var/lib/agentbox/hermes-ui"
 
 
 def tracked():
-    """SOUL.md files, profiles/**, cron/jobs.json files, Agentbox UI media: path → sha256."""
+    """SOUL.md files, profiles/**, cron/jobs.json files, agentbox-ui media: path → sha256."""
     out = {}
     for root, dirs, files in os.walk(HOME):
         dirs[:] = [d for d in dirs if d not in ("tools", "installs", "cache", "logs", "skills", "plugins", "sessions", "state")]
@@ -81,9 +81,9 @@ if chats == m["chats"] and runs == m["runs"] and size >= m["state_db_bytes"] * 0
 else:
     fail(f"state.db: {chats}/{m['chats']} chats, {runs}/{m['runs']} runs, {size} bytes")
 
-# 4. Agentbox UI: same data dir, the board and inbox from before, served through the box's Caddy setup.
+# 4. agentbox-ui: same data dir, the board and inbox from before, served through the box's Caddy setup.
 env = dict(l.strip().split("=", 1) for l in open("/etc/agentbox/env/hermes-ui.env") if "=" in l)
-# AGENTBOX_UI_* since Agentbox UI 0.9.0; boxes from before the rename wrote HERMES_UI_*.
+# AGENTBOX_UI_* since agentbox-ui 0.9.0; boxes from before the rename wrote HERMES_UI_*.
 secret = env.get("AGENTBOX_UI_PROXY_SECRET") or env["HERMES_UI_PROXY_SECRET"]
 headers = {"X-Agentbox-User": "e2e", "X-Agentbox-Proxy-Secret": secret}
 def api(path, timeout=60, **kw):
@@ -110,7 +110,7 @@ try:
     st, inbox = api("/hermes/api/inbox")
     ok("inbox history kept") if "Fixture inbox entry" in json.dumps(inbox) else fail("inbox entry missing")
 except Exception as e:  # noqa: BLE001
-    fail(f"Agentbox UI API: {e}")
+    fail(f"agentbox-ui API: {e}")
 
 # 5. Scripts on the box: notify with the token from $HERMES_HOME/.env, on loopback.
 henv = dict(l.strip().split("=", 1) for l in open(f"{HOME}/.env") if "=" in l and not l.startswith("#"))

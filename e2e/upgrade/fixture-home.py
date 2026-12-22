@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Turns a box's Hermes home into a large, "foreign" one, like a Hermes setup a user brought along:
 own SOUL.md, several profiles with their own SOUL and cron jobs, many cron jobs in the root, a big
-state.db (chats plus thousands of cron/webhook runs, newer than the chats) and Agentbox UI data
+state.db (chats plus thousands of cron/webhook runs, newer than the chats) and agentbox-ui data
 (board.json, inbox.json, automations.json, media/). Everything is generic sample content.
 
-Run as the service user while Hermes and Agentbox UI are stopped:
+Run as the service user while Hermes and agentbox-ui are stopped:
   sudo -u agentbox python3 fixture-home.py --home /home/agentbox/.hermes \
       --ui-data /var/lib/agentbox/hermes-ui --chats 400 --runs 200000 --pad-kb 2
 
@@ -29,7 +29,7 @@ manifest = {"files": {}, "jobs": {}, "profiles": [], "chats": a.chats, "runs": a
 
 
 def write(path, text, mode=0o644, track=True):
-    """track: the file must stay byte-identical (Agentbox UI rewrites its own data files, those are
+    """track: the file must stay byte-identical (agentbox-ui rewrites its own data files, those are
     checked by content instead)."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
@@ -99,7 +99,7 @@ manifest["moved"] = {chat_ids[-1]: "doing", chat_ids[0]: "done"}
 manifest["state_db_bytes"] = os.path.getsize(f"{a.home}/state.db")
 db.close()
 
-# 4. Agentbox UI data: a hand-moved card, a draft, inbox history, automation state, a media file.
+# 4. agentbox-ui data: a hand-moved card, a draft, inbox history, automation state, a media file.
 ui = a.ui_data
 # A hand-moved card keeps its column until the chat gets new messages (msgId = its last message id).
 last_msg = lambda sid: sqlite3.connect(f"{a.home}/state.db").execute("SELECT max(id) FROM messages WHERE session_id = ?", (sid,)).fetchone()[0]

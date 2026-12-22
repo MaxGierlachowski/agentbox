@@ -52,7 +52,7 @@
     await sleep(600)
     html += `\nPairing with ${endpoint.slice(0, 12)}… `; render(); await sleep(1400)
     html += '<span class="g">paired</span>\n'; render(); await sleep(700)
-    html += `\n  <span class="g">✔</span> Your box is on <span class="b">http://localhost:8080</span>\n<span class="d">    Agentbox UI: http://localhost:8080/hermes/   ·   Ctrl-C to stop</span>\n<span class="d">    path: direct</span>\n`
+    html += `\n  <span class="g">✔</span> Your box is on <span class="b">http://localhost:8080</span>\n<span class="d">    Agentbox: http://localhost:8080/hermes/   ·   Ctrl-C to stop</span>\n<span class="d">    path: direct</span>\n`
     render(); await sleep(2500)
     render(false)
     document.body.dataset.done = "1"

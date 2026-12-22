@@ -79,7 +79,7 @@ export const contract = {
   onboarding: {
     get: get().output(OnboardingState),
     save: oc.input(OnboardingPatch).output(OnboardingState),
-    /** Marks onboarding finished; returns where to send the user (Agentbox UI with composer prefilled). */
+    /** Marks onboarding finished; returns where to send the user (agentbox-ui with composer prefilled). */
     complete: oc.output(z.object({ redirect: z.string() })),
   },
   /**

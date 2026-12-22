@@ -1,7 +1,7 @@
 import { AGENTBOX_BASE_URL, AGENTBOX_RELEASES_API } from "../release"
 
 /**
- * Updating the box from Agentbox UI (Settings → About): the service asks GitHub for the newest
+ * Updating the box from agentbox-ui (Settings → About): the service asks GitHub for the newest
  * release, and on the owner's go `sudo agentbox host apply update <version>` starts this transient
  * root unit, which runs that release's install.sh with AGENTBOX_UP=1. A unit of its own, because
  * `agentbox up` restarts agentbox-config.service and would kill anything started inside it.

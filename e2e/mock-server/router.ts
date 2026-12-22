@@ -332,7 +332,7 @@ export function createRouter(getState: () => MockState) {
       services: a.system.services.handler(() =>
         [
           ["hermes", "Hermes agent"],
-          ["hermes-ui", "Agentbox UI"],
+          ["hermes-ui", "Agentbox app"],
           ["paseo", "Paseo daemon"],
           ["caddy", "Caddy"],
           ["iroh", "iroh gateway"],

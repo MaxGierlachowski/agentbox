@@ -93,9 +93,9 @@ export function ApplyStep() {
       : `${missing} yet. Hermes works without ${them}; add ${them} later under Toolkit.`
 
   const hint = running
-    ? "Installing… you can open Agentbox UI any time; the install keeps running."
+    ? "Installing… you can open Agentbox any time; the install keeps running."
     : failed
-      ? "The install did not finish. Retry, or open Agentbox UI without the missing items."
+      ? "The install did not finish. Retry, or open Agentbox without the missing items."
       : result === "succeeded"
         ? todo.length
           ? `Installed. ${todo.length} item${todo.length === 1 ? " waits" : "s wait"} for a sign-in or key; add ${todo.length === 1 ? "it" : "them"} again under Toolkit once connected.`
@@ -170,10 +170,10 @@ export function ApplyStep() {
     <ConfirmDialog
       open={confirming}
       onOpenChange={setConfirming}
-      title="Open Agentbox UI now?"
+      title="Open Agentbox now?"
       description={confirmText}
       cancelLabel="Stay here"
-      confirmLabel="Open Agentbox UI anyway"
+      confirmLabel="Open Agentbox anyway"
       onConfirm={() => void openHermes()}
     />
   )
@@ -183,9 +183,9 @@ export function ApplyStep() {
     return (
       <StepLayout
         title="Install and hand off"
-        description="One run installs your toolkit and restarts Hermes. Then Agentbox UI opens with your first task ready to send."
+        description="One run installs your toolkit and restarts Hermes. Then Agentbox opens with your first task ready to send."
         onContinue={onContinue}
-        continueLabel="Start it in Agentbox UI"
+        continueLabel="Start it in Agentbox"
         hint={hint}
         secondary={
           <Button
@@ -248,13 +248,13 @@ export function ApplyStep() {
           </h2>
           {taskField}
           <p className="text-ob-ink-muted text-xs">
-            Agentbox UI opens with this in the composer. Nothing is sent until you press Send.
+            Agentbox opens with this in the composer. Nothing is sent until you press Send.
           </p>
           <div className="flex flex-wrap items-center justify-end gap-3">
             <span className="min-w-0 flex-1 text-ob-ink-muted text-sm">{hint}</span>
             <ShimmerButton onClick={onContinue} disabled={w.busy} data-testid="continue">
               {w.busy ? <Spinner /> : null}
-              Start it in Agentbox UI
+              Start it in Agentbox
               <ArrowRightIcon />
             </ShimmerButton>
           </div>

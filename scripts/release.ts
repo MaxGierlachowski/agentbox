@@ -80,7 +80,7 @@ async function buildSibling(
 // sibling checkouts instead, for testing unreleased changes in a container.
 if (values.local) {
   const built: Built[] = [
-    // Agentbox UI keeps its component id hermes-ui on the box (docs/HANDOFF.md, legacy identifiers);
+    // agentbox-ui keeps its component id hermes-ui on the box (docs/HANDOFF.md, legacy identifiers);
     // the repo was renamed from hermes-ui, so an old checkout name still works.
     await buildSibling("hermes-ui", ["npm", "run", "release:tarball"], "agentbox-ui", {
       repos: ["agentbox-ui", "hermes-ui"],

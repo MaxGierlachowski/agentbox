@@ -1,6 +1,6 @@
 # agentbox
 
-An agent box on a single VM. A Bun binary installs and wires Hermes, Agentbox UI (formerly Hermes UI,
+An agentbox on a single VM. A Bun binary installs and wires Hermes, agentbox-ui (formerly Hermes UI,
 component id `hermes-ui` on the box), Paseo (+ paseo-mcp, paseo-multi-account, hermes-paseo-bridge), a
 streamed Chrome, Caddy and one iroh gateway, and serves its own console, Agentbox Setup (the embedded
 Next.js app in `apps/web`), through Hono. The plan lives in `docs/plan/00-master-plan.md`,

@@ -7,7 +7,7 @@ import { join } from "node:path"
 
 const OWNER = "https://github.com/MaxGierlachowski"
 // `name` is the component id on the box (vendor path, unit, contract); `repo` is the GitHub repository
-// the release lives in, when it differs (hermes-ui is the component id of Agentbox UI, repo agentbox-ui).
+// the release lives in, when it differs (hermes-ui is the component id of agentbox-ui, repo agentbox-ui).
 const PINS: { name: string; repo?: string; tag: string; file: string; dir: string }[] = [
   { name: "paseo-mcp", tag: "v0.8.1", file: "paseo-mcp-0.8.1.tgz", dir: "paseo-mcp" },
   {

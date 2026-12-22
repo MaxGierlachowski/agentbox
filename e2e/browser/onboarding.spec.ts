@@ -29,7 +29,7 @@ async function reset(
 const heading = (page: Page, name: string | RegExp) => page.getByRole("heading", { level: 1, name })
 const next = (page: Page) => page.getByTestId("continue")
 
-test("claim, every onboarding step, hand-off to Agentbox UI", async ({ page }) => {
+test("claim, every onboarding step, hand-off to Agentbox", async ({ page }) => {
   await reset(page, "fresh")
 
   // ---- gate: an unclaimed box sends everyone to /setup/
@@ -217,7 +217,7 @@ test("claim, every onboarding step, hand-off to Agentbox UI", async ({ page }) =
   await expect(page.getByTestId("compose")).not.toHaveText("(empty)")
 })
 
-test("skip → open Agentbox UI works from the first step", async ({ page }) => {
+test("skip → open Agentbox works from the first step", async ({ page }) => {
   await reset(page, "claimed")
   await page.goto("/login/?next=/onboarding/")
   await page.getByLabel("Password", { exact: true }).fill("correct-horse-battery-staple")
@@ -230,7 +230,7 @@ test("skip → open Agentbox UI works from the first step", async ({ page }) => 
   await confirm.getByRole("button", { name: "Keep setting up" }).click()
   await expect(heading(page, /Welcome to your box/)).toBeVisible()
   await page.getByTestId("skip-to-hermes").click()
-  await confirm.getByRole("button", { name: "Open Agentbox UI" }).click()
+  await confirm.getByRole("button", { name: "Open Agentbox" }).click()
   await expect(page).toHaveURL(/\/hermes\//)
   // Onboarding is finished now, so the console opens instead of the wizard.
   await page.goto("/")
@@ -279,7 +279,7 @@ test("hand-off: install starts by itself, survives a reload, leaving early asks 
 
   // Handing off while items are still installing needs a confirmation.
   await next(page).click()
-  const confirm = page.getByRole("alertdialog", { name: "Open Agentbox UI now?" })
+  const confirm = page.getByRole("alertdialog", { name: "Open Agentbox now?" })
   await expect(confirm).toContainText("still running")
   await shot(page, "10-apply-confirm")
   await confirm.getByRole("button", { name: "Stay here" }).click()
@@ -331,7 +331,7 @@ test("guided setup: Hermes chats and opens each step screen inside the chat", as
   await expect(accounts.getByRole("heading", { name: "Connect accounts" })).toBeVisible()
   await accounts.getByTestId("continue").click()
 
-  // Last screen: install, then hand-off to Agentbox UI.
+  // Last screen: install, then hand-off to Agentbox.
   const apply = page.getByTestId("guide-panel-apply")
   await expect(apply.getByTestId("run-log")).toHaveAttribute("data-status", "succeeded", {
     timeout: 30_000,

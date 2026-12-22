@@ -39,7 +39,7 @@ export const UNITS: UnitSpec[] = [
   {
     id: "hermes-ui",
     unit: "agentbox-hermes-ui.service",
-    label: "Agentbox UI",
+    label: "Agentbox app",
     health: "http://127.0.0.1:8787/api/health",
   },
   {

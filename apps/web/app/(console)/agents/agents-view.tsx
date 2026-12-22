@@ -118,7 +118,7 @@ function ProfileCard({ profile }: { profile: Profile }) {
             <AlertDialogHeader>
               <AlertDialogTitle>Remove {profile.name}?</AlertDialogTitle>
               <AlertDialogDescription>
-                Its SOUL, settings and schedules are deleted. Conversations in Agentbox UI stay.
+                Its SOUL, settings and schedules are deleted. Conversations in Agentbox stay.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

@@ -1,11 +1,11 @@
 # agentbox
 
-Your own agent box on one VM. One command installs and wires an orchestrating agent, coding
+Your own agentbox on one VM. One command installs and wires an orchestrating agent, coding
 agents, a logged-in browser they share, and a UI you can reach from your laptop and phone over
 an end-to-end encrypted peer-to-peer connection. No open ports, no accounts with us.
 
 Two surfaces on the box: **Agentbox Setup** (set the box up, extend it, see what it has) and
-**Agentbox UI** (daily work and phone pairing; formerly Hermes UI).
+**Agentbox** (daily work and phone pairing; formerly Hermes UI).
 
 ```sh
 curl -fsSL https://maxgierlachowski.github.io/agentbox/install.sh | sudo AGENTBOX_UP=1 sh
@@ -23,14 +23,14 @@ Status: **v0.1 release candidate**. Tested target: Ubuntu 24.04 (x64; arm64 buil
 | Piece | What it does |
 |---|---|
 | [Hermes agent](https://github.com/NousResearch/hermes-agent) | The orchestrator you talk to: memory, skills, crons, Slack, voice, profiles |
-| [Agentbox UI](https://github.com/MaxGierlachowski/agentbox-ui) | Board and inbox for Hermes sessions, on any device (formerly Hermes UI) |
+| [Agentbox app](https://github.com/MaxGierlachowski/agentbox-ui) | Board and inbox for Hermes sessions, on any device (formerly Hermes UI) |
 | [Paseo](https://paseo.sh) | Runs Claude Code / Codex agents in git worktrees, headless |
 | [paseo-mcp](https://github.com/MaxGierlachowski/paseo-mcp) | Lets Hermes start, steer and watch Paseo agents |
 | [paseo-multi-account](https://github.com/MaxGierlachowski/paseo-multi-account) | Several Claude subscriptions behind one provider, switch and pin per agent |
 | [hermes-paseo-bridge](https://github.com/MaxGierlachowski/hermes-paseo-bridge) | Paseo agent events continue the Hermes session that started the agent |
 | [iroh-gateway](https://github.com/irohkit/iroh-bridge) | The only remote access: QUIC, end-to-end encrypted, device allow-list |
 | [KasmVNC](https://github.com/kasmtech/KasmVNC) + Chrome | One persistent browser; you log in to sites, agents use the sessions |
-| [Caddy](https://caddyserver.com) | Single origin on the box: Agentbox Setup, Agentbox UI at `/hermes/`, `/browser/` behind one login |
+| [Caddy](https://caddyserver.com) | Single origin on the box: Agentbox Setup, Agentbox at `/hermes/`, `/browser/` behind one login |
 
 How they fit together: [docs/plan/00-master-plan.md §3](docs/plan/00-master-plan.md).
 Decisions: [docs/adr/](docs/adr/).

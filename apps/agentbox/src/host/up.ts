@@ -231,9 +231,9 @@ async function install(ctx: Ctx) {
       { HERMES_COMMIT: C.hermes.commit },
     ),
   )
-  // hermes-ui is Agentbox UI's component id on the box (legacy name); the log shows the product.
+  // hermes-ui is agentbox-ui's component id on the box (legacy name); the log shows the product.
   for (const a of releaseArtifacts())
-    await step(ctx, `${a.name === "hermes-ui" ? "Agentbox UI" : a.name} ${a.version}`, () =>
+    await step(ctx, `${a.name === "hermes-ui" ? "agentbox-ui" : a.name} ${a.version}`, () =>
       script(ctx, `artifact.${a.name}`, "tarball", [a.name, a.version, a.url, a.sha256], () =>
         Promise.resolve(existsSync(artifactDir(a))),
       ),
@@ -628,7 +628,7 @@ async function start(ctx: Ctx) {
     return changed ? "changed" : "noop"
   })
 
-  await step(ctx, "agentbox, Agentbox UI and iroh gateway", async () => {
+  await step(ctx, "agentbox, agentbox-ui and iroh gateway", async () => {
     let changed = false
     // The config server owns this file afterwards; the gateway refuses to start without it.
     const access = "/var/lib/agentbox/iroh-access/access.env"
@@ -643,7 +643,7 @@ async function start(ctx: Ctx) {
     if (hermesUi) units.splice(1, 0, "agentbox-hermes-ui.service")
     for (const u of units) changed = (await restartIfChanged(ctx, u)) || changed
     await waitFor("agentbox API", httpOk("http://127.0.0.1:7777/healthz"))
-    if (hermesUi) await waitFor("Agentbox UI", httpOk("http://127.0.0.1:8787/api/health"))
+    if (hermesUi) await waitFor("agentbox-ui", httpOk("http://127.0.0.1:8787/api/health"))
     // /healthz answers 503 while no relay is reachable; any answer means the gateway runs.
     await waitFor("iroh gateway", httpOk("http://127.0.0.1:8090/healthz", true))
     return changed ? "changed" : "noop"
@@ -651,9 +651,9 @@ async function start(ctx: Ctx) {
 }
 
 /**
- * Token scripts on the box use for Agentbox UI's `POST /api/notify` (loopback only; there is no board
+ * Token scripts on the box use for agentbox-ui's `POST /api/notify` (loopback only; there is no board
  * token in proxy mode). An imported Hermes home may already carry one in its .env (scripts that used
- * it on a laptop): that value is kept, so those scripts keep working on the box. Agentbox UI was
+ * it on a laptop): that value is kept, so those scripts keep working on the box. agentbox-ui was
  * called Hermes UI up to 0.8.0, so the older HERMES_UI_NOTIFY_TOKEN counts as well.
  */
 async function agentboxUiNotifyToken() {
@@ -675,7 +675,7 @@ async function agentboxUiNotifyToken() {
   return persistentSecret(file)
 }
 
-/** paseo-mcp: HTTP endpoint on loopback, a token for Agentbox UI, the bridge webhook, stdio config. */
+/** paseo-mcp: HTTP endpoint on loopback, a token for agentbox-ui, the bridge webhook, stdio config. */
 async function configurePaseoMcp(ctx: Ctx, a: Artifact) {
   let changed = false
   const token = await persistentSecret(`${ETC}/secrets/paseo-mcp-hermes-ui`)
@@ -739,7 +739,7 @@ async function configurePaseoMcp(ctx: Ctx, a: Artifact) {
     )) || changed
   const proxySecret = readFileSync(`${ETC}/proxy-secret`, "utf8").trim()
   const notifyToken = await agentboxUiNotifyToken()
-  // Agentbox UI ≥ 0.9.0 reads AGENTBOX_UI_* (and still HERMES_UI_* as a fallback).
+  // agentbox-ui ≥ 0.9.0 reads AGENTBOX_UI_* (and still HERMES_UI_* as a fallback).
   const uiEnv = `AGENTBOX_UI_PROXY_SECRET=${proxySecret}\nAGENTBOX_UI_NOTIFY_TOKEN=${notifyToken}\nPASEO_MCP_TOKEN=${token}\n`
   if (await writeIfChanged(`${ETC}/env/hermes-ui.env`, uiEnv, { mode: 0o600 })) {
     // systemd reads the env file only on start.
@@ -825,7 +825,7 @@ async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
       ).trim(),
     }
     const current = existsSync(files.envPath) ? readFileSync(files.envPath, "utf8") : ""
-    // Agentbox UI notify for scripts Hermes runs (cron jobs): only added when missing, an existing
+    // agentbox-ui notify for scripts Hermes runs (cron jobs): only added when missing, an existing
     // value (imported home) is the token itself (agentboxUiNotifyToken). HERMES_UI_NOTIFY_* lines
     // from before the rename (Hermes UI ≤ 0.8.0) stay as they are, for scripts that still use them.
     if (!/^\s*(?:export\s+)?AGENTBOX_UI_NOTIFY_TOKEN\s*=/m.test(current)) {

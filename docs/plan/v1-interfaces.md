@@ -14,7 +14,7 @@ Source of truth: `packages/providers/src/host/components.ts` and `apps/agentbox/
 | paseo-mcp | 0.8.1 (release tarball) |
 | paseo-multi-account | 1.1.1 (release tarball) |
 | hermes-paseo-bridge | 0.3.3 (release tarball; one per Hermes profile) |
-| Agentbox UI (component id `hermes-ui`, repo `agentbox-ui`; formerly Hermes UI) | 0.9.0 (release tarball) |
+| agentbox-ui (component id `hermes-ui`, repo `agentbox-ui`; formerly Hermes UI) | 0.9.0 (release tarball) |
 | Node.js | 24.22.3 |
 | iroh-gateway / iroh-fetch | 0.6.4 |
 | Caddy | 2.11.9 |
@@ -37,7 +37,7 @@ Source of truth: `packages/providers/src/host/components.ts` and `apps/agentbox/
 | 8080 | Caddy local listener (SSH tunnel / `agentbox connect` target) |
 | 8081 | Caddy iroh ingress (only the gateway's uid may connect) |
 | 8443 | Caddy LAN TLS listener (**the only non-loopback port**, LAN mode only) |
-| 8787 | Agentbox UI (unit `agentbox-hermes-ui.service`) |
+| 8787 | agentbox-ui (unit `agentbox-hermes-ui.service`) |
 | 6767 | Paseo daemon (`/api/health`, WS `/ws`) |
 | 6901 | KasmVNC web client + websocket |
 | 9333 | Chrome CDP (never proxied) |
@@ -57,17 +57,17 @@ Each repo has a script that builds a **self-contained** tarball (no network/npm 
 
 Tarballs are written to `dist/` in the repo, filename versions from package.json/pyproject. Only **agentbox** and **paseo-mcp** may publish GitHub *pre-releases* for now; the other tarballs are attached to the agentbox pre-release by the agentbox release script until Max publishes their own releases.
 
-## Agentbox UI ↔ agentbox
-Agentbox UI ≥ 0.9.0 reads `AGENTBOX_UI_*`, with every `HERMES_UI_*` name as a fallback. Box-side names that
+## agentbox-ui ↔ agentbox
+agentbox-ui ≥ 0.9.0 reads `AGENTBOX_UI_*`, with every `HERMES_UI_*` name as a fallback. Box-side names that
 keep `hermes-ui`: docs/HANDOFF.md §9.
-- Caddy routes `/hermes/*` → `127.0.0.1:8787` with the **prefix stripped** (`handle_path`). Agentbox UI must still emit URLs under `/hermes/` (`AGENTBOX_UI_BASE_PATH=/hermes`): HTML asset URLs, API calls, SSE/WS, service worker scope, manifest.
+- Caddy routes `/hermes/*` → `127.0.0.1:8787` with the **prefix stripped** (`handle_path`). agentbox-ui must still emit URLs under `/hermes/` (`AGENTBOX_UI_BASE_PATH=/hermes`): HTML asset URLs, API calls, SSE/WS, service worker scope, manifest.
 - `AGENTBOX_UI_AUTH=proxy` + `AGENTBOX_UI_PROXY_SECRET=<secret>`: a request is authorized iff header `X-Agentbox-Proxy-Secret` equals the secret (timing-safe) **and** `X-Agentbox-User` is non-empty. Otherwise 401. Token/device-cookie/login flows and the built-in iroh gateway are off in proxy mode (`AGENTBOX_UI_REMOTE=off`).
 - `AGENTBOX_UI_PAIRING_URL` (e.g. `/devices?pair=1`): in proxy mode the "Pair device"/remote dialog shows a button that opens this URL instead of minting codes itself.
 - `?compose=<urlencoded text>` on the app URL prefills the composer of a new chat (not sent automatically).
-- PWA over iroh (phone): pairing link `<ui_url>/#iroh=<endpointId>&pair=<code>&base=/hermes[&relay=<url>]`. The PWA uses a persistent iroh identity, calls `POST {base}/api/pair/redeem {code,name}` through iroh-fetch (agentbox's Caddy maps that path to agentbox's device registry and returns `{ok:true}`), then prefixes every API call with `{base}`. Without `base`, behaviour is unchanged (standalone Agentbox UI).
-- Box update from Agentbox UI (Settings → About): `GET {base}/api/box/update` and `POST {base}/api/box/update/start {json:{version}}` (oRPC RPC encoding; the answer is `{json: …}`). Caddy maps them, behind the usual forward_auth, to agentbox's `system.update` and `system.updateStart`. `update` answers `{current, latest, available, running, failed}`; `updateStart` accepts only the `latest` it offered and runs that release's `install.sh` with `AGENTBOX_UP=1` in the transient root unit `agentbox-update.service` (`sudo agentbox host apply update <version>`). Boxes before this release answer 404: the app then keeps showing the command.
+- PWA over iroh (phone): pairing link `<ui_url>/#iroh=<endpointId>&pair=<code>&base=/hermes[&relay=<url>]`. The PWA uses a persistent iroh identity, calls `POST {base}/api/pair/redeem {code,name}` through iroh-fetch (agentbox's Caddy maps that path to agentbox's device registry and returns `{ok:true}`), then prefixes every API call with `{base}`. Without `base`, behaviour is unchanged (standalone agentbox-ui).
+- Box update from agentbox-ui (Settings → About): `GET {base}/api/box/update` and `POST {base}/api/box/update/start {json:{version}}` (oRPC RPC encoding; the answer is `{json: …}`). Caddy maps them, behind the usual forward_auth, to agentbox's `system.update` and `system.updateStart`. `update` answers `{current, latest, available, running, failed}`; `updateStart` accepts only the `latest` it offered and runs that release's `install.sh` with `AGENTBOX_UP=1` in the transient root unit `agentbox-update.service` (`sudo agentbox host apply update <version>`). Boxes before this release answer 404: the app then keeps showing the command.
 - Health: `GET /api/health` (unauthenticated, loopback) keeps working.
-- Env used by agentbox's unit: `AGENTBOX_UI_PORT=8787 AGENTBOX_UI_HOST=127.0.0.1 AGENTBOX_UI_REMOTE=off AGENTBOX_UI_AUTH=proxy AGENTBOX_UI_PROXY_SECRET AGENTBOX_UI_BASE_PATH=/hermes AGENTBOX_UI_DATA_DIR=/var/lib/agentbox/hermes-ui AGENTBOX_UI_PAIRING_URL=/devices/?pair=1 AGENTBOX_UI_NOTIFY_TOKEN PASEO_MCP_URL PASEO_MCP_TOKEN HERMES_HOME SQLITE_TMPDIR=TMPDIR=/var/lib/agentbox/hermes-ui/tmp` (Agentbox UI ≥ 0.9.0; up to 0.8.0 the same names with `HERMES_UI_`).
+- Env used by agentbox's unit: `AGENTBOX_UI_PORT=8787 AGENTBOX_UI_HOST=127.0.0.1 AGENTBOX_UI_REMOTE=off AGENTBOX_UI_AUTH=proxy AGENTBOX_UI_PROXY_SECRET AGENTBOX_UI_BASE_PATH=/hermes AGENTBOX_UI_DATA_DIR=/var/lib/agentbox/hermes-ui AGENTBOX_UI_PAIRING_URL=/devices/?pair=1 AGENTBOX_UI_NOTIFY_TOKEN PASEO_MCP_URL PASEO_MCP_TOKEN HERMES_HOME SQLITE_TMPDIR=TMPDIR=/var/lib/agentbox/hermes-ui/tmp` (agentbox-ui ≥ 0.9.0; up to 0.8.0 the same names with `HERMES_UI_`).
 - Scripts on the box: `POST http://127.0.0.1:8787/api/notify` with `Authorization: Bearer $AGENTBOX_UI_NOTIFY_TOKEN` (loopback only; token and URL are in `$HERMES_HOME/.env` as `AGENTBOX_UI_NOTIFY_TOKEN` / `AGENTBOX_UI_NOTIFY_URL`; boxes from before the rename also keep the `HERMES_UI_NOTIFY_*` lines).
 - Native apps (desktop, phone) pair with the same link as the PWA (`base=/hermes`) and prefix every request with `{base}` over iroh.
 - Remove remote modes `tailscale-funnel`, `tailscale-serve`, `cloudflare`; keep `off | iroh`.
