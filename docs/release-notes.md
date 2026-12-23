@@ -2,8 +2,9 @@ Release candidate 7 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. On
 self-hosting and for the hosted offer that is being built.
 
 Changes since rc.7 (on main, not released yet):
-- **Agentbox 0.19.1 (formerly Agentbox UI):** the app is called Agentbox everywhere a user sees its name, and
-  its support chat goes to the shared Chatwoot at `support.hosting.home.mxgi.io` (the old host is gone). Also in
+- **Agentbox 0.20.0 (formerly Agentbox UI):** the app is called Agentbox everywhere a user sees its name, and
+  its support chat goes to the shared Chatwoot at `support.hosting.home.mxgi.io` (the old host is gone). 0.20 brings
+  the Agentbox box as the app icon, a desktop app that updates itself, and swipe to rate Ace's posts. Also in
   0.18 and 0.19: Settings → Agents (profiles, default models, SOUL), Settings → Paseo, an Artifacts tab with the
   files chats delivered, Ace's answered posts archive themselves, and Ace can ask the user one question per run.
   The component id on the box stays `hermes-ui`, the package `agentbox-ui`.
