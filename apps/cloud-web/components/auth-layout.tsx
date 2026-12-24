@@ -16,8 +16,8 @@ const STEPS = [
     body: "Pick a name and a location, then start your 7 day trial. Card on Stripe, nothing charged today.",
   },
   {
-    title: "We build it, Hermes sets it up with you",
-    body: `A private VM in Germany or Finland with Hermes, Claude Code, Paseo and Chrome. Usually ${BUILD_TIME}.`,
+    title: "We build it, Ace sets it up with you",
+    body: `A private server in Germany or Finland with your assistant Ace, coding agents and Chrome. Usually ${BUILD_TIME}.`,
   },
 ]
 

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test"
-import { expectNoAxeViolations, saveBox, signUp } from "./helpers"
+import { expectNoAxeViolations, holdForward, saveBox, signUp } from "./helpers"
 
 test.describe.configure({ mode: "serial" })
 
@@ -12,6 +12,7 @@ async function settle(page: Page) {
 }
 
 test("public pages have no axe violations", async ({ page }) => {
+  await holdForward(page)
   for (const path of PUBLIC) {
     await page.goto(path)
     await settle(page)
@@ -43,6 +44,7 @@ test("panel pages have no axe violations", async ({ page }) => {
 test("reduced motion turns off shimmer and beams", async ({ browser }) => {
   const context = await browser.newContext({ reducedMotion: "reduce" })
   const page = await context.newPage()
+  await holdForward(page)
   await page.goto("/signup")
   const shine = page.locator(".stage-shine").first()
   await expect(shine).toBeHidden()
@@ -55,6 +57,7 @@ test("reduced motion turns off shimmer and beams", async ({ browser }) => {
 })
 
 test("keyboard: tab reaches the signup action with a visible focus ring", async ({ page }) => {
+  await holdForward(page)
   await page.goto("/signup")
   const action = page.getByRole("link", { name: "Create account" })
   for (let i = 0; i < 8; i++) {

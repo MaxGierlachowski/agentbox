@@ -1,31 +1,38 @@
 "use client"
 
-import { useMutation, useQuery } from "@tanstack/react-query"
-import type { Billing, Box, BoxSize, Location } from "@workspace/cloud-contract"
+import { type UseMutationResult, useMutation, useQuery } from "@tanstack/react-query"
+import type { Billing, Box, Location } from "@workspace/cloud-contract"
 import { BeamCard } from "@workspace/ui/composites/stage/beam-card"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
 import { cn } from "@workspace/ui/lib/utils"
-import { CreditCard, Sparkles } from "lucide-react"
+import { CreditCard } from "lucide-react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQueryState } from "nuqs"
 import { useEffect, useRef, useState } from "react"
 import { Field, Notice } from "@/components/field"
+import { FlowBar } from "@/components/flow-bar"
 import { PageError, PageLoading } from "@/components/loading"
-import { isPaid } from "@/lib/boxes"
+import { TextButton } from "@/components/text-button"
+import { blockedReason, isPaid, openOrder, useBoxes } from "@/lib/boxes"
 import { BOX_DOMAIN } from "@/lib/constants"
 import { errorMessage, isUnauthorized } from "@/lib/errors"
-import { eur, nextMonth, shortDate, trialDates } from "@/lib/format"
+import { eur, locationLabel, nextMonth, shortDate, trialDates } from "@/lib/format"
+import { randomBoxName } from "@/lib/names"
 import { client, orpc } from "@/lib/orpc"
-import { BOX_SLUG, LOCATIONS, SIZES } from "@/lib/plans"
+import { BOX_SLUG, SIZES } from "@/lib/plans"
 import { useMe } from "@/lib/session"
 import { useConfig } from "@/lib/use-config"
 
-const LOCATION_NOTES: Record<Location, string> = {
-  fsn1: "Saxony, central Europe",
-  nbg1: "Bavaria, central Europe",
-  hel1: "Northern Europe",
-}
+/** One size for now, and one data center per country. */
+const SIZE = "standard"
+const SPEC = SIZES[SIZE]
+const PLACES: { id: Location; note: string }[] = [
+  { id: "fsn1", note: "Central Europe" },
+  { id: "hel1", note: "Northern Europe" },
+]
+const sameCountry = (a: Location, b: Location) => locationLabel(a) === locationLabel(b)
 
 /** Debounced value, 300 ms (cloud-saas.md §5.3). */
 function useDebounced<T>(value: T, ms = 300) {
@@ -38,6 +45,11 @@ function useDebounced<T>(value: T, ms = 300) {
 }
 
 const FORM_ID = "new-box"
+
+export function NewBoxBar() {
+  const [boxId] = useQueryState("box")
+  return <FlowBar crumb="New box" step={2} boxId={boxId} />
+}
 
 export function NewBox() {
   const router = useRouter()
@@ -53,7 +65,23 @@ export function NewBox() {
     if (done) router.replace("/boxes")
   }, [done, router])
 
-  const failed = [me, saved].find((q) => q.isError && !isUnauthorized(q.error))
+  const boxes = useBoxes()
+  // There can be one open order: continue it instead of silently renaming its box.
+  const open = boxId ? undefined : openOrder(boxes.data ?? [])
+  useEffect(() => {
+    if (open) setBoxId(open.id)
+  }, [open, setBoxId])
+
+  // Lives here because saving remounts the form, and an error of the checkout must outlast that.
+  const checkout = useMutation({
+    mutationFn: async (save: () => Promise<Box>) => {
+      const box = await save()
+      const { url } = await client.billing.checkout({ boxId: box.id })
+      window.location.assign(url)
+    },
+  })
+
+  const failed = [me, boxes, saved].find((q) => q.isLoadingError && !isUnauthorized(q.error))
   if (failed)
     return (
       <div className="lg:col-start-1">
@@ -64,36 +92,61 @@ export function NewBox() {
         />
       </div>
     )
-  if (done || me.isPending || (boxId && saved.isPending) || !me.data)
+  if (done || open || (boxId && saved.isPending) || !boxes.data || !me.data)
     return (
       <div className="lg:col-start-1">
         <PageLoading label="Loading your box" />
       </div>
     )
+  const reason = boxId ? null : blockedReason(boxes.data)
+  if (reason) return <Blocked reason={reason} />
   return (
     <Configure
       // Remount with the saved box once it is loaded, so its values become the initial state.
       key={saved.data?.id ?? "new"}
       initial={saved.data ?? null}
       billing={me.data.billing}
+      checkout={checkout}
       onSaved={(id) => setBoxId(id)}
     />
+  )
+}
+
+/** Another box is not possible right now: say so instead of offering a form that fails. */
+function Blocked({ reason }: { reason: string }) {
+  return (
+    <div className="flex flex-col items-start gap-4 lg:col-start-1">
+      <Notice role="status" className="w-full">
+        You cannot add another box right now. {reason}
+      </Notice>
+      <ShimmerButton asChild>
+        <Link href="/boxes">Go to your boxes</Link>
+      </ShimmerButton>
+    </div>
   )
 }
 
 function Configure({
   initial,
   billing,
+  checkout,
   onSaved,
 }: {
   initial: Box | null
   billing: Billing
+  checkout: UseMutationResult<void, Error, () => Promise<Box>>
   onSaved: (id: string) => void
 }) {
   const { configured: billingConfigured, trialAvailable: trial } = billing
-  const [name, setName] = useState(initial?.name ?? "")
+  const [typed, setTyped] = useState(initial?.name ?? null)
+  const [idea] = useState(randomBoxName)
+  const checkIdea = useQuery({
+    ...orpc.boxes.checkName.queryOptions({ input: { name: idea } }),
+    enabled: typed === null,
+    staleTime: 5_000,
+  })
+  const name = typed ?? checkIdea.data?.suggestion ?? idea
   const [location, setLocation] = useState<Location>(initial?.location ?? "fsn1")
-  const [size, setSize] = useState<BoxSize>(initial?.size ?? "standard")
   const [touched, setTouched] = useState(false)
   const savedNotice = useRef<HTMLDivElement>(null)
   // Saving remounts this form with the saved box (see NewBox), which drops focus from the
@@ -123,31 +176,22 @@ function Configure({
       : !valid
         ? "Use 3 to 32 characters: a to z, 0 to 9 and dashes, not at the start or end."
         : !checking && !available && check.data
-          ? (check.data.reason ?? "This name is taken.")
+          ? (check.data.reason ?? "This name is not available.")
           : !checking && !ownName && check.isError
             ? "We could not check this name. Check your connection and try again."
             : null
 
   const save = async () => {
-    if (initial && ownName && location === initial.location && size === initial.size) return initial
-    const box = await client.boxes.create({ name: slug, location, size })
+    if (initial && ownName && location === initial.location) return initial
+    const box = await client.boxes.create({ name: slug, location, size: SIZE })
     onSaved(box.id)
     return box
   }
-  const checkout = useMutation({
-    mutationFn: async () => {
-      const box = await save()
-      const { url } = await client.billing.checkout({ boxId: box.id })
-      window.location.assign(url)
-      return url
-    },
-  })
   const saveOnly = useMutation({ mutationFn: save })
   const busy = checkout.isPending || saveOnly.isPending || checkout.isSuccess
   const ready = valid && available && !checking
   const error = checkout.error ?? saveOnly.error
-  const price = eur(SIZES[size].priceEur)
-  const city = LOCATIONS[location].city
+  const price = eur(SPEC.priceEur)
 
   function validate() {
     setTouched(true)
@@ -157,7 +201,7 @@ function Configure({
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (validate() && billingConfigured) checkout.mutate()
+    if (validate() && billingConfigured) checkout.mutate(save)
   }
 
   return (
@@ -168,7 +212,7 @@ function Configure({
         noValidate
         onSubmit={submit}
         aria-labelledby="new-box-title"
-        className="flex min-w-0 flex-col gap-[30px] lg:col-start-1"
+        className="flex min-w-0 flex-col gap-6 lg:col-start-1"
       >
         {initial && !checkout.isPending && (
           <Notice role="status" tabIndex={-1} ref={savedNotice} className="outline-none">
@@ -178,16 +222,16 @@ function Configure({
 
         <Field
           label="Name"
-          hint="Your address for the browser"
+          hint="Keep it or pick your own"
           name="box-name"
           autoComplete="off"
           spellCheck={false}
           autoCapitalize="none"
-          placeholder="studio"
+          placeholder="my-box"
           value={name}
           maxLength={32}
           onChange={(e) => {
-            setName(e.target.value.toLowerCase())
+            setTyped(e.target.value.toLowerCase())
             setTouched(true)
           }}
           error={nameError}
@@ -209,7 +253,7 @@ function Configure({
                   ) : available ? (
                     <SignalPill tone="live">Available</SignalPill>
                   ) : check.data ? (
-                    <SignalPill tone="caution">Taken</SignalPill>
+                    <SignalPill tone="caution">Not available</SignalPill>
                   ) : check.isError ? (
                     <button
                       type="button"
@@ -224,12 +268,12 @@ function Configure({
           }
         />
         {!checking && check.data?.suggestion && !available && (
-          <p className="-mt-5 text-[13px] text-ink-muted">
+          <p className="-mt-3.5 text-[13px] text-ink-muted">
             How about{" "}
             <button
               type="button"
               className="cursor-pointer rounded font-mono text-brand-ink underline underline-offset-4"
-              onClick={() => setName(check.data?.suggestion ?? "")}
+              onClick={() => setTyped(check.data?.suggestion ?? "")}
             >
               {check.data.suggestion}
             </button>
@@ -237,85 +281,22 @@ function Configure({
           </p>
         )}
 
-        <fieldset>
-          <legend className="mb-2.5 flex w-full justify-between font-medium text-[13.5px]">
-            Location
-            <span className="font-normal text-[12.5px] text-ink-faint">
-              Pick the one closest to you
-            </span>
-          </legend>
-          <div className="grid gap-2.5 sm:grid-cols-3">
-            {(Object.keys(LOCATIONS) as Location[]).map((l) => (
-              <Option
-                key={l}
-                name="location"
-                checked={location === l}
-                onChange={() => setLocation(l)}
-              >
-                <span className="font-mono font-semibold text-[10.5px] text-ink-faint tracking-[.06em]">
-                  {LOCATIONS[l].country}
-                </span>
-                <b className="font-[550] text-sm">{LOCATIONS[l].city}</b>
-                <small className="text-[12.5px] text-ink-muted">{LOCATION_NOTES[l]}</small>
-              </Option>
-            ))}
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend className="mb-2.5 font-medium text-[13.5px]">Size</legend>
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            {(Object.keys(SIZES) as BoxSize[]).map((s) => {
-              const spec = SIZES[s]
-              return (
-                <Option
-                  key={s}
-                  name="size"
-                  checked={size === s}
-                  disabled={!spec.available}
-                  onChange={() => setSize(s)}
-                >
-                  <span className="flex justify-between">
-                    <b className="font-[550] text-sm capitalize">{s}</b>
-                    {spec.available ? (
-                      <b className="font-[550] text-sm">
-                        {eur(spec.priceEur)}
-                        <small className="font-normal text-[12.5px] text-ink-muted"> / month</small>
-                      </b>
-                    ) : (
-                      <b className="font-[550] text-sm">Soon</b>
-                    )}
-                  </span>
-                  <small className="text-[12.5px] text-ink-muted">
-                    {s === "standard"
-                      ? "Room for Hermes, 3 parallel coding agents and the shared Chrome."
-                      : "One agent at a time. For trying things out."}
-                  </small>
-                  <span className="mt-2 flex gap-4 font-mono text-[12.5px] text-ink-muted">
-                    <span>{spec.vcpu} vCPU</span>
-                    <span>{spec.ramGb} GB</span>
-                    <span>{spec.diskGb} GB</span>
-                  </span>
-                </Option>
-              )
-            })}
-          </div>
-        </fieldset>
+        <LocationChoice value={location} onChange={setLocation} />
       </form>
 
-      <aside className="mt-2.5 flex min-w-0 flex-col gap-3.5 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0">
+      <aside className="flex min-w-0 flex-col gap-3.5 lg:col-start-2 lg:row-span-2 lg:row-start-1">
         <BeamCard beam>
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-4 sm:gap-5">
             <div className="flex items-baseline justify-between gap-3">
               <h2 className="shrink-0 font-semibold text-[15px]">
                 {trial ? "Your trial" : "Your subscription"}
               </h2>
               <p className="min-w-0 truncate text-[13px] text-ink-faint">
-                {slug || "your box"} · {city}
+                {slug || "your box"} · {locationLabel(location)}
               </p>
             </div>
-            <p className="mt-1 flex items-baseline gap-2">
-              <span className="font-[680] text-[52px] leading-none tracking-[-0.04em]">
+            <p className="flex items-baseline gap-2 sm:mt-1">
+              <span className="font-[680] text-[40px] leading-none tracking-[-0.04em] sm:text-[52px]">
                 {trial ? "€0" : price}
               </span>
               <span className="text-ink-muted text-sm">
@@ -329,6 +310,10 @@ function Configure({
               </Notice>
             )}
             <PriceTimeline trial={trial} price={price} />
+            <p className="text-[13px] text-ink-muted">
+              {SPEC.vcpu} vCPU, {SPEC.ramGb} GB memory, {SPEC.diskGb} GB disk. You also need your
+              own AI key or Claude plan.
+            </p>
             {!billingConfigured && (
               <Notice tone="caution" role="status">
                 Billing is not set up on this server yet, so checkout is not possible. Save your box
@@ -371,27 +356,64 @@ function Configure({
             </p>
           </div>
         </BeamCard>
-        <div className="flex gap-2.5 rounded-xl border border-hairline bg-surface-sunken px-3.5 py-3 text-[12.5px] text-ink-muted leading-normal">
-          <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-[#d97757]" />
-          AI is not included. You connect your own Claude subscription or API key on the box, so
-          your usage stays between you and Anthropic.
-        </div>
       </aside>
     </>
   )
 }
 
-/** A card-like radio button (location and size). Native radios keep arrow key navigation. */
+function LocationChoice({
+  value,
+  onChange,
+}: {
+  value: Location
+  onChange: (location: Location) => void
+}) {
+  const [choosing, setChoosing] = useState(false)
+  if (!choosing)
+    return (
+      <p className="flex items-center justify-between gap-3 text-[13.5px]">
+        <span>
+          <span className="font-medium">Location</span>
+          <span className="ml-3 text-ink-muted">{locationLabel(value)}</span>
+        </span>
+        <TextButton
+          className="text-brand-ink"
+          aria-label="Change location"
+          onClick={() => setChoosing(true)}
+        >
+          Change
+        </TextButton>
+      </p>
+    )
+  return (
+    <fieldset>
+      <legend className="mb-2.5 font-medium text-[13.5px]">Location</legend>
+      <div className="grid grid-cols-2 gap-2.5">
+        {PLACES.map(({ id, note }) => (
+          <Option
+            key={id}
+            name="location"
+            checked={sameCountry(value, id)}
+            onChange={() => onChange(id)}
+          >
+            <b className="font-[550] text-sm">{locationLabel(id)}</b>
+            <small className="text-[12.5px] text-ink-muted">{note}</small>
+          </Option>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+/** A card-like radio button. Native radios keep arrow key navigation. */
 function Option({
   name,
   checked,
-  disabled,
   onChange,
   children,
 }: {
   name: string
   checked: boolean
-  disabled?: boolean
   onChange: () => void
   children: React.ReactNode
 }) {
@@ -400,17 +422,9 @@ function Option({
       className={cn(
         "relative flex cursor-pointer flex-col gap-1 rounded-[14px] border border-hairline-strong bg-surface-raised p-3.5 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand has-[:focus-visible]:outline-offset-2",
         checked && "border-brand bg-brand-soft shadow-[0_0_0_4px_rgba(124,122,255,.1)]",
-        disabled && "cursor-not-allowed opacity-60",
       )}
     >
-      <input
-        type="radio"
-        name={name}
-        checked={checked}
-        disabled={disabled}
-        onChange={onChange}
-        className="sr-only"
-      />
+      <input type="radio" name={name} checked={checked} onChange={onChange} className="sr-only" />
       {children}
     </label>
   )
@@ -420,7 +434,7 @@ function PriceTimeline({ trial, price }: { trial: boolean; price: string }) {
   const emails = useConfig()?.emailConfigured
   const dates = trialDates()
   return (
-    <ol className="mt-2 flex flex-col">
+    <ol className="flex flex-col sm:mt-2">
       <TimelineItem
         active
         title="Today"
@@ -454,7 +468,7 @@ function TimelineItem({
   last?: boolean
 }) {
   return (
-    <li className={cn("relative flex gap-3.5", !last && "pb-[18px]")}>
+    <li className={cn("relative flex gap-3.5", !last && "pb-3 sm:pb-[18px]")}>
       {!last && (
         <span
           aria-hidden

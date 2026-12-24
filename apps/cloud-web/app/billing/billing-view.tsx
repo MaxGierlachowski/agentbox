@@ -9,7 +9,8 @@ import { Notice } from "@/components/field"
 import { PageError, PageLoading } from "@/components/loading"
 import { PanelShell } from "@/components/panel-shell"
 import { Section } from "@/components/section"
-import { subscriptionInfo, useBoxes, usePortal } from "@/lib/boxes"
+import { TextButton } from "@/components/text-button"
+import { canCancel, needsCard, subscriptionInfo, useBoxes, usePortal } from "@/lib/boxes"
 import { errorMessage } from "@/lib/errors"
 import { eur } from "@/lib/format"
 import { orpc } from "@/lib/orpc"
@@ -68,7 +69,7 @@ function BillingDetails() {
       </Section>
       <Section
         title="Payment method and invoices"
-        description="Change your card, download invoices or cancel in the Stripe customer portal."
+        description="Change your card and download invoices at Stripe."
         action={
           known ? (
             <ShimmerButton
@@ -76,7 +77,7 @@ function BillingDetails() {
               arrow
               loading={portal.isPending || portal.isSuccess}
               disabled={!b.configured}
-              onClick={() => portal.mutate()}
+              onClick={() => portal.mutate({})}
             >
               Manage billing
             </ShimmerButton>
@@ -92,7 +93,9 @@ function BillingDetails() {
 }
 
 function Subscription({ box }: { box: Box }) {
+  const portal = usePortal()
   const { label, tone, text } = subscriptionInfo(box)
+  const busy = portal.isPending || portal.isSuccess
   return (
     <li className="flex flex-col gap-1.5 px-4 py-3.5">
       <div className="flex items-center justify-between gap-3">
@@ -102,6 +105,25 @@ function Subscription({ box }: { box: Box }) {
         </SignalPill>
       </div>
       <p className="text-[13.5px] text-ink-muted">{text}</p>
+      {needsCard(box.subscription) && (
+        <TextButton
+          className="self-start text-brand-ink underline"
+          disabled={busy}
+          onClick={() => portal.mutate({ boxId: box.id, flow: "payment_method" })}
+        >
+          Update card
+        </TextButton>
+      )}
+      {canCancel(box.subscription) && (
+        <TextButton
+          className="self-start underline"
+          disabled={busy}
+          aria-label={`Cancel subscription of ${box.name}`}
+          onClick={() => portal.mutate({ boxId: box.id, flow: "cancel" })}
+        >
+          Cancel subscription
+        </TextButton>
+      )}
       {box.subscription.status === "canceled" && (
         <Link
           href="/boxes"

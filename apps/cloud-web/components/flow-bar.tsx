@@ -1,26 +1,52 @@
+"use client"
+
 import { cn } from "@workspace/ui/lib/utils"
+import Link from "next/link"
+import { useBoxes } from "@/lib/boxes"
 import { TopBar } from "./brand-link"
 
-/** Top bar of the signup flow (frames Cloud 3 and 4) with "Step n of 3". */
-export function FlowBar({ crumb, step }: { crumb: string; step: 1 | 2 | 3 }) {
+/**
+ * Top bar of the order flow (frames Cloud 3 and 4). "Step n of 3" counts from the sign up, so it
+ * shows for the first box only.
+ */
+export function FlowBar({
+  crumb,
+  step,
+  boxId,
+}: {
+  crumb: string
+  step: 2 | 3
+  boxId?: string | null
+}) {
+  const boxes = useBoxes().data
+  const first = boxes?.every((b) => b.id === boxId)
   return (
     <div className="relative border-hairline border-b">
       <TopBar
         crumb={crumb}
         actions={
           <>
-            <span>Step {step} of 3</span>
-            <span aria-hidden className="hidden gap-1 sm:inline-flex">
-              {[1, 2, 3].map((n) => (
-                <i
-                  key={n}
-                  className={cn(
-                    "h-1 w-[22px] rounded-sm",
-                    n < step ? "bg-live" : n === step ? "bg-brand" : "bg-hairline-strong",
-                  )}
-                />
-              ))}
-            </span>
+            {boxes && boxes.length > 0 && (
+              <Link href="/boxes" className="rounded hover:text-ink">
+                Your boxes
+              </Link>
+            )}
+            {first && (
+              <>
+                <span className={cn(boxes?.length && "hidden sm:inline")}>Step {step} of 3</span>
+                <span aria-hidden className="hidden gap-1 sm:inline-flex">
+                  {[1, 2, 3].map((n) => (
+                    <i
+                      key={n}
+                      className={cn(
+                        "h-1 w-[22px] rounded-sm",
+                        n < step ? "bg-live" : n === step ? "bg-brand" : "bg-hairline-strong",
+                      )}
+                    />
+                  ))}
+                </span>
+              </>
+            )}
           </>
         }
       />

@@ -1,4 +1,4 @@
-import type { LogoutResponse, PublicConfig } from "@workspace/cloud-contract"
+import type { LogoutResponse, PublicConfig, SessionProbeResponse } from "@workspace/cloud-contract"
 
 /**
  * Plain routes of the control plane (they set cookies, so they live outside oRPC). Sign in is a
@@ -34,6 +34,7 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
 
 export const api = {
   config: () => call<PublicConfig>("GET", "/api/config"),
+  session: () => call<SessionProbeResponse>("GET", "/api/auth/session"),
   logout: () => call<LogoutResponse>("POST", "/api/auth/logout"),
 }
 

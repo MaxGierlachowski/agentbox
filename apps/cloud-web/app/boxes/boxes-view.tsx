@@ -1,15 +1,14 @@
 "use client"
 
-import type { Billing, Box, Me } from "@workspace/cloud-contract"
+import type { Billing, Me } from "@workspace/cloud-contract"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
-import { Plus } from "lucide-react"
 import Link from "next/link"
 import { ConnectionLost, PageError, PageLoading } from "@/components/loading"
 import { PanelShell } from "@/components/panel-shell"
-import { isDeleting, isPaid, useBoxes } from "@/lib/boxes"
+import { blockedReason, useBoxes } from "@/lib/boxes"
 import { errorMessage } from "@/lib/errors"
 import { eur } from "@/lib/format"
-import { MAX_BOXES, SIZES, TRIAL_DAYS } from "@/lib/plans"
+import { SIZES, TRIAL_DAYS } from "@/lib/plans"
 import { useMe } from "@/lib/session"
 import { BoxCard } from "./box-card"
 
@@ -18,7 +17,7 @@ export function BoxesView() {
     <PanelShell
       crumb="Boxes"
       title="Your boxes"
-      description="One box during the trial, up to three after it."
+      description={<Description />}
       action={<NewBoxAction />}
     >
       {(me) => <Boxes me={me} />}
@@ -26,23 +25,19 @@ export function BoxesView() {
   )
 }
 
-/** Why another box cannot be added right now, or null. */
-function blockedReason(me: Me | undefined, boxes: Box[] | undefined) {
-  if (!me || !boxes) return null
-  const live = boxes.filter((b) => !isDeleting(b))
-  // The server keeps one box without a payment: another one would replace it.
-  const open = live.find((b) => b.state === "requested" && !isPaid(b.subscription))
-  if (open) return `Finish the checkout of ${open.name} first.`
-  if (live.some((b) => b.subscription.status === "trialing")) return "Available after the trial."
-  if (live.length >= MAX_BOXES) return `You can have up to ${MAX_BOXES} boxes.`
-  return null
+function Description() {
+  const trial = useMe().data?.billing.status === "trialing"
+  return trial
+    ? "One box during the trial, up to three after it."
+    : "One per project or client keeps agents, accounts and secrets apart."
 }
 
 /** "New box" in the heading; disabled with its reason while another box is not possible. */
 function NewBoxAction() {
-  const me = useMe()
-  const boxes = useBoxes()
-  const reason = blockedReason(me.data, boxes.data)
+  const boxes = useBoxes().data
+  // Without a box, the empty state has the button.
+  if (!boxes?.length) return null
+  const reason = blockedReason(boxes)
   if (reason)
     return (
       <div className="flex flex-col items-start gap-1 sm:items-end">
@@ -63,7 +58,6 @@ function NewBoxAction() {
 
 function Boxes({ me }: { me: Me }) {
   const boxes = useBoxes()
-  const reason = blockedReason(me, boxes.data)
 
   return (
     <>
@@ -77,16 +71,13 @@ function Boxes({ me }: { me: Me }) {
           {boxes.data.length === 0 ? (
             <EmptyState billing={me.billing} />
           ) : (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-[18px] lg:grid-cols-[minmax(0,1fr)_300px]">
-              <ul className="flex flex-col gap-[18px]">
-                {boxes.data.map((b) => (
-                  <li key={b.id}>
-                    <BoxCard box={b} trialAvailable={me.billing.trialAvailable} />
-                  </li>
-                ))}
-              </ul>
-              <AnotherBox reason={reason} />
-            </div>
+            <ul className="flex flex-col gap-[18px]">
+              {boxes.data.map((b) => (
+                <li key={b.id}>
+                  <BoxCard box={b} trialAvailable={me.billing.trialAvailable} />
+                </li>
+              ))}
+            </ul>
           )}
         </>
       )}
@@ -107,29 +98,5 @@ function EmptyState({ billing }: { billing: Billing }) {
         <Link href="/new">Configure your box</Link>
       </ShimmerButton>
     </div>
-  )
-}
-
-function AnotherBox({ reason }: { reason: string | null }) {
-  const disabled = reason !== null
-  const body = (
-    <>
-      <span className="inline-flex size-10 items-center justify-center rounded-xl border border-hairline-strong text-ink-muted">
-        <Plus aria-hidden className="size-[18px]" />
-      </span>
-      <span className="font-[550] text-ink">Another box</span>
-      <span className="max-w-[220px] break-words text-[12.5px] leading-normal">
-        One per project or client keeps agents, accounts and secrets apart.
-        {reason ? ` ${reason}` : ""}
-      </span>
-    </>
-  )
-  const cls =
-    "flex min-h-[220px] flex-col items-center justify-center gap-2 rounded-3xl border border-hairline-strong border-dashed p-6 text-center text-[13.5px] text-ink-muted"
-  if (disabled) return <div className={cls}>{body}</div>
-  return (
-    <Link href="/new" className={`${cls} transition-colors hover:border-brand hover:text-ink`}>
-      {body}
-    </Link>
   )
 }

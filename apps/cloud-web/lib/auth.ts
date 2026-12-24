@@ -1,9 +1,14 @@
 import type { AuthErrorCode, SignInMode } from "@workspace/cloud-contract"
 
+/** `next` when it is a path on this site, else null. */
+export const safeNext = (next: string | null | undefined) =>
+  next && /^\/(?![/\\])/.test(next) ? next : null
+
 /** Top-level navigation to Logto through the control plane (ADR 0019). */
 export function signInHref(mode: SignInMode, next?: string | null) {
   const query = new URLSearchParams({ mode })
-  if (next?.startsWith("/") && !next.startsWith("//")) query.set("next", next)
+  const path = safeNext(next)
+  if (path) query.set("next", path)
   return `/api/auth/sign-in?${query}`
 }
 

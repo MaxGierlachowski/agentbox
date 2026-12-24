@@ -22,6 +22,7 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   description,
+  alternative,
   typed: check,
   confirmLabel,
   onConfirm,
@@ -30,6 +31,8 @@ export function ConfirmDialog({
   onOpenChange: (open: boolean) => void
   title: string
   description: ReactNode
+  /** A milder way to get what the person may want. */
+  alternative?: ReactNode
   typed?: { expected: string; label: string }
   confirmLabel: string
   onConfirm: (typed: string) => Promise<unknown>
@@ -72,6 +75,7 @@ export function ConfirmDialog({
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription className="text-ink-muted">{description}</DialogDescription>
           </DialogHeader>
+          {alternative}
           {check && (
             <Field
               label={check.label}
@@ -90,7 +94,7 @@ export function ConfirmDialog({
           )}
           <DialogFooter className="gap-2">
             <ShimmerButton type="button" tone="ghost" onClick={() => change(false)}>
-              Cancel
+              Go back
             </ShimmerButton>
             <ShimmerButton
               type="submit"

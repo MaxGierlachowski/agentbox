@@ -52,7 +52,7 @@ const STEPS = ["server", "boot", "install", "claim", "ready"] as const
 const LABELS = [
   "Creating your server",
   "Starting the system",
-  "Installing Hermes, Paseo and Chrome",
+  "Installing Agentbox",
   "Linking the box to your account",
   "Ready",
 ]
@@ -74,6 +74,8 @@ type Scenario = {
   boxes?: Box[]
   billing?: Partial<Billing>
   steps?: BoxProgress["steps"]
+  installing?: string
+  eta?: number
   emails?: boolean
   see: (string | RegExp)[]
   not?: (string | RegExp)[]
@@ -100,7 +102,12 @@ async function mockApi(page: Page, s: Scenario) {
     me: { user, billing, next: "boxes", boxId: null },
     "boxes/list": boxes,
     "boxes/get": first,
-    "boxes/progress": { box: first, steps: s.steps ?? [], installing: null, etaSeconds: null },
+    "boxes/progress": {
+      box: first,
+      steps: s.steps ?? [],
+      installing: s.installing ?? null,
+      etaSeconds: s.eta ?? null,
+    },
     "boxes/checkName": { available: true, reason: null, suggestion: null },
     "billing/get": billing,
   }
@@ -128,7 +135,7 @@ const SCENARIOS: Scenario[] = [
   {
     id: "empty-trial",
     see: ["No box yet", "nothing is charged today"],
-    not: ["Another box"],
+    not: ["New box"],
   },
   {
     id: "empty-paid",
@@ -143,7 +150,15 @@ const SCENARIOS: Scenario[] = [
     see: ["Not started", "Go to checkout", `Finish the checkout of ${LONG_NAME} first.`],
   },
   { id: "queued", boxes: [requested({ subscription: TRIAL })], see: ["Queued"] },
-  { id: "building", boxes: [building()], see: ["Building", "View progress"] },
+  {
+    id: "building",
+    boxes: [building()],
+    steps: steps(2, 4),
+    installing: "Google Chrome",
+    eta: 230,
+    see: ["Building", "View progress", "Installing Google Chrome · About 4 minutes left"],
+    not: ["Setup", "Connect your AI"],
+  },
   {
     id: "building-error",
     boxes: [building({ error: "Creating your server takes longer than usual. We keep trying." })],
@@ -152,7 +167,7 @@ const SCENARIOS: Scenario[] = [
   {
     id: "failed",
     boxes: [building({ state: "failed", error: "The server did not start." })],
-    see: ["Failed", "See what happened"],
+    see: ["Failed", "The server did not start.", "See what happened"],
   },
   {
     id: "ready-trial",
@@ -162,9 +177,22 @@ const SCENARIOS: Scenario[] = [
         setup: { claimed: true, aiConnected: false, onboardingComplete: false },
       }),
     ],
-    see: ["Running", "Finish setup", "7 days left", /€29 on/],
+    see: [
+      "Running",
+      "Finish setup",
+      "Three short steps",
+      "Tell Ace what you work on",
+      "One box during the trial, up to three after it.",
+      "7 days left",
+      /€29 on/,
+    ],
   },
-  { id: "ready", boxes: [box()], see: ["Running", "Open"] },
+  {
+    id: "ready",
+    boxes: [box()],
+    see: ["Running", "Open", "Up for", "2 days", "New box"],
+    not: ["Another box", "Connect your AI", "during the trial"],
+  },
   {
     id: "not-openable",
     boxes: [box({ openable: false })],
@@ -208,14 +236,22 @@ const SCENARIOS: Scenario[] = [
     id: "new-trial",
     path: "/new",
     emails: true,
-    see: ["Your trial", "€0", "We email you a reminder"],
+    see: ["Your trial", "€0", "We email you a reminder", /your own AI key or Claude plan/],
+    not: ["Lite", "Soon"],
+  },
+  {
+    id: "new-blocked",
+    path: "/new",
+    boxes: [box({ subscription: TRIAL })],
+    see: ["You cannot add another box right now. Available after the trial.", "Go to your boxes"],
+    not: ["Continue to secure checkout", /Step \d of 3/],
   },
   {
     id: "new-paid",
     path: "/new",
     boxes: [box()],
     see: ["Your subscription", "today, then monthly", "Next monthly charge"],
-    not: ["€0", "We email you a reminder"],
+    not: ["€0", "We email you a reminder", /Step \d of 3/],
   },
   {
     id: "new-refused",
@@ -239,7 +275,26 @@ const SCENARIOS: Scenario[] = [
     boxes: [building({ name: LONG_NAME })],
     steps: steps(2, 4),
     emails: true,
-    see: ["Trial started", "Usually 8 to 10 minutes", "we email you when it is ready"],
+    eta: 230,
+    see: [
+      "Trial started",
+      "About 4 minutes left",
+      "Usually 8 to 10 minutes",
+      "we email you when it is ready",
+    ],
+  },
+  {
+    id: "build-ready",
+    path: BUILD,
+    boxes: [
+      box({
+        subscription: TRIAL,
+        setup: { claimed: true, aiConnected: false, onboardingComplete: false },
+      }),
+    ],
+    steps: steps(5, 8),
+    see: ["Start setup", "Three short steps, then Ace starts working for you."],
+    not: ["While you wait"],
   },
   {
     id: "build-slow",
@@ -259,7 +314,13 @@ const SCENARIOS: Scenario[] = [
     path: BUILD,
     boxes: [building({ state: "failed", error: "The server did not start." })],
     steps: steps(1, 5, "failed"),
-    see: ["We could not build", "Build it again", "Contact support"],
+    see: [
+      "We could not build",
+      "The system did not start",
+      "Nothing was charged.",
+      "Build it again",
+      "Contact support",
+    ],
     not: ["While you wait", "You can close this tab"],
   },
 
@@ -272,7 +333,12 @@ const SCENARIOS: Scenario[] = [
       box({ id: "b2", name: "client-one" }),
       box({ id: "b3", name: LONG_NAME, state: "suspended", subscription: CANCELED }),
     ],
-    see: [/The trial ends on/, /Next charge: €29/, "Reactivate on the Boxes page"],
+    see: [
+      /The trial ends on/,
+      /Next charge: €29/,
+      "Reactivate on the Boxes page",
+      "Cancel subscription",
+    ],
   },
   {
     id: "billing-past-due",
@@ -328,8 +394,13 @@ test("deleting a paid box says that the subscription ends without a refund", asy
   await mockApi(page, { id: "delete", boxes: [box()], see: [] })
   await page.goto("/boxes")
   await page.getByRole("button", { name: "Delete box" }).click()
-  await expect(page.getByRole("dialog")).toContainText("The rest of the month is not refunded.")
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("The rest of the month is not refunded.")
+  await expect(dialog).toContainText("Want to use the time you paid for?")
   await shot(page, "delete-dialog.png")
+  const request = page.waitForRequest("**/api/rpc/billing/portal")
+  await dialog.getByRole("button", { name: "Cancel the subscription instead" }).click()
+  expect((await request).postDataJSON().json).toEqual({ boxId: "b1", flow: "cancel" })
 })
 
 test("an unfinished checkout gets a way back after a while", async ({ page }) => {
@@ -342,7 +413,101 @@ test("an unfinished checkout gets a way back after a while", async ({ page }) =>
   })
   await page.goto(BUILD)
   await expect(page.getByText("Confirming your payment")).toBeVisible()
-  await page.clock.runFor(35_000)
+  await page.clock.runFor(110_000)
+  await expect(page.getByRole("link", { name: "Go to checkout" })).toHaveCount(0)
+  await page.clock.runFor(15_000)
   await expect(page.getByRole("link", { name: "Go to checkout" })).toBeVisible()
   await shot(page, "build-payment-late.png")
+})
+
+test("after the checkout, a late payment never asks to pay again", async ({ page }) => {
+  await page.clock.install()
+  await mockApi(page, {
+    id: "late",
+    boxes: [requested()],
+    steps: steps(0, 0, "pending"),
+    see: [],
+  })
+  await page.goto(`${BUILD}&session_id=cs_test_1`)
+  await expect(page.getByText("Confirming your payment")).toBeVisible()
+  await page.clock.runFor(125_000)
+  await expect(page.getByText("You do not need to pay again")).toBeVisible()
+  await expect(page.getByRole("link", { name: "Go to checkout" })).toHaveCount(0)
+})
+
+test("billing opens the right task at Stripe", async ({ page }) => {
+  for (const [subscription, button, flow] of [
+    [ACTIVE, "Cancel subscription of studio", "cancel"],
+    [PAST_DUE, "Update card", "payment_method"],
+  ] as const) {
+    await mockApi(page, { id: "portal", boxes: [box({ subscription })], see: [] })
+    await page.goto("/billing")
+    const request = page.waitForRequest("**/api/rpc/billing/portal")
+    await page.getByRole("main").getByRole("button", { name: button }).click()
+    expect((await request).postDataJSON().json).toEqual({ boxId: "b1", flow })
+    await page.unrouteAll()
+  }
+})
+
+test("the tab and a notification say when the box is ready", async ({ page }) => {
+  await page.addInitScript(() => {
+    const shown: string[] = []
+    class FakeNotification {
+      static permission = "granted"
+      static requestPermission = async () => "granted"
+      constructor(title: string) {
+        shown.push(title)
+      }
+    }
+    Object.assign(window, { Notification: FakeNotification, shown })
+  })
+  await mockApi(page, { id: "wait", boxes: [building()], steps: steps(2, 4), eta: 230, see: [] })
+  await page.goto(BUILD)
+  await expect(page).toHaveTitle("4 min left · studio")
+  await page.getByRole("button", { name: "Notify me when it is ready" }).click()
+  // The wish survives a reload.
+  await page.reload()
+  await expect(page.getByText("We notify you here when it is ready.")).toBeVisible()
+  await mockApi(page, { id: "done", boxes: [box()], steps: steps(5, 8), see: [] })
+  await expect(page).toHaveTitle("Ready · studio")
+  expect(await page.evaluate(() => (window as unknown as { shown: string[] }).shown)).toEqual([
+    "studio is ready",
+  ])
+  const request = page.waitForRequest("**/api/rpc/boxes/openUrl**")
+  await page.getByRole("button", { name: "Open" }).click()
+  await request
+})
+
+test("an error of the checkout stays on the page after the box was saved", async ({ page }) => {
+  await mockApi(page, { id: "full", see: [] })
+  await page.route("**/api/rpc/boxes/create", (r) =>
+    r.fulfill({ json: { json: requested(), meta: [] } }),
+  )
+  await page.route("**/api/rpc/boxes/get**", (r) =>
+    r.fulfill({ json: { json: requested(), meta: [] } }),
+  )
+  const message = "We have no free servers right now. Nothing was charged."
+  await page.route("**/api/rpc/billing/checkout", (r) =>
+    r.fulfill({
+      status: 412,
+      json: {
+        json: { defined: false, code: "PRECONDITION_FAILED", status: 412, message },
+        meta: [],
+      },
+    }),
+  )
+  await page.goto("/new")
+  await expect(page.getByText("Available", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Continue to secure checkout" }).click()
+  await expect(page).toHaveURL(/box=b1/)
+  await expect(page.getByRole("alert").filter({ hasText: message })).toBeVisible()
+})
+
+test("on a phone the order button is on the first screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockApi(page, { id: "phone", emails: true, see: [] })
+  await page.goto("/new")
+  await expect(page.getByRole("button", { name: "Continue to secure checkout" })).toBeInViewport({
+    ratio: 1,
+  })
 })
