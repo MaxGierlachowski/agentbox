@@ -133,7 +133,7 @@ export function Provisioning() {
                 : paid
                   ? "Building "
                   : "Confirming your payment"}
-            {paid && <Breakable text={box.host} />}
+            {paid && <Breakable text={box.name} />}
           </h1>
           <p className="text-[15.5px] text-ink-muted">
             {failed
