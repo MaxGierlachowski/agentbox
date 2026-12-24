@@ -4,7 +4,7 @@ Everything needed to pick up Agentbox on any machine, by a human or by an AI age
 then `AGENTS.md` (code rules), [docs/plan/cloud.md](plan/cloud.md) (the plan to the hosted MVP) and the
 pinned [Roadmap issue #28](https://github.com/MaxGierlachowski/agentbox/issues/28).
 
-Last updated: 2026-12-21 · Current release: **v0.1.0-rc.7** (pre-release) · Cloud plan: [docs/plan/cloud.md](plan/cloud.md)
+Last updated: 2026-12-24 · Current release: **v0.1.0-rc.8** (pre-release) · Cloud plan: [docs/plan/cloud.md](plan/cloud.md)
 
 ---
 
@@ -39,10 +39,10 @@ Last updated: 2026-12-21 · Current release: **v0.1.0-rc.7** (pre-release) · Cl
 
 | Repo | Role | Release |
 |---|---|---|
-| [agentbox](https://github.com/MaxGierlachowski/agentbox) | Installer, config UI, onboarding, catalog, iroh gateway, `agentbox connect`, and (planned) the cloud control plane and `infra/` | v0.1.0-rc.5 |
-| [agentbox-ui](https://github.com/MaxGierlachowski/agentbox-ui) | The Agentbox app, formerly Hermes UI (repo renamed from `hermes-ui`): workspace UI (Kanban, chat, inbox + automations, PWA, desktop and phone app, iroh pairing). The box pins a `main` release; component id on the box stays `hermes-ui` (§9) | v0.20.0 |
-| [paseo-mcp](https://github.com/MaxGierlachowski/paseo-mcp) | MCP server: orchestrator agents start/steer Paseo agents | v0.8.1 |
-| [paseo-multi-account](https://github.com/MaxGierlachowski/paseo-multi-account) | Paseo plugin: several Claude accounts | v1.1.1 |
+| [agentbox](https://github.com/MaxGierlachowski/agentbox) | Installer, config UI, onboarding, catalog, iroh gateway, `agentbox connect`, and (planned) the cloud control plane and `infra/` | v0.1.0-rc.8 |
+| [agentbox-ui](https://github.com/MaxGierlachowski/agentbox-ui) | The Agentbox app, formerly Hermes UI (repo renamed from `hermes-ui`): workspace UI (Kanban, chat, inbox + automations, PWA, desktop and phone app, iroh pairing). The box pins a `main` release; component id on the box stays `hermes-ui` (§9) | v0.22.0 |
+| [paseo-mcp](https://github.com/MaxGierlachowski/paseo-mcp) | MCP server: orchestrator agents start/steer Paseo agents | v0.9.1 |
+| [paseo-multi-account](https://github.com/MaxGierlachowski/paseo-multi-account) | Paseo plugin: several Claude accounts | v1.1.2 |
 | [hermes-paseo-bridge](https://github.com/MaxGierlachowski/hermes-paseo-bridge) | Hermes plugin: Paseo agent events continue the Hermes session that started them (one per profile) | v0.3.3 |
 | [hermes-agent](https://github.com/MaxGierlachowski/hermes-agent) | Fork, reference only. Agentbox installs **pinned upstream** NousResearch Hermes (v0.23.4) | – |
 
@@ -107,8 +107,8 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
 
 **Since rc.5 (2026-12-07, branch work, not released yet)**
 - The Mac bootstrap is gone (ADR 0013): one Linux install for self-host and hosted.
-- One version line: Paseo 0.19.1, Hermes v0.23.4 (commit checked at install), paseo-mcp 0.8.1,
-  paseo-multi-account 1.1.1, hermes-paseo-bridge 0.3.3, agentbox-ui 0.17.3. paseo-mcp's Linux smoke test and
+- One version line: Paseo 0.19.1, Hermes v0.23.4 (commit checked at install), paseo-mcp 0.9.1,
+  paseo-multi-account 1.1.2, hermes-paseo-bridge 0.3.3, agentbox-ui 0.22.0. paseo-mcp's Linux smoke test and
   the multi-account plugin pass against a real Paseo 0.19.1 daemon. Named Hermes profiles now get the
   paseo MCP server and their own bridge (`agentbox up` and on profile creation).
 - Security fixes from the audit (fail-closed firewall, rate limits on the real peer, multi-line secret
@@ -125,8 +125,8 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
 - Still open from the audit: #9 (agents share the uid with the secrets, an agent can take over the
   owner), #5 (no release signatures). Both block a paid launch.
 - Companion follow-ups: agentbox-ui's server pins `@getpaseo/client` 0.15.0 (daemon mode only; the box
-  uses paseo-mcp), three stale agentbox-ui branches, Paseo 0.20 exists but paseo-mcp and
-  paseo-multi-account require `<0.20.0`.
+  uses paseo-mcp), three stale agentbox-ui branches, newer Paseo versions
+  exist (paseo-mcp and paseo-multi-account accept `>=0.19.0`), the box stays at 0.19.1 until it is tested.
 - Hermes UI is now **Agentbox UI** (repo `agentbox-ui`, release 0.9.0: tarball `agentbox-ui-<v>.tgz`
   unpacking to `agentbox-ui/`, entry `bin/agentbox-ui.mjs`, `AGENTBOX_UI_*` variables with `HERMES_UI_*`
   as a fallback). The box pins it from the new repo (`scripts/pin-artifacts.ts`: `repo` next to the
