@@ -6,6 +6,7 @@ import {
   boxLabels,
   type CreateServerInput,
   ENV_LABEL,
+  NoCapacityError,
   SERVER_TYPES,
   type Server,
   type ServerStatus,
@@ -63,11 +64,18 @@ export class HetznerProvider implements BoxProvider {
       const err = (await res.json().catch(() => null)) as { error?: { code?: string } } | null
       // Only the API's own answer means "gone": a proxy in between can answer 404 as well.
       if (res.status === 404 && err?.error?.code === "not_found") return null
-      throw new Error(
-        `hetzner ${method} ${path.split("?")[0]}: ${res.status} ${err?.error?.code ?? ""}`,
-      )
+      const message = `hetzner ${method} ${path.split("?")[0]}: ${res.status} ${err?.error?.code ?? ""}`
+      if (err?.error?.code === "resource_limit_exceeded") throw new NoCapacityError(message)
+      throw new Error(message)
     }
     return res.status === 204 ? null : ((await res.json()) as T)
+  }
+
+  async hasCapacity() {
+    // Only the box runner has a fixed number of places.
+    if (this.api === HETZNER_API) return true
+    const res = await this.call<{ available: boolean }>("GET", "/capacity")
+    return res?.available === true
   }
 
   async create(input: CreateServerInput): Promise<Server> {

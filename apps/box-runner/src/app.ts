@@ -64,6 +64,11 @@ export function createApp(cfg: Config, http: Fetch) {
     return c.json({ servers: matching.map(toServer), meta: { pagination: { next_page: null } } })
   })
 
+  /** Not in Hetzner's API: the control plane asks before it sells a box. */
+  app.get("/v1/capacity", async (c) =>
+    c.json({ available: (await proxmox.list()).length < cfg.MAX_BOXES }),
+  )
+
   app.post("/v1/servers", async (c) => {
     const input = CreateServer.safeParse(await c.req.json().catch(() => null))
     if (!input.success) return c.json({ error: { code: "invalid_input" } }, 422)

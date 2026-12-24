@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { tmpdir } from "node:os"
 import { buildCloudInit } from "../src/provider/cloud-init"
 import { HetznerProvider } from "../src/provider/hetzner"
 
@@ -37,6 +38,42 @@ describe("cloud-init", () => {
   test("refuses values that could break out of TOML or YAML", () => {
     expect(() => buildCloudInit({ ...base, callbackToken: 'x"\n[evil]' })).toThrow()
     expect(() => buildCloudInit({ ...base, boxId: "a b" })).toThrow()
+  })
+})
+
+describe("install progress", () => {
+  /** Runs the script's own pipeline over a log, like the box does. */
+  async function latestStep(log: string) {
+    const doc = Bun.YAML.parse(buildCloudInit(base)) as {
+      write_files: { path: string; content: string }[]
+    }
+    const script = doc.write_files.find((f) => f.path.endsWith("progress.sh"))?.content ?? ""
+    const pipeline = script.match(/step=\$\(([\s\S]*?)\)\n(.*)\n/)
+    const file = `${tmpdir()}/cloud-init-${crypto.randomUUID()}.log`
+    await Bun.write(file, log)
+    const command = `step=$(${pipeline?.[1]?.replace("/var/log/cloud-init-output.log", file)})\n${pipeline?.[2]}\nprintf %s "$step"`
+    const run = Bun.spawnSync(["sh", "-c", command], {
+      env: { PATH: process.env.PATH ?? "", LANG: "C" },
+    })
+    return run.stdout.toString()
+  }
+
+  test("reads the lines `agentbox up` really prints", async () => {
+    const up = await Bun.file(new URL("../../agentbox/src/host/up.ts", import.meta.url)).text()
+    const glyph = up.match(/write\(` {2}\$\{pc\.dim\("(.)"\)\} \$\{label\}`\)/)?.[1]
+    expect(glyph).toBeTruthy()
+    const log = `boot\n  ${glyph} Base packages\r  ✔ Base packages done (30s)\n  ${glyph} Google Chrome`
+    expect(await latestStep(log)).toBe("Google Chrome")
+  })
+
+  test("says that the installer downloads before `agentbox up` runs", async () => {
+    expect(await latestStep("Cloud-init v. 24.1 running\n")).toBe("Downloading Agentbox")
+  })
+
+  test("never shows a broken download as an installer", () => {
+    const out = buildCloudInit(base)
+    expect(out).toContain("--retry 5 --retry-all-errors -o /run/agentbox/install.sh")
+    expect(out).not.toContain("| sh")
   })
 })
 
@@ -108,6 +145,11 @@ describe("HetznerProvider", () => {
     expect(JSON.parse(String(calls.at(-1)?.init?.body)).labels).toMatchObject({
       "agentbox-env": "staging.test.example",
     })
+  })
+  test("Hetzner itself always has room", async () => {
+    const before = calls.length
+    expect(await p.hasCapacity()).toBe(true)
+    expect(calls).toHaveLength(before)
   })
   test("errors never contain the token", async () => {
     const failing = new HetznerProvider("hc-secret", async () =>

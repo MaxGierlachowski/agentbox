@@ -23,9 +23,15 @@ export interface CreateServerInput {
   userData: string
 }
 
+/** There is no room for another server right now. */
+export class NoCapacityError extends Error {}
+
 /** A VM provider. Calls are idempotent where the provider allows it; errors throw. */
 export interface BoxProvider {
   readonly kind: "fake" | "hetzner"
+  /** Whether another server fits: asked before a customer pays for one. */
+  hasCapacity(): Promise<boolean>
+  /** Throws NoCapacityError when there is no room. */
   create(input: CreateServerInput): Promise<Server>
   /** null when the server does not exist (any more). */
   get(id: string): Promise<Server | null>

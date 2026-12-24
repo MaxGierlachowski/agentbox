@@ -68,15 +68,17 @@ export function buildCloudInit(input: CloudInitInput): string {
     "",
   ].join("\n")
 
-  // Best effort: `agentbox up` prints "  ◦ <step>" when a step starts, the panel shows the latest one.
+  // Best effort: `agentbox up` prints "  … <step>" when a step starts, the panel shows the latest one.
   const progress = [
     "#!/bin/sh",
     `url="${appUrl}/api/box/callback"`,
     'last=""',
     'while [ -e "$0" ]; do',
     "  step=$(tr '\\r' '\\n' </var/log/cloud-init-output.log |",
-    "    sed -n 's/^  ◦ \\([A-Za-z0-9 .,()+-]*\\).*/\\1/p' | tail -n 1 | cut -c1-80)",
-    '  if [ -n "$step" ] && [ "$step" != "$last" ]; then',
+    "    sed -n 's/^  … \\([A-Za-z0-9 .,()+-]*\\).*/\\1/p' | tail -n 1 | cut -c1-80)",
+    // Before `agentbox up` runs, the installer still downloads.
+    '  [ -n "$step" ] || step="Downloading Agentbox"',
+    '  if [ "$step" != "$last" ]; then',
     `    printf '{"box_id":"${boxId}","step":"%s"}' "$step" |`,
     '      curl -fsS -m 10 -H @/run/agentbox/progress.header -d @- "$url" && last=$step',
     "  fi",
@@ -118,9 +120,9 @@ export function buildCloudInit(input: CloudInitInput): string {
     indent(header, 6),
     "runcmd:",
     '  - [sh, -c, "nohup sh /run/agentbox/progress.sh >/dev/null 2>&1 &"]',
-    `  - [sh, -c, "curl -fsSL ${installUrl} | sh"]`,
+    `  - [sh, -c, "curl -fsSL --retry 5 --retry-all-errors -o /run/agentbox/install.sh ${installUrl} && sh /run/agentbox/install.sh"]`,
     `  - [${up.join(", ")}]`,
-    '  - [sh, -c, "rm -f /run/agentbox/claim.jwt /run/agentbox/progress.* /var/lib/cloud/instance/user-data.txt*"]',
+    '  - [sh, -c, "rm -f /run/agentbox/claim.jwt /run/agentbox/install.sh /run/agentbox/progress.* /var/lib/cloud/instance/user-data.txt*"]',
     "",
   ].join("\n")
 }
