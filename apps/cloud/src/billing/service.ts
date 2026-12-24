@@ -146,6 +146,9 @@ export async function createCheckout(
     client_reference_id: box.id,
     line_items: [{ price: ctx.cfg.stripe.price, quantity: 1 }],
     payment_method_collection: "always",
+    // Only cards (with Apple Pay and Google Pay): "one trial per card" needs the card's fingerprint.
+    payment_method_types: ["card"],
+    wallet_options: { link: { display: "never" } },
     success_url: isNew ? `${app}/boxes/provisioning?id=${box.id}` : `${app}/boxes`,
     cancel_url: isNew ? `${app}/new?box=${box.id}` : `${app}/boxes`,
     metadata: { box_id: box.id, customer_id: customer.id },
