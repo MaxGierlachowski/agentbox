@@ -6,6 +6,7 @@ import dynamic from "next/dynamic"
 import { NuqsAdapter } from "nuqs/adapters/next/app"
 import { type ReactNode, useState } from "react"
 import { RouteFocus } from "@/components/route-focus"
+import { loginHere } from "@/lib/auth"
 import { isUnauthorized } from "@/lib/errors"
 
 /** Toasts are never part of the first paint: load them after hydration. */
@@ -25,7 +26,7 @@ export function Providers({ children }: { children: ReactNode }) {
         // through useMe.)
         mutationCache: new MutationCache({
           onError: (error) => {
-            if (isUnauthorized(error)) window.location.replace("/login?expired=1")
+            if (isUnauthorized(error)) window.location.replace(loginHere())
           },
         }),
         defaultOptions: {

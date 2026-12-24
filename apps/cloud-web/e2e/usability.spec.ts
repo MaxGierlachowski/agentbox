@@ -33,6 +33,13 @@ test("focus follows navigation and saving; network failures read as such", async
   await page.getByRole("button", { name: "Check again" }).click()
   await expect(page.getByText("Available", { exact: true })).toBeVisible()
 
+  // An empty name says what is missing.
+  await name.fill("")
+  await page.getByRole("button", { name: "Save box for later" }).click()
+  await expect(page.getByText("Enter a name for your box.")).toBeVisible()
+  await name.fill(uniqueName("offline"))
+  await expect(page.getByText("Available", { exact: true })).toBeVisible()
+
   // Saving fails on the network: readable copy instead of "Failed to fetch".
   await page.route("**/api/rpc/boxes/create**", (r) => r.abort())
   await page.getByRole("button", { name: "Save box for later" }).click()
@@ -97,14 +104,16 @@ test("an expired session during an action leads to sign in with a note", async (
   await expect(page.getByText("Available", { exact: true })).toBeVisible()
   await page.context().clearCookies()
   await page.getByRole("button", { name: "Save box for later" }).click()
-  await expect(page).toHaveURL(/\/login\?expired=1$/)
-  await expect(page.getByText("Your session ended. Sign in again to continue.")).toBeVisible()
+  await expect(page).toHaveURL(/\/login\?expired=1&next=%2Fnew$/)
+  await expect(
+    page.getByText("You are signed out. Sign in to continue where you left off."),
+  ).toBeVisible()
 })
 
-test("panel links: Docs goes to the landing page, Support is a mail link", async ({ page }) => {
+test("panel links: Website goes to the landing page, Support is a mail link", async ({ page }) => {
   await signUp(page)
   await page.goto("/billing")
-  await expect(page.getByRole("link", { name: "Docs" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Website" })).toHaveAttribute(
     "href",
     "https://agentbox.mxgi.io",
   )

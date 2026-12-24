@@ -65,9 +65,9 @@ export async function expectNoAxeViolations(page: Page) {
   expect(summary, `axe on ${page.url()}`).toEqual([])
 }
 
-export async function shot(page: Page, file: string) {
+export async function shot(page: Page, file: string, fullPage = false) {
   const dir = process.env.SHOTS_DIR
   if (!dir) return
   await page.waitForTimeout(300)
-  await page.screenshot({ path: join(dir, file) })
+  await page.screenshot({ path: join(dir, file), fullPage })
 }

@@ -77,7 +77,7 @@ function AuthNotices({ unavailable }: { unavailable: boolean }) {
   if (expired)
     return (
       <Notice tone="caution" role="status">
-        Your session ended. Sign in again to continue.
+        You are signed out. Sign in to continue where you left off.
       </Notice>
     )
   return null

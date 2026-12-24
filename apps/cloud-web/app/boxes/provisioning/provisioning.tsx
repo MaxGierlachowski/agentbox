@@ -1,23 +1,33 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { BoxProgress } from "@workspace/cloud-contract"
+import type { Box, BoxProgress } from "@workspace/cloud-contract"
 import { HermesOrb } from "@workspace/ui/composites/stage/hermes-orb"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { cn } from "@workspace/ui/lib/utils"
-import { Box, Check, CreditCard, LoaderCircle, Power, Server, X } from "lucide-react"
+import { Check, CreditCard, LoaderCircle, Package, Power, Server, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQueryState } from "nuqs"
 import { type ReactNode, useEffect, useState } from "react"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Notice } from "@/components/field"
 import { FlowBar } from "@/components/flow-bar"
-import { PageError, PageLoading } from "@/components/loading"
-import { SUPPORT_URL } from "@/lib/constants"
+import { ConnectionLost, PageError, PageLoading } from "@/components/loading"
+import { loginHere } from "@/lib/auth"
+import { isDeleting, isPaid, isRestarting } from "@/lib/boxes"
+import { BUILD_TIME, SUPPORT_URL } from "@/lib/constants"
 import { errorMessage, isUnauthorized } from "@/lib/errors"
-import { clock, dateTime } from "@/lib/format"
+import { clock, dateTime, eur } from "@/lib/format"
 import { client, orpc } from "@/lib/orpc"
 import { LOCATIONS, SIZES } from "@/lib/plans"
+import { useConfig } from "@/lib/use-config"
+
+/** The end of the usual build time, in seconds, and when we admit that it takes longer. */
+const FULL_BAR = 10 * 60
+const SLOW_AFTER = 12 * 60
+/** Stripe's webhook normally lands within seconds; after this we offer the way back to checkout. */
+const PAYMENT_WAIT = 30
 
 type Step = BoxProgress["steps"][number]
 type Status = Step["status"]
@@ -32,25 +42,27 @@ export function Provisioning() {
     refetchInterval: (q) =>
       ["ready", "failed"].includes(q.state.data?.box.state ?? "") ? false : 2_000,
   })
-  const billing = useQuery(orpc.billing.get.queryOptions())
+  const emails = useConfig()?.emailConfigured
   const now = useNow()
+  const [openedAt] = useState(() => Date.now())
   const box = progress.data?.box
   const ready = box?.state === "ready"
 
   useEffect(() => {
     if (!ready) return
+    queryClient.invalidateQueries({ queryKey: orpc.me.key() })
     const t = setTimeout(() => router.replace("/boxes"), 1_500)
     return () => clearTimeout(t)
-  }, [ready, router])
+  }, [ready, router, queryClient])
+
+  const elsewhere = box ? betterPage(box) : null
+  useEffect(() => {
+    if (elsewhere) router.replace(elsewhere)
+  }, [elsewhere, router])
 
   useEffect(() => {
-    if (progress.isError && isUnauthorized(progress.error)) router.replace("/login")
+    if (progress.isError && isUnauthorized(progress.error)) router.replace(loginHere())
   }, [progress.isError, progress.error, router])
-
-  const retry = useMutation({
-    mutationFn: () => client.boxes.retry({ id: id ?? "" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.boxes.key() }),
-  })
 
   if (!id)
     return (
@@ -58,13 +70,17 @@ export function Provisioning() {
         <PageError message="No box selected." onRetry={() => router.replace("/boxes")} />
       </Shell>
     )
-  if (progress.isError && !isUnauthorized(progress.error))
+  if (progress.isLoadingError && !isUnauthorized(progress.error))
     return (
       <Shell crumb="Building">
-        <PageError message={errorMessage(progress.error)} onRetry={() => progress.refetch()} />
+        <PageError
+          message={errorMessage(progress.error)}
+          onRetry={() => progress.refetch()}
+          boxesLink
+        />
       </Shell>
     )
-  if (!progress.data || !box)
+  if (!progress.data || !box || elsewhere)
     return (
       <Shell crumb="Building">
         <main className="relative">
@@ -74,28 +90,31 @@ export function Provisioning() {
       </Shell>
     )
 
-  const { steps, etaSeconds } = progress.data
+  const { steps } = progress.data
   const failed = box.state === "failed"
+  const building = !failed && isPaid(box.subscription)
   const byId = Object.fromEntries(steps.map((s) => [s.id, s])) as Record<Step["id"], Step>
-  const started = new Date(byId.server.at ?? box.createdAt).getTime()
-  const elapsed = Math.max(
-    0,
-    ((box.readyAt ? new Date(box.readyAt).getTime() : now) - started) / 1000,
-  )
-  const total = elapsed + (etaSeconds ?? 0)
-  const trialStarted = ["trialing", "active"].includes(billing.data?.status ?? "")
+  const paid = failed || isPaid(box.subscription)
+  const paymentStatus: Status = paid ? "done" : "running"
+  const end = ready && box.readyAt ? new Date(box.readyAt).getTime() : now
+  const elapsed = byId.server.at
+    ? Math.max(0, (end - new Date(byId.server.at).getTime()) / 1000)
+    : 0
+  const trial = box.subscription.status === "trialing"
   const spec = SIZES[box.size]
   const installStatus: Status =
     byId.install.status === "failed" || byId.claim.status === "failed"
       ? "failed"
-      : byId.claim.status === "done"
+      : byId.install.status === "done" && byId.claim.status === "done"
         ? "done"
         : byId.install.status === "pending"
           ? "pending"
           : "running"
 
   return (
-    <Shell crumb={`${box.name} · ${ready ? "ready" : failed ? "failed" : "building"}`}>
+    <Shell
+      crumb={`${box.name} · ${ready ? "ready" : failed ? "failed" : paid ? "building" : "payment"}`}
+    >
       <div
         aria-hidden
         className="stage-dots pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_60%_50%_at_50%_35%,#000_20%,transparent_70%)]"
@@ -107,23 +126,41 @@ export function Provisioning() {
       <main className="relative mx-auto flex max-w-[964px] flex-col items-center gap-10 px-5 pt-12 pb-20 sm:gap-12 sm:px-8 lg:gap-[70px] lg:pt-[95px]">
         <div className="flex flex-col items-center gap-2.5 text-center">
           <h1 className="font-[680] text-[28px] leading-tight tracking-display sm:text-4xl">
-            {ready ? "Ready: " : failed ? "We could not build " : "Building "}
-            <Breakable text={box.host} />
+            {ready
+              ? "Ready: "
+              : failed
+                ? "We could not build "
+                : paid
+                  ? "Building "
+                  : "Confirming your payment"}
+            {paid && <Breakable text={box.host} />}
           </h1>
           <p className="text-[15.5px] text-ink-muted">
             {failed
-              ? "Nothing is lost. Retry builds the box again from scratch."
+              ? "The build stopped. Build it again or contact support."
               : ready
                 ? "Taking you to your boxes."
-                : `${trialStarted ? "Your trial is active. " : ""}Your private VM is coming up in ${LOCATIONS[box.location].city}.`}
+                : paid
+                  ? `Your private VM is coming up in ${LOCATIONS[box.location].city}.`
+                  : "Stripe tells us in a few seconds. The build starts on its own after that."}
           </p>
+          {!paid && (now - openedAt) / 1000 > PAYMENT_WAIT && (
+            <div className="mt-3 flex flex-col items-center gap-3">
+              <p className="text-ink-muted text-sm">
+                No payment yet. Did you leave the checkout before it was finished?
+              </p>
+              <ShimmerButton asChild>
+                <Link href={`/new?box=${encodeURIComponent(box.id)}`}>Go to checkout</Link>
+              </ShimmerButton>
+            </div>
+          )}
         </div>
 
         <div className="relative w-full">
           <Connectors
             statuses={
               [
-                trialStarted ? "done" : "pending",
+                paymentStatus,
                 byId.server.status,
                 byId.boot.status,
                 installStatus,
@@ -136,9 +173,11 @@ export function Provisioning() {
             className="relative grid w-full grid-cols-5 gap-x-1 sm:gap-x-0"
           >
             <Node
-              status={trialStarted ? "done" : "pending"}
-              title="Trial started"
-              note="€0 today"
+              status={paymentStatus}
+              title={!paid ? "Payment" : trial ? "Trial started" : "Payment confirmed"}
+              note={
+                !paid ? "waiting for Stripe" : trial ? "€0 today" : `${eur(spec.priceEur)} / month`
+              }
               icon={<CreditCard className="size-6" />}
             />
             <Node
@@ -157,96 +196,67 @@ export function Provisioning() {
               status={installStatus}
               title="Installing"
               note="Hermes, Paseo, Chrome"
-              icon={<Box className="size-6" />}
+              icon={<Package className="size-6" />}
             />
             <Node
               status={byId.ready.status}
               title="Ready for you"
-              note="pre claimed for you"
+              note="linked to your account"
               icon={<HermesOrb />}
             />
           </ol>
         </div>
 
-        {failed && (
-          <Notice tone="danger" role="alert" className="w-full">
-            <p>{box.error ?? "Something went wrong while building your box."}</p>
-            <div className="mt-3 flex flex-wrap gap-2.5">
-              <ShimmerButton loading={retry.isPending} onClick={() => retry.mutate()}>
-                Retry
-              </ShimmerButton>
-              <ShimmerButton tone="ghost" asChild>
-                <a href={SUPPORT_URL}>Contact support</a>
-              </ShimmerButton>
-            </div>
-            {retry.error && <p className="mt-2 text-danger">{errorMessage(retry.error)}</p>}
+        {progress.isError && <ConnectionLost className="w-full" />}
+        {box.error && !failed && !ready && (
+          <Notice tone="caution" role="status" className="w-full">
+            {box.error} We keep trying, you do not need to do anything.
           </Notice>
         )}
+        {failed && <BuildAgain box={box} />}
 
-        <section className="grid w-full gap-5 md:grid-cols-[1fr_300px]">
-          <div className="overflow-hidden rounded-2xl border border-hairline bg-surface-sunken">
-            <div className="flex h-[34px] items-center gap-1.5 border-hairline border-b px-3.5 text-ink-faint text-xs">
-              <i aria-hidden className="size-[9px] rounded-full bg-hairline-strong" />
-              <i aria-hidden className="size-[9px] rounded-full bg-hairline-strong" />
-              <i aria-hidden className="size-[9px] rounded-full bg-hairline-strong" />
-              <h2 className="ml-2 truncate">agentbox up --claim-token · {box.name}</h2>
-            </div>
-            <ul
-              aria-live="polite"
-              className="flex flex-col gap-0.5 px-4 py-3.5 font-mono text-[12.5px] text-ink-muted leading-[1.75]"
-            >
-              {steps.map((s) => (
-                <li key={s.id} className="flex items-center gap-2.5">
-                  <StepIcon status={s.status} />
-                  <span className={cn(s.status === "pending" && "text-ink-faint")}>{s.label}</span>
-                  {s.at && s.status !== "pending" && (
-                    <span className="ml-auto hidden text-ink-faint sm:inline">
-                      {dateTime(s.at)}
-                    </span>
-                  )}
-                  <span className="sr-only">: {s.status}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="flex flex-col gap-3.5">
-            <div className="rounded-2xl border border-hairline bg-surface-raised p-[18px]">
-              <p className="text-ink-faint text-xs uppercase tracking-[.08em]">Elapsed</p>
-              <p className="mt-1 mb-3 font-[680] text-[44px] tabular-nums leading-tight tracking-[-0.04em]">
-                {clock(elapsed)}
-                {!ready && !failed && etaSeconds !== null && (
-                  <span className="font-medium text-base text-ink-faint tracking-normal">
-                    {" "}
-                    of about {clock(total)}
-                  </span>
-                )}
-              </p>
-              <div
-                role="progressbar"
-                aria-label="Build progress"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(ready ? 100 : total ? (elapsed / total) * 100 : 0)}
-                className="h-1.5 overflow-hidden rounded-full bg-hairline"
-              >
-                <i
-                  className="block h-full rounded-full bg-[linear-gradient(90deg,var(--brand),#c4c3ff)] shadow-[0_0_16px_var(--brand-glow)] transition-[width] duration-700"
-                  style={{
-                    width: `${ready ? 100 : total ? Math.min(98, (elapsed / total) * 100) : 5}%`,
-                  }}
-                />
+        {paid && (
+          <section
+            className={cn("grid w-full gap-5", building && "md:grid-cols-[minmax(0,1fr)_300px]")}
+          >
+            <div className="overflow-hidden rounded-2xl border border-hairline bg-surface-sunken">
+              <div className="flex h-[34px] items-center gap-1.5 border-hairline border-b px-3.5 text-ink-faint text-xs">
+                <i aria-hidden className="size-[9px] rounded-full bg-hairline-strong" />
+                <i aria-hidden className="size-[9px] rounded-full bg-hairline-strong" />
+                <i aria-hidden className="size-[9px] rounded-full bg-hairline-strong" />
+                <h2 className="ml-2 truncate">
+                  {failed ? "Build log" : "Building"} · {box.name}
+                </h2>
               </div>
+              <ul
+                aria-live="polite"
+                className="flex flex-col gap-0.5 px-4 py-3.5 font-mono text-[12.5px] text-ink-muted leading-[1.75]"
+              >
+                {steps.map((s) => (
+                  <li key={s.id} className="flex items-center gap-2.5">
+                    <StepIcon status={s.status} />
+                    <span className={cn(s.status === "pending" && "text-ink-faint")}>
+                      {s.label}
+                    </span>
+                    {s.at && s.status !== "pending" && (
+                      <span className="ml-auto hidden text-ink-faint sm:inline">
+                        {dateTime(s.at)}
+                      </span>
+                    )}
+                    <span className="sr-only">: {s.status}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <div className="rounded-2xl border border-hairline-strong border-dashed p-4 text-[13px] text-ink-muted leading-[1.55]">
-              <b className="mb-1 block font-semibold text-ink">While you wait</b>
-              Have your Claude Pro or Max login ready. Connecting it is the first thing Hermes asks
-              for.
-            </div>
-          </div>
-        </section>
-        <p className="text-center text-[13px] text-ink-muted md:hidden">
-          You can close this tab, we email you when it is ready.
-        </p>
+            {building && <WhileYouWait elapsed={elapsed} ready={ready} />}
+          </section>
+        )}
+        {building && !ready && (
+          <p className="text-center text-[13px] text-ink-muted">
+            You can close this tab, the build goes on
+            {emails ? " and we email you when it is ready." : ". Come back any time to check."}
+          </p>
+        )}
         <Link href="/boxes" className="text-[13.5px] text-brand-ink underline underline-offset-4">
           Go to your boxes
         </Link>
@@ -255,10 +265,101 @@ export function Provisioning() {
   )
 }
 
+/** Where a box belongs that has no build to show, or null. */
+function betterPage(box: Box) {
+  if (isDeleting(box) || isRestarting(box) || ["stopped", "suspended"].includes(box.state))
+    return "/boxes"
+  if (box.state === "requested" && ["canceled", "unpaid"].includes(box.subscription.status))
+    return `/new?box=${encodeURIComponent(box.id)}`
+  return null
+}
+
+/** The failed build: what went wrong and a fresh start. A box that was in use loses its disk. */
+function BuildAgain({ box }: { box: Box }) {
+  const queryClient = useQueryClient()
+  const [confirm, setConfirm] = useState(false)
+  const wasReady = box.readyAt !== null
+  const retry = useMutation({
+    mutationFn: (confirmName?: string) => client.boxes.retry({ id: box.id, confirmName }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.boxes.key() }),
+  })
+  return (
+    <Notice tone="danger" role="alert" className="w-full">
+      <p>{box.error ?? "Something went wrong while building your box."}</p>
+      <div className="mt-3 flex flex-wrap gap-2.5">
+        <ShimmerButton
+          loading={retry.isPending}
+          onClick={() => (wasReady ? setConfirm(true) : retry.mutate(undefined))}
+        >
+          Build it again
+        </ShimmerButton>
+        <ShimmerButton tone="ghost" asChild>
+          <a href={SUPPORT_URL}>Contact support</a>
+        </ShimmerButton>
+      </div>
+      {retry.error && !confirm && <p className="mt-2 text-danger">{errorMessage(retry.error)}</p>}
+      <ConfirmDialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title={`Build ${box.name} again?`}
+        description="We build a new server. The disk of the old one is lost: agents, accounts and files on this box cannot be recovered. Write to support first if you need something from it."
+        typed={{ expected: box.name, label: "Type the box name to confirm" }}
+        confirmLabel="Build it again"
+        onConfirm={(typed) => retry.mutateAsync(typed)}
+      />
+    </Notice>
+  )
+}
+
+function WhileYouWait({ elapsed, ready }: { elapsed: number; ready: boolean }) {
+  const slow = !ready && elapsed > SLOW_AFTER
+  const percent = ready ? 100 : Math.min(95, Math.round((elapsed / FULL_BAR) * 100))
+  return (
+    <div className="flex flex-col gap-3.5">
+      <div className="rounded-2xl border border-hairline bg-surface-raised p-[18px]">
+        <p className="text-ink-faint text-xs uppercase tracking-[.08em]">Elapsed</p>
+        <p className="mt-1 font-[680] text-[44px] tabular-nums leading-tight tracking-[-0.04em]">
+          {clock(elapsed)}
+        </p>
+        <p className="mb-3 text-[13px] text-ink-muted">
+          {slow ? (
+            <>
+              Taking longer than usual. We keep going, or{" "}
+              <a href={SUPPORT_URL} className="text-brand-ink underline underline-offset-4">
+                contact support
+              </a>
+              .
+            </>
+          ) : (
+            `Usually ${BUILD_TIME}`
+          )}
+        </p>
+        <div
+          role="progressbar"
+          aria-label="Build progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          className="h-1.5 overflow-hidden rounded-full bg-hairline"
+        >
+          <i
+            className="block h-full rounded-full bg-[linear-gradient(90deg,var(--brand),#c4c3ff)] shadow-[0_0_16px_var(--brand-glow)] transition-[width] duration-700"
+            style={{ width: `${percent}%` }}
+          />
+        </div>
+      </div>
+      <div className="rounded-2xl border border-hairline-strong border-dashed p-4 text-[13px] text-ink-muted leading-[1.55]">
+        <b className="mb-1 block font-semibold text-ink">While you wait</b>
+        Have your Claude Pro or Max login ready. Connecting it is the first thing Hermes asks for.
+      </div>
+    </div>
+  )
+}
+
 function Shell({ crumb, children }: { crumb: string; children: ReactNode }) {
   return (
     <div className="relative min-h-dvh overflow-x-clip">
-      <FlowBar crumb={crumb} note="You can close this tab, we email you when it is ready" />
+      <FlowBar crumb={crumb} step={3} />
       {children}
     </div>
   )

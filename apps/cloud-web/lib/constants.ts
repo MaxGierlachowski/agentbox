@@ -8,5 +8,10 @@ export const BOX_DOMAIN = process.env.NEXT_PUBLIC_BOX_DOMAIN ?? "box.agentbox.mx
 export const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? "support@mxgi.io"
 export const SUPPORT_URL = `mailto:${SUPPORT_EMAIL}`
 
-/** "Docs" in the panel header: the public landing page. */
-export const DOCS_URL = "https://agentbox.mxgi.io"
+export const WEBSITE_URL = "https://agentbox.mxgi.io"
+
+/** The legal pages live below this address, for example `<LEGAL_URL>/terms`. Unset: no links. */
+export const LEGAL_URL = process.env.NEXT_PUBLIC_LEGAL_URL?.replace(/\/$/, "")
+
+/** How long a build takes, for every place that promises it. */
+export const BUILD_TIME = "8 to 10 minutes"

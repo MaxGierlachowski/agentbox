@@ -1,11 +1,12 @@
 import { Check } from "lucide-react"
 import Link from "next/link"
 import { ContinueWithAccount } from "@/components/continue-with-account"
+import { SignupTerms } from "@/components/legal"
 
 const BENEFITS = [
   "One account for the panel and your boxes",
   "Sign in with a passkey, add two-factor whenever you like",
-  "Your box comes pre claimed in your name, no setup code to copy",
+  "Your box is linked to your account, no setup code to copy",
 ]
 
 export function SignupForm() {
@@ -30,9 +31,7 @@ export function SignupForm() {
         ))}
       </ul>
       <ContinueWithAccount mode="signUp" label="Create account" />
-      <p className="text-[12.5px] text-ink-faint leading-normal">
-        By continuing you agree to the Terms and the Acceptable use policy.
-      </p>
+      <SignupTerms />
       <p className="text-[13.5px] text-ink-muted">
         Already have an account?{" "}
         <Link href="/login" className="text-brand-ink underline underline-offset-4">

@@ -59,10 +59,11 @@ export interface PlanInput {
 
 /** The build stopped: the box is failed until the user retries. */
 export const FAILED_MESSAGES = {
-  create: "We could not create your server. Press Retry, or contact support if it keeps failing.",
-  vanished: "The server of this box disappeared. Press Retry to build it again.",
-  provisionTimeout: "Creating the server took too long. Press Retry to try again.",
-  setupTimeout: "The box did not finish setting up in time. Press Retry to build it again.",
+  create:
+    "We could not create your server. Build it again, or contact support if it keeps failing.",
+  vanished: "The server of this box disappeared. Build it again.",
+  provisionTimeout: "Creating the server took too long. Build it again.",
+  setupTimeout: "The box did not finish setting up in time. Build it again.",
 } as const
 
 /** Something is slow or failing, but the box keeps its state and we keep trying. */

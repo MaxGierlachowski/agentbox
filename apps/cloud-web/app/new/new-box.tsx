@@ -1,22 +1,25 @@
 "use client"
 
 import { useMutation, useQuery } from "@tanstack/react-query"
-import type { BoxSize, Location } from "@workspace/cloud-contract"
+import type { Billing, Box, BoxSize, Location } from "@workspace/cloud-contract"
 import { BeamCard } from "@workspace/ui/composites/stage/beam-card"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
 import { cn } from "@workspace/ui/lib/utils"
 import { CreditCard, Sparkles } from "lucide-react"
+import { useRouter } from "next/navigation"
 import { useQueryState } from "nuqs"
 import { useEffect, useRef, useState } from "react"
 import { Field, Notice } from "@/components/field"
-import { PageLoading } from "@/components/loading"
+import { PageError, PageLoading } from "@/components/loading"
+import { isPaid } from "@/lib/boxes"
 import { BOX_DOMAIN } from "@/lib/constants"
-import { errorMessage } from "@/lib/errors"
-import { eur, shortDate, trialDates } from "@/lib/format"
+import { errorMessage, isUnauthorized } from "@/lib/errors"
+import { eur, nextMonth, shortDate, trialDates } from "@/lib/format"
 import { client, orpc } from "@/lib/orpc"
 import { BOX_SLUG, LOCATIONS, SIZES } from "@/lib/plans"
 import { useMe } from "@/lib/session"
+import { useConfig } from "@/lib/use-config"
 
 const LOCATION_NOTES: Record<Location, string> = {
   fsn1: "Saxony, central Europe",
@@ -37,13 +40,31 @@ function useDebounced<T>(value: T, ms = 300) {
 const FORM_ID = "new-box"
 
 export function NewBox() {
+  const router = useRouter()
   const me = useMe()
   const [boxId, setBoxId] = useQueryState("box")
   const saved = useQuery({
     ...orpc.boxes.get.queryOptions({ input: { id: boxId ?? "" } }),
     enabled: Boolean(boxId),
   })
-  if (me.isPending || (boxId && saved.isPending) || !me.data)
+  // Paid or built already (Back from Stripe, an old link): there is nothing left to configure.
+  const done = saved.data && (saved.data.state !== "requested" || isPaid(saved.data.subscription))
+  useEffect(() => {
+    if (done) router.replace("/boxes")
+  }, [done, router])
+
+  const failed = [me, saved].find((q) => q.isError && !isUnauthorized(q.error))
+  if (failed)
+    return (
+      <div className="lg:col-start-1">
+        <PageError
+          message={errorMessage(failed.error)}
+          onRetry={() => failed.refetch()}
+          boxesLink={failed === saved}
+        />
+      </div>
+    )
+  if (done || me.isPending || (boxId && saved.isPending) || !me.data)
     return (
       <div className="lg:col-start-1">
         <PageLoading label="Loading your box" />
@@ -54,7 +75,7 @@ export function NewBox() {
       // Remount with the saved box once it is loaded, so its values become the initial state.
       key={saved.data?.id ?? "new"}
       initial={saved.data ?? null}
-      billingConfigured={me.data.billing.configured}
+      billing={me.data.billing}
       onSaved={(id) => setBoxId(id)}
     />
   )
@@ -62,13 +83,14 @@ export function NewBox() {
 
 function Configure({
   initial,
-  billingConfigured,
+  billing,
   onSaved,
 }: {
-  initial: { id: string; name: string; location: Location; size: BoxSize } | null
-  billingConfigured: boolean
+  initial: Box | null
+  billing: Billing
   onSaved: (id: string) => void
 }) {
+  const { configured: billingConfigured, trialAvailable: trial } = billing
   const [name, setName] = useState(initial?.name ?? "")
   const [location, setLocation] = useState<Location>(initial?.location ?? "fsn1")
   const [size, setSize] = useState<BoxSize>(initial?.size ?? "standard")
@@ -94,9 +116,10 @@ function Configure({
   const available = ownName || (check.data?.available ?? false)
   const checking = valid && !ownName && (debounced !== slug || check.isFetching)
 
-  const nameError =
-    !touched || !slug
-      ? null
+  const nameError = !touched
+    ? null
+    : !slug
+      ? "Enter a name for your box."
       : !valid
         ? "Use 3 to 32 characters: a to z, 0 to 9 and dashes, not at the start or end."
         : !checking && !available && check.data
@@ -106,6 +129,7 @@ function Configure({
             : null
 
   const save = async () => {
+    if (initial && ownName && location === initial.location && size === initial.size) return initial
     const box = await client.boxes.create({ name: slug, location, size })
     onSaved(box.id)
     return box
@@ -122,18 +146,18 @@ function Configure({
   const busy = checkout.isPending || saveOnly.isPending || checkout.isSuccess
   const ready = valid && available && !checking
   const error = checkout.error ?? saveOnly.error
-  const dates = trialDates()
+  const price = eur(SIZES[size].priceEur)
   const city = LOCATIONS[location].city
+
+  function validate() {
+    setTouched(true)
+    if (!ready) document.querySelector<HTMLInputElement>('input[name="box-name"]')?.focus()
+    return ready
+  }
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    setTouched(true)
-    if (!ready) {
-      document.querySelector<HTMLInputElement>('input[name="box-name"]')?.focus()
-      return
-    }
-    if (!billingConfigured) return
-    checkout.mutate()
+    if (validate() && billingConfigured) checkout.mutate()
   }
 
   return (
@@ -144,11 +168,11 @@ function Configure({
         noValidate
         onSubmit={submit}
         aria-labelledby="new-box-title"
-        className="flex flex-col gap-[30px] lg:col-start-1"
+        className="flex min-w-0 flex-col gap-[30px] lg:col-start-1"
       >
         {initial && !checkout.isPending && (
           <Notice role="status" tabIndex={-1} ref={savedNotice} className="outline-none">
-            Your box is saved. Start the trial when you are ready, nothing was charged.
+            Your box is saved. Nothing was charged, continue to checkout when you are ready.
           </Notice>
         )}
 
@@ -279,33 +303,36 @@ function Configure({
         </fieldset>
       </form>
 
-      <aside className="mt-2.5 flex flex-col gap-3.5 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0">
+      <aside className="mt-2.5 flex min-w-0 flex-col gap-3.5 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0">
         <BeamCard beam>
           <div className="flex flex-col gap-5">
             <div className="flex items-baseline justify-between gap-3">
-              <h2 className="font-semibold text-[15px]">Your trial</h2>
-              <p className="truncate text-[13px] text-ink-faint">
+              <h2 className="shrink-0 font-semibold text-[15px]">
+                {trial ? "Your trial" : "Your subscription"}
+              </h2>
+              <p className="min-w-0 truncate text-[13px] text-ink-faint">
                 {slug || "your box"} · {city}
               </p>
             </div>
             <p className="mt-1 flex items-baseline gap-2">
-              <span className="font-[680] text-[52px] leading-none tracking-[-0.04em]">€0</span>
-              <span className="text-ink-muted text-sm">today</span>
+              <span className="font-[680] text-[52px] leading-none tracking-[-0.04em]">
+                {trial ? "€0" : price}
+              </span>
+              <span className="text-ink-muted text-sm">
+                {trial ? "today" : "today, then monthly"}
+              </span>
             </p>
-            <ol className="mt-2 flex flex-col">
-              <TimelineItem active title="Today" note="Box starts, full access" amount="€0" />
-              <TimelineItem title={shortDate(dates.reminder)} note="We email you a reminder" />
-              <TimelineItem
-                last
-                title={shortDate(dates.trialEnd)}
-                note="Trial ends, monthly billing starts"
-                amount={eur(SIZES[size].priceEur)}
-              />
-            </ol>
+            {billing.trialRefused && (
+              <Notice tone="caution" role="status">
+                Your card already had a free trial, so this one did not start and nothing was
+                charged. You can still subscribe for {price} per month.
+              </Notice>
+            )}
+            <PriceTimeline trial={trial} price={price} />
             {!billingConfigured && (
               <Notice tone="caution" role="status">
-                Billing is not set up on this server yet, so trials cannot start. Save your box now
-                and continue when checkout is available.
+                Billing is not set up on this server yet, so checkout is not possible. Save your box
+                now and continue later.
               </Notice>
             )}
             {error && (
@@ -320,7 +347,7 @@ function Configure({
               arrow
               className="w-full"
               loading={checkout.isPending || checkout.isSuccess}
-              disabled={!billingConfigured || (touched && !ready) || busy}
+              disabled={!billingConfigured || busy}
             >
               Continue to secure checkout
             </ShimmerButton>
@@ -330,10 +357,9 @@ function Configure({
                 tone="ghost"
                 className="w-full"
                 loading={saveOnly.isPending}
-                disabled={!ready || busy}
+                disabled={busy}
                 onClick={() => {
-                  setTouched(true)
-                  saveOnly.mutate()
+                  if (validate()) saveOnly.mutate()
                 }}
               >
                 {saveOnly.isSuccess ? "Saved" : "Save box for later"}
@@ -387,6 +413,30 @@ function Option({
       />
       {children}
     </label>
+  )
+}
+
+function PriceTimeline({ trial, price }: { trial: boolean; price: string }) {
+  const emails = useConfig()?.emailConfigured
+  const dates = trialDates()
+  return (
+    <ol className="mt-2 flex flex-col">
+      <TimelineItem
+        active
+        title="Today"
+        note="We build your box, full access"
+        amount={trial ? "€0" : price}
+      />
+      {trial && emails && (
+        <TimelineItem title={shortDate(dates.reminder)} note="We email you a reminder" />
+      )}
+      <TimelineItem
+        last
+        title={shortDate(trial ? dates.trialEnd : nextMonth())}
+        note={trial ? "Trial ends, monthly billing starts" : "Next monthly charge"}
+        amount={price}
+      />
+    </ol>
   )
 }
 

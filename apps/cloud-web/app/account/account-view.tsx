@@ -8,11 +8,10 @@ import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
 import { ExternalLink, Monitor, ShieldCheck } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { type FormEvent, type ReactNode, useState } from "react"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Field, Notice } from "@/components/field"
 import { PanelShell } from "@/components/panel-shell"
 import { Section } from "@/components/section"
-import { TypedConfirm } from "@/components/typed-confirm"
-import { api } from "@/lib/api"
 import { forgetBanner } from "@/lib/banner"
 import { errorMessage } from "@/lib/errors"
 import { dateTime, deviceName, longDate } from "@/lib/format"
@@ -62,7 +61,7 @@ function Profile({ me }: { me: Me }) {
   return (
     <Section
       title="Profile"
-      description={`Signed in as ${me.user.email}. Your name appears in the panel and in our emails.`}
+      description={`Signed in as ${me.user.email}. Your name appears in the panel.`}
     >
       <form noValidate onSubmit={submit} className="flex flex-col gap-4 sm:flex-row sm:items-end">
         <Field
@@ -128,7 +127,6 @@ function Security() {
 
 function Sessions() {
   const queryClient = useQueryClient()
-  const router = useRouter()
   const sessions = useQuery(orpc.account.sessions.queryOptions())
   const refresh = () => queryClient.invalidateQueries({ queryKey: orpc.account.sessions.key() })
   const revoke = useMutation({
@@ -144,33 +142,17 @@ function Sessions() {
     },
     onError: (err) => toast.error(errorMessage(err)),
   })
-  const logout = useMutation({
-    mutationFn: api.logout,
-    onSuccess: ({ endSessionUrl }) => {
-      forgetBanner()
-      queryClient.clear()
-      // End the Logto session too; it sends the browser back to /login.
-      if (endSessionUrl) window.location.assign(endSessionUrl)
-      else router.replace("/login")
-    },
-    onError: (err) => toast.error(errorMessage(err)),
-  })
   const hasOthers = (sessions.data?.length ?? 0) > 1
   return (
     <Section
       title="Sessions"
       description="Browsers that are signed in to your account."
       action={
-        <div className="flex flex-wrap gap-2.5">
-          {hasOthers && (
-            <ShimmerButton tone="ghost" loading={others.isPending} onClick={() => others.mutate()}>
-              Sign out everywhere else
-            </ShimmerButton>
-          )}
-          <ShimmerButton tone="ghost" loading={logout.isPending} onClick={() => logout.mutate()}>
-            Sign out
+        hasOthers && (
+          <ShimmerButton tone="ghost" loading={others.isPending} onClick={() => others.mutate()}>
+            Sign out everywhere else
           </ShimmerButton>
-        </div>
+        )
       }
     >
       <List loading={sessions.isPending} error={sessions.error}>
@@ -212,7 +194,7 @@ function DangerZone({ me }: { me: Me }) {
   return (
     <Section
       title="Delete account"
-      description="Cancels your subscription, deletes your boxes with everything on them and removes your personal data. This cannot be undone."
+      description="Ends your subscriptions right away without a refund, deletes your boxes with everything on them and removes your personal data. This cannot be undone."
       action={
         <ShimmerButton
           tone="ghost"
@@ -223,13 +205,12 @@ function DangerZone({ me }: { me: Me }) {
         </ShimmerButton>
       }
     >
-      <TypedConfirm
+      <ConfirmDialog
         open={open}
         onOpenChange={setOpen}
         title="Delete your account?"
-        description="Your subscription is canceled right away, your boxes are destroyed and your personal data is deleted."
-        expected={me.user.email}
-        fieldLabel="Type your email address to confirm"
+        description="Your subscriptions end now, the rest of the month is not refunded. Your boxes and everything on them are destroyed and your personal data is deleted. This cannot be undone."
+        typed={{ expected: me.user.email, label: "Type your email address to confirm" }}
         confirmLabel="Delete account"
         onConfirm={async (typed) => {
           await client.account.delete({ confirmEmail: typed })

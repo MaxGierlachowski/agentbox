@@ -21,6 +21,14 @@ export const dateTime = (d: Date | string) =>
 
 export const addDays = (d: Date, days: number) => new Date(d.getTime() + days * DAY_MS)
 
+/** The same day next month, like Stripe: Jan 31 is followed by Feb 28. */
+export function nextMonth(today = new Date()) {
+  const next = new Date(today)
+  next.setMonth(next.getMonth() + 1)
+  if (next.getDate() !== today.getDate()) next.setDate(0)
+  return next
+}
+
 /** Trial timeline from today: reminder on day 5, first charge on day 7 (cloud-saas.md §5.4). */
 export function trialDates(today = new Date()) {
   return {

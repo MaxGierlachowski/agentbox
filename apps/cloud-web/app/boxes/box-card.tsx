@@ -1,82 +1,61 @@
 "use client"
 
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import type { Billing, Box } from "@workspace/cloud-contract"
+import type { Box } from "@workspace/cloud-contract"
 import { toast } from "@workspace/ui/components/sonner"
 import { BeamCard } from "@workspace/ui/composites/stage/beam-card"
 import { HermesOrb } from "@workspace/ui/composites/stage/hermes-orb"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
-import { SignalPill, type SignalTone } from "@workspace/ui/composites/stage/signal-pill"
+import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
 import { AgentboxMark } from "@workspace/ui/composites/stage/stage-top-bar"
 import { cn } from "@workspace/ui/lib/utils"
 import { Check } from "lucide-react"
 import Link from "next/link"
 import { useState } from "react"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Notice } from "@/components/field"
-import { TypedConfirm } from "@/components/typed-confirm"
+import {
+  boxStatus,
+  isBuilding,
+  isDeleting,
+  isPaid,
+  needsCard,
+  subscriptionInfo,
+  useCheckout,
+  usePortal,
+} from "@/lib/boxes"
 import { errorMessage } from "@/lib/errors"
-import { locationLabel, since, sizeLabel } from "@/lib/format"
+import { eur, locationLabel, since, sizeLabel } from "@/lib/format"
 import { client, orpc } from "@/lib/orpc"
-
-const BUILDING = ["provisioning", "booting", "converging"]
-
-function status(box: Box, billing: Billing): { label: string; tone: SignalTone } {
-  if (box.desiredState === "deleted" || box.state === "destroying")
-    return { label: "Deleting", tone: "muted" }
-  if (box.state === "ready" && box.desiredState === "stopped")
-    return { label: "Stopping", tone: "muted" }
-  if (box.state === "stopped" && box.desiredState === "running")
-    return { label: "Starting", tone: "brand" }
-  switch (box.state) {
-    case "ready":
-      return { label: "Running", tone: "live" }
-    case "requested":
-      return ["trialing", "active"].includes(billing.status)
-        ? { label: "Queued", tone: "brand" }
-        : { label: "Trial not started", tone: "muted" }
-    case "stopped":
-      return { label: "Stopped", tone: "muted" }
-    case "suspended":
-      return { label: "Suspended", tone: "caution" }
-    case "failed":
-      return { label: "Failed", tone: "danger" }
-    default:
-      return { label: "Building", tone: "brand" }
-  }
-}
+import { SIZES } from "@/lib/plans"
 
 const CHECKS = [
-  { key: "claimed", label: "Box claimed in your name" },
+  { key: "claimed", label: "Box linked to your account" },
   { key: "aiConnected", label: "Connect your AI" },
   { key: "onboardingComplete", label: "Tell Hermes what you work on" },
 ] as const
 
-export function BoxCard({ box, billing }: { box: Box; billing: Billing }) {
+export function BoxCard({ box, trialAvailable }: { box: Box; trialAvailable: boolean }) {
   const queryClient = useQueryClient()
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [openNote, setOpenNote] = useState<string | null>(null)
+  const [confirmStop, setConfirmStop] = useState(false)
   const refresh = () => queryClient.invalidateQueries({ queryKey: orpc.boxes.key() })
 
   const open = useMutation({
     mutationFn: () => client.boxes.openUrl({ id: box.id }),
     onSuccess: ({ url }) => window.location.assign(url),
-    onError: (err) => {
-      const msg = errorMessage(err)
-      setOpenNote(msg)
-      toast(msg)
-    },
+    onError: (err) => toast.error(errorMessage(err)),
   })
-  const power = useMutation({
-    mutationFn: (to: "start" | "stop") =>
-      to === "start" ? client.boxes.start({ id: box.id }) : client.boxes.stop({ id: box.id }),
+  const start = useMutation({
+    mutationFn: () => client.boxes.start({ id: box.id }),
     onSuccess: refresh,
     onError: (err) => toast.error(errorMessage(err)),
   })
 
-  const pill = status(box, billing)
+  const pill = boxStatus(box)
   const ready = box.state === "ready" && box.desiredState === "running"
   const setupDone = box.setup.onboardingComplete
-  const deleting = box.desiredState === "deleted" || box.state === "destroying"
+  const deleting = isDeleting(box)
 
   return (
     <BeamCard beam={ready && !setupDone} className="p-6 sm:p-7">
@@ -103,6 +82,8 @@ export function BoxCard({ box, billing }: { box: Box; billing: Billing }) {
           <Kv label="Version" value={box.version ? `agentbox ${box.version}` : "–"} />
           <Kv label="Up since" value={box.readyAt && ready ? since(box.readyAt) : "–"} />
         </dl>
+
+        {!deleting && <Notes box={box} />}
 
         <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
           <div className="flex flex-1 flex-col gap-[9px]">
@@ -142,10 +123,10 @@ export function BoxCard({ box, billing }: { box: Box; billing: Billing }) {
               })}
             </ul>
           </div>
-          <div className="flex flex-col items-stretch gap-2.5 sm:items-end">
+          <div className="flex flex-col items-stretch gap-2.5 empty:hidden sm:items-end">
             <PrimaryAction
               box={box}
-              billing={billing}
+              trialAvailable={trialAvailable}
               ready={ready}
               setupDone={setupDone}
               open={() => open.mutate()}
@@ -154,58 +135,112 @@ export function BoxCard({ box, billing }: { box: Box; billing: Billing }) {
           </div>
         </div>
 
-        {openNote && (
-          <Notice role="status" tone="caution">
-            {openNote}
-          </Notice>
-        )}
-
         {!deleting && (
-          <footer className="flex flex-wrap gap-x-5 gap-y-2 border-hairline border-t pt-4 text-[13px]">
-            {box.state === "ready" && box.desiredState === "running" && (
-              <TextButton onClick={() => power.mutate("stop")} disabled={power.isPending}>
-                Stop box
-              </TextButton>
-            )}
-            {box.state === "stopped" && box.desiredState === "stopped" && (
-              <TextButton onClick={() => power.mutate("start")} disabled={power.isPending}>
-                Start box
-              </TextButton>
-            )}
+          <footer className="flex flex-wrap gap-x-6 border-hairline border-t pt-2 text-[13px] sm:pt-4">
+            {ready && <TextButton onClick={() => setConfirmStop(true)}>Stop box</TextButton>}
+            {box.state === "stopped" &&
+              box.desiredState === "stopped" &&
+              isPaid(box.subscription) && (
+                <TextButton onClick={() => start.mutate()} disabled={start.isPending}>
+                  Start box
+                </TextButton>
+              )}
             <TextButton danger onClick={() => setConfirmDelete(true)}>
               Delete box
             </TextButton>
           </footer>
         )}
       </article>
-      <TypedConfirm
+      <ConfirmDialog
+        open={confirmStop}
+        onOpenChange={setConfirmStop}
+        title={`Stop ${box.name}?`}
+        description="Running agents and scheduled jobs stop and the box cannot be opened. Your files stay, and so does the subscription. You can start it again any time."
+        confirmLabel="Stop box"
+        onConfirm={async () => {
+          await client.boxes.stop({ id: box.id })
+          await refresh()
+        }}
+      />
+      <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
         title={`Delete ${box.name}?`}
-        description="The server and its disk are destroyed. Agents, accounts and files on this box cannot be recovered."
-        expected={box.name}
-        fieldLabel="Type the box name to confirm"
+        description={deleteText(box)}
+        typed={{ expected: box.name, label: "Type the box name to confirm" }}
         confirmLabel="Delete box"
         onConfirm={async (typed) => {
           await client.boxes.delete({ id: box.id, confirmName: typed })
           toast.success(`${box.name} is being deleted.`)
-          await refresh()
+          await queryClient.invalidateQueries()
         }}
       />
     </BeamCard>
   )
 }
 
+const deleteText = ({ subscription: sub }: Box) =>
+  [
+    "The server and its disk are destroyed. Agents, accounts and files on this box cannot be recovered.",
+    sub.status === "trialing" && "Your trial ends now and you are not charged.",
+    ["active", "past_due", "unpaid"].includes(sub.status) &&
+      "The subscription of this box ends now. The rest of the month is not refunded.",
+  ]
+    .filter(Boolean)
+    .join(" ")
+
+/** What the owner should know or do about this box: its payment, and what we are still fixing. */
+function Notes({ box }: { box: Box }) {
+  const portal = usePortal()
+  const checkout = useCheckout(box.id)
+  const sub = box.subscription
+  const ended = sub.status === "canceled" && box.state !== "requested"
+  return (
+    <>
+      {box.error && box.state !== "failed" && (
+        <Notice role="status" tone="caution">
+          {box.error} We keep trying, you do not need to do anything.
+        </Notice>
+      )}
+      {(needsCard(sub) || ended || (isPaid(sub) && sub.cancelAtPeriodEnd)) && (
+        <Notice
+          role="status"
+          tone="caution"
+          className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between"
+        >
+          {subscriptionInfo(box).text}
+          {ended ? (
+            <ShimmerButton
+              loading={checkout.isPending || checkout.isSuccess}
+              onClick={() => checkout.mutate()}
+            >
+              Reactivate for {eur(SIZES[box.size].priceEur)}/month
+            </ShimmerButton>
+          ) : (
+            <ShimmerButton
+              tone={needsCard(sub) ? "brand" : "ghost"}
+              loading={portal.isPending || portal.isSuccess}
+              onClick={() => portal.mutate()}
+            >
+              {needsCard(sub) ? "Update card" : "Manage billing"}
+            </ShimmerButton>
+          )}
+        </Notice>
+      )}
+    </>
+  )
+}
+
 function PrimaryAction({
   box,
-  billing,
+  trialAvailable,
   ready,
   setupDone,
   open,
   opening,
 }: {
   box: Box
-  billing: Billing
+  trialAvailable: boolean
   ready: boolean
   setupDone: boolean
   open: () => void
@@ -219,8 +254,9 @@ function PrimaryAction({
           arrow
           tone={setupDone ? "light" : "brand"}
           loading={opening}
+          disabled={!box.openable}
           onClick={open}
-          aria-describedby={!box.openable ? `open-hint-${box.id}` : undefined}
+          aria-describedby={`open-hint-${box.id}`}
         >
           {setupDone ? "Open" : "Finish setup"}
         </ShimmerButton>
@@ -229,11 +265,11 @@ function PrimaryAction({
             ? setupDone
               ? box.host
               : "about 6 minutes"
-            : "Opening from the panel comes soon"}
+            : "Getting the connection ready"}
         </span>
       </>
     )
-  if (BUILDING.includes(box.state) || box.state === "failed")
+  if (isBuilding(box) || box.state === "failed")
     return (
       <ShimmerButton asChild tone={box.state === "failed" ? "brand" : "ghost"} arrow>
         <Link href={`/boxes/provisioning?id=${encodeURIComponent(box.id)}`}>
@@ -241,16 +277,12 @@ function PrimaryAction({
         </Link>
       </ShimmerButton>
     )
-  if (box.state === "requested" && !["trialing", "active"].includes(billing.status))
+  if (box.state === "requested" && !isPaid(box.subscription))
     return (
       <ShimmerButton asChild arrow size="lg">
-        <Link href={`/new?box=${encodeURIComponent(box.id)}`}>Start trial</Link>
-      </ShimmerButton>
-    )
-  if (box.state === "suspended")
-    return (
-      <ShimmerButton asChild tone="ghost">
-        <Link href="/billing">Manage billing</Link>
+        <Link href={`/new?box=${encodeURIComponent(box.id)}`}>
+          {trialAvailable ? "Start trial" : "Go to checkout"}
+        </Link>
       </ShimmerButton>
     )
   return null
@@ -274,7 +306,7 @@ function TextButton({
     <button
       type="button"
       className={cn(
-        "cursor-pointer rounded text-ink-muted underline-offset-4 hover:text-ink hover:underline disabled:opacity-50",
+        "min-h-11 cursor-pointer rounded text-ink-muted underline-offset-4 hover:text-ink hover:underline disabled:opacity-50 sm:min-h-6",
         danger && "text-danger hover:text-danger",
         className,
       )}

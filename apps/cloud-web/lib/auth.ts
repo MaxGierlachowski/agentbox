@@ -7,7 +7,14 @@ export function signInHref(mode: SignInMode, next?: string | null) {
   return `/api/auth/sign-in?${query}`
 }
 
-/** Text for `/login?error=` after a failed sign in (`AuthErrorCode`). */
+/** The sign in page for someone who is signed out here, back to this page afterwards. */
+export function loginHere() {
+  const { pathname, search } = window.location
+  if (pathname === "/") return "/login"
+  return `/login?${new URLSearchParams({ expired: "1", next: `${pathname}${search}` })}`
+}
+
+/** Text for `/login?error= after a failed sign in (`AuthErrorCode`). */
 export const AUTH_ERRORS: Record<AuthErrorCode, string> = {
   unavailable: "Sign in is being set up. Check back soon.",
   expired:
