@@ -1,5 +1,5 @@
 import { RPCHandler } from "@orpc/server/fetch"
-import { BoxCallback, DevStartTrialRequest, type PublicConfig } from "@workspace/cloud-contract"
+import { BoxReport, DevStartTrialRequest, type PublicConfig } from "@workspace/cloud-contract"
 import { boxes } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
 import { type Context, Hono } from "hono"
@@ -9,7 +9,7 @@ import { authRoutes } from "./auth/routes"
 import { readSession, sessionToken, setSessionCookie } from "./auth/session"
 import { handleStripeEvent, type StripeEvent, startDevTrial } from "./billing/service"
 import { verifyStripeSignature } from "./billing/stripe"
-import { applyCallback, readSystem, reconcileNow } from "./boxes/reconcile"
+import { applyCallback, applyInstallStep, readSystem, reconcileNow } from "./boxes/reconcile"
 import { isBoxHost, UserError } from "./boxes/service"
 import { type AppOptions, createCtx } from "./ctx"
 import { hmacSha256Hex, sha256Hex, timingSafeEqual } from "./lib/crypto"
@@ -129,7 +129,7 @@ export function createApp(opts: AppOptions = {}) {
     const ctx = c.get("ctx")
     const auth = c.req.header("authorization") ?? ""
     const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : ""
-    const parsed = BoxCallback.safeParse(await c.req.json().catch(() => null))
+    const parsed = BoxReport.safeParse(await c.req.json().catch(() => null))
     if (!token || !parsed.success) return c.json({ error: "Invalid request." }, 400)
     const box = await ctx.db.query.boxes.findFirst({ where: eq(boxes.id, parsed.data.box_id) })
     const ok =
@@ -137,6 +137,10 @@ export function createApp(opts: AppOptions = {}) {
       !["destroying", "deleted"].includes(box.state) &&
       timingSafeEqual(await sha256Hex(token), box.callbackTokenHash)
     if (!box || !ok) return c.json({ error: "Unauthorized." }, 401)
+    if ("step" in parsed.data) {
+      await applyInstallStep(ctx, box, parsed.data.step)
+      return c.json({ ok: true })
+    }
     const { box_id: _, ...callback } = parsed.data
     await applyCallback(ctx, box, callback)
     // The first visit makes the edge get a certificate for this box: do that before the customer does.

@@ -90,7 +90,7 @@ export function Provisioning() {
       </Shell>
     )
 
-  const { steps } = progress.data
+  const { steps, installing } = progress.data
   const failed = box.state === "failed"
   const building = !failed && isPaid(box.subscription)
   const byId = Object.fromEntries(steps.map((s) => [s.id, s])) as Record<Step["id"], Step>
@@ -237,6 +237,9 @@ export function Provisioning() {
                     <StepIcon status={s.status} />
                     <span className={cn(s.status === "pending" && "text-ink-faint")}>
                       {s.label}
+                      {s.id === "install" && s.status === "running" && installing && (
+                        <span className="text-ink-faint">: {installing}</span>
+                      )}
                     </span>
                     {s.at && s.status !== "pending" && (
                       <span className="ml-auto hidden text-ink-faint sm:inline">

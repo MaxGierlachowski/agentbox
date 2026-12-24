@@ -362,7 +362,7 @@ describe("boxes", () => {
 
 describe("box callback", () => {
   test("needs the per-box bearer token and the documented fields", async () => {
-    const { t, box, vars } = await customerWithBox()
+    const { t, b, box, vars } = await customerWithBox()
     await t.webhook(await fixture("customer.subscription.created", { ...vars, event_id: "evt_cb" }))
     const token = "known-callback-token"
     const { sha256Hex } = await import("../src/lib/crypto")
@@ -390,7 +390,16 @@ describe("box callback", () => {
     expect((await send("Bearer wrong", body)).status).toBe(401)
     expect((await send(`Bearer ${token}`, { ...body, box_id: "box_other" })).status).toBe(401)
     expect((await send(`Bearer ${token}`, { ...body, healthy: "yes" })).status).toBe(400)
+    const step = { box_id: box.id, step: "Hermes v0.23.4 (takes a few minutes)" }
+    expect((await send("Bearer wrong", step)).status).toBe(401)
+    expect((await send(`Bearer ${token}`, { ...step, step: "<b>" })).status).toBe(400)
+    expect((await send(`Bearer ${token}`, step)).status).toBe(200)
+    const progress = await b.rpc<BoxProgress>("boxes/progress", { id: box.id })
+    expect(progress.installing).toBe(step.step)
+    expect(progress.steps.find((s) => s.id === "install")?.status).toBe("running")
     expect((await send(`Bearer ${token}`, body)).status).toBe(200)
+    // A late step does not take the box back into the build.
+    expect((await send(`Bearer ${token}`, step)).status).toBe(200)
     const row = await t.db.query.boxes.findFirst({ where: eq(boxes.id, box.id) })
     expect(row).toMatchObject({
       state: "ready",

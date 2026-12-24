@@ -129,6 +129,8 @@ export const BoxProgress = z.object({
       at: z.iso.datetime().nullable(),
     }),
   ),
+  /** What the box installs right now, e.g. "Google Chrome". */
+  installing: z.string().nullable(),
   /** Rough seconds left, null when unknown. */
   etaSeconds: z.number().int().nullable(),
 })
@@ -166,3 +168,12 @@ export const BoxCallback = z.object({
   edge_trusted: z.boolean().optional(),
 })
 export type BoxCallback = z.infer<typeof BoxCallback>
+
+/** The same callback while a new box still installs: the step it is at. */
+export const BoxInstallStep = z.object({
+  box_id: z.string(),
+  step: z.string().regex(/^[A-Za-z0-9 .,()+-]{1,80}$/),
+})
+
+/** What a box may post to `/api/box/callback`. */
+export const BoxReport = z.union([BoxInstallStep, BoxCallback])

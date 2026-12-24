@@ -99,7 +99,7 @@ async function mockApi(page: Page, s: Scenario) {
     me: { user, billing, next: "boxes", boxId: null },
     "boxes/list": boxes,
     "boxes/get": first,
-    "boxes/progress": { box: first, steps: s.steps ?? [], etaSeconds: null },
+    "boxes/progress": { box: first, steps: s.steps ?? [], installing: null, etaSeconds: null },
     "boxes/checkName": { available: true, reason: null, suggestion: null },
     "billing/get": billing,
   }

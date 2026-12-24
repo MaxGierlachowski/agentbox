@@ -181,8 +181,7 @@ export function progressSteps(
     if (pos >= from) return failed ? "failed" : "running"
     return "pending"
   }
-  const claimStatus: Step["status"] =
-    box.setupClaimed || pos >= 4 || pos < 0 ? "done" : status(3, 4)
+  const claimStatus: Step["status"] = box.setupClaimed || pos >= 4 || pos < 0 ? "done" : "pending"
   const steps: Step[] = [
     { id: "server", label: "Creating your server", status: status(0, 2), at: at("provisioning") },
     { id: "boot", label: "Starting the system", status: status(2, 3), at: at("booting") },

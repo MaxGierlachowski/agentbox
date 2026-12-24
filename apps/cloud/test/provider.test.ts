@@ -24,6 +24,7 @@ describe("cloud-init", () => {
     expect(out).toContain(`    content: "${base.claimToken}"`)
     expect(out).toContain("  - [agentbox, up, --claim-token, /run/agentbox/claim.jwt]")
     expect(out).not.toContain("--trusted-device")
+    expect(out).toContain('"step":"%s"')
     expect(out).toContain("rm -f /run/agentbox/claim.jwt")
   })
   test("adds the trusted edge device when known", () => {

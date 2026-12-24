@@ -94,6 +94,13 @@ export async function applyCallback(ctx: Ctx, box: BoxRow, cb: Omit<BoxCallback,
   }
 }
 
+/** A new box tells what it installs, for the progress page. */
+export async function applyInstallStep(ctx: Ctx, box: BoxRow, step: string) {
+  if (!["booting", "converging"].includes(box.state) || box.readyAt) return
+  await setBoxState(ctx, box, "converging")
+  await ctx.boxEvent(box.id, "install", step)
+}
+
 // ---- jobs ----------------------------------------------------------------------------------
 
 async function hasOpenJob(ctx: Ctx, boxId: string) {

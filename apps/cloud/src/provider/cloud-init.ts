@@ -65,6 +65,24 @@ export function buildCloudInit(input: CloudInitInput): string {
     "",
   ].join("\n")
 
+  // Best effort: `agentbox up` prints "  ◦ <step>" when a step starts, the panel shows the latest one.
+  const progress = [
+    "#!/bin/sh",
+    `url="${appUrl}/api/box/callback"`,
+    'last=""',
+    'while [ -e "$0" ]; do',
+    "  step=$(tr '\\r' '\\n' </var/log/cloud-init-output.log |",
+    "    sed -n 's/^  ◦ \\([A-Za-z0-9 .,()+-]*\\).*/\\1/p' | tail -n 1 | cut -c1-80)",
+    '  if [ -n "$step" ] && [ "$step" != "$last" ]; then',
+    `    printf '{"box_id":"${boxId}","step":"%s"}' "$step" |`,
+    '      curl -fsS -m 10 -H @/run/agentbox/progress.header -d @- "$url" && last=$step',
+    "  fi",
+    "  sleep 3",
+    "done",
+    "",
+  ].join("\n")
+  const header = `Authorization: Bearer ${callbackToken}\nContent-Type: application/json\n`
+
   const up = ["agentbox", "up", "--claim-token", "/run/agentbox/claim.jwt"]
   if (edgeId) up.push("--trusted-device", edgeId)
 
@@ -85,10 +103,19 @@ export function buildCloudInit(input: CloudInitInput): string {
     "    owner: root:root",
     '    permissions: "0600"',
     `    content: "${claim}"`,
+    "  - path: /run/agentbox/progress.sh",
+    '    permissions: "0700"',
+    "    content: |",
+    indent(progress, 6),
+    "  - path: /run/agentbox/progress.header",
+    '    permissions: "0600"',
+    "    content: |",
+    indent(header, 6),
     "runcmd:",
+    '  - [sh, -c, "nohup sh /run/agentbox/progress.sh >/dev/null 2>&1 &"]',
     `  - [sh, -c, "curl -fsSL ${installUrl} | sh"]`,
     `  - [${up.join(", ")}]`,
-    '  - [sh, -c, "rm -f /run/agentbox/claim.jwt /var/lib/cloud/instance/user-data.txt*"]',
+    '  - [sh, -c, "rm -f /run/agentbox/claim.jwt /run/agentbox/progress.* /var/lib/cloud/instance/user-data.txt*"]',
     "",
   ].join("\n")
 }

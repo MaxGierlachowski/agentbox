@@ -384,18 +384,28 @@ export async function boxProgress(ctx: Ctx, box: BoxRow): Promise<BoxProgress> {
   const events = await ctx.db
     .select()
     .from(boxEvents)
-    .where(and(eq(boxEvents.boxId, box.id), eq(boxEvents.kind, "state")))
+    .where(and(eq(boxEvents.boxId, box.id), inArray(boxEvents.kind, ["state", "install"])))
     .orderBy(asc(boxEvents.at), asc(boxEvents.id))
   let reached: Partial<Record<BoxState, number>> = {}
   let lastActive: BoxState | null = null
+  let installing: string | null = null
   for (const e of events) {
+    if (e.kind === "install") {
+      installing = e.message
+      continue
+    }
     const s = e.message as BoxState
     if (s === "requested") reached = {} // a retry starts over
     reached[s] = e.at
     if (s !== "failed") lastActive = s
   }
   const { steps, etaSeconds } = progressSteps(box, reached, lastActive, ctx.now())
-  return { box: await toApiBox(ctx, box), steps, etaSeconds }
+  return {
+    box: await toApiBox(ctx, box),
+    steps,
+    installing: box.state === "converging" ? installing : null,
+    etaSeconds,
+  }
 }
 
 export async function openUrl(ctx: Ctx, box: BoxRow, userId: string) {
