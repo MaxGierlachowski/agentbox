@@ -1,4 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types"
+import { normalizeEmail } from "./lib/disposable"
 import { HETZNER_API } from "./provider/hetzner"
 
 /** Worker bindings, vars (wrangler.jsonc) and secrets (`wrangler secret put`). Secrets are optional. */
@@ -40,6 +41,8 @@ export interface Env {
   RESEND_API_KEY?: string
   /** Sender, e.g. `Agentbox <no-reply@example.com>` (its domain verified in Resend). */
   MAIL_FROM?: string
+  /** Comma separated: only these addresses may sign in (staging). Empty: everybody. */
+  ALLOWED_EMAILS?: string
 }
 
 export interface Config {
@@ -59,6 +62,7 @@ export interface Config {
   hcloudToken: string | null
   hcloudApiUrl: string
   mail: { apiKey: string; from: string } | null
+  allowedEmails: string[] | null
 }
 
 export interface LogtoConfig {
@@ -161,5 +165,6 @@ export function loadConfig(env: Env): Config {
     hcloudToken: filled(env.HCLOUD_TOKEN),
     hcloudApiUrl: filled(env.HCLOUD_API_URL) ?? HETZNER_API,
     mail: mailKey && mailFrom ? { apiKey: mailKey, from: mailFrom } : null,
+    allowedEmails: filled(env.ALLOWED_EMAILS)?.split(",").map(normalizeEmail) ?? null,
   }
 }

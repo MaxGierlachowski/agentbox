@@ -292,6 +292,20 @@ describe("Logto sign up and sign in", () => {
     expect(await t.db.select().from(users)).toHaveLength(0)
   })
 
+  test("only invited addresses get in when there is a list", async () => {
+    const t = await setup({ env: { ALLOWED_EMAILS: "Max@example.com, dee@example.com" } })
+    const stranger = await t.signInFlow(t.browser(), "stranger@example.com")
+    expect(stranger.callback?.headers.get("location")).toBe("/login?error=not_invited")
+    t.idp.tamper.claims = { email_verified: false }
+    const unproven = await t.signInFlow(t.browser(), "max@example.com")
+    expect(unproven.callback?.headers.get("location")).toBe("/login?error=not_invited")
+    expect(await t.db.select().from(users)).toHaveLength(0)
+    t.idp.tamper.claims = {}
+    await t.signUp("max@example.com")
+    await t.signUp("dee@example.com")
+    expect(await t.db.select().from(users)).toHaveLength(2)
+  })
+
   test("an account from before Logto is linked by its verified email", async () => {
     const t = await setup()
     await t.db.insert(users).values({

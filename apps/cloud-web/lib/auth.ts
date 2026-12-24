@@ -22,6 +22,8 @@ export const AUTH_ERRORS: Record<AuthErrorCode, string> = {
   denied: "Sign in was canceled. Continue when you are ready.",
   failed: "We could not complete the sign in. Try again in a moment.",
   email: "Your account needs an email address. Sign up with your email and try again.",
+  not_invited:
+    "This is a test version for invited people only. Sign in with an invited email address.",
   disposable: "Use a permanent email address. Throwaway addresses cannot start a trial.",
   conflict:
     "This email address already belongs to another Agentbox account. Sign in with that account or write to support.",

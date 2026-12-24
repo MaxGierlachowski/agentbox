@@ -39,6 +39,7 @@ export const AuthErrorCode = z.enum([
   "failed",
   "email",
   "disposable",
+  "not_invited",
   "conflict",
   "rate",
 ])

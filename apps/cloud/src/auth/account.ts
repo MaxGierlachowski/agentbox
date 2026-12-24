@@ -28,6 +28,9 @@ const emailTaken = async (ctx: Ctx, email: string, exceptUserId: string) => {
  */
 export async function upsertLogtoUser(ctx: Ctx, claims: IdClaims): Promise<UserRow> {
   const email = claims.email ? normalizeEmail(claims.email) : null
+  const allowed = ctx.cfg.allowedEmails
+  if (allowed && !(email && claims.emailVerified && allowed.includes(email)))
+    throw new SignInRefused("not_invited")
   const known = await ctx.db.query.users.findFirst({ where: eq(users.logtoSub, claims.sub) })
   if (known) {
     if (email && email !== known.email && !(await emailTaken(ctx, email, known.id))) {
