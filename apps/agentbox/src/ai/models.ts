@@ -36,6 +36,9 @@ const REQUESTS: Record<ApiKeyProvider, (key: string) => [string, Record<string, 
   ],
 }
 
+/** Lists Claude's models for everyone: a subscription has no key to ask Anthropic with. */
+const PUBLIC_MODELS = "https://openrouter.ai/api/v1/models"
+
 const get = (url: string, headers: Record<string, string>) =>
   fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) })
 
@@ -70,6 +73,13 @@ export function chatModels(provider: ApiKeyProvider, body: unknown): string[] {
     .map((m) => m.id)
 }
 
+/** "anthropic/claude-opus-5.6" in the public list is "claude-opus-5-6" at Anthropic. Newest first. */
+export function claudeModels(body: unknown): string[] {
+  return chatModels("openrouter", body)
+    .map((id) => /^anthropic\/(claude-(?:opus|sonnet|haiku|fable)-[\d.]+)$/.exec(id)?.[1])
+    .flatMap((id) => (id ? [id.replaceAll(".", "-")] : []))
+}
+
 export const defaultModel = (provider: ApiKeyProvider, models: string[]) =>
   models.find((m) => PREFERRED[provider].test(m)) ??
   models[0] ??
@@ -93,7 +103,8 @@ export class ModelCatalog {
     const cached = this.cached(provider)
     const fresh = cached && Date.now() - cached.at < MAX_AGE_MS
     const key = this.keyOf(provider)
-    if (key && !fresh && Date.now() - (this.tried.get(provider) ?? 0) > RETRY_MS) {
+    const askable = key !== null || provider === "anthropic"
+    if (askable && !fresh && Date.now() - (this.tried.get(provider) ?? 0) > RETRY_MS) {
       const refresh = this.refresh(provider, key)
       if (!cached) await refresh
     }
@@ -101,7 +112,7 @@ export class ModelCatalog {
   }
 
   /** Loads the list now; a failure keeps what is there. */
-  refresh(provider: ApiKeyProvider, key: string): Promise<void> {
+  refresh(provider: ApiKeyProvider, key: string | null): Promise<void> {
     const running = this.loading.get(provider)
     if (running) return running
     const work = this.load(provider, key)
@@ -112,13 +123,18 @@ export class ModelCatalog {
     return work
   }
 
-  private async load(provider: ApiKeyProvider, key: string) {
-    const res = await fetchModels(provider, key)
-    if (res.ok) this.store(provider, await res.json())
+  private async load(provider: ApiKeyProvider, key: string | null) {
+    const res = await (key ? fetchModels(provider, key) : get(PUBLIC_MODELS, {}))
+    if (!res.ok) return
+    const body = await res.json()
+    this.save(provider, key ? chatModels(provider, body) : claudeModels(body))
   }
 
   store(provider: ApiKeyProvider, body: unknown) {
-    const models = chatModels(provider, body)
+    this.save(provider, chatModels(provider, body))
+  }
+
+  private save(provider: ApiKeyProvider, models: string[]) {
     if (models.length) this.kv.set(`ai.models.${provider}`, { at: Date.now(), models })
   }
 }

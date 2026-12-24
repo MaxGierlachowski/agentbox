@@ -71,7 +71,9 @@ export function InstallStatus({
   const busy = apply.isPending || run !== null
 
   let line = `${tools(have)} installed.`
-  if (run) line = `Installing your tools, ${run.done} of ${run.total}`
+  if (run && run.total > 0 && run.done === run.total)
+    line = "Almost done, Ace is loading your new tools"
+  else if (run) line = `Installing your tools, ${run.done} of ${run.total}`
   else if (apply.isPending) line = "Installing your tools"
   else if (failed.length)
     line = `${have} of ${wanted.length} tools installed. Not installed: ${failed.map((i) => i.name).join(", ")}.`

@@ -212,7 +212,7 @@ export function Guide({ wizard }: { wizard: WizardApi }) {
       {chips ? (
         <fieldset className={`${INDENT} mt-4 flex flex-wrap gap-2`}>
           <legend className="sr-only">Quick answers</legend>
-          {SUGGESTIONS.map((text) => (
+          {suggestions(state.language).map((text) => (
             <SuggestionChip key={text} onClick={() => say(text)} disabled={send.isPending}>
               {text}
             </SuggestionChip>
@@ -269,13 +269,23 @@ export function Guide({ wizard }: { wizard: WizardApi }) {
 
 const INDENT = "sm:pl-11"
 
-const SUGGESTIONS = [
-  "I build web apps",
-  "I run a small agency",
-  "DevOps and infra",
-  "Data and analytics",
-  "Show me what you can do",
-]
+/** Quick answers in the language Ace says hello in. */
+const suggestions = (language: string | null) =>
+  language?.startsWith("de")
+    ? [
+        "Ich baue Web Apps",
+        "Ich führe eine kleine Agentur",
+        "DevOps und Infrastruktur",
+        "Daten und Auswertungen",
+        "Zeig mir, was du kannst",
+      ]
+    : [
+        "I build web apps",
+        "I run a small agency",
+        "DevOps and infra",
+        "Data and analytics",
+        "Show me what you can do",
+      ]
 
 function Thinking({ restarting }: { restarting: boolean }) {
   return (

@@ -8,7 +8,7 @@ import type { Hermes, HermesCredential } from "../hermes/hermes"
 import type { Kv } from "../kv"
 import { PaseoConfig } from "../paseo/accounts"
 import type { RunService } from "../runs/service"
-import { chatModels, defaultModel, FALLBACK_MODELS } from "./models"
+import { chatModels, claudeModels, defaultModel, FALLBACK_MODELS } from "./models"
 import { AiService, explainProbe } from "./service"
 
 /** Behaves like `hermes auth` v0.23.4: appends keys, knows "openai-api" but not "openai". */
@@ -267,4 +267,20 @@ test("one Claude sign in also runs Ace where the box allows it, and only there",
   expect((await ai.status()).hermes.source).toBe("none")
 
   await expect(create("never").hermesLoginStart()).rejects.toThrow("needs an API key")
+})
+
+test("a subscription without a key still gets the current Claude models", () => {
+  const data = [
+    { id: "anthropic/claude-sonnet-5.5", created: 1 },
+    { id: "anthropic/claude-opus-5.6", created: 3 },
+    { id: "anthropic/claude-opus-5.6:batch", created: 3 },
+    { id: "~anthropic/claude-opus-latest", created: 4 },
+    { id: "openai/gpt-6", created: 5 },
+    { id: "anthropic/claude-sonnet-5.6", created: 2 },
+  ]
+  expect(claudeModels({ data })).toEqual([
+    "claude-opus-5-6",
+    "claude-sonnet-5-6",
+    "claude-sonnet-5-5",
+  ])
 })

@@ -13,6 +13,10 @@ Kept up to date from the setup answers; this wins over older notes in this file.
 - Browser: one shared Chrome. Attach via CDP http://127.0.0.1:9333 (browser-harness).
   Never launch another Chrome. If /var/lib/agentbox/browser.lock exists, the human is using it: wait.
   Sites the owner may have signed in to (check first): {{browser.sites}}.
+- Apps you build here: serve them on 127.0.0.1, never on 0.0.0.0. Click through them in the shared Chrome
+  with browser-harness (your own browser tools refuse local addresses).
+- {{user.name}} is on another device and cannot open localhost or this box's IP address. To show an app,
+  leave it open in the shared Chrome, send a screenshot, and say it is on the Browser page (`/desktop/`).
 - CLIs authenticated: {{clis.authed}}. Git identity: {{git.name}} <{{git.email}}>.
 - Connectors (MCP servers): {{mcps.list}}. Skills: see `skills_list`.
 - Delivery: home channel {{delivery.home}}; crons may deliver to {{delivery.targets}}.

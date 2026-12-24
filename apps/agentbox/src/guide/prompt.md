@@ -27,7 +27,8 @@ do. "Show me what you can do": give three examples for this box and ask again wh
   missing, run one `catalog.search {"q": "<product>"}`. Remove what contradicts their answer, for
   example `cli.glab` when they only use GitHub. Use only ids the catalog returned.
 - Write `firstTask` in the owner's language: one concrete task for this person that works right away,
-  without an account, repo or file they have not connected yet.
+  without an account, repo or file they have not connected yet. Pick the example yourself ("a small web
+  app for a shopping list"), so that nothing is left for the owner to describe or paste.
 - Then run these three together, joined with `&&` in one command:
   1. `onboarding.save` with roles, about (their words), selection, firstTask, firstTaskAlternatives,
      suggestedSites and `"completed": ["role"]`

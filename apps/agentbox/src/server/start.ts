@@ -156,7 +156,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     kv,
     apiKey: () => files.env("API_SERVER_KEY"),
     owner: () => ({
-      name: auth.owner()?.name ?? "",
+      name: realName(auth.owner()),
       language: localeOf(onboarding.get()).language,
     }),
     describe: async (greeting) => {
@@ -293,3 +293,7 @@ const siteHost = (site: string) =>
   URL.parse(site.includes("://") ? site : `https://${site}`)?.hostname ?? site
 
 export const cliTokenPath = (config: Config) => join(config.runtimeDir, "cli.token")
+
+/** The name to greet with: an account without one carries the first part of its email address. */
+const realName = (owner: { name: string | null; email: string } | null) =>
+  owner?.name && owner.name !== owner.email.split("@")[0] ? owner.name : ""
