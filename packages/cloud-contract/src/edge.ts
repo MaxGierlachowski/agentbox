@@ -1,0 +1,32 @@
+import { z } from "zod"
+
+/**
+ * Between the control plane and the edge (apps/cloud-edge). The panel's "Open" sends the browser to
+ * `https://<box host><EDGE_OPEN_PATH>?ticket=<jwt>`; the edge swaps the ticket for its own cookie.
+ */
+export const EDGE_OPEN_PATH = "/.edge/open"
+
+/** On the edge's own host (`https://<BOX_DOMAIN>`): the identity a box has to trust. */
+export const edgeIdentityPath = (boxId: string) => `/boxes/${encodeURIComponent(boxId)}/identity`
+
+const EndpointId = z.string().regex(/^[0-9a-f]{64}$/)
+
+export const EdgeIdentity = z.object({ endpointId: EndpointId })
+export type EdgeIdentity = z.infer<typeof EdgeIdentity>
+
+/** JWT `typ` of the ticket, so no other token signed with the same key passes as one. */
+export const OPEN_TICKET_TYP = "open-ticket"
+export const OPEN_TICKET_TTL_SECONDS = 60
+
+/** Claims of the ticket besides `iss` (control plane), `aud` (box host), `iat` and `exp`. */
+export const OpenTicket = z.object({
+  jti: z.string().min(1),
+  /** Control-plane user id. */
+  sub: z.string().min(1),
+  boxId: z.string().min(1),
+  /** The box's iroh endpoint id. */
+  endpointId: EndpointId,
+  /** Where to land on the box. */
+  path: z.string().startsWith("/"),
+})
+export type OpenTicket = z.infer<typeof OpenTicket>

@@ -10,7 +10,7 @@ import {
   type ServerStatus,
 } from "./types"
 
-const API = "https://api.hetzner.cloud/v1"
+export const HETZNER_API = "https://api.hetzner.cloud/v1"
 
 interface HcloudServer {
   id: number
@@ -33,17 +33,18 @@ const toServer = (s: HcloudServer): Server => ({
   labels: s.labels ?? {},
 })
 
-/** Hetzner Cloud over plain fetch. Errors carry the HTTP status, never the token. */
+/** Hetzner Cloud (or apps/box-runner, which speaks the same API) over plain fetch. Errors carry the HTTP status, never the token. */
 export class HetznerProvider implements BoxProvider {
   readonly kind = "hetzner" as const
 
   constructor(
     private readonly token: string,
     private readonly http: Fetch = (input, init) => fetch(input, init),
+    private readonly api: string = HETZNER_API,
   ) {}
 
   private async call<T>(method: string, path: string, body?: unknown): Promise<T | null> {
-    const res = await this.http(`${API}${path}`, {
+    const res = await this.http(`${this.api}${path}`, {
       method,
       headers: {
         authorization: `Bearer ${this.token}`,

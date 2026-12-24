@@ -114,6 +114,7 @@ export const boxes = sqliteTable(
     image: text("image"),
     version: text("version"),
     endpointId: text("endpoint_id"),
+    edgeTrusted: bool("edge_trusted"),
     setupClaimed: bool("setup_claimed"),
     aiConnected: bool("ai_connected"),
     onboardingComplete: bool("onboarding_complete"),

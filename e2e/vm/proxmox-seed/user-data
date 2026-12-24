@@ -1,0 +1,14 @@
+#cloud-config
+# Self-hosted test box on Proxmox, installed the way a hosted box is (cloud-init runs the installer).
+# Point the VM here through its SMBIOS serial: ds=nocloud;s=https://raw.githubusercontent.com/
+# MaxGierlachowski/agentbox/<ref>/e2e/vm/proxmox-seed/
+hostname: agentbox-test
+timezone: Europe/Berlin
+ssh_import_id: [gh:MaxGierlachowski]
+package_update: true
+packages: [qemu-guest-agent]
+runcmd:
+  - [systemctl, start, qemu-guest-agent]
+  # The seed is only for the first boot.
+  - [touch, /etc/cloud/cloud-init.disabled]
+  - [sh, -c, "curl -fsSL https://maxgierlachowski.github.io/agentbox/install.sh | AGENTBOX_UP=1 sh"]

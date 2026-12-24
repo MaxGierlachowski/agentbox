@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import type { Box, BoxProgress, Me } from "@workspace/cloud-contract"
+import { type Box, type BoxProgress, type Me, OpenTicket } from "@workspace/cloud-contract"
 import { boxes, claimTokens, customers, jobs, sessions, subscriptions } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
+import { importJWK, jwtVerify } from "jose"
 import { FAILED_MESSAGES } from "../src/boxes/state"
-import { fixture, setup, stripeEnv } from "./helpers"
+import { fixture, ORIGIN, setup, stripeEnv, TEST_CLAIM_PUBLIC } from "./helpers"
 
 const stripeResponses = (call: { url: string; method: string }) => {
   if (!call.url.startsWith("https://api.stripe.com")) return undefined
@@ -118,6 +119,48 @@ describe("signup to ready box (fake provider)", () => {
     await b.rpc("boxes/start", { id: box.id })
     await t.advance(30)
     expect((await b.rpc<Box>("boxes/get", { id: box.id })).state).toBe("ready")
+  })
+
+  test("with an edge, a box that trusts it opens through a single-use link", async () => {
+    const endpointId = "e".repeat(64)
+    const t = await setup({
+      env: { ...stripeEnv, EDGE_PUBLIC_KEY: "k".repeat(43) },
+      respond: (call) =>
+        call.url.startsWith("https://box.test.example/boxes/")
+          ? Response.json({ endpointId })
+          : stripeResponses(call),
+    })
+    const b = await t.signUp("open@example.com")
+    const box = await b.rpc<Box>("boxes/create", {
+      name: "open",
+      location: "fsn1",
+      size: "standard",
+    })
+    const set = (values: Partial<typeof boxes.$inferInsert>) =>
+      t.db.update(boxes).set(values).where(eq(boxes.id, box.id))
+
+    // Before the box reported that it knows the edge, there is nothing to open.
+    await set({ state: "ready", endpointId: "f".repeat(64) })
+    expect(await b.rpcStatus("boxes/openUrl", { id: box.id })).toBe(412)
+    await set({ edgeTrusted: true })
+    expect((await b.rpc<Box>("boxes/get", { id: box.id })).openable).toBe(true)
+
+    const url = new URL((await b.rpc<{ url: string }>("boxes/openUrl", { id: box.id })).url)
+    expect(url.origin + url.pathname).toBe("https://open.box.test.example/.edge/open")
+    const { payload, protectedHeader } = await jwtVerify(
+      url.searchParams.get("ticket") ?? "",
+      await importJWK({ kty: "OKP", crv: "Ed25519", x: TEST_CLAIM_PUBLIC }, "EdDSA"),
+      { currentDate: new Date(t.clock.now), audience: "open.box.test.example", issuer: ORIGIN },
+    )
+    expect(protectedHeader.typ).toBe("open-ticket")
+    const user = await t.db.query.users.findFirst()
+    expect(OpenTicket.parse(payload)).toMatchObject({
+      sub: user?.id,
+      boxId: box.id,
+      endpointId: "f".repeat(64),
+      path: "/onboarding",
+    })
+    expect((payload.exp ?? 0) - (payload.iat ?? 0)).toBe(60)
   })
 
   test("a webhook delivered twice changes nothing the second time", async () => {
