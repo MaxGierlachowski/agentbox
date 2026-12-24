@@ -7,6 +7,8 @@ const SVC_UID = 10001
 
 export interface CloudInitInput {
   boxId: string
+  /** Box name, also its host name: the box shows it in its own console. */
+  name: string
   appUrl: string
   /** Signed claim token (JWT). */
   claimToken: string
@@ -40,6 +42,7 @@ const indent = (text: string, spaces: number) =>
  */
 export function buildCloudInit(input: CloudInitInput): string {
   const boxId = safe("boxId", input.boxId)
+  const name = safe("name", input.name)
   const appUrl = safe("appUrl", input.appUrl)
   const claim = safe("claimToken", input.claimToken)
   const publicKey = safe("claimPublicKey", input.claimPublicKey)
@@ -88,6 +91,8 @@ export function buildCloudInit(input: CloudInitInput): string {
 
   return [
     "#cloud-config",
+    `hostname: "${name}"`,
+    "manage_etc_hosts: true",
     // write_files runs before cloud-init's users module: create the service user (same uid and
     // flags as the install scripts, which then find it) so cloud.toml can belong to its group.
     "bootcmd:",

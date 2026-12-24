@@ -232,6 +232,7 @@ describe("API additions", () => {
 describe("cloud-init", () => {
   test("cloud.toml is readable by the agentbox group only, after the group exists", () => {
     const yaml = buildCloudInit({
+      name: "demo",
       boxId: "box_1",
       appUrl: "https://app.test.example",
       claimToken: "a.b.c",

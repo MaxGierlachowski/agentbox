@@ -4,6 +4,7 @@ import { HetznerProvider } from "../src/provider/hetzner"
 
 const base = {
   boxId: "box_abc123",
+  name: "studio",
   appUrl: "https://app.test.example",
   claimToken: "eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJ1In0.c2ln",
   claimPublicKey: "PdPA3OMak6K7sQFtXYwHtcZ0Ln0dWBLMNvFaB0upYQg",
@@ -16,6 +17,7 @@ describe("cloud-init", () => {
   test("writes cloud.toml and the claim token, then runs agentbox up", () => {
     const out = buildCloudInit(base)
     expect(out.startsWith("#cloud-config\n")).toBe(true)
+    expect(out).toContain('hostname: "studio"\n')
     expect(out).toContain("  - path: /etc/agentbox/cloud.toml")
     expect(out).toContain('      box_id = "box_abc123"')
     expect(out).toContain('      public_key = "PdPA3OMak6K7sQFtXYwHtcZ0Ln0dWBLMNvFaB0upYQg"')

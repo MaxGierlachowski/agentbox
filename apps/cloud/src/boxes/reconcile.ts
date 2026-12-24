@@ -174,6 +174,7 @@ async function runCreate(ctx: Ctx, box: BoxRow) {
     .where(eq(boxes.id, box.id))
   const userData = buildCloudInit({
     boxId: box.id,
+    name: box.name,
     appUrl: ctx.cfg.appUrl,
     claimToken: claim.token,
     claimPublicKey: key.publicKey,
