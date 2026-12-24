@@ -150,6 +150,7 @@ export async function createCheckout(
     cancel_url: isNew ? `${app}/new?box=${box.id}` : `${app}/boxes`,
     metadata: { box_id: box.id, customer_id: customer.id },
     subscription_data: {
+      description: `Agentbox ${box.name}`,
       metadata: { box_id: box.id, customer_id: customer.id },
       ...(trial
         ? {
@@ -282,6 +283,11 @@ async function applySubscription(ctx: Ctx, sub: StripeSubscription) {
   const existing = await ctx.db.query.subscriptions.findFirst({
     where: eq(subscriptions.id, sub.id),
   })
+  // Made by hand in the dashboard: not ours to judge.
+  if (!existing && !sub.metadata?.box_id) {
+    console.warn("stripe: subscription without a box", sub.id)
+    return
+  }
   let status = mapStatus(sub.status)
   // Once linked, a subscription keeps its box (a refused one stays without).
   let boxId = existing ? existing.boxId : (sub.metadata?.box_id ?? null)
@@ -360,7 +366,13 @@ async function refundPayments(ctx: Ctx, sub: StripeSubscription) {
     try {
       await stripe(ctx, "POST", "/refunds", { payment_intent: payment.payment_intent })
     } catch (err) {
-      if (!(err instanceof StripeError) || err.code !== "charge_already_refunded") throw err
+      const refused =
+        err instanceof StripeError && err.status >= 400 && err.status < 500 && err.status !== 429
+      if (!refused) throw err
+      if (err.code === "charge_already_refunded") continue
+      // For example a disputed charge: it must not keep the subscription from ending.
+      console.error("refund refused, look at it by hand", sub.id, err.code)
+      await ctx.audit("billing.refund_failed", null, sub.id, err.code)
     }
   }
 }
@@ -403,7 +415,7 @@ export async function resyncSubscriptions(ctx: Ctx) {
     .from(subscriptions)
     .where(
       and(
-        inArray(subscriptions.status, LIVE_STATUSES),
+        ne(subscriptions.status, "canceled"),
         lt(subscriptions.updatedAt, ctx.now() - RESYNC_AFTER_MS),
       ),
     )

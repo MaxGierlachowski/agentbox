@@ -66,6 +66,9 @@ export class StripeError extends Error {
   }
 }
 
+/** The version the code was written against; without it the account default decides. */
+const STRIPE_VERSION = "2025-09-30.clover"
+
 /** Minimal Stripe REST client over fetch. Never logs request bodies or keys. */
 export async function stripe<T>(
   ctx: Ctx,
@@ -79,6 +82,7 @@ export async function stripe<T>(
     method,
     headers: {
       authorization: `Bearer ${ctx.cfg.stripe.secretKey}`,
+      "stripe-version": STRIPE_VERSION,
       ...(data ? { "content-type": "application/x-www-form-urlencoded" } : {}),
       ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}),
     },

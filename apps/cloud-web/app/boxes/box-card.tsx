@@ -54,6 +54,9 @@ export function BoxCard({ box, trialAvailable }: { box: Box; trialAvailable: boo
 
   const pill = boxStatus(box)
   const ready = box.state === "ready" && box.desiredState === "running"
+  // Also a way out when a restarted box does not answer.
+  const restarted = ["booting", "converging"].includes(box.state) && box.readyAt !== null
+  const canStop = ready || (restarted && box.desiredState === "running")
   const setupDone = box.setup.onboardingComplete
   const deleting = isDeleting(box)
 
@@ -137,7 +140,7 @@ export function BoxCard({ box, trialAvailable }: { box: Box; trialAvailable: boo
 
         {!deleting && (
           <footer className="flex flex-wrap gap-x-6 border-hairline border-t pt-2 text-[13px] sm:pt-4">
-            {ready && <TextButton onClick={() => setConfirmStop(true)}>Stop box</TextButton>}
+            {canStop && <TextButton onClick={() => setConfirmStop(true)}>Stop box</TextButton>}
             {box.state === "stopped" &&
               box.desiredState === "stopped" &&
               isPaid(box.subscription) && (

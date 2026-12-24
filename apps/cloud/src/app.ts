@@ -139,6 +139,12 @@ export function createApp(opts: AppOptions = {}) {
     if (!box || !ok) return c.json({ error: "Unauthorized." }, 401)
     const { box_id: _, ...callback } = parsed.data
     await applyCallback(ctx, box, callback)
+    // The first visit makes the edge get a certificate for this box: do that before the customer does.
+    if (callback.edge_trusted && !box.edgeTrusted)
+      inBackground(
+        c,
+        ctx.http(`https://${box.name}.${ctx.cfg.boxDomain}/`, { method: "HEAD" }).catch(() => {}),
+      )
     return c.json({ ok: true })
   })
 

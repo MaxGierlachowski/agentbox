@@ -54,7 +54,7 @@ export function ConfirmDialog({
     setBusy(true)
     setError(null)
     try {
-      await onConfirm(typed.trim())
+      await onConfirm(check?.expected ?? "")
       setBusy(false)
       setTyped("")
       onOpenChange(false)

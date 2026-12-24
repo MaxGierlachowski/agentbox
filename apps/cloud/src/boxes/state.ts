@@ -143,8 +143,9 @@ export function planBox({ box, entitlement: ent, server, now }: PlanInput): Plan
   }
 
   // stopped or suspended
-  if (box.desiredState === "running" && ent === "run") return { job: { kind: "start" } }
-  return {}
+  if (ent !== "run") return {}
+  if (box.desiredState === "running") return { job: { kind: "start" } }
+  return state === "suspended" ? { state: "stopped" } : {}
 }
 
 const fail = (error: string): Plan => ({ state: "failed", error })

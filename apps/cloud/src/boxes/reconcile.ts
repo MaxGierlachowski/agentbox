@@ -10,7 +10,12 @@ import {
   users,
 } from "@workspace/cloud-db"
 import { and, eq, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm"
-import { resyncSubscriptions, sendTrialReminders } from "../billing/service"
+import {
+  closeCheckout,
+  resyncSubscriptions,
+  sendTrialReminders,
+  syncSubscription,
+} from "../billing/service"
 import { signClaimToken } from "../claim"
 import type { Ctx } from "../ctx"
 import { edgeFor } from "../edge"
@@ -28,6 +33,7 @@ import {
   FAILED_MESSAGES,
   type JobKind,
   planBox,
+  type SubscriptionRow,
   TRYING_MESSAGES,
 } from "./state"
 
@@ -375,15 +381,23 @@ async function releaseEndedBoxes(ctx: Ctx) {
         inArray(boxes.state, ["requested", "suspended", "stopped", "failed"]),
       ),
     )
+  const isOver = (box: BoxRow, sub: SubscriptionRow | null) =>
+    box.state === "requested"
+      ? entitlement(sub, now) !== "run" && box.updatedAt < now - UNPAID_RETENTION_MS
+      : sub !== null &&
+        ["canceled", "unpaid"].includes(sub.status) &&
+        sub.statusChangedAt < now - CANCELED_RETENTION_MS
   for (const box of rows) {
     const sub = await subscriptionForBox(ctx, box.id)
-    const ended =
-      box.state === "requested"
-        ? entitlement(sub, now) !== "run" && box.updatedAt < now - UNPAID_RETENTION_MS
-        : sub !== null &&
-          ["canceled", "unpaid"].includes(sub.status) &&
-          sub.statusChangedAt < now - CANCELED_RETENTION_MS
-    if (ended) await releaseBox(ctx, box).catch(() => console.warn("release failed", box.id))
+    if (!isOver(box, sub)) continue
+    try {
+      // The disk goes for good, so ask Stripe first: a payment may have arrived without a webhook.
+      await closeCheckout(ctx, box)
+      if (sub && ctx.cfg.stripe) await syncSubscription(ctx, sub.id)
+      if (isOver(box, await subscriptionForBox(ctx, box.id))) await releaseBox(ctx, box)
+    } catch (err) {
+      console.warn("release failed", box.id, String(err).slice(0, 200))
+    }
   }
 }
 

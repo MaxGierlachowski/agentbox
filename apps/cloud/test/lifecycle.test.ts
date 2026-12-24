@@ -154,6 +154,26 @@ describe("subscriptions", () => {
     })
   })
 
+  test("a refund Stripe refuses does not keep the subscription alive", async () => {
+    const { t, b, box, subscription } = await customerWithBox("r@example.com", "refund", {
+      respond: (c) =>
+        c.url.endsWith("/refunds")
+          ? Response.json({ error: { code: "charge_disputed" } }, { status: 400 })
+          : undefined,
+    })
+    await b.rpc("boxes/delete", { id: box.id, confirmName: box.name })
+    t.stripe.payments.set("in_test_1", ["pi_1"])
+    expect((await subscription("created", { status: "active" })).status).toBe(200)
+    expect(t.stripe.subscriptions.get("sub_test_1")?.status).toBe("canceled")
+  })
+
+  test("one made by hand without a box is left alone", async () => {
+    const { t, subscription } = await customerWithBox()
+    await subscription("created", { box_id: "", status: "active" })
+    expect(t.stripe.subscriptions.get("sub_test_1")?.status).toBe("active")
+    expect(await t.db.select().from(subscriptions)).toHaveLength(0)
+  })
+
   test("billing shows the payment that needs action, each box its own", async () => {
     const { t, b, box, subscription } = await customerWithBox()
     await subscription("created", { status: "active" })
@@ -235,6 +255,61 @@ describe("checkout", () => {
   })
 })
 
+describe("30 days after the end", () => {
+  test("a disk survives when Stripe has the subscription active again", async () => {
+    const { t, subscription, makeReady } = await customerWithBox()
+    await makeReady()
+    await subscription("updated", { status: "unpaid" })
+    await t.advance(60)
+    // Paid, but no webhook ever arrives.
+    const paid = t.stripe.subscriptions.get("sub_test_1") as { status: string }
+    paid.status = "active"
+    t.clock.now += 31 * DAY * 1000
+    await t.advance(60)
+    expect((await t.db.query.boxes.findFirst())?.state).toBe("ready")
+    expect((await t.db.query.subscriptions.findFirst())?.status).toBe("active")
+  })
+
+  test("a disk survives when it was just paid for again", async () => {
+    let paid = false
+    const { t, b, box, vars, subscription, makeReady, getBox } = await customerWithBox(
+      "again@example.com",
+      "again",
+      {
+        respond: (c) => {
+          if (!paid) return undefined
+          if (c.url.endsWith("/expire")) return Response.json({ error: {} }, { status: 400 })
+          if (c.url.endsWith("/checkout/sessions/cs_test_1"))
+            return Response.json({ subscription: "sub_again" })
+        },
+      },
+    )
+    await makeReady()
+    await subscription("deleted", { status: "canceled" })
+    t.clock.now += 29 * DAY * 1000
+    await b.rpc("billing/checkout", { boxId: box.id })
+    const change = { subscription: "sub_again", status: "active", event_id: "x" }
+    const { data } = await fixture("customer.subscription.created", { ...vars, ...change })
+    t.stripe.subscriptions.set("sub_again", data.object)
+    paid = true
+    t.clock.now += 2 * DAY * 1000
+    await t.advance(60)
+    expect(await getBox()).toMatchObject({ state: "ready", subscription: { status: "active" } })
+    expect(t.stripe.subscriptions.get("sub_again")?.status).toBe("active")
+  })
+
+  test("without a payment the box is deleted", async () => {
+    const { t, subscription, makeReady } = await customerWithBox()
+    await makeReady()
+    await subscription("deleted", { status: "canceled" })
+    await t.advance(60)
+    t.clock.now += 31 * DAY * 1000
+    await t.advance(60)
+    expect((await t.db.query.boxes.findFirst())?.state).toBe("deleted")
+    expect(await t.provider.listByLabel({})).toHaveLength(0)
+  })
+})
+
 describe("creating boxes", () => {
   test("parallel requests do not get past the trial limit", async () => {
     const t = await setup({ env: stripeEnv })
@@ -273,6 +348,19 @@ describe("creating boxes", () => {
 })
 
 describe("start and stop", () => {
+  test("a stopped box can be started again after an overdue payment arrives", async () => {
+    const { t, b, box, subscription, makeReady, getBox } = await customerWithBox()
+    await makeReady()
+    await b.rpc("boxes/stop", { id: box.id })
+    await t.advance(60)
+    await subscription("updated", { status: "unpaid" })
+    await t.advance(60)
+    expect((await getBox()).state).toBe("suspended")
+    await subscription("updated", { status: "active" })
+    await t.advance(60)
+    expect((await getBox()).state).toBe("stopped")
+  })
+
   test("a failing start keeps trying and never offers a rebuild", async () => {
     const { t, b, box, makeReady, getBox } = await customerWithBox()
     await makeReady()
