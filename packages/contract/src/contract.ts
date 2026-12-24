@@ -115,12 +115,22 @@ export const contract = {
      * Signs Hermes itself in with a Claude subscription (Hermes keeps its own Anthropic OAuth,
      * separate from the Paseo accounts). Same paste-code flow; finish with `accountLoginFinish`.
      */
-    hermesLoginStart: oc
-      .input(z.object({ model: z.string().default("claude-sonnet-5-5") }))
-      .output(LoginFlow),
+    hermesLoginStart: oc.input(z.object({ model: z.string().optional() })).output(LoginFlow),
     accountRemove: oc.input(z.object({ slug: z.string() })).output(Ok),
     accountSetDefault: oc.input(z.object({ slug: z.string() })).output(Ok),
-    setApiKey: oc.input(z.object({ provider: ApiKeyProvider, key: z.string().min(8) })).output(Ok),
+    /**
+     * Checks a key with its provider and saves it; a key that could not be checked is an error.
+     * `use` makes it the assistant's source too, on the provider's default model.
+     */
+    setApiKey: oc
+      .input(
+        z.object({
+          provider: ApiKeyProvider,
+          key: z.string().min(8),
+          use: z.boolean().default(false),
+        }),
+      )
+      .output(AiStatus),
     removeApiKey: oc.input(z.object({ provider: ApiKeyProvider })).output(Ok),
     /** Chooses Hermes' model. `source=claude-account` reuses a Claude account's login. */
     setHermesModel: oc
@@ -133,7 +143,7 @@ export const contract = {
         }),
       )
       .output(AiStatus),
-    /** Sends a tiny prompt through Hermes; ok when it answers. */
+    /** Sends a tiny prompt through Hermes; ok when it answers. Joins a test that is already running. */
     probe: oc.output(
       z.object({ ok: z.boolean(), reply: z.string().nullable(), message: z.string().nullable() }),
     ),

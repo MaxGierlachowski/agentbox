@@ -107,9 +107,7 @@ export function createRouter(s: Services) {
       accountSetDefault: a.ai.accountSetDefault.handler(({ input }) =>
         guard(() => s.ai.accountSetDefault(input.slug)),
       ),
-      setApiKey: a.ai.setApiKey.handler(({ input }) =>
-        guard(() => s.ai.setApiKey(input.provider, input.key)),
-      ),
+      setApiKey: a.ai.setApiKey.handler(({ input }) => guard(() => s.ai.setApiKey(input))),
       removeApiKey: a.ai.removeApiKey.handler(({ input }) =>
         guard(() => s.ai.removeApiKey(input.provider)),
       ),

@@ -20,6 +20,19 @@ export function chatArgs(prompt: string, profile?: string) {
   ]
 }
 
+export interface HermesCredential {
+  id: string
+  type: "api_key" | "oauth"
+}
+
+/** Rows of `hermes auth list <provider>`: "#1  label  api_key id=b918df priority=0 manual ←". */
+export function parseCredentials(out: string): HermesCredential[] {
+  return [...out.matchAll(/^\s*#\d+\s.*\s(api_key|oauth)\s+id=(\S+)\s/gm)].map((m) => ({
+    type: m[1] as HermesCredential["type"],
+    id: m[2] as string,
+  }))
+}
+
 /**
  * Every Hermes change goes through this adapter (CLI verbs pinned to Hermes v0.23.4; see
  * docs/spikes/S2.md). Secrets are passed on stdin, never in argv.
@@ -58,6 +71,21 @@ export class Hermes {
       stdin: `${key}\n`,
       timeoutMs: 60_000,
     })
+  }
+
+  /** Credentials of a provider, in the order Hermes tries them. */
+  async authList(provider: string) {
+    const r = await this.runOk(["auth", "list", provider], { timeoutMs: 60_000 })
+    return parseCredentials(r.stdout)
+  }
+
+  authRemove(provider: string, id: string) {
+    return this.runOk(["auth", "remove", provider, id], { timeoutMs: 60_000 })
+  }
+
+  /** Makes a credential the first one Hermes tries. */
+  authFirst(provider: string, id: string) {
+    return this.runOk(["auth", "priority", provider, id, "0"], { timeoutMs: 60_000 })
   }
 
   async mcpList() {

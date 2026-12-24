@@ -137,6 +137,14 @@ export type ClaudeAccount = z.infer<typeof ClaudeAccount>
 export const ApiKeyProvider = z.enum(["anthropic", "openai", "openrouter"])
 export type ApiKeyProvider = z.infer<typeof ApiKeyProvider>
 
+/** Every provider has its own key prefix, so nobody has to say whose key it is. */
+export function detectKeyProvider(key: string): ApiKeyProvider | null {
+  const k = key.trim()
+  if (k.startsWith("sk-ant-")) return "anthropic"
+  if (k.startsWith("sk-or-")) return "openrouter"
+  return k.startsWith("sk-") ? "openai" : null
+}
+
 export const ApiKeyStatus = z.object({
   provider: ApiKeyProvider,
   set: z.boolean(),
@@ -148,7 +156,9 @@ export const HermesModel = z.object({
   source: z.enum(["claude-account", "api-key", "none"]),
   provider: z.string().nullable(),
   model: z.string().nullable(),
+  /** The model answered a test message since it was chosen. */
   ready: z.boolean(),
+  /** Why the last test message failed. */
   message: z.string().nullable(),
 })
 
@@ -156,8 +166,10 @@ export const AiStatus = z.object({
   accounts: z.array(ClaudeAccount),
   apiKeys: z.array(ApiKeyStatus),
   hermes: HermesModel,
-  /** Models offered in the picker, per provider. */
+  /** Models offered in the picker per provider: live from the provider, newest first. */
   models: z.record(z.string(), z.array(z.string())),
+  /** The model picked for a provider when the user does not choose one. */
+  defaultModels: z.record(z.string(), z.string()),
 })
 export type AiStatus = z.infer<typeof AiStatus>
 

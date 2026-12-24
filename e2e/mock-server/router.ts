@@ -11,7 +11,7 @@ import type {
 import { contract, ONBOARDING_STEPS } from "@workspace/contract"
 import { BASE, BUNDLES, bundleIds, byId, CATALOG } from "./catalog"
 import { guideApprove, guideClose, guideSend, guideStart, guideView } from "./guide"
-import type { MockState, RunEntry } from "./state"
+import { DEFAULT_MODELS, type MockState, type RunEntry } from "./state"
 
 export interface MockContext {
   session: string | null
@@ -155,8 +155,8 @@ export function createRouter(getState: () => MockState) {
       s().ai.hermes = {
         source: "claude-account",
         provider: "anthropic",
-        model: entry.model ?? "claude-sonnet-5",
-        ready: true,
+        model: entry.model ?? DEFAULT_MODELS.anthropic ?? null,
+        ready: false,
         message: null,
       }
       Object.assign(f, { state: "done", user: s().owner?.email ?? "you", message: "Signed in" })
@@ -466,9 +466,11 @@ export function createRouter(getState: () => MockState) {
         const entry = s().flows.get(input.flowId)
         if (!entry) throw new ORPCError("NOT_FOUND", { message: "Unknown flow" })
         if (input.code.trim() === "wrong-code") {
-          throw new ORPCError("BAD_REQUEST", {
-            message: "Claude rejected this code. Copy it again.",
+          Object.assign(entry.flow, {
+            state: "error",
+            message: "That code didn't work. Codes work once and expire quickly.",
           })
+          return entry.flow
         }
         entry.pasted = true
         Object.assign(entry.flow, { state: "starting", message: "Checking the code…" })
@@ -490,16 +492,33 @@ export function createRouter(getState: () => MockState) {
       setApiKey: a.ai.setApiKey.handler(async ({ input }) => {
         await sleep(400)
         if (input.key.includes("invalid"))
-          throw new ORPCError("BAD_REQUEST", { message: "The provider rejected this key." })
+          throw new ORPCError("BAD_REQUEST", {
+            message: "The provider rejected this key. Check that you copied all of it.",
+          })
         s().apiKeyValues.set(input.provider, input.key)
         const k = s().ai.apiKeys.find((x) => x.provider === input.provider)
         if (k) Object.assign(k, { set: true, last4: input.key.slice(-4) })
-        return { ok: true }
+        const ai = s().ai
+        s().probeError = input.key.includes("nocredit")
+          ? "This account has no credit left. Add credit with your AI provider, then try again."
+          : null
+        if (input.use || ai.hermes.source === "none")
+          ai.hermes = {
+            source: "api-key",
+            provider: input.provider,
+            model: DEFAULT_MODELS[input.provider] ?? null,
+            ready: false,
+            message: null,
+          }
+        return ai
       }),
       removeApiKey: a.ai.removeApiKey.handler(({ input }) => {
         s().apiKeyValues.delete(input.provider)
         const k = s().ai.apiKeys.find((x) => x.provider === input.provider)
         if (k) Object.assign(k, { set: false, last4: null })
+        const { hermes } = s().ai
+        if (hermes.source === "api-key" && hermes.provider === input.provider)
+          Object.assign(hermes, { source: "none", provider: null, model: null, ready: false })
         return { ok: true }
       }),
       setHermesModel: a.ai.setHermesModel.handler(({ input }) => {
@@ -507,26 +526,28 @@ export function createRouter(getState: () => MockState) {
         if (input.source === "claude-account") {
           if (!st.hermesClaude)
             throw new ORPCError("BAD_REQUEST", {
-              message: "Sign Hermes in with your Claude subscription first",
+              message: "Sign Ace in with your Claude plan first.",
             })
         } else if (!st.ai.apiKeys.find((k) => k.provider === input.provider)?.set) {
-          throw new ORPCError("BAD_REQUEST", { message: `Add a ${input.provider} API key first` })
+          throw new ORPCError("BAD_REQUEST", {
+            message: `Add an API key for ${input.provider} first.`,
+          })
         }
         st.ai.hermes = {
           source: input.source,
           provider: input.provider,
           model: input.model,
-          ready: true,
+          ready: false,
           message: null,
         }
         return st.ai
       }),
       probe: a.ai.probe.handler(async () => {
-        await sleep(500)
-        const h = s().ai.hermes
-        return h.ready
-          ? { ok: true, reply: "pong — Hermes is listening.", message: null }
-          : { ok: false, reply: null, message: "Hermes has no model yet. Pick one above." }
+        await sleep(1200)
+        const { ai, probeError } = s()
+        ai.hermes.ready = ai.hermes.source !== "none" && !probeError
+        ai.hermes.message = probeError
+        return { ok: ai.hermes.ready, reply: probeError ? null : "READY", message: probeError }
       }),
     },
     flows: {

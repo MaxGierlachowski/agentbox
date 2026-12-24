@@ -30,6 +30,15 @@ export function glabParser(verify: FlowParser["verify"]): FlowParser {
   }
 }
 
+/** Both Claude logins end with a pasted code, and their own output repeats that code. */
+export function explainClaude(out: string, pasted: boolean) {
+  if (/timed? ?out|ENOTFOUND|ECONN|fetch failed|urlopen error|network/i.test(out))
+    return "The box could not reach Claude. Try again in a minute."
+  return pasted
+    ? "That code didn't work. Codes work once and expire quickly."
+    : "The sign in stopped before it finished."
+}
+
 /**
  * `claude auth login --claudeai`: prints an authorize URL; the page shows a code the user
  * pastes back ("Paste code here if prompted").
@@ -40,6 +49,16 @@ export function claudeParser(verify: FlowParser["verify"]): FlowParser {
       const url = lastMatch(out, /If the browser didn't open, visit:\s*\n?(https:\/\/\S+)/)?.[1]
       return { url, needsPaste: Boolean(url) }
     },
+    explain: explainClaude,
     verify,
   }
+}
+
+/** `hermes auth add anthropic --type oauth`: authorize URL, then an "Authorization code:" prompt. */
+export const hermesClaudeParser: FlowParser = {
+  parse: (out) => {
+    const url = lastMatch(out, /(https:\/\/claude\.ai\/oauth\/authorize\?\S+)/)?.[1]
+    return { url, needsPaste: Boolean(url) }
+  },
+  explain: explainClaude,
 }
