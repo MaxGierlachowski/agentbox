@@ -172,8 +172,9 @@ export function createApp(opts: AppOptions = {}) {
       prefix: "/api/rpc",
       context: { ctx, session, ip: clientIp(c) },
     })
-    if (matched) return c.newResponse(response.body, response)
-    await next()
+    if (!matched) return next()
+    if (response.ok && BOX_ACTION.test(c.req.path)) await kickReconcile(c)
+    return c.newResponse(response.body, response)
   })
 
   app.all("/api/*", (c) => c.json({ error: "Not found." }, 404))
@@ -211,10 +212,13 @@ export async function servePanel(assets: Assets | undefined, request: Request) {
   return out
 }
 
+/** What a customer clicks and then watches: worth more than the next cron tick. */
+const BOX_ACTION = /^\/api\/rpc\/boxes\/(start|stop|retry|delete)$/
+
 /** Starts provisioning right away instead of waiting for the next cron tick. */
 async function kickReconcile(c: Context<HonoEnv>) {
   const work = reconcileNow(c.get("ctx")).catch(() =>
-    console.warn("reconcile after webhook failed"),
+    console.warn("reconcile after request failed"),
   )
   if (!inBackground(c, work)) await work
 }
