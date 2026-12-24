@@ -33,6 +33,9 @@ type C = Context<HonoEnv>
 
 const flowCookie = (ctx: Ctx) => (ctx.cfg.secureCookies ? "__Host-ab_oidc" : "ab_oidc")
 
+/** We refused the last account: Logto must not sign the same one in again without asking. */
+const refusedCookie = (ctx: Ctx) => (ctx.cfg.secureCookies ? "__Host-ab_refused" : "ab_refused")
+
 const toLogin = (c: C, error: AuthErrorCode) => c.redirect(`/login?error=${error}`, 303)
 
 /**
@@ -76,7 +79,8 @@ export function authRoutes() {
     const binding = randomValue()
     let location: string
     try {
-      location = await authorizeUrl(ctx, logto, { state, nonce, verifier, mode })
+      const otherAccount = getCookie(c, refusedCookie(ctx)) !== undefined
+      location = await authorizeUrl(ctx, logto, { state, nonce, verifier, mode, otherAccount })
     } catch (err) {
       console.warn("logto discovery failed", err instanceof Error ? err.message : "unknown")
       return toLogin(c, "failed")
@@ -142,13 +146,23 @@ export function authRoutes() {
       const claims = await verifyIdToken(ctx, logto, idToken, flow.nonce)
       user = await upsertLogtoUser(ctx, claims)
     } catch (err) {
-      if (err instanceof SignInRefused) return toLogin(c, err.code)
+      if (err instanceof SignInRefused) {
+        setCookie(c, refusedCookie(ctx), "1", {
+          httpOnly: true,
+          secure: ctx.cfg.secureCookies,
+          sameSite: "Lax",
+          path: "/",
+          maxAge: FLOW_TTL_MS / 1000,
+        })
+        return toLogin(c, err.code)
+      }
       if (!(err instanceof OidcError)) throw err
       console.warn("logto sign in failed", err.message)
       return toLogin(c, "failed")
     }
     const token = await createSession(ctx, user.id, c.req.header("user-agent") ?? "")
     setSessionCookie(c, ctx, token)
+    deleteCookie(c, refusedCookie(ctx), { path: "/", secure: ctx.cfg.secureCookies })
     await ctx.audit(flow.mode === "signUp" ? "login.logto_signup" : "login.logto", user.id)
     return c.redirect(flow.nextPath ?? "/", 303)
   })

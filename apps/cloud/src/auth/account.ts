@@ -8,7 +8,7 @@ import type { Ctx } from "../ctx"
 import { newId } from "../lib/crypto"
 import { isDisposableEmail, normalizeEmail } from "../lib/disposable"
 import type { IdClaims } from "./oidc"
-import type { CustomerRow, UserRow } from "./session"
+import { type CustomerRow, isInvited, type UserRow } from "./session"
 
 export class SignInRefused extends Error {
   constructor(readonly code: AuthErrorCode) {
@@ -28,9 +28,7 @@ const emailTaken = async (ctx: Ctx, email: string, exceptUserId: string) => {
  */
 export async function upsertLogtoUser(ctx: Ctx, claims: IdClaims): Promise<UserRow> {
   const email = claims.email ? normalizeEmail(claims.email) : null
-  const allowed = ctx.cfg.allowedEmails
-  if (allowed && !(email && claims.emailVerified && allowed.includes(email)))
-    throw new SignInRefused("not_invited")
+  if (!isInvited(ctx, email, claims.emailVerified)) throw new SignInRefused("not_invited")
   const known = await ctx.db.query.users.findFirst({ where: eq(users.logtoSub, claims.sub) })
   if (known) {
     if (email && email !== known.email && !(await emailTaken(ctx, email, known.id))) {

@@ -20,6 +20,12 @@ export interface SessionInfo {
   refreshed: boolean
 }
 
+/** Everybody, unless a list says who may use this environment (staging). */
+export function isInvited(ctx: Ctx, email: string | null, emailVerified: boolean) {
+  const allowed = ctx.cfg.allowedEmails
+  return !allowed || (email !== null && emailVerified && allowed.includes(email))
+}
+
 export async function createSession(ctx: Ctx, userId: string, userAgent: string) {
   const token = randomToken()
   const now = ctx.now()
@@ -50,6 +56,7 @@ export async function readSession(
     .where(and(eq(sessions.tokenHash, await sha256Hex(token)), gt(sessions.expiresAt, now)))
     .limit(1)
   if (!row || row.user.deletedAt) return null
+  if (!isInvited(ctx, row.user.email, row.user.emailVerified)) return null
   const refreshed = now - row.session.lastSeenAt > REFRESH_AFTER_MS
   if (refreshed) {
     await ctx.db

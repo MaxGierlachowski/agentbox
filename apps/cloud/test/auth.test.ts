@@ -306,6 +306,28 @@ describe("Logto sign up and sign in", () => {
     expect(await t.db.select().from(users)).toHaveLength(2)
   })
 
+  test("a refused account can be swapped for another one", async () => {
+    const t = await setup({ env: { ALLOWED_EMAILS: "max@example.com" } })
+    const b = t.browser()
+    const first = await t.signInFlow(b, "stranger@example.com")
+    expect(first.authorize?.searchParams.has("prompt")).toBe(false)
+    // Logto still knows the refused account and would sign it in again without asking.
+    const second = await t.signInFlow(b, "max@example.com")
+    expect(second.authorize?.searchParams.get("prompt")).toBe("login")
+    expect(second.callback?.headers.get("location")).toBe("/")
+    const third = await t.signInFlow(b, "max@example.com")
+    expect(third.authorize?.searchParams.has("prompt")).toBe(false)
+  })
+
+  test("a session ends when its address leaves the list", async () => {
+    const t = await setup()
+    const b = await t.signUp("out@example.com")
+    t.env.ALLOWED_EMAILS = "in@example.com"
+    expect(await b.rpcStatus("me")).toBe(401)
+    t.env.ALLOWED_EMAILS = "out@example.com"
+    expect(await b.rpcStatus("me")).toBe(200)
+  })
+
   test("an account from before Logto is linked by its verified email", async () => {
     const t = await setup()
     await t.db.insert(users).values({
