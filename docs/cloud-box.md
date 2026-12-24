@@ -6,7 +6,7 @@ no `/etc/agentbox/cloud.toml` and behave exactly as before.
 ## Inputs (written by cloud-init, `apps/cloud/src/provider/cloud-init.ts`)
 
 - `/etc/agentbox/cloud.toml`: `[cloud] enabled, box_id, control_plane, public_key` (Ed25519 JWK `x`),
-  `[edge] public_key, endpoint_id` (empty until the edge exists), `[callback] url, token`.
+  `[edge] public_key, endpoint_id` (empty without an edge), `[callback] url, token`.
   Read by `apps/agentbox/src/cloud/config.ts` (path override: `AGENTBOX_CLOUD_CONFIG`); a malformed
   file stops the service instead of falling back to self-hosted. `agentbox up` makes it
   `root:agentbox 0640` so the service can read the callback settings.
@@ -29,13 +29,16 @@ No claim OTP is printed.
   which reopens them until it is used or expires (reach the box over SSH: `ssh -L 8080:127.0.0.1:8080`).
   `sudo agentbox reset-owner` lets a cloud owner set a password.
 - No LAN listener: `up` renders the Caddyfile without the :8443 block; `--listen lan` is refused.
-- `--trusted-device` is accepted and ignored. TODO(ADR 0016): trust the edge device only together with
-  `X-Agentbox-Edge-Identity` verification against `[edge] public_key`.
+- The edge pinned in `[edge]` is let through the iroh gateway (device of kind `edge`, not shown in the
+  device list; `DeviceService.trustEdge`, after the claim and at every start). It counts as the owner
+  only while a request carries a valid `X-Agentbox-Edge-Identity` (`cloud/edge.ts`: Ed25519 against
+  `[edge] public_key`, `aud` = box id, `sub` = owner, 60 s). It cannot be paired. `--trusted-device`
+  only has to match `[edge] endpoint_id`.
 
 ## Callback
 
 `cloud/callback.ts`, started by `server/start.ts` when `[callback]` is set. Every minute it samples
-`{ healthy, onboarding_complete, ai_connected, endpoint_id }` and posts
+`{ healthy, onboarding_complete, ai_connected, endpoint_id, edge_trusted }` and posts
 `{ box_id, version, ...that }` with `Authorization: Bearer <token>` when it changed or 5 minutes
 passed. 10 s timeout, 3 attempts with jittered backoff on network errors, 5xx and 429. Logs carry the
 HTTP status only, never the token or body.
@@ -43,4 +46,5 @@ HTTP status only, never the token or body.
 - `healthy`: every agentbox systemd unit active and its health check passing.
 - `onboarding_complete`: onboarding `finishedAt` is set.
 - `ai_connected`: Hermes has a working model (`ai.hermesReady`).
+- `edge_trusted`: the edge from `[edge]` may connect; the panel offers "Open" only then.
 - `endpoint_id`: the iroh gateway's endpoint id, `""` while unknown.

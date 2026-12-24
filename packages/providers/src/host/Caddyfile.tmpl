@@ -57,7 +57,6 @@
 		uri /api/auth/check
 		copy_headers X-Agentbox-User
 	}
-	request_header @protected -X-Agentbox-Edge-Identity
 	# agentbox-ui's box update (Settings → About) reaches these two agentbox procedures only.
 	handle /hermes/api/box/update {
 		rewrite * /api/rpc/system/update
@@ -67,10 +66,13 @@
 		rewrite * /api/rpc/system/updateStart
 		reverse_proxy 127.0.0.1:7777
 	}
+	# Only agentbox itself has a use for the edge's identity.
 	handle_path /browser/* {
+		request_header -X-Agentbox-Edge-Identity
 		reverse_proxy 127.0.0.1:6901
 	}
 	handle_path /hermes/* {
+		request_header -X-Agentbox-Edge-Identity
 		reverse_proxy 127.0.0.1:8787
 	}
 	# The config UI and API authenticate themselves (login, setup and pairing pages are public).

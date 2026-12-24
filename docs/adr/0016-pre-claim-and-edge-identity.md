@@ -19,12 +19,13 @@ website and press "Open". Master plan §19 sketched the hooks; none exists in co
   the cloud-init user data are deleted after use. `agentbox otp` and `reset-owner` stay as root
   break-glass.
 - **Trusted edge.** `agentbox up --trusted-device <endpoint id>` adds the edge's iroh endpoint as a
-  device of kind `edge`. The edge is an iroh client of the box (no inbound port on the box).
+  device of kind `edge`. The edge is an iroh client of the box (no inbound port on the box). It uses a
+  separate iroh identity per box, because a relay serves only one connection per identity.
 - **Edge identity.** For every request the edge forwards, it adds `X-Agentbox-Edge-Identity`: a JWT
   signed with the edge key (`aud` = box id, `sub` = user id, `exp` 60 s). The box accepts it only on
   the iroh listener, only from the trusted edge device, and only with a valid signature against the
-  pinned edge public key (`[edge] public_key` in `config.toml`). It then maps `sub` to the owner and
-  sets the normal session. The existing rule holds: edge headers count only together with the Caddy
+  pinned edge public key (`[edge] public_key` in `config.toml`). It then maps `sub` to the owner for
+  this one request; over iroh there is never a session cookie. The existing rule holds: edge headers count only together with the Caddy
   proxy secret, and `X-Iroh-Remote-Id` only on the iroh listener.
 - **Box callback.** The box reports `{ version, healthy, onboarding_complete, endpoint_id }` to the
   control plane over HTTPS with a per-box token minted at provisioning. Nothing else leaves the box:

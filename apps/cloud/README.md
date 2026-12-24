@@ -66,6 +66,9 @@ Secrets (`wrangler secret put`, all optional):
 `HCLOUD_API_URL` (var) points the Hetzner client at another server with the same API: staging uses
 `apps/box-runner`, which builds the boxes on our Proxmox host.
 
+`EDGE_PUBLIC_KEY` (var) turns on "Open" in the panel through `apps/cloud-edge` on `BOX_DOMAIN`. Set it
+only once that service runs: provisioning asks it for the identity each new box has to trust.
+
 Generate a claim key: `bun -e 'import {generateKeyPair,exportJWK} from "jose"; const k=await generateKeyPair("EdDSA",{crv:"Ed25519",extractable:true}); console.log(JSON.stringify(await exportJWK(k.privateKey)))'`.
 
 ## Staging
