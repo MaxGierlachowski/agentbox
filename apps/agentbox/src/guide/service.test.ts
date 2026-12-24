@@ -7,25 +7,42 @@ const frame = (data: unknown, event?: string) =>
   `${event ? `event: ${event}\n` : ""}data: ${typeof data === "string" ? data : JSON.stringify(data)}\n\n`
 const delta = (content: string) => frame({ choices: [{ delta: { content } }] })
 
-/** A fake Hermes API server: answers every chat request with the given SSE frames. */
-function fakeHermes(script: (guide: GuideService) => string[]) {
-  const requests: { url: string; headers: Headers; body: Record<string, unknown> }[] = []
+const DONE = "data: [DONE]\n\n"
+const answer =
+  (...frames: string[]) =>
+  () =>
+    new Response(frames.join(""), { headers: { "content-type": "text/event-stream" } })
+const refused = () => {
+  throw Object.assign(new Error("Unable to connect."), { code: "ConnectionRefused" })
+}
+
+/** A fake Hermes API server: each chat request gets the next step; the last one repeats. */
+function fakeHermes(
+  steps: ((guide: GuideService) => Response)[],
+  { kv = new Kv(openDb(":memory:")), language = "English" } = {},
+) {
+  const requests: { url: string; headers: Headers; messages: string[] }[] = []
   let guide: GuideService
   const fetchFn = (async (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body))
     requests.push({
       url,
       headers: new Headers(init.headers),
-      body: JSON.parse(String(init.body)),
+      messages: body.messages?.map((m: { content: string }) => m.content) ?? [],
     })
     if (url.endsWith("/approval")) return new Response("{}")
-    const body = script(guide).join("")
-    return new Response(body, { headers: { "content-type": "text/event-stream" } })
+    const step = steps.length > 1 ? steps.shift() : steps[0]
+    return step?.(guide)
   }) as unknown as typeof fetch
   guide = new GuideService({
-    kv: new Kv(openDb(":memory:")),
+    kv,
     apiKey: () => "k".repeat(32),
+    owner: () => ({ name: "Ada Example", language }),
+    describe: async (greeting) => `FACTS ${greeting}`,
     fetch: fetchFn,
     redact: (t) => t.replaceAll("s3cret", "***"),
+    restartMs: 100,
+    retryMs: 5,
   })
   return { guide, requests }
 }
@@ -33,79 +50,238 @@ function fakeHermes(script: (guide: GuideService) => string[]) {
 const idle = async (g: GuideService) => {
   while (g.get().busy) await Bun.sleep(1)
 }
+const kinds = (g: GuideService) => g.get().items.map((i) => i.kind)
 
-test("streams the answer, tool lines and an opened screen into the transcript", async () => {
-  const { guide, requests } = fakeHermes((g) => [
-    delta("Hi! "),
-    delta("What do you do?"),
-    frame(
-      { toolCallId: "t1", label: "agentbox api onboarding.get", status: "running" },
-      "hermes.tool.progress",
-    ),
-    frame({ toolCallId: "t1", status: "completed" }, "hermes.tool.progress"),
-    // Hermes opening a screen calls back into the API while the turn runs.
-    (g.show("toolkit"), ""),
-    delta("Tick what you want."),
-    "data: [DONE]\n\n",
-  ])
+test("says hello at once in the owner's language, without asking the model", async () => {
+  const { guide, requests } = fakeHermes([answer(delta("ok"), DONE)], { language: "German" })
   guide.start()
+  expect(guide.get()).toMatchObject({ busy: false, items: [{ kind: "assistant" }] })
+  const [hello] = guide.get().items as { text: string }[]
+  expect(hello?.text).toStartWith("Hi Ada, ich bin Ace!")
+  guide.start()
+  expect(guide.get().items).toHaveLength(1)
+  expect(requests).toHaveLength(0)
+  // The first answer goes to the model together with the facts and that greeting.
+  guide.send("Ich baue Web Apps")
   await idle(guide)
-  const kinds = guide.get().items.map((i) => i.kind)
-  expect(kinds).toEqual(["panel", "assistant", "tool", "assistant"])
-  expect(guide.get().items[1]).toMatchObject({ text: "Hi! What do you do?" })
-  expect(guide.get().items[2]).toMatchObject({ status: "done" })
-  // Hidden kickoff, system prompt every turn, one session id.
-  const body = requests[0]?.body as { messages: { role: string }[]; stream: boolean }
-  expect(body.stream).toBe(true)
-  expect(body.messages.map((m) => m.role)).toEqual(["system", "user"])
-  expect(requests[0]?.headers.get("X-Hermes-Session-Id")).toStartWith("agentbox-setup-")
-  expect(requests[0]?.headers.get("authorization")).toBe(`Bearer ${"k".repeat(32)}`)
-  // start() is a no-op once the conversation has begun.
-  guide.start()
-  expect(requests.length).toBe(1)
+  expect(requests[0]?.messages[0]).toContain(`FACTS ${hello?.text}`)
+  expect(requests[0]?.messages[0]).not.toContain("{{STATE}}")
+  expect(requests[0]?.messages[1]).toBe("Ich baue Web Apps")
 })
 
-test("messages sent while Hermes works are queued, screen results go out as notes", async () => {
-  const { guide, requests } = fakeHermes(() => [delta("ok")])
+test("streams the answer, tool lines and an opened screen into the transcript", async () => {
+  const { guide, requests } = fakeHermes([
+    (g) => {
+      // Hermes opening a screen calls back into the API while the turn runs.
+      g.show("accounts")
+      return answer(
+        delta("On it! "),
+        delta("One moment."),
+        frame(
+          { toolCallId: "t1", label: "agentbox api toolkit.apply --json '{}'", status: "running" },
+          "hermes.tool.progress",
+        ),
+        frame({ toolCallId: "t1", status: "completed" }, "hermes.tool.progress"),
+        delta("Done."),
+        DONE,
+      )()
+    },
+  ])
+  guide.send("I build web apps")
+  await idle(guide)
+  expect(kinds(guide)).toEqual(["user", "panel", "assistant", "tool", "assistant"])
+  expect(guide.get().items[2]).toMatchObject({ text: "On it! One moment." })
+  // Plain words, not the command line.
+  expect(guide.get().items[3]).toMatchObject({ status: "done", label: "Starting the install" })
+  expect(requests[0]?.headers.get("X-Hermes-Session-Id")).toStartWith("agentbox-setup-")
+  expect(requests[0]?.headers.get("authorization")).toBe(`Bearer ${"k".repeat(32)}`)
+})
+
+test("messages sent while Hermes works are queued and do not split the reply", async () => {
+  const { guide, requests } = fakeHermes([
+    () =>
+      new Response(
+        new ReadableStream({
+          async start(c) {
+            for (const part of [delta("I picked "), delta("the tools."), DONE]) {
+              c.enqueue(new TextEncoder().encode(part))
+              await Bun.sleep(20)
+            }
+            c.close()
+          },
+        }),
+      ),
+    answer(delta("ok"), DONE),
+  ])
   guide.send("hello")
+  await Bun.sleep(10)
   guide.send("one more")
   await idle(guide)
-  expect(requests.length).toBe(2)
+  expect(requests).toHaveLength(2)
+  expect(kinds(guide)).toEqual(["user", "assistant", "user", "assistant"])
+  expect(guide.get().items[1]).toMatchObject({ text: "I picked the tools." })
+  // Screen results go out as notes.
   guide.show("accounts")
   const panel = guide.get().items.find((i) => i.kind === "panel")
   guide.close(panel?.id ?? "", "Connected GitHub.")
   await idle(guide)
-  const last = requests.at(-1)?.body as { messages: { content: string }[] }
-  expect(last.messages[1]?.content).toBe("[Setup screen] Connected GitHub.")
+  expect(requests.at(-1)?.messages[1]).toBe("[Setup screen] Connected GitHub.")
   expect(guide.get().items.find((i) => i.kind === "panel")).toMatchObject({ done: true })
 })
 
-test("secrets are redacted and failures show as an error line", async () => {
-  const { guide } = fakeHermes(() => [delta("your key s3cret")])
-  guide.send("hi")
+test("a restarting Hermes is waited for, then the same message is sent again", async () => {
+  const { guide, requests } = fakeHermes([
+    refused,
+    () => Response.json({ error: { code: "gateway_draining" } }, { status: 503 }),
+    answer(delta("Back."), DONE),
+  ])
+  guide.send("I build web apps")
+  await Bun.sleep(3)
+  expect(guide.get()).toMatchObject({ busy: true, restarting: true })
   await idle(guide)
-  expect(guide.get().items.at(-1)).toMatchObject({ text: "your key ***" })
-
-  const broken = new GuideService({
-    kv: new Kv(openDb(":memory:")),
-    apiKey: () => null,
-  })
-  broken.send("hi")
-  await idle(broken)
-  expect(broken.get().items.at(-1)?.kind).toBe("error")
+  expect(guide.get().restarting).toBe(false)
+  expect(requests.map((r) => r.messages[1])).toEqual(Array(3).fill("I build web apps"))
+  expect(kinds(guide)).toEqual(["user", "assistant"])
 })
 
-test("approvals are answered through Hermes' run endpoint", async () => {
-  const { guide, requests } = fakeHermes(() => [
-    frame(
-      { run_id: "chatcmpl-1", command: "rm -rf /tmp/x", choices: ["once", "deny"] },
-      "approval.request",
-    ),
+test("an answer cut off by a restart is continued, not repeated", async () => {
+  const { guide, requests } = fakeHermes([
+    answer(delta("Your toolkit is inst")),
+    refused,
+    answer(delta("All set."), DONE),
   ])
+  guide.send("I build web apps")
+  await idle(guide)
+  expect(requests.at(-1)?.messages[1]).toStartWith(
+    "[Setup screen] Interrupted by a restart. Check the state and continue.",
+  )
+  expect(kinds(guide)).toEqual(["user", "assistant", "assistant"])
+  expect(guide.get().items.at(-1)).toMatchObject({ text: "All set." })
+})
+
+test("survives a real server that dies mid answer and comes back on the same port", async () => {
+  const seen: string[] = []
+  const serve = (port: number, reply: () => Response) =>
+    Bun.serve({
+      port,
+      hostname: "127.0.0.1",
+      async fetch(req) {
+        const { messages } = (await req.json()) as { messages: { content: string }[] }
+        seen.push(messages[1]?.content ?? "")
+        return reply()
+      },
+    })
+  const half = new ReadableStream({
+    start: (c) => c.enqueue(new TextEncoder().encode(delta("Half an ans"))),
+  })
+  const first = serve(0, () => new Response(half))
+  const port = first.port as number
+  const guide = new GuideService({
+    kv: new Kv(openDb(":memory:")),
+    apiKey: () => "k",
+    owner: () => ({ name: "", language: "" }),
+    describe: async () => "",
+    baseUrl: `http://127.0.0.1:${port}`,
+    retryMs: 10,
+  })
+  guide.send("I build web apps")
+  while (kinds(guide).length < 2) await Bun.sleep(5)
+  await first.stop(true)
+  await Bun.sleep(60)
+  expect(guide.get()).toMatchObject({ busy: true, restarting: true })
+  const second = serve(port, answer(delta("All set."), DONE))
+  await idle(guide)
+  await second.stop(true)
+  expect(seen).toEqual(["I build web apps", expect.stringContaining("Interrupted by a restart")])
+  expect(guide.get().items.at(-1)).toMatchObject({ kind: "assistant", text: "All set." })
+})
+
+test("a failed turn can be tried again, also after a restart of agentbox", async () => {
+  const kv = new Kv(openDb(":memory:"))
+  const { guide } = fakeHermes([refused], { kv })
+  guide.send("I build web apps")
+  await idle(guide)
+  expect(kinds(guide)).toEqual(["user", "error"])
+  const next = fakeHermes([answer(delta("Hi."), DONE)], { kv })
+  expect(kinds(next.guide)).toEqual(["user", "error"])
+  next.guide.retry()
+  await idle(next.guide)
+  expect(next.requests[0]?.messages[1]).toBe("I build web apps")
+  expect(kinds(next.guide)).toEqual(["user", "assistant"])
+  // Nothing failed any more: another click does nothing.
+  next.guide.retry()
+  expect(next.requests).toHaveLength(1)
+})
+
+test("a new message after a failure takes the lost one along", async () => {
+  const { guide, requests } = fakeHermes([
+    () => new Response("boom", { status: 500 }),
+    answer(delta("ok"), DONE),
+  ])
+  guide.send("I build web apps")
+  await idle(guide)
+  guide.send("hello?")
+  await idle(guide)
+  expect(requests[1]?.messages[1]).toBe("I build web apps\n\nhello?")
+  expect(kinds(guide)).toEqual(["user", "user", "assistant"])
+})
+
+test("errors of the AI plan are explained, raw provider text is not shown", async () => {
+  const failed = (error?: object) =>
+    frame({ choices: [{ delta: {}, finish_reason: "error" }], ...(error ? { error } : {}) })
+  const { guide } = fakeHermes([
+    answer(delta("API call failed: usage limit"), failed({ message: "HTTP 429: limit" }), DONE),
+    answer(failed(), DONE),
+  ])
+  guide.send("hi")
+  await idle(guide)
+  expect(kinds(guide)).toEqual(["user", "error"])
+  expect(guide.get().items.at(-1)).toMatchObject({
+    text: "Your AI plan has reached its limit. Wait for it to reset, or switch the model.",
+  })
+  guide.retry()
+  await idle(guide)
+  expect(guide.get().items.at(-1)).toMatchObject({
+    kind: "error",
+    text: expect.stringMatching(/^Ace could not answer/),
+  })
+})
+
+test("keys are refused and secrets are redacted", async () => {
+  const { guide, requests } = fakeHermes([answer(delta("your key s3cret"), DONE)])
+  for (const key of [
+    "sk-ant-api03-abcdefghijklmnop",
+    `here: ghp_${"a".repeat(36)}`,
+    "postgres://ada:hunter2@db.internal/app",
+  ])
+    expect(() => guide.send(key)).toThrow("That looks like a key")
+  expect(guide.get().items).toEqual([])
+  guide.send("I use https://github.com/acme/app and sk-learn")
+  await idle(guide)
+  expect(requests).toHaveLength(1)
+  expect(guide.get().items.at(-1)).toMatchObject({ text: "your key ***" })
+})
+
+test("approvals are answered through Hermes' run endpoint and expire with a restart", async () => {
+  const kv = new Kv(openDb(":memory:"))
+  const { guide, requests } = fakeHermes(
+    [
+      answer(
+        frame(
+          { run_id: "chatcmpl-1", command: "rm -rf /tmp/x", choices: ["once", "deny"] },
+          "approval.request",
+        ),
+        DONE,
+      ),
+    ],
+    { kv },
+  )
   guide.send("clean up")
   await idle(guide)
   const ask = guide.get().items.find((i) => i.kind === "approval")
   expect(ask).toMatchObject({ command: "rm -rf /tmp/x", answer: null })
+  const later = fakeHermes([refused], { kv })
+  expect(later.guide.get().items.at(-1)).toMatchObject({ kind: "approval", answer: "expired" })
   await guide.approve(ask?.id ?? "", "once")
   expect(requests.at(-1)?.url).toEndWith("/v1/runs/chatcmpl-1/approval")
   expect(guide.get().items.find((i) => i.kind === "approval")).toMatchObject({ answer: "once" })

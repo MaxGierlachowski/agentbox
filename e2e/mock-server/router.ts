@@ -8,9 +8,9 @@ import type {
   RunSummary,
   Selection,
 } from "@workspace/contract"
-import { contract, ONBOARDING_STEPS } from "@workspace/contract"
+import { contract, FIRST_RUN_STEPS } from "@workspace/contract"
 import { BASE, BUNDLES, bundleIds, byId, CATALOG } from "./catalog"
-import { guideApprove, guideClose, guideSend, guideStart, guideView } from "./guide"
+import { guideApprove, guideClose, guideRetry, guideSend, guideStart, guideView } from "./guide"
 import { DEFAULT_MODELS, type MockState, type RunEntry } from "./state"
 
 export interface MockContext {
@@ -209,7 +209,7 @@ export function createRouter(getState: () => MockState) {
     const name = st.owner?.name ?? "you"
     return [
       "# Who you are",
-      `You are Hermes, ${name}'s assistant on their personal Agentbox (agentbox-demo).`,
+      `You are Ace, ${name}'s assistant on their personal Agentbox (agentbox-demo).`,
       `You work for ${name} only. Language: ${st.onboarding.language || "English"}. Timezone: ${st.onboarding.timezone || "UTC"}.`,
       "",
       "# How you work",
@@ -219,7 +219,7 @@ export function createRouter(getState: () => MockState) {
       "- Secrets: never print, log or paste credentials.",
       "",
       `# About ${name}`,
-      st.onboarding.about || "(Tell Hermes about your work here.)",
+      st.onboarding.about || "(Tell Ace about your work here.)",
       `Roles: ${st.onboarding.roles.join(", ") || "not set"}`,
     ].join("\n")
   }
@@ -245,17 +245,10 @@ export function createRouter(getState: () => MockState) {
         name: "Reviewer",
         role: "developer",
         purpose: "Reviews open pull requests and flags risky changes before you merge.",
-        skills: ["skill.github", "skill.requesting-code-review"],
-        mcps: ["mcp.github"],
-        crons: [
-          {
-            name: "Morning PR digest",
-            schedule: "0 8 * * 1-5",
-            prompt: "Summarise open PRs that need my review.",
-            enabled: false,
-          },
-        ],
-        soul: "# Reviewer\nYou review pull requests. Be specific, cite lines, rank risk. Never merge.",
+        skills: [],
+        mcps: [],
+        crons: [],
+        soul: "",
       })
     }
     out.push({
@@ -263,17 +256,10 @@ export function createRouter(getState: () => MockState) {
       name: "Inbox assistant",
       role: "manager",
       purpose: "Triages your inbox every morning and drafts replies. Never sends.",
-      skills: ["skill.email-inbox-triage"],
-      mcps: ["mcp.gmail"],
-      crons: [
-        {
-          name: "Morning brief",
-          schedule: "30 7 * * 1-5",
-          prompt: "Brief me on today's calendar and urgent mail.",
-          enabled: false,
-        },
-      ],
-      soul: "# Inbox assistant\nYou triage mail. Draft, never send. Summaries with owners and dates.",
+      skills: [],
+      mcps: [],
+      crons: [],
+      soul: "",
     })
     if (roles.includes("devops")) {
       out.push({
@@ -282,9 +268,9 @@ export function createRouter(getState: () => MockState) {
         role: "ops",
         purpose: "Watches alerts and proposes a rollback before a fix.",
         skills: [],
-        mcps: ["mcp.grafana", "mcp.sentry"],
+        mcps: [],
         crons: [],
-        soul: "# Ops\nTriage by impact. Check recent deploys first. No prod writes without approval.",
+        soul: "",
       })
     }
     return out.slice(0, 3)
@@ -297,6 +283,15 @@ export function createRouter(getState: () => MockState) {
   }
   const pendingFlow = (kind: "gh" | "glab") =>
     [...s().flows.values()].find((e) => e.kind === kind && e.flow.state === "waiting")?.flow ?? null
+  /** What Ace starts from the chat: the saved selection, installed in the background. */
+  function installSelection() {
+    const ids = selectionIds(s().onboarding.selection)
+    const steps = ids.map((id) => ({ provider: id, lines: ["done"] }))
+    return startRun("apply", `Install ${ids.length}`, steps, () => {
+      s().installed = toSelection(ids)
+    }).id
+  }
+
   const cliFor = (id: "gh" | "glab"): CliStatus => s().clis[id]
 
   return os.router({
@@ -386,12 +381,17 @@ export function createRouter(getState: () => MockState) {
       get: a.onboarding.get.handler(() => s().onboarding),
       save: a.onboarding.save.handler(({ input }) => {
         const st = s()
-        st.onboarding = { ...st.onboarding, ...input }
-        // Like the server: without an explicit step, follow progress.
+        const before = st.onboarding
+        st.onboarding = { ...before, ...input }
+        // Like the server: progress only grows and leads through the three first run screens.
         const o = st.onboarding
+        o.completed = [...new Set([...before.completed, ...(input.completed ?? [])])]
+        o.skipped = [...new Set([...before.skipped, ...(input.skipped ?? [])])].filter(
+          (x) => !o.completed.includes(x),
+        )
         if (!input.step)
           o.step =
-            ONBOARDING_STEPS.find((x) => !o.completed.includes(x) && !o.skipped.includes(x)) ??
+            FIRST_RUN_STEPS.find((x) => !o.completed.includes(x) && !o.skipped.includes(x)) ??
             "apply"
         if (input.about !== undefined || input.roles) st.soulUser = ""
         return st.onboarding
@@ -407,23 +407,30 @@ export function createRouter(getState: () => MockState) {
     guide: {
       get: a.guide.get.handler(() => guideView(s())),
       start: a.guide.start.handler(() => guideStart(s())),
-      send: a.guide.send.handler(({ input }) => guideSend(s(), input.text, input.note)),
+      send: a.guide.send.handler(({ input }) => {
+        try {
+          return guideSend(s(), input.text, input.note, installSelection)
+        } catch (err) {
+          throw new ORPCError("BAD_REQUEST", { message: (err as Error).message })
+        }
+      }),
       show: a.guide.show.handler(({ input }) => {
         s().guide.items.push({ id: rid("g"), kind: "panel", step: input.step, done: false })
         return { ok: true }
       }),
       close: a.guide.close.handler(({ input }) => {
         try {
-          return guideClose(s(), input.id, input.note)
+          return guideClose(s(), input.id, input.note, installSelection)
         } catch (err) {
           throw new ORPCError("BAD_REQUEST", { message: (err as Error).message })
         }
       }),
       approve: a.guide.approve.handler(({ input }) => guideApprove(s(), input.id, input.choice)),
       reset: a.guide.reset.handler(() => {
-        s().guide = { items: [], busy: false }
+        s().guide = { items: [], busy: false, restarting: false }
         return guideView(s())
       }),
+      retry: a.guide.retry.handler(() => guideRetry(s())),
     },
     ai: {
       status: a.ai.status.handler(() => s().ai),
@@ -657,7 +664,8 @@ export function createRouter(getState: () => MockState) {
       })),
       apply: a.toolkit.apply.handler(({ input }) => {
         const active = runningInstall() && s().install
-        const add = input.add.filter((id) => !selectionIds(s().installed).includes(id))
+        const wanted = input.add ?? selectionIds(s().onboarding.selection)
+        const add = wanted.filter((id) => !selectionIds(s().installed).includes(id))
         // Like the real server: what the running install covers returns that run.
         if (active && add.every((id) => active.ids.includes(id)))
           return s().runs.get(active.runId)?.summary as RunSummary
@@ -749,15 +757,9 @@ export function createRouter(getState: () => MockState) {
         s().soulUser = stripGenerated(input.markdown)
         return soul()
       }),
-      regenerate: a.soul.regenerate.handler(async ({ input }) => {
-        await sleep(input.ai ? 900 : 150)
+      regenerate: a.soul.regenerate.handler(async () => {
+        await sleep(150)
         s().soulUser = soulUserDefault()
-        if (input.ai) {
-          s().soulUser = s().soulUser.replace(
-            "# How you work",
-            "# How you work\n- Prefer small, reviewable steps and say what you verified.",
-          )
-        }
         return soul()
       }),
     },

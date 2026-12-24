@@ -69,25 +69,41 @@ export function createRouter(s: Services) {
     },
     onboarding: {
       get: a.onboarding.get.handler(() => s.onboarding.get()),
-      save: a.onboarding.save.handler(({ input }) => guard(() => s.onboarding.save(input))),
+      save: a.onboarding.save.handler(({ input }) =>
+        guard(async () => {
+          const state = s.onboarding.save(input)
+          // Answers changed after the setup reach the instructions right away.
+          const facts = [input.about, input.roles, input.language, input.timezone]
+          if (state.finishedAt && facts.some((f) => f !== undefined))
+            await s.soul.refreshAll(s.profiles.slugs())
+          return state
+        }),
+      ),
       complete: a.onboarding.complete.handler(() =>
         guard(async () => {
           // Our SOUL gets fresh box facts and a missing / stock SOUL is replaced; a SOUL the user
-          // brought (imported Hermes home) is never touched, and a skipped SOUL step writes nothing.
-          await s.soul.ensure({ skipped: s.onboarding.get().skipped.includes("soul") })
+          // brought (imported Hermes home) is never touched.
+          await s.soul.ensure()
           return s.onboarding.complete()
         }),
       ),
     },
     guide: {
       get: a.guide.get.handler(() => s.guide.get()),
-      start: a.guide.start.handler(() => guard(() => s.guide.start())),
+      start: a.guide.start.handler(() =>
+        guard(() => {
+          // The assistant should know its name before the first answer; the greeting does not wait.
+          void s.soul.ensure().catch(() => undefined)
+          return s.guide.start()
+        }),
+      ),
       send: a.guide.send.handler(({ input }) => guard(() => s.guide.send(input.text, input.note))),
       show: a.guide.show.handler(({ input }) => guard(() => s.guide.show(input.step))),
       close: a.guide.close.handler(({ input }) => guard(() => s.guide.close(input.id, input.note))),
       approve: a.guide.approve.handler(({ input }) =>
         guard(() => s.guide.approve(input.id, input.choice)),
       ),
+      retry: a.guide.retry.handler(() => guard(() => s.guide.retry())),
       reset: a.guide.reset.handler(() => guard(() => s.guide.reset())),
     },
     ai: {
@@ -128,16 +144,19 @@ export function createRouter(s: Services) {
     toolkit: {
       get: a.toolkit.get.handler(() => guard(() => s.toolkit.get())),
       apply: a.toolkit.apply.handler(({ input, context }) =>
-        guard(() => s.toolkit.apply(input.add, input.remove, context.identity.login, input.env)),
+        guard(async () => {
+          const add = input.add ?? Object.values(s.onboarding.get().selection).flat()
+          const run = await s.toolkit.apply(add, input.remove, context.identity.login, input.env)
+          s.onboarding.installing(run.id)
+          return run
+        }),
       ),
       connect: a.toolkit.connect.handler(({ input }) => guard(() => s.toolkit.connect(input.id))),
     },
     soul: {
       get: a.soul.get.handler(() => guard(() => s.soul.get())),
       save: a.soul.save.handler(({ input }) => guard(() => s.soul.save(input.markdown))),
-      regenerate: a.soul.regenerate.handler(({ input }) =>
-        guard(() => s.soul.regenerate(input.ai)),
-      ),
+      regenerate: a.soul.regenerate.handler(() => guard(() => s.soul.regenerate())),
     },
     clis: {
       status: a.clis.status.handler(() => guard(() => s.clis.status())),

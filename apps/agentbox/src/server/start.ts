@@ -17,6 +17,7 @@ import { writeFileAtomic } from "../fs"
 import { CliService } from "../git/clis"
 import { GitService } from "../git/git"
 import { GuideService } from "../guide/service"
+import { describeState } from "../guide/state"
 import { HermesFiles } from "../hermes/config"
 import { Hermes } from "../hermes/hermes"
 import { boxWiring, wireProfile } from "../hermes/profiles"
@@ -30,7 +31,7 @@ import { RunService } from "../runs/service"
 import type { Services } from "../services"
 import { boxHostname, SoulService, type SoulValues } from "../soul/service"
 import { SystemService } from "../system/service"
-import { ToolkitService } from "../toolkit/service"
+import { mcpName, ToolkitService } from "../toolkit/service"
 import { createApp } from "./app"
 import { createRouter } from "./router"
 
@@ -98,7 +99,7 @@ export async function startServer(config: Config, webRoot: string | null) {
       .filter((i) => i.startsWith("mcp."))
       .map((i) => catalog.item(i)?.name ?? i)
     return {
-      "agent.name": "Hermes",
+      "agent.name": "Ace",
       "user.name": owner?.name ?? "the owner",
       "user.language": locale.language,
       "user.timezone": locale.timezone,
@@ -112,14 +113,14 @@ export async function startServer(config: Config, webRoot: string | null) {
         .listLocal()
         .map((r) => r.fullName)
         .join(", "),
-      "browser.sites": state.suggestedSites.map((u) => new URL(u).hostname).join(", "),
+      "browser.sites": state.suggestedSites.map(siteHost).join(", "),
       "clis.authed": cliStatus
         .filter((c) => c.authed)
         .map((c) => `${c.id} (${c.user})`)
         .join(", "),
       "git.name": identity?.name ?? "",
       "git.email": identity?.email ?? "",
-      "mcps.list": ["Paseo", ...mcps].join(", "),
+      "mcps.list": ["paseo", ...mcps].join(", "),
       "delivery.home": kv.get<string>("delivery.home") ?? "none yet (connect Slack to get one)",
       "delivery.targets": "local files, this chat",
     }
@@ -134,14 +135,12 @@ export async function startServer(config: Config, webRoot: string | null) {
   const profiles = new ProfileService({
     hermes,
     kv,
-    catalog,
     soul,
     context: () => {
       const state = onboarding.get()
       return {
         roles: state.roles,
         about: state.about,
-        installed: [...installed()],
         repos: git.listLocal().map((r) => r.fullName),
       }
     },
@@ -156,6 +155,37 @@ export async function startServer(config: Config, webRoot: string | null) {
   const guide = new GuideService({
     kv,
     apiKey: () => files.env("API_SERVER_KEY"),
+    owner: () => ({
+      name: auth.owner()?.name ?? "",
+      language: localeOf(onboarding.get()).language,
+    }),
+    describe: async (greeting) => {
+      const state = onboarding.get()
+      const have = installed()
+      const signedIn = (await clis.status().catch(() => [])).filter((c) => c.authed)
+      const waits = (id: string) => {
+        const item = catalog.item(id)
+        if (!item) return false
+        if (item.auth.type === "none") return !have.has(id) && item.env.some((e) => e.required)
+        if (item.kind === "cli") return !signedIn.some((c) => `cli.${c.id}` === id)
+        if (item.auth.type === "derived")
+          return !signedIn.some((c) => `cli.${c.id}` === item.auth.from)
+        if (item.auth.type === "oauth")
+          return !existsSync(join(p.hermesHome, "mcp-tokens", `${mcpName(id)}.json`))
+        return !have.has(id)
+      }
+      const { skills, mcps, clis: tools } = state.selection
+      return describeState({
+        owner: auth.owner()?.name ?? "the owner",
+        onboarding: state,
+        installed: have,
+        run: runs.list(50).find((r) => r.id === state.applyRunId) ?? null,
+        needsSignIn: [...skills, ...mcps, ...tools]
+          .filter(waits)
+          .map((id) => ({ id, name: catalog.item(id)?.name ?? id })),
+        greeting,
+      })
+    },
     redact: (text) => runs.redactText(text),
   })
   toolkit = new ToolkitService({
@@ -241,5 +271,9 @@ export async function startServer(config: Config, webRoot: string | null) {
   }
   return { stop, url: server.url.href, services }
 }
+
+/** Host name of a suggested site; the assistant may have saved a bare "github.com". */
+const siteHost = (site: string) =>
+  URL.parse(site.includes("://") ? site : `https://${site}`)?.hostname ?? site
 
 export const cliTokenPath = (config: Config) => join(config.runtimeDir, "cli.token")

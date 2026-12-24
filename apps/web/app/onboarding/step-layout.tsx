@@ -3,9 +3,8 @@
 import { Button } from "@workspace/ui/components/button"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { ShimmerButton } from "@workspace/ui/composites/onboarding/shimmer-button"
-import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react"
+import { ArrowRightIcon } from "lucide-react"
 import type { ReactNode } from "react"
-import { STEPS } from "@/lib/onboarding"
 import { useWizard } from "./context"
 
 export interface StepLayoutProps {
@@ -21,6 +20,7 @@ export interface StepLayoutProps {
   pending?: boolean
   /** Hint left of the buttons (e.g. why Continue is disabled). */
   hint?: ReactNode
+  /** No Skip or Cancel next to Continue. */
   hideSkip?: boolean
   skipLabel?: string
   /** Replaces Skip, left of Continue. */
@@ -33,29 +33,24 @@ export function StepLayout({
   children,
   actions,
   onContinue,
-  continueLabel = "Continue",
+  continueLabel,
   continueDisabled,
   pending,
   hint,
   hideSkip,
-  skipLabel = "Skip this step",
+  skipLabel = "Not now",
   secondary,
 }: StepLayoutProps) {
   const w = useWizard()
-  const index = STEPS.findIndex((s) => s.id === w.step)
   const busy = pending || w.busy
   const Heading = w.embedded ? "h2" : "h1"
+  const label = continueLabel ?? (w.embedded ? "Continue" : "Done")
   const titleId = `step-title-${w.step}`
 
   return (
     <section aria-labelledby={titleId} className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-2xl space-y-1.5">
-          {!w.embedded ? (
-            <p className="hidden font-medium text-muted-foreground text-xs uppercase tracking-wider lg:block">
-              Step {index + 1} of {STEPS.length}
-            </p>
-          ) : null}
           <Heading
             id={titleId}
             className={
@@ -84,15 +79,9 @@ export function StepLayout({
           className={
             w.embedded
               ? "flex items-center gap-2"
-              : "mx-auto flex max-w-6xl items-center gap-2 px-4 py-3 lg:pl-[calc(15rem+4rem)]"
+              : "mx-auto flex max-w-5xl items-center gap-2 px-4 py-3"
           }
         >
-          {index > 0 && !w.embedded ? (
-            <Button variant="ghost" onClick={w.back} disabled={busy} aria-label="Previous step">
-              <ArrowLeftIcon />
-              <span className="hidden sm:inline">Back</span>
-            </Button>
-          ) : null}
           <div
             className={
               w.embedded
@@ -108,10 +97,10 @@ export function StepLayout({
               <Button
                 variant={w.embedded ? "outline" : "ghost"}
                 className={w.embedded ? "h-10 rounded-full px-4" : undefined}
-                onClick={() => void w.skip()}
+                onClick={() => (w.embedded ? void w.skip() : w.back())}
                 disabled={busy}
               >
-                {skipLabel}
+                {w.embedded ? skipLabel : "Cancel"}
               </Button>
             ) : null}
             {w.embedded ? (
@@ -121,7 +110,7 @@ export function StepLayout({
                 data-testid="continue"
               >
                 {busy ? <Spinner /> : null}
-                {continueLabel}
+                {label}
                 {!busy ? <ArrowRightIcon /> : null}
               </ShimmerButton>
             ) : (
@@ -131,7 +120,7 @@ export function StepLayout({
                 data-testid="continue"
               >
                 {busy ? <Spinner /> : null}
-                {continueLabel}
+                {label}
                 {!busy ? <ArrowRightIcon /> : null}
               </Button>
             )}

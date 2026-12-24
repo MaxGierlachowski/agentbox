@@ -2,9 +2,9 @@ import { cn } from "@workspace/ui/lib/utils"
 import type { ReactNode } from "react"
 import { HermesOrb } from "./hermes-orb"
 
-/** A message from Hermes: orb, name and meta line, then the body indented under the name. */
+/** A message from the assistant: orb, name and meta line, then the body indented under the name. */
 export function AgentMessage({
-  name = "Hermes",
+  name = "Ace",
   meta,
   thinking = false,
   children,

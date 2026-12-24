@@ -7,41 +7,44 @@ import { toast } from "@workspace/ui/components/sonner"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { ConfirmDialog } from "@workspace/ui/composites/confirm-dialog"
 import { StageLink } from "@workspace/ui/composites/onboarding/stage-top-bar"
-import { StepRail } from "@workspace/ui/composites/step-rail"
-import { ArrowLeftIcon, ArrowRightIcon, ListChecksIcon, MessageCircleIcon } from "lucide-react"
+import { ArrowLeftIcon, ListChecksIcon } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { parseAsStringLiteral, useQueryState } from "nuqs"
+import { parseAsStringLiteral, useQueryStates } from "nuqs"
 import { useState } from "react"
 import { Brand } from "@/components/brand"
 import { FullPageSpinner } from "@/components/gate"
 import { RouteFocus } from "@/components/route-focus"
 import { go } from "@/lib/api"
 import { errorMessage } from "@/lib/errors"
-import { nextStep, prevStep, STEPS, withItem, without } from "@/lib/onboarding"
+import { nextScreen } from "@/lib/onboarding"
 import { orpc } from "@/lib/orpc"
 import { ConnectAi } from "./connect-ai"
 import { type WizardApi, WizardContext } from "./context"
 import { Guide } from "./guide"
 import { screens } from "./screens"
-import { HermesPill, ServicesPill, Stage, StageProgress, StageRail, useBoxCrumb } from "./stage"
-import { items, usePendingToolkit } from "./use-pending-toolkit"
+import { AcePill, ServicesPill, Stage, StageProgress, StageRail, useBoxCrumb } from "./stage"
 
+const SETTINGS = "/settings/"
+
+/**
+ * The first run: Connect your AI, then the chat with Ace, then the first task. `?step=` opens any
+ * setup form on its own (from the chat, the first task or Settings) and returns when it is done.
+ */
 export function Wizard() {
   const queryClient = useQueryClient()
   const router = useRouter()
   const onboarding = useQuery(orpc.onboarding.get.queryOptions())
-  const [param, setParam] = useQueryState(
-    "step",
-    parseAsStringLiteral(ONBOARDING_STEPS).withOptions({ history: "push", scroll: true }),
+  const [{ step: param, from }, setParams] = useQueryStates(
+    {
+      step: parseAsStringLiteral(ONBOARDING_STEPS),
+      // Set when a form was opened from the first task: it goes back there, not to the chat.
+      from: parseAsStringLiteral(["apply"] as const),
+    },
+    { history: "push", scroll: true },
   )
   const [leaving, setLeaving] = useState(false)
   const [confirmSkip, setConfirmSkip] = useState(false)
-  const crumbSetup = useBoxCrumb(onboarding.data?.finishedAt ? "Settings · onboarding" : "Setup")
-  const crumbDone = useBoxCrumb("Setup complete")
-  const { todo } = usePendingToolkit(
-    onboarding.data?.selection ?? { skills: [], mcps: [], clis: [] },
-  )
 
   const saveMutation = useMutation(
     orpc.onboarding.save.mutationOptions({
@@ -49,55 +52,45 @@ export function Wizard() {
     }),
   )
   const complete = useMutation(orpc.onboarding.complete.mutationOptions())
-
   const state = onboarding.data
+  const rerun = !!state?.finishedAt
+  const screen = param ?? (state?.completed.includes("ai") ? "role" : "ai")
+  const crumb = useBoxCrumb(rerun ? "Settings" : param === "apply" ? "First task" : "Setup")
   if (!state) return <FullPageSpinner />
 
-  // A reload without ?step= resumes where the server says the user left off.
-  const step: OnboardingStep = param ?? state.step
-  const rerun = state.finishedAt !== null
-  // Guided setup: Connect AI as a form, then a chat with Hermes; ?step= still opens any form.
-  const guided = state.mode === "guide"
-  const chat = guided && param === null && state.completed.includes("ai")
-  // Before that, Hermes asks for a model on the same stage (Onboarding 1).
-  const connect = guided && param === null && !state.completed.includes("ai")
-  // The hand-off screen (Onboarding 5) in both modes.
-  const handoff = step === "apply" && !(guided && param === null)
-
   const save = (patch: OnboardingPatch) => saveMutation.mutateAsync(patch)
+  const open = (step: OnboardingStep | null) => setParams({ step, from: null })
 
-  const moveTo = async (target: OnboardingStep | null, patch: OnboardingPatch) => {
+  /** Leaves a form to where it was opened. */
+  const leave = async () => {
+    if (from) await open(from)
+    else if (rerun) router.push(SETTINGS)
+    else await open(null)
+  }
+
+  const finish = async (patch: OnboardingPatch, done: () => Promise<unknown>) => {
     try {
-      await save({ ...patch, ...(target ? { step: target } : {}) })
-      if (target) await setParam(target)
-      else if (param) await setParam(null)
+      await save(patch)
+      await done()
     } catch (err) {
-      toast.error("Could not save your progress", { description: errorMessage(err) })
+      toast.error("Could not save", { description: errorMessage(err) })
       throw err
     }
   }
 
   const api: WizardApi = {
     state,
-    step,
+    step: screen,
     rerun,
     busy: saveMutation.isPending || leaving,
     save,
-    advance: (patch = {}) =>
-      moveTo(guided && step === "ai" ? null : nextStep(step), {
-        ...patch,
-        completed: withItem(state.completed, step),
-        skipped: without(state.skipped, step),
-      }),
-    skip: () =>
-      moveTo(nextStep(step), {
-        skipped: state.completed.includes(step) ? state.skipped : withItem(state.skipped, step),
-      }),
-    goto: (target) => void setParam(target),
-    back: () => {
-      const prev = prevStep(step)
-      if (prev) void setParam(prev)
+    advance: (patch = {}) => {
+      const next = state.completed.includes(screen) || rerun || from ? null : nextScreen(screen)
+      return finish({ ...patch, completed: [screen] }, () => (next ? open(next) : leave()))
     },
+    skip: () => finish({ skipped: [screen] }, leave),
+    goto: (step) => void setParams({ step, from: param === "apply" ? "apply" : null }),
+    back: () => void leave(),
     openHermes: async () => {
       setLeaving(true)
       try {
@@ -106,185 +99,108 @@ export function Wizard() {
         go(redirect)
       } catch (err) {
         setLeaving(false)
-        toast.error("Could not finish onboarding", { description: errorMessage(err) })
+        toast.error("Could not open Agentbox", { description: errorMessage(err) })
       }
     },
   }
 
-  const Screen = screens[step]
-  const switchMode = async () => {
-    if (connect) {
-      await save({ mode: "steps" })
-      await setParam("ai")
-    } else if (chat) {
-      const next = await save({ mode: "steps" })
-      await setParam(next.step === "ai" ? "role" : next.step)
-    } else {
-      if (!guided) await save({ mode: "guide" })
-      await setParam(null)
-    }
-  }
-  const skipDialog = (
-    <ConfirmDialog
-      open={confirmSkip}
-      onOpenChange={setConfirmSkip}
-      title={rerun ? "Leave setup and open Agentbox?" : "Skip the rest of setup?"}
-      description={
-        <>
-          {todo.length
-            ? `${items(todo.length)} you picked ${todo.length === 1 ? "is" : "are"} not installed yet, and the steps you have not done are skipped. `
-            : "The steps you have not done are skipped. "}
-          You can come back to any step under Settings → Setup steps.
-        </>
-      }
-      cancelLabel="Keep setting up"
-      confirmLabel="Open Agentbox"
-      onConfirm={() => void api.openHermes()}
-    />
+  const Screen = screens[screen]
+  const chat = param === null && screen === "role"
+  const back = (label: string) => (
+    <StageLink onClick={api.back} disabled={leaving} aria-label={label}>
+      <ArrowLeftIcon />
+      <span className="hidden sm:inline">{label}</span>
+    </StageLink>
   )
 
-  if (connect || chat || handoff) {
-    const actions = (
-      <>
-        {handoff ? (
-          <StageLink onClick={() => (guided ? void setParam(null) : api.back())} disabled={leaving}>
-            <ArrowLeftIcon />
-            <span className="hidden sm:inline">{guided ? "Back to chat" : "Back"}</span>
-          </StageLink>
-        ) : (
-          <StageLink
-            onClick={() => void switchMode()}
-            disabled={saveMutation.isPending}
-            data-testid="switch-mode"
-            aria-label="Step by step"
-          >
-            <ListChecksIcon className="sm:hidden" />
-            <span className="hidden sm:inline">Step by step</span>
-          </StageLink>
-        )}
-        {rerun ? (
-          <StageLink onClick={() => router.push("/settings/")}>
-            <ArrowLeftIcon />
-            <span className="hidden sm:inline">Back to console</span>
-          </StageLink>
-        ) : null}
-        {!handoff ? (
-          <StageLink
-            onClick={() => setConfirmSkip(true)}
-            disabled={leaving}
-            data-testid="skip-to-hermes"
-            aria-label="Skip setup and open Agentbox"
-          >
-            {leaving ? <Spinner /> : null}
-            Skip setup
-          </StageLink>
-        ) : null}
-        <span className="hidden sm:contents">
-          {handoff ? <ServicesPill /> : <HermesPill chat={chat} />}
-        </span>
-      </>
-    )
+  // A form opened from Settings keeps the look of the console.
+  if (rerun && param && param !== "apply")
     return (
       <WizardContext value={api}>
-        <Stage crumb={handoff ? crumbDone : crumbSetup} actions={actions}>
-          {handoff ? (
-            <main className="flex flex-1 flex-col" key="apply">
-              <Screen />
-            </main>
-          ) : (
-            <div className="mx-auto grid w-full max-w-[1440px] flex-1 gap-8 px-4 sm:px-7 lg:grid-cols-[268px_minmax(0,1fr)]">
-              <div className="lg:pt-8">
-                <StageRail
-                  state={state}
-                  note={
-                    connect
-                      ? "This first card is the only form. As soon as Hermes has a model, it takes over and walks you through the rest in a chat."
-                      : undefined
-                  }
-                />
-              </div>
-              <main className="mx-auto flex w-full min-w-0 max-w-[760px] flex-col gap-5 pt-5 lg:pt-8">
-                <StageProgress state={state} />
-                {connect ? <ConnectAi /> : <Guide wizard={api} />}
-              </main>
-            </div>
-          )}
-        </Stage>
-        {skipDialog}
-        <RouteFocus watch={param ?? ""} />
+        <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur supports-backdrop-filter:bg-background/70">
+          <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
+            <Brand subtitle="Settings" />
+            <Button variant="ghost" size="sm" className="ml-auto" asChild>
+              <Link href={SETTINGS}>
+                <ArrowLeftIcon />
+                Back to settings
+              </Link>
+            </Button>
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-5xl px-4 pt-6 pb-28 lg:pt-10" key={screen}>
+          <Screen />
+        </main>
+        <RouteFocus watch={param} />
       </WizardContext>
     )
-  }
+
+  const actions = (
+    <>
+      {param ? back(from ? "Back to your first task" : rerun ? "Back to settings" : "Back") : null}
+      {chat && !rerun && !state.completed.includes("role") ? (
+        <StageLink
+          onClick={() => api.goto("role")}
+          data-testid="use-form"
+          aria-label="Use a form instead"
+        >
+          <ListChecksIcon className="sm:hidden" />
+          <span className="hidden sm:inline">Use a form instead</span>
+        </StageLink>
+      ) : null}
+      {!param && rerun ? back("Back to settings") : null}
+      {!rerun && param !== "apply" ? (
+        <StageLink
+          onClick={() => setConfirmSkip(true)}
+          disabled={leaving}
+          data-testid="skip-to-hermes"
+          aria-label="Skip setup and open Agentbox"
+        >
+          {leaving ? <Spinner /> : null}
+          Skip setup
+        </StageLink>
+      ) : null}
+      <span className="hidden sm:contents">
+        {param === "apply" ? <ServicesPill /> : <AcePill chat={chat} />}
+      </span>
+    </>
+  )
 
   return (
     <WizardContext value={api}>
-      <div className="flex min-h-svh flex-col">
-        <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur supports-backdrop-filter:bg-background/70">
-          <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
-            <Brand subtitle={rerun ? "Settings · onboarding" : "Setup"} />
-            <div className="ml-auto flex items-center gap-1">
-              {state.completed.includes("ai") ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void switchMode()}
-                  disabled={saveMutation.isPending}
-                  data-testid="switch-mode"
-                  aria-label="Chat with Hermes"
-                >
-                  <MessageCircleIcon />
-                  <span className="hidden sm:inline">Chat with Hermes</span>
-                </Button>
-              ) : null}
-              {rerun ? (
-                <Button variant="ghost" size="sm" asChild>
-                  <Link href="/settings/">
-                    <ArrowLeftIcon />
-                    Back to console
-                  </Link>
-                </Button>
-              ) : null}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setConfirmSkip(true)}
-                disabled={leaving}
-                data-testid="skip-to-hermes"
-              >
-                {leaving ? <Spinner /> : null}
-                <span className="hidden sm:inline">Skip →</span> Open Agentbox
-                <ArrowRightIcon className="sm:hidden" />
-              </Button>
+      <Stage crumb={crumb} actions={actions}>
+        {param === "apply" ? (
+          <main className="flex flex-1 flex-col" key="apply">
+            <div className="px-4 pt-5 sm:px-7">
+              <StageProgress state={state} now="apply" />
             </div>
-          </div>
-        </header>
-        <div className="mx-auto grid w-full max-w-6xl flex-1 gap-6 px-4 pt-5 pb-28 lg:grid-cols-[15rem_1fr] lg:gap-12 lg:pt-10">
-          <aside className="hidden lg:block">
-            <div className="sticky top-24">
-              <StepRail
-                steps={STEPS}
-                current={step}
-                completed={state.completed}
-                skipped={state.skipped}
-                onSelect={(id) => api.goto(id as OnboardingStep)}
-              />
-            </div>
-          </aside>
-          <StepRail
-            className="lg:hidden"
-            variant="compact"
-            steps={STEPS}
-            current={step}
-            completed={state.completed}
-            skipped={state.skipped}
-            onSelect={(id) => api.goto(id as OnboardingStep)}
-          />
-          <main className="min-w-0" key={step}>
             <Screen />
           </main>
-        </div>
-      </div>
-      {skipDialog}
+        ) : param ? (
+          <main className="mx-auto w-full max-w-5xl px-4 pt-6 pb-28 lg:pt-10" key={param}>
+            <Screen />
+          </main>
+        ) : (
+          <div className="mx-auto grid w-full max-w-[1440px] flex-1 gap-8 px-4 sm:px-7 lg:grid-cols-[268px_minmax(0,1fr)]">
+            <div className="hidden lg:block lg:pt-8">
+              <StageRail state={state} now={screen} />
+            </div>
+            <main className="mx-auto flex w-full min-w-0 max-w-[760px] flex-col gap-5 pt-5 lg:pt-8">
+              <StageProgress state={state} now={screen} className="lg:hidden" />
+              {chat ? <Guide wizard={api} /> : <ConnectAi />}
+            </main>
+          </div>
+        )}
+      </Stage>
+      <ConfirmDialog
+        open={confirmSkip}
+        onOpenChange={setConfirmSkip}
+        title="Skip the rest of setup?"
+        description="Agentbox opens without your tools and a first task. You find every part of the setup under Settings."
+        cancelLabel="Keep setting up"
+        confirmLabel="Open Agentbox"
+        onConfirm={() => void api.openHermes()}
+      />
       <RouteFocus watch={param ?? ""} />
     </WizardContext>
   )

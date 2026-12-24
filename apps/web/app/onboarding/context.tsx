@@ -6,18 +6,20 @@ import { createContext, useContext } from "react"
 export interface WizardApi {
   state: OnboardingState
   step: OnboardingStep
-  /** Onboarding was finished before: steps are re-run from Settings. */
+  /** Onboarding was finished before: a form opened from Settings. */
   rerun: boolean
   save: (patch: OnboardingPatch) => Promise<OnboardingState>
   /** Marks the current step done (optionally saving more) and moves on. */
   advance: (patch?: OnboardingPatch) => Promise<void>
   skip: () => Promise<void>
+  /** Opens another form; finishing it comes back to the screen it was opened from. */
   goto: (step: OnboardingStep) => void
+  /** Leaves the current form without marking it done. */
   back: () => void
   /** Finishes onboarding and opens Agentbox (full page load). */
   openHermes: () => Promise<void>
   busy: boolean
-  /** Rendered as a screen inside the setup chat: inline buttons, no step counter. */
+  /** Rendered as a screen inside the setup chat: inline buttons, no page header. */
   embedded?: boolean
 }
 

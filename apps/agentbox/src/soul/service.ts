@@ -17,7 +17,7 @@ export function render(template: string, values: Partial<SoulValues>) {
   })
 }
 
-/** First line of every SOUL agentbox composed; anything without it is not ours (e.g. Hermes' stock SOUL). */
+/** First line of every SOUL agentbox composed; a SOUL without it or our block is not ours. */
 export const SOUL_MARKER = "<!-- agentbox:soul -->"
 
 /** base + box facts + role + optional purpose section. */
@@ -45,11 +45,28 @@ function escapeRe(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
+/** Lines agentbox used to write outside the generated block, where later answers never arrived. */
+const OLD_LINES: [RegExp, string][] = [
+  [/^You are Hermes, (.*'s assistant on their personal Agentbox)/m, "You are Ace, $1"],
+  [/^(You work for .* only\.) Language: .*\. Timezone: .*\.$/m, "$1"],
+]
+
 /** Rewrites only the generated blocks; user edits elsewhere survive. */
 export function refreshGenerated(markdown: string, freshBlock: string) {
+  for (const [old, now] of OLD_LINES) markdown = markdown.replace(old, now)
+  // "# About <owner>" with a "Roles:" line moved into the block; text the user changed there stays.
+  markdown = markdown.replace(
+    /^# About ([^\n]*)\n((?:(?!# |<!--)[^\n]*\n)*?)Roles: [^\n]*\n+(?=# |<!--)/m,
+    (_section, name: string, body: string) =>
+      body.trim() === "none" || freshBlock.includes(body.trim())
+        ? ""
+        : `# Notes about ${name}\n${body.trim()}\n\n`,
+  )
   if (!blockRe().test(markdown)) return `${markdown.trimEnd()}\n\n${freshBlock.trim()}\n`
-  return markdown.replace(blockRe(), freshBlock.trim())
+  return markdown.replace(blockRe(), () => freshBlock.trim())
 }
+
+const isOurs = (text: string) => text.includes(SOUL_MARKER) || text.includes(SOUL_GENERATED_START)
 
 export function generatedBlock(templates: CatalogData["soul"], values: Partial<SoulValues>) {
   const facts = render(templates["box-facts"] ?? "", values)
@@ -79,7 +96,7 @@ export class SoulService {
     const file = this.file(profile)
     if (!existsSync(file)) return null
     const text = readFileSync(file, "utf8")
-    return text.startsWith(SOUL_MARKER) ? text : null
+    return isOurs(text) ? text : null
   }
 
   /**
@@ -90,7 +107,7 @@ export class SoulService {
     const file = this.file(profile)
     if (!existsSync(file)) return null
     const text = readFileSync(file, "utf8")
-    return text.startsWith(SOUL_MARKER) || isStockOrEmptySoul(text) ? null : text
+    return isOurs(text) || isStockOrEmptySoul(text) ? null : text
   }
 
   async get() {
@@ -110,33 +127,39 @@ export class SoulService {
   }
 
   /**
-   * Explicit reset (SOUL step: Reset / Rewrite): re-renders the generated blocks of our SOUL, or
-   * composes one. A replaced file is kept next to it: Hermes' stock text as SOUL.md.hermes-default,
-   * the user's own SOUL as SOUL.md.before-agentbox (never overwriting an earlier backup).
+   * Explicit reset: composes a new SOUL from the templates and the owner's answers. The replaced
+   * file stays next to it (never overwriting an earlier backup).
    */
-  async regenerate(_ai: boolean) {
-    const values = await this.deps.values()
-    const current = this.ours()
-    const file = this.file()
-    if (!current && existsSync(file)) {
-      const text = readFileSync(file, "utf8")
-      if (!isStockOrEmptySoul(text)) await writeFileAtomic(this.freeBackup(file), text, 0o644)
-      else if (text.trim()) await writeFileAtomic(`${file}.hermes-default`, text, 0o644)
-    }
-    const markdown = current
-      ? refreshGenerated(current, generatedBlock(this.deps.templates, values))
-      : compose(this.deps.templates, this.deps.role(), values)
-    return this.save(markdown)
+  async regenerate() {
+    await this.backUp()
+    return this.save(await this.composed())
   }
 
   /**
-   * End of onboarding, without an explicit reset: refreshes our SOUL, or takes over a missing, empty
-   * or stock SOUL. A foreign SOUL stays exactly as it is. With `skipped` (the SOUL step was skipped)
-   * the root SOUL is not written at all.
+   * At the start and end of the setup: refreshes our SOUL, or takes over a missing, empty or stock
+   * SOUL. A foreign SOUL stays exactly as it is.
    */
-  async ensure({ skipped = false }: { skipped?: boolean } = {}) {
-    if (skipped || this.foreign()) return { ...(await this.get()), written: false }
-    return { ...(await this.regenerate(false)), written: true }
+  async ensure() {
+    if (this.foreign()) return { ...(await this.get()), written: false }
+    const current = this.ours()
+    if (!current) await this.backUp()
+    const markdown = current
+      ? refreshGenerated(current, generatedBlock(this.deps.templates, await this.deps.values()))
+      : await this.composed()
+    return { ...(await this.save(markdown)), written: true }
+  }
+
+  private async composed() {
+    return compose(this.deps.templates, this.deps.role(), await this.deps.values())
+  }
+
+  /** Keeps Hermes' stock text as SOUL.md.hermes-default, everything else as SOUL.md.before-agentbox. */
+  private async backUp() {
+    const file = this.file()
+    if (!existsSync(file)) return
+    const text = readFileSync(file, "utf8")
+    if (!isStockOrEmptySoul(text)) await writeFileAtomic(this.freeBackup(file), text, 0o644)
+    else if (text.trim()) await writeFileAtomic(`${file}.hermes-default`, text, 0o644)
   }
 
   private freeBackup(file: string) {

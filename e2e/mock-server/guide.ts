@@ -2,16 +2,17 @@ import type { GuideItem, GuideState, OnboardingStep } from "@workspace/contract"
 import { BASE, BUNDLES, bundleIds } from "./catalog"
 import type { MockState } from "./state"
 
-/** A scripted Hermes for the setup chat: role → toolkit → accounts → install. */
+/** A scripted assistant for the setup chat: one sentence → background install → first task. */
 const id = () => crypto.randomUUID()
-const view = (st: MockState): GuideState => ({ items: st.guide.items, busy: st.guide.busy })
+const view = (st: MockState): GuideState => ({ ...st.guide })
 
-/** Hermes "thinks" for a moment (the UI polls while busy), then answers. */
+/** Ace "thinks" for a moment (the UI polls while busy), then answers. */
 function answer(st: MockState, ...items: GuideItem[]) {
   st.guide.busy = true
   setTimeout(() => {
     st.guide.items.push(...items)
     st.guide.busy = false
+    st.guide.restarting = false
   }, 600)
 }
 
@@ -28,27 +29,41 @@ function developerToolkit() {
   return { skills: pick("skill"), mcps: pick("mcp"), clis: pick("cli") }
 }
 
+/** The greeting is a fixed text, so it is there at once. */
 export function guideStart(st: MockState) {
-  if (!st.guide.items.length && !st.guide.busy)
-    answer(
-      st,
-      {
-        id: id(),
-        kind: "tool",
-        label: "hermes chat --test · first token in 812 ms",
-        status: "done",
-      },
+  if (!st.guide.items.length) {
+    const first = st.owner?.name.split(" ")[0] ?? "there"
+    st.guide.items.push(
       say(
-        `Hi ${st.owner?.name.split(" ")[0] ?? "there"}! I'm Hermes and I'll set up this box with you. What do you do? Tell me in one sentence, for example "I build web apps".`,
+        st.onboarding.language === "German"
+          ? `Hi ${first}, ich bin Ace! Ich bin dein Assistent auf dieser Box. Woran arbeitest du? Ein Satz reicht, dann richte ich dir die passenden Werkzeuge ein.`
+          : `Hi ${first}, I'm Ace! I'm your assistant on this box. What do you work on? One sentence is enough, and I set up the right tools for you.`,
       ),
     )
+  }
   return view(st)
 }
 
-export function guideSend(st: MockState, text: string, note: boolean) {
+/** `install` starts the background install of the saved selection, like `toolkit.apply`. */
+export function guideSend(st: MockState, text: string, note: boolean, install: () => string) {
+  if (!note && /sk-[\w-]{16,}/.test(text))
+    throw new Error(
+      "That looks like a key. Enter it in the AI or Connect accounts form, never in the chat.",
+    )
+  st.guide.items = st.guide.items.filter((i) => i.kind !== "error")
   st.guide.items.push({ id: id(), kind: note ? "note" : "user", text })
   const o = st.onboarding
-  if (!note && !o.roles.length) {
+  // Magic words for states that are hard to reach otherwise.
+  if (/^fail$/i.test(text)) {
+    answer(st, {
+      id: id(),
+      kind: "error",
+      text: "Your AI plan has reached its limit. Wait for it to reset, or switch the model.",
+    })
+  } else if (/^restart$/i.test(text)) {
+    st.guide.restarting = true
+    answer(st, say("I'm back. Where were we?"))
+  } else if (!note && !o.completed.includes("role")) {
     st.onboarding = {
       ...o,
       roles: ["developer"],
@@ -56,50 +71,54 @@ export function guideSend(st: MockState, text: string, note: boolean) {
       selection: developerToolkit(),
       firstTask: DEVELOPER?.first_task ?? "",
       firstTaskAlternatives: [...(DEVELOPER?.first_task_alternatives ?? [])],
+      suggestedSites: ["https://github.com"],
       completed: [...new Set([...o.completed, "role" as const])],
+      step: "apply",
     }
+    st.onboarding.applyRunId = install()
     answer(
       st,
-      { id: id(), kind: "tool", label: "agentbox api catalog.suggest", status: "done" },
+      { id: id(), kind: "tool", label: "Choosing your tools", status: "done" },
+      { id: id(), kind: "tool", label: "Starting the install", status: "done" },
       say(
-        "Sounds like **developer** work. I picked a toolkit for that: the GitHub CLI, code review skills and a few connectors. Have a look and untick what you don't need.",
+        "I'm installing your **developer** tools now: the GitHub command line, code review skills and a few connectors. You can start already.",
       ),
-      screen("toolkit"),
+      screen("apply"),
     )
-  } else if (note && text === "Done: Your toolkit") {
+  } else if (/github|sign in/i.test(text) && !note) {
     answer(
       st,
-      { id: id(), kind: "tool", label: "agentbox api toolkit.apply", status: "done" },
       say(
-        "Next, sign in to the accounts your tools use. Passwords and keys go only into this screen, never into the chat.",
+        "Sign in to GitHub here. Passwords and keys go only into this form, never into the chat.",
       ),
       screen("accounts"),
       {
         id: id(),
         kind: "approval",
-        command:
-          'ssh-keygen -t ed25519 -C "agentbox" -f ~/.ssh/id_ed25519 -N ""\ngh ssh-key add ~/.ssh/id_ed25519.pub --title "agentbox"',
+        command: 'gh ssh-key add ~/.ssh/id_ed25519.pub --title "agentbox"',
         choices: ["once", "session", "deny"],
         answer: null,
       },
     )
-  } else if (note && text.endsWith("Connect accounts")) {
-    answer(
-      st,
-      say("That's everything. Install your toolkit and you're ready to go."),
-      screen("apply"),
-    )
   } else {
-    answer(st, say("Okay! I can also help with repos, extra agents or website logins. What next?"))
+    answer(st, say("Okay! I can also help with repos, extra assistants or website logins."))
   }
   return view(st)
 }
 
-export function guideClose(st: MockState, panelId: string, text: string) {
+export function guideRetry(st: MockState) {
+  if (st.guide.items.some((i) => i.kind === "error")) {
+    st.guide.items = st.guide.items.filter((i) => i.kind !== "error")
+    answer(st, say("Here I am again. What do you work on?"))
+  }
+  return view(st)
+}
+
+export function guideClose(st: MockState, panelId: string, text: string, install: () => string) {
   const panel = st.guide.items.find((i) => i.id === panelId)
   if (panel?.kind !== "panel") throw new Error("No such setup screen")
   panel.done = true
-  return guideSend(st, text, true)
+  return guideSend(st, text, true, install)
 }
 
 export function guideView(st: MockState) {

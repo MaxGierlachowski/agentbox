@@ -88,7 +88,7 @@ export const contract = {
    */
   guide: {
     get: get().output(GuideState),
-    /** Says hello and starts the conversation; does nothing once it has started. */
+    /** Says hello (a fixed text, no model call); does nothing once the chat has started. */
     start: oc.output(GuideState),
     /** A message from the owner, or with `note` a result from a step screen. Queued while busy. */
     send: oc
@@ -100,6 +100,8 @@ export const contract = {
       .input(z.object({ id: z.string(), note: z.string().min(1).max(2000) }))
       .output(GuideState),
     approve: oc.input(z.object({ id: z.string(), choice: z.string() })).output(GuideState),
+    /** Runs the turn that failed once more. */
+    retry: oc.output(GuideState),
     /** Starts over with a new conversation. */
     reset: oc.output(GuideState),
   },
@@ -189,7 +191,8 @@ export const contract = {
     apply: oc
       .input(
         z.object({
-          add: z.array(z.string()),
+          /** Item ids; omitted: everything in the saved selection. */
+          add: z.array(z.string()).optional(),
           remove: z.array(z.string()).default([]),
           /** Values for items' `env` (API keys etc.), keyed by item id then variable name. Write-only. */
           env: z.record(z.string(), z.record(z.string(), z.string())).optional(),
@@ -205,8 +208,8 @@ export const contract = {
   soul: {
     get: get().output(Soul),
     save: oc.input(z.object({ markdown: z.string().max(100_000) })).output(Soul),
-    /** Re-renders from templates; `ai` lets the user's model polish the user sections. */
-    regenerate: oc.input(z.object({ ai: z.boolean().default(false) })).output(Soul),
+    /** Reset: keeps the current file as a backup and composes a new one from the templates. */
+    regenerate: oc.output(Soul),
   },
   clis: {
     status: get().output(z.array(CliStatus)),

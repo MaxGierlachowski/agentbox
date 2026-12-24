@@ -42,7 +42,14 @@ export function SetupRailItem({
             {state === "done" ? " (done)" : state === "current" ? " (current)" : ""}
           </span>
         </span>
-        <span className="truncate text-ob-ink-muted text-xs">{hint}</span>
+        <span
+          className={cn(
+            "truncate text-xs",
+            state === "current" ? "text-ob-ink/80" : "text-ob-ink-muted",
+          )}
+        >
+          {hint}
+        </span>
       </span>
     </li>
   )

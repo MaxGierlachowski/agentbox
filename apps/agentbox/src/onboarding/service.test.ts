@@ -27,3 +27,24 @@ test("the hand-off run id survives a reload", () => {
   s.complete()
   expect(s.get().applyRunId).toBeNull()
 })
+
+test("saving one finished step never drops the others", () => {
+  const s = service()
+  s.save({ completed: ["ai"], skipped: ["browser"] })
+  const next = s.save({ roles: ["developer"], completed: ["role"] })
+  expect(next.completed).toEqual(["ai", "role"])
+  expect(next.skipped).toEqual(["browser"])
+  expect(next.step).toBe("apply")
+  // Finishing a step that was skipped takes it off the skipped list.
+  expect(s.save({ completed: ["browser"] }).skipped).toEqual([])
+})
+
+test("a box midway through the older setup lands on one of the three screens", () => {
+  const kv = new Kv(openDb(":memory:"))
+  const at = (state: object) => {
+    kv.set("onboarding", state)
+    return new OnboardingService(kv).get().step
+  }
+  expect(at({ step: "repos", completed: ["ai", "role", "toolkit"], mode: "steps" })).toBe("apply")
+  expect(at({ step: "toolkit", completed: ["ai"], skipped: [] })).toBe("role")
+})
