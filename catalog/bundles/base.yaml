@@ -1,7 +1,7 @@
 # Always installed, whatever roles the user picks.
 id: base
 name: Base
-description: Everyday skills, the agentbox skills that manage the box, and the Paseo connection.
+description: Everyday skills, the agentbox skills that manage the box, and the coding agents.
 roles: []
 skills:
   - skill.grounded-citations

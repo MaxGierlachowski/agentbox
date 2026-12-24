@@ -166,6 +166,12 @@ export class FlowRegistry {
     return { ...this.require(flowId).flow }
   }
 
+  /** The flow while it still waits for the user, otherwise null. */
+  pending(flowId: string | undefined): LoginFlow | null {
+    const flow = flowId ? this.flows.get(flowId)?.flow : undefined
+    return flow?.state === "starting" || flow?.state === "waiting" ? { ...flow } : null
+  }
+
   cancel(flowId: string) {
     const entry = this.flows.get(flowId)
     if (!entry) return { ok: false }

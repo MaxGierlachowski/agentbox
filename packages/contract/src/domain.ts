@@ -199,6 +199,28 @@ export const CatalogHit = z.object({
 })
 export type CatalogHit = z.infer<typeof CatalogHit>
 
+/** A picked item that is not on the box: its install failed, or it waits for a sign-in or key. */
+export const ToolkitIssue = z.object({
+  id: z.string(),
+  name: z.string(),
+  state: z.enum(["failed", "waiting"]),
+  message: z.string(),
+})
+export type ToolkitIssue = z.infer<typeof ToolkitIssue>
+
+export const ToolkitState = z.object({
+  selection: Selection,
+  installed: Selection,
+  /** Connectors with a finished sign-in (OAuth). */
+  connected: z.array(z.string()),
+  issues: z.array(ToolkitIssue),
+  /** The install that is going on right now. */
+  run: z
+    .object({ id: z.string(), done: z.number(), total: z.number(), current: z.string().nullable() })
+    .nullable(),
+})
+export type ToolkitState = z.infer<typeof ToolkitState>
+
 export const Suggestion = z.object({
   selection: Selection,
   reasons: z.record(z.string(), z.string()),
@@ -221,6 +243,8 @@ export const CliStatus = z.object({
   authed: z.boolean(),
   user: z.string().nullable(),
   host: z.string(),
+  /** A sign-in that still waits for the user, so a reload can show its code again. */
+  flow: LoginFlow.nullable().optional(),
 })
 export type CliStatus = z.infer<typeof CliStatus>
 

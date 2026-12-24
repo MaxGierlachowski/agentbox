@@ -1,7 +1,14 @@
 import { existsSync } from "node:fs"
 import { cp, mkdir, rm, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
-import type { CatalogItem, LoginFlow, RunSummary, Selection } from "@workspace/contract"
+import type {
+  CatalogItem,
+  LoginFlow,
+  RunSummary,
+  Selection,
+  ToolkitIssue,
+  ToolkitState,
+} from "@workspace/contract"
 import type { SecretStore } from "@workspace/infra/secrets"
 import type { CatalogService } from "../catalog/service"
 import { exec, execOk } from "../exec"
@@ -13,6 +20,9 @@ import type { Kv } from "../kv"
 import type { JobContext, RunService } from "../runs/service"
 
 const INSTALLED = "toolkit.installed"
+const ISSUES = "toolkit.issues"
+/** Longest wait for the setup chat before a restart cuts it off. */
+const CHAT_WAIT_MS = 60_000
 
 /** Items agentbox manages itself during `agentbox up`; the toolkit never touches them. */
 const CORE = new Set(["mcp.paseo", "cli.git"])
@@ -33,6 +43,19 @@ export interface ToolkitDeps {
   selection: () => Selection
   /** Called after changes so SOUL box facts stay current. */
   afterChange: () => Promise<void>
+  /** Hermes is answering in the setup chat; restarts wait for it. */
+  isChatBusy?: () => boolean
+  /** Root actions; replaced in tests. */
+  host?: typeof hostApply
+}
+
+/** The install that is going on. Items picked meanwhile join its queue. */
+interface Job {
+  runId: string
+  queue: string[]
+  remove: string[]
+  current: string | null
+  results: Map<string, "installed" | "waiting" | "failed">
 }
 
 /** An item that can't be installed until the user signs in or enters a key; the run goes on. */
@@ -42,104 +65,262 @@ export const mcpName = (id: string) => id.replace(/^mcp\./, "").replace(/[^a-z0-
 const secretRef = (id: string, env: string) =>
   `catalog.${id.replace(/^[a-z]+\./, "")}.${env.toLowerCase()}`
 
+const ORDER = { cli: 0, skill: 1, mcp: 2 } as const
+const CLI_NAMES = { gh: "GitHub", glab: "GitLab" } as const
+
 export class ToolkitService {
+  private job: Job | null = null
+  /** Connector id → its latest sign-in. */
+  private readonly logins = new Map<string, string>()
+
   constructor(private readonly d: ToolkitDeps) {}
+
+  private get host() {
+    return this.d.host ?? hostApply
+  }
 
   /** Installed items, including the core ones `agentbox up` sets up (paseo MCP, git). */
   installed() {
     return new Set([...CORE, ...(this.d.kv.get<string[]>(INSTALLED) ?? [])])
   }
 
-  private markInstalled(ids: string[], removed: string[] = []) {
+  private markInstalled(id: string, installed: boolean) {
     const set = this.installed()
-    for (const id of ids) set.add(id)
-    for (const id of removed) set.delete(id)
+    if (installed) set.add(id)
+    else set.delete(id)
     this.d.kv.set(INSTALLED, [...set].sort())
   }
 
-  get(): { selection: Selection; installed: Selection } {
+  private issues() {
+    return this.d.kv.get<Record<string, ToolkitIssue>>(ISSUES) ?? {}
+  }
+
+  private setIssue(id: string, issue: ToolkitIssue | null) {
+    const { [id]: _old, ...rest } = this.issues()
+    this.d.kv.set(ISSUES, issue ? { ...rest, [id]: issue } : rest)
+  }
+
+  get(): ToolkitState {
     const ids = [...this.installed()]
+    const mcps = ids.filter((i) => i.startsWith("mcp."))
+    const job = this.job
     return {
-      selection: this.d.selection(),
+      selection: this.catalogued(this.d.selection()),
       installed: {
         skills: ids.filter((i) => i.startsWith("skill.")),
-        mcps: ids.filter((i) => i.startsWith("mcp.")),
+        mcps,
         clis: ids.filter((i) => i.startsWith("cli.")),
+      },
+      connected: mcps.filter((id) => this.signedInto(id)),
+      issues: Object.values(this.issues()),
+      run: job && {
+        id: job.runId,
+        done: job.results.size,
+        total: job.results.size + job.queue.length + (job.current ? 1 : 0),
+        current: job.current && (this.d.catalog.item(job.current)?.name ?? null),
       },
     }
   }
 
-  apply(
+  /** Without items that left the catalog since they were picked. */
+  private catalogued(s: Selection): Selection {
+    const known = (ids: string[]) => ids.filter((id) => this.d.catalog.item(id))
+    return { skills: known(s.skills), mcps: known(s.mcps), clis: known(s.clis) }
+  }
+
+  async apply(
     add: string[],
     remove: string[],
     actor: string,
     env: Record<string, Record<string, string>> = {},
-  ): RunSummary {
-    const unknown = [...add, ...remove].filter((id) => !this.d.catalog.item(id))
-    if (unknown.length) throw new Error(`Unknown catalog items: ${unknown.join(", ")}`)
-    const ids = this.d.catalog.withRequirements(add).filter((id) => !CORE.has(id))
-    const items = ids.map((id) => this.d.catalog.item(id) as CatalogItem)
-    const title =
-      remove.length && !add.length
-        ? `Remove ${remove.length} item(s)`
-        : `Install ${ids.length} item(s)`
-    return this.d.runs.start(title, actor, async (ctx) => {
-      // Secrets the user entered: into the store first, so a retry doesn't need them again.
-      for (const [id, vars] of Object.entries(env))
-        for (const [name, value] of Object.entries(vars))
-          if (value) await this.d.secrets.set(secretRef(id, name), value, "api_key")
+  ): Promise<RunSummary> {
+    const known = (id: string) => this.d.catalog.item(id) !== null
+    const unknown = [...add, ...remove].filter((id) => !known(id))
+    // An id that left the catalog (or never was in it) must not stop the rest.
+    if (unknown.length && ![...add, ...remove].some(known))
+      throw new Error(`Unknown catalog items: ${unknown.join(", ")}`)
+    // Secrets the user entered: into the store first, so a retry doesn't need them again.
+    for (const [id, vars] of Object.entries(env))
+      for (const [name, value] of Object.entries(vars))
+        if (value) await this.d.secrets.set(secretRef(id, name), value, "api_key")
 
-      let mcpChanged = false
-      const order = { cli: 0, skill: 1, mcp: 2 } as const
-      const waiting: string[] = []
-      for (const item of [...items].sort((a, b) => order[a.kind] - order[b.kind])) {
-        await ctx.step(item.name, async () => {
-          try {
-            if (item.kind === "cli") await this.installCli(item, ctx)
-            else if (item.kind === "skill") await this.installSkill(item, ctx)
-            else {
-              await this.installMcp(item, ctx)
-              mcpChanged = true
-            }
-            this.markInstalled([item.id])
-          } catch (err) {
-            if (!(err instanceof NeedsSetup)) throw err
-            // Not an error of the run: install it again once the login or key exists.
-            waiting.push(item.name)
-            ctx.log(`${err.message}\n`, "stderr")
-            ctx.check(item.id, "warn", err.message)
-          }
-        })
-      }
-      if (waiting.length)
-        ctx.log(
-          `Waiting for sign-in or keys: ${waiting.join(", ")}. Add them again after connecting.\n`,
-        )
-      for (const id of remove.filter((r) => !CORE.has(r))) {
-        const item = this.d.catalog.item(id)
-        if (!item) continue
-        await ctx.step(`Remove ${item.name}`, async () => {
-          if (item.kind === "skill") await this.removeSkill(item)
-          else if (item.kind === "mcp") {
-            await this.d.files.removeMcpServer(mcpName(item.id))
-            mcpChanged = true
-          } else ctx.log("CLIs stay installed; remove them with apt if you no longer need them.\n")
-          this.markInstalled([], [item.id])
-        })
-      }
-      if (mcpChanged)
-        await ctx.step("Restart Hermes", async () => {
-          await hostApply({ action: "restart", unit: "hermes" }, (l) => ctx.log(`${l}\n`))
-        })
-      await this.d.afterChange().catch(() => undefined)
+    const installed = this.installed()
+    const ids = this.d.catalog
+      .withRequirements(add.filter(known))
+      .filter((id) => !CORE.has(id) && (add.includes(id) || !installed.has(id)))
+    const removing = remove.filter((id) => known(id) && !CORE.has(id))
+    if (this.job && !this.d.runs.isStopping(this.job.runId)) {
+      this.join(this.job, ids, removing, env)
+      return this.d.runs.get(this.job.runId)
+    }
+    if (this.job) throw new Error("The last install is still stopping. Try again in a minute.")
+
+    const job: Job = {
+      runId: "",
+      queue: this.sorted(ids),
+      remove: removing,
+      current: null,
+      results: new Map(),
+    }
+    const title =
+      removing.length && !ids.length
+        ? `Remove ${tools(removing.length)}`
+        : `Install ${tools(ids.length)}`
+    const run = this.d.runs.start(title, actor, async (ctx) => {
+      if (unknown.length) ctx.log(`Not in the catalog: ${unknown.join(", ")}\n`)
+      // Yields once, so the job is stored before its first item starts.
+      await Promise.resolve()
+      await this.work(job, ctx)
+      this.report(job, ctx)
     })
+    job.runId = run.id
+    this.job = job
+    return run
+  }
+
+  /** After a CLI sign-in: (re)installs the connectors that reuse that login. */
+  async signedIn(cli: "gh" | "glab") {
+    const known = [...this.installed(), ...Object.keys(this.issues())]
+    const ids = known.filter((id) => this.d.catalog.item(id)?.auth.from === `cli.${cli}`)
+    if (ids.length) await this.apply([...new Set(ids)], [], "agentbox")
+  }
+
+  private sorted(ids: string[]) {
+    const order = (id: string) => ORDER[(this.d.catalog.item(id) as CatalogItem).kind]
+    return [...ids].sort((a, b) => order(a) - order(b))
+  }
+
+  /** Adds items to the running install: ahead of the rest, because somebody just asked for them. */
+  private join(
+    job: Job,
+    add: string[],
+    remove: string[],
+    env: Record<string, Record<string, string>>,
+  ) {
+    const installed = this.installed()
+    const extra = add.filter(
+      (id) => env[id] || !(job.queue.includes(id) || job.current === id || installed.has(id)),
+    )
+    for (const id of extra) job.results.delete(id)
+    const keep = job.queue.filter((id) => !extra.includes(id) && !remove.includes(id))
+    job.queue = [...this.sorted(extra), ...keep]
+    job.remove = [...new Set([...job.remove.filter((id) => !add.includes(id)), ...remove])]
+  }
+
+  private async work(job: Job, ctx: JobContext) {
+    const more = () => !ctx.signal.aborted && job.queue.length + job.remove.length > 0
+    let restart = false
+    try {
+      await this.prepareClis(job, ctx)
+      do {
+        while (more()) {
+          const gone = job.remove.shift()
+          const changed = gone ? await this.removeItem(gone, ctx) : await this.installNext(job, ctx)
+          restart ||= changed
+        }
+        await this.d.afterChange().catch(() => undefined)
+        if (!restart) continue
+        await this.chatIdle(more)
+        if (more()) continue
+        restart = false
+        await ctx.step("Restart Ace", () => this.restartHermes(ctx))
+      } while (more())
+    } finally {
+      // Right after the last look at the queue, so nothing can join a run that is over.
+      this.job = null
+    }
+  }
+
+  /** Installs all command line tools at once; what fails here is tried again on its own. */
+  private async prepareClis(job: Job, ctx: JobContext) {
+    const ids = job.queue.filter((id) => id.startsWith("cli."))
+    if (ids.length < 2) return
+    await ctx
+      .step("Command line tools", () => this.host({ action: "cli", ids }, (l) => ctx.log(`${l}\n`)))
+      .catch(() => undefined)
+  }
+
+  /** Installs one item. Never throws: one broken item must not stop the others. */
+  private async installNext(job: Job, ctx: JobContext) {
+    const id = job.queue.shift() as string
+    const item = this.d.catalog.item(id) as CatalogItem
+    job.current = id
+    try {
+      await ctx.step(item.name, () => this.installItem(item, ctx))
+      this.markInstalled(id, true)
+      this.setIssue(id, null)
+      job.results.set(id, "installed")
+      // Docker adds a group, which only a restarted service gets.
+      return item.kind === "mcp" || id === "cli.docker"
+    } catch (err) {
+      if (ctx.signal.aborted) {
+        job.queue.unshift(id)
+        return false
+      }
+      const state = err instanceof NeedsSetup ? "waiting" : "failed"
+      const message =
+        err instanceof NeedsSetup ? err.message : `${item.name} could not be installed.`
+      this.setIssue(id, { id, name: item.name, state, message })
+      job.results.set(id, state)
+      return false
+    } finally {
+      job.current = null
+    }
+  }
+
+  private async installItem(item: CatalogItem, ctx: JobContext) {
+    const installed = this.installed()
+    const missing = item.requires.find((id) => !installed.has(id))
+    if (missing)
+      throw new Error(`${item.name} needs ${this.d.catalog.item(missing)?.name ?? missing} first.`)
+    if (item.kind === "cli") await this.installCli(item, ctx)
+    else if (item.kind === "skill") await this.installSkill(item, ctx)
+    else await this.installMcp(item, ctx)
+  }
+
+  private async removeItem(id: string, ctx: JobContext) {
+    const item = this.d.catalog.item(id) as CatalogItem
+    await ctx.step(`Remove ${item.name}`, async () => {
+      if (item.kind === "skill") await this.removeSkill(item)
+      else if (item.kind === "mcp") await this.d.files.removeMcpServer(mcpName(id))
+      else ctx.log("Command line tools stay on the box; remove them with apt if you want.\n")
+      this.markInstalled(id, false)
+      this.setIssue(id, null)
+    })
+    return item.kind === "mcp"
+  }
+
+  /** The last word of a run: fails it when something is missing, so nobody takes it for complete. */
+  private report(job: Job, ctx: JobContext) {
+    const names = (state: "waiting" | "failed") =>
+      [...job.results]
+        .filter(([, result]) => result === state)
+        .map(([id]) => this.d.catalog.item(id)?.name ?? id)
+    const failed = names("failed")
+    const waiting = names("waiting")
+    const total = job.results.size + job.queue.length
+    const done = `${total - job.queue.length - failed.length - waiting.length} of ${total} installed.`
+    if (waiting.length) ctx.log(`Waiting for a sign in or key: ${waiting.join(", ")}.\n`)
+    if (ctx.signal.aborted) throw new Error(`Stopped. ${done}`)
+    if (failed.length) throw new Error(`${done} Not installed: ${failed.join(", ")}.`)
+    if (total) ctx.log(`${done}\n`)
+  }
+
+  /** Waits until Hermes has finished its answer in the setup chat, or `stop` says to go on. */
+  private async chatIdle(stop: () => boolean = () => false) {
+    const until = Date.now() + CHAT_WAIT_MS
+    while (this.d.isChatBusy?.() && !stop() && Date.now() < until) await Bun.sleep(250)
+  }
+
+  private async restartHermes(ctx?: JobContext) {
+    await this.host({ action: "restart", unit: "hermes" }, (l) => ctx?.log(`${l}\n`))
   }
 
   // ---- CLIs ----------------------------------------------------------------------------------
 
   private async installCli(item: CatalogItem, ctx: JobContext) {
     if (!("cli" in item.install)) return
-    await hostApply({ action: "cli", id: item.install.cli.plan }, (l) => ctx.log(`${l}\n`))
+    await this.host({ action: "cli", ids: [item.install.cli.plan] }, (l) => ctx.log(`${l}\n`))
   }
 
   // ---- skills --------------------------------------------------------------------------------
@@ -171,16 +352,16 @@ export class ToolkitService {
     if (s.source === "hermes-builtin") {
       // Bundled skills (skills/…) are seeded by Hermes itself; optional ones are copied in.
       if (s.path.startsWith("skills/")) {
-        ctx.log(`${name} ships with Hermes\n`)
+        ctx.log(`${name} is part of the box\n`)
         return
       }
       const src = join(this.d.hermesSrc, s.path)
-      if (!existsSync(src)) throw new Error(`${s.path} not found in the installed Hermes`)
+      if (!existsSync(src)) throw new Error(`${s.path} is missing on this box`)
       for (const dir of this.skillTargets(item, name, category)) {
         await rm(dir, { recursive: true, force: true })
         await cp(src, dir, { recursive: true })
       }
-      ctx.log(`installed ${name} from Hermes optional skills\n`)
+      ctx.log(`installed ${name}\n`)
       return
     }
     // git: shallow fetch of the pinned commit, then copy the folder.
@@ -191,6 +372,7 @@ export class ToolkitService {
       const git = (args: string[]) =>
         execOk(["git", "-C", checkout, ...args], {
           timeoutMs: 300_000,
+          signal: ctx.signal,
           onLine: (l) => ctx.log(`${l}\n`),
         })
       if (!existsSync(join(checkout, ".git"))) {
@@ -217,7 +399,7 @@ export class ToolkitService {
       await rm(dir, { recursive: true, force: true })
   }
 
-  // ---- MCP servers ---------------------------------------------------------------------------
+  // ---- connectors (MCP servers) --------------------------------------------------------------
 
   /** Replaces `${NAME}` (item env) and `${gh.token}` with `${ENV}` references into Hermes' .env. */
   private async resolveTemplates(item: CatalogItem, values: string[]) {
@@ -226,7 +408,7 @@ export class ToolkitService {
       const ref = secretRef(item.id, v.name)
       if (this.d.secrets.has(ref)) env[v.name] = this.d.secrets.reveal(ref)
       else if (v.required)
-        throw new NeedsSetup(`${item.name} needs ${v.name}. Enter it on the Connect accounts page.`)
+        throw new NeedsSetup(`${item.name} needs ${v.name}. Add it under Connect accounts.`)
     }
     for (const cli of ["gh", "glab"] as const) {
       if (!values.some((x) => x.includes(`\${${cli}.token}`))) continue
@@ -236,7 +418,9 @@ export class ToolkitService {
       })
       const token = r.stdout.trim()
       if (r.code !== 0 || !token)
-        throw new NeedsSetup(`${item.name} uses your ${cli} login: sign in to ${cli} first.`)
+        throw new NeedsSetup(
+          `${item.name} uses your ${CLI_NAMES[cli]} sign in. Sign in to ${CLI_NAMES[cli]} first.`,
+        )
       this.d.runs.addRedaction(token)
       env[`AGENTBOX_${cli.toUpperCase()}_TOKEN`] = token
     }
@@ -274,39 +458,60 @@ export class ToolkitService {
         url: fix(m.url),
         ...(Object.keys(headers).length ? { headers } : {}),
         ...(item.auth.type === "oauth" ? { auth: "oauth" } : {}),
+        // Pre-registered OAuth client, for services that do not register one on their own.
+        ...(m.oauth?.client_id
+          ? {
+              oauth: {
+                client_id: fix(m.oauth.client_id),
+                client_secret: fix(m.oauth.client_secret ?? ""),
+              },
+            }
+          : {}),
         enabled: true,
       }
     }
     await this.d.files.setMcpServer(mcpName(item.id), server)
-    ctx.log(`added MCP server ${mcpName(item.id)} (${m.transport})\n`)
-    if (item.auth.type === "oauth")
-      ctx.log("Sign it in on the Connect accounts page (opens in the box browser).\n")
+    ctx.log(`added connector ${mcpName(item.id)}\n`)
   }
 
-  /** OAuth sign-in for an MCP server; the consent page opens in the box's Chrome. */
+  /** Hermes writes this file at the end of a sign-in; `hermes mcp login` exits 0 even without it. */
+  private signedInto(id: string) {
+    return existsSync(join(this.d.files.home, "mcp-tokens", `${mcpName(id)}.json`))
+  }
+
+  /** OAuth sign-in for a connector; the consent page opens in the box's Chrome. */
   async connect(id: string): Promise<LoginFlow> {
     const item = this.d.catalog.item(id)
-    if (item?.kind !== "mcp") throw new Error("Not an MCP server")
+    if (item?.kind !== "mcp") throw new Error("This tool has no sign in")
     if (!this.installed().has(id)) throw new Error(`Install ${item.name} first`)
-    const name = mcpName(id)
+    const open = this.d.flows.pending(this.logins.get(id))
+    if (open) return open
     const flow = this.d.flows.start(
-      ["/usr/local/bin/hermes", "mcp", "login", name],
+      ["/usr/local/bin/hermes", "mcp", "login", mcpName(id)],
       {
         parse: (out) => ({ url: out.match(/(https:\/\/\S+)/)?.[1] }),
         autoAnswers: [{ match: /\[y\/N\]|\(y\/n\)/i, send: "y\r" }],
+        verify: async () => {
+          if (!this.signedInto(id)) throw new Error("The sign in did not finish. Try again.")
+          return null
+        },
       },
       {
         env: {
           HERMES_HOME: this.d.files.home,
           HOME: this.d.home,
-          // Python's webbrowser honours BROWSER: the URL opens in the box's Chrome via CDP.
+          // Python's webbrowser honours BROWSER: the URL opens in the box's Chrome via CDP. Hermes
+          // only tries to open a browser when a display is set (the box's desktop is :1).
           BROWSER: "/usr/local/lib/agentbox/open-url",
+          DISPLAY: ":1",
         },
         onDone: async () => {
-          await hostApply({ action: "restart", unit: "hermes" }).catch(() => undefined)
+          await this.chatIdle()
+          await this.restartHermes().catch(() => undefined)
         },
       },
     )
+    this.logins.set(id, flow.flowId)
     return this.d.flows.settleUntil(
       flow.flowId,
       (f) => Boolean(f.url) || f.state !== "starting",
@@ -314,3 +519,5 @@ export class ToolkitService {
     )
   }
 }
+
+const tools = (n: number) => `${n} tool${n === 1 ? "" : "s"}`

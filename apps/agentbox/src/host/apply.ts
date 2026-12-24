@@ -49,15 +49,17 @@ export async function hostApplyAction(action: string, target: string) {
     return
   }
   if (action === "cli") {
-    if (!/^cli\.[a-z0-9-]+$/.test(target)) throw new Error(`Invalid CLI plan "${target}"`)
-    if (target === "cli.gh" || target === "cli.glab") {
-      const name = target === "cli.gh" ? "gh" : "glab"
+    const ids = target.split(",")
+    const bad = ids.find((id) => !/^cli\.[a-z0-9-]+$/.test(id))
+    if (bad !== undefined) throw new Error(`Invalid CLI plan "${bad}"`)
+    for (const name of ["gh", "glab"] as const) {
+      if (!ids.includes(`cli.${name}`)) continue
       const c = COMPONENTS[name]
       const arch = debArch()
       await runScript("deb", [name, c.version, c.url(arch), c.sha256[arch]])
-      return
     }
-    await runScript("cli", [target])
+    const plans = ids.filter((id) => id !== "cli.gh" && id !== "cli.glab")
+    if (plans.length) await runScript("cli", plans)
     return
   }
   if (action === "update") {

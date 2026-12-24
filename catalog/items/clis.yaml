@@ -1,6 +1,6 @@
 # CLIs installed on the host by agentbox's host installer. `install.cli.plan` names the install
-# plan it implements (apt package, vendor apt repo or pinned release binary for x64 and arm64 on
-# Ubuntu 24.04). `pinned_version: null` means the Ubuntu 24.04 archive version.
+# plan in packages/providers/src/host/scripts/cli.sh (apt package or pinned release binary for x64
+# and arm64 on Ubuntu 24.04); catalog-validate checks that it exists. `pinned_version: null` means the Ubuntu 24.04 archive version.
 items:
   - id: cli.git
     kind: cli
@@ -19,7 +19,7 @@ items:
   - id: cli.gh
     kind: cli
     name: GitHub CLI
-    summary: Repos, pull requests, issues, Actions and SSH keys on GitHub.
+    summary: Repos, pull requests, issues and Actions on GitHub.
     source: [curated]
     tier: T0
     licence: MIT
@@ -30,8 +30,7 @@ items:
     pinned_version: 2.105.0
     homepage: https://cli.github.com/
     notes: >-
-      Device flow: gh auth login --web --git-protocol ssh --skip-ssh-key -s admin:public_key
-      -h github.com (admin:public_key lets agentbox register the box's SSH key).
+      Device flow: gh auth login --web -h github.com. Git clones over HTTPS with the same login.
 
   - id: cli.glab
     kind: cli
@@ -47,7 +46,7 @@ items:
     pinned_version: 1.131.0
     homepage: https://gitlab.com/gitlab-org/cli
     notes: >-
-      Device flow: glab auth login --device --hostname gitlab.com --git-protocol ssh (GitLab
+      Device flow: glab auth login --device --hostname gitlab.com (GitLab
       17.9+); older self-managed instances need a personal access token.
 
   - id: cli.jq
@@ -79,7 +78,7 @@ items:
   - id: cli.uv
     kind: cli
     name: uv
-    summary: Python package and tool runner; runs uvx-based MCP servers.
+    summary: Python package and tool runner that several connectors need.
     source: [curated]
     tier: T0
     licence: MIT
@@ -92,7 +91,7 @@ items:
   - id: cli.docker
     kind: cli
     name: Docker
-    summary: Build and run containers and Compose stacks.
+    summary: Build and run containers and Compose stacks. Gives your agents full control of this box.
     source: [curated]
     tier: T0
     licence: Apache-2.0
@@ -102,66 +101,8 @@ items:
     pinned_version: null
     homepage: https://docs.docker.com/engine/
     notes: >-
-      Ubuntu archive `docker.io` + `docker-compose-v2`. Membership in the docker group is
-      root-equivalent; agentbox asks before adding the agentbox user to it.
-
-  - id: cli.aws
-    kind: cli
-    name: AWS CLI
-    summary: Manage AWS resources; credentials reused by the AWS MCP.
-    source: [curated]
-    tier: T0
-    licence: Apache-2.0
-    roles: [devops]
-    install: { cli: { plan: cli.aws } }
-    auth: { type: device }
-    targets: [hermes, paseo]
-    pinned_version: 2.42.1
-    homepage: https://aws.amazon.com/cli/
-    notes: aws configure sso + aws sso login --use-device-code; access keys also work.
-
-  - id: cli.gcloud
-    kind: cli
-    name: Google Cloud CLI
-    summary: Manage Google Cloud; provides Application Default Credentials.
-    source: [curated]
-    tier: T0
-    licence: Apache-2.0
-    roles: [devops, data]
-    install: { cli: { plan: cli.gcloud } }
-    auth: { type: device }
-    targets: [hermes, paseo]
-    pinned_version: 594.0.1
-    homepage: https://cloud.google.com/sdk/docs/install
-    notes: Google's apt repository (google-cloud-cli). Login with gcloud auth login --no-launch-browser.
-
-  - id: cli.kubectl
-    kind: cli
-    name: kubectl
-    summary: Inspect and operate Kubernetes clusters.
-    source: [curated]
-    tier: T0
-    licence: Apache-2.0
-    roles: [devops]
-    install: { cli: { plan: cli.kubectl } }
-    targets: [hermes, paseo]
-    pinned_version: 1.37.2
-    homepage: https://kubernetes.io/docs/reference/kubectl/
-    notes: Needs a kubeconfig at ~/.kube/config of the agentbox user.
-
-  - id: cli.terraform
-    kind: cli
-    name: Terraform
-    summary: Plan and apply infrastructure as code.
-    source: [curated]
-    tier: T0
-    licence: BUSL-1.1
-    roles: [devops]
-    install: { cli: { plan: cli.terraform } }
-    targets: [hermes, paseo]
-    pinned_version: 1.17.2
-    homepage: https://developer.hashicorp.com/terraform
-    notes: HashiCorp's apt repository. Source-available (BUSL-1.1), free to use.
+      Ubuntu archive `docker.io` + `docker-compose-v2`. Installing it adds the
+      agentbox user to the docker group, which is the same as root. Never preselected for that reason.
 
   - id: cli.psql
     kind: cli
@@ -176,16 +117,3 @@ items:
     pinned_version: null
     homepage: https://www.postgresql.org/docs/current/app-psql.html
     notes: Ubuntu archive package `postgresql-client`.
-
-  - id: cli.duckdb
-    kind: cli
-    name: DuckDB
-    summary: In-process analytical SQL over CSV, Parquet and JSON files.
-    source: [curated]
-    tier: T0
-    licence: MIT
-    roles: [data]
-    install: { cli: { plan: cli.duckdb } }
-    targets: [hermes, paseo]
-    pinned_version: 2.0.1
-    homepage: https://duckdb.org/

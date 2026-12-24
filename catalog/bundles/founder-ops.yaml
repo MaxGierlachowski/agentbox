@@ -23,6 +23,9 @@ mcps:
 clis: []
 opt_in:
   - skill.product-price-monitor
+  - mcp.gmail
+  - mcp.google-calendar
+  - mcp.slack
   - mcp.stripe
   - mcp.notion
   - mcp.linear
@@ -30,12 +33,11 @@ opt_in:
   - mcp.todoist
 soul_role: manager
 first_task: >-
-  Triage my inbox: sort the last 48 hours of email into urgent, this week and FYI, and draft (don't
-  send) replies to the urgent ones.
+  Pick three competitors with me and show me what a weekly news digest about them would look like.
 first_task_alternatives:
-  - Plan my week from my calendar and open email threads, with the three things that matter most.
-  - Pick three competitors with me and show me what a weekly news digest about them would look like.
   - Write a 1-3-1 brief on a decision I'm facing - ask me what you need to know first.
+  - Turn the notes I paste next into a plan for this week with the three things that matter most.
+  - Research the market for an idea I describe and list the five closest alternatives with prices.
 suggested_sites:
   - { name: Google, url: "https://accounts.google.com/" }
   - { name: Slack, url: "https://slack.com/signin" }

@@ -10,7 +10,7 @@ export type HostAction =
       action: "restart"
       unit: "hermes" | "hermes-ui" | "paseo" | "chrome" | "kasmvnc" | "caddy" | "iroh"
     }
-  | { action: "cli"; id: string }
+  | { action: "cli"; ids: string[] }
   | { action: "update"; version: string }
 
 export function hostActionArgs(a: HostAction): string[] {
@@ -18,7 +18,7 @@ export function hostActionArgs(a: HostAction): string[] {
     case "restart":
       return ["restart", a.unit]
     case "cli":
-      return ["cli", a.id]
+      return ["cli", a.ids.join(",")]
     case "update":
       return ["update", a.version]
   }

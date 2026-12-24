@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# cli.sh PLAN — install a catalog CLI (`cli.<name>` plan ids). Root, idempotent.
+# cli.sh PLAN... — install catalog CLIs (`cli.<name>` plan ids). Root, idempotent.
 # gh/glab come with `agentbox up`; the rest is installed on demand from the config UI.
 set -euo pipefail
-PLAN="$1"
 export DEBIAN_FRONTEND=noninteractive
 arch="$(dpkg --print-architecture)"
 apt_install() {
@@ -11,29 +10,42 @@ apt_install() {
   [ "${#missing[@]}" -eq 0 ] && return 0
   apt-get -o DPkg::Lock::Timeout=600 update -qq && apt-get -o DPkg::Lock::Timeout=600 install -y -qq --no-install-recommends "${missing[@]}" >/dev/null
 }
-case "$PLAN" in
-  cli.git) apt_install git ;;
-  cli.jq) apt_install jq ;;
-  cli.ripgrep) apt_install ripgrep ;;
-  cli.psql) apt_install postgresql-client ;;
-  cli.docker)
-    apt_install docker.io
-    usermod -aG docker agentbox ;;
-  cli.uv)
-    V=0.13.9
-    case "$arch" in amd64) T=x86_64-unknown-linux-gnu ;; arm64) T=aarch64-unknown-linux-gnu ;; esac
-    if ! /usr/local/bin/uv --version 2>/dev/null | grep -q " $V"; then
-      tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-      base="https://github.com/astral-sh/uv/releases/download/$V/uv-$T.tar.gz"
-      curl -fsSL --retry 3 -o "$tmp/uv.tgz" "$base"
-      curl -fsSL --retry 3 -o "$tmp/uv.sha" "$base.sha256"
-      echo "$(cut -d' ' -f1 "$tmp/uv.sha")  $tmp/uv.tgz" | sha256sum -c --quiet -
-      install -d /opt/agentbox/vendor/uv/$V
-      tar -xzf "$tmp/uv.tgz" -C /opt/agentbox/vendor/uv/$V --strip-components=1
-      ln -sfn /opt/agentbox/vendor/uv/$V/uv /usr/local/bin/uv
-      ln -sfn /opt/agentbox/vendor/uv/$V/uvx /usr/local/bin/uvx
-    fi ;;
-  cli.gh|cli.glab) echo "$PLAN is installed by agentbox up" ;;
-  *) echo "$PLAN cannot be installed automatically yet; install it with apt or the vendor's instructions" >&2; exit 2 ;;
-esac
-echo "[cli] $PLAN ok"
+install_uv() {
+  local V=0.13.9 T tmp base
+  case "$arch" in amd64) T=x86_64-unknown-linux-gnu ;; arm64) T=aarch64-unknown-linux-gnu ;; esac
+  /usr/local/bin/uv --version 2>/dev/null | grep -q " $V" && return 0
+  tmp="$(mktemp -d)"
+  base="https://github.com/astral-sh/uv/releases/download/$V/uv-$T.tar.gz"
+  curl -fsSL --retry 3 -o "$tmp/uv.tgz" "$base"
+  curl -fsSL --retry 3 -o "$tmp/uv.sha" "$base.sha256"
+  echo "$(cut -d' ' -f1 "$tmp/uv.sha")  $tmp/uv.tgz" | sha256sum -c --quiet -
+  install -d /opt/agentbox/vendor/uv/$V
+  tar -xzf "$tmp/uv.tgz" -C /opt/agentbox/vendor/uv/$V --strip-components=1
+  ln -sfn /opt/agentbox/vendor/uv/$V/uv /usr/local/bin/uv
+  ln -sfn /opt/agentbox/vendor/uv/$V/uvx /usr/local/bin/uvx
+  rm -rf "$tmp"
+}
+
+# All packages in one go: one `apt-get update`, one install.
+packages=()
+for plan in "$@"; do
+  case "$plan" in
+    cli.git) packages+=(git) ;;
+    cli.jq) packages+=(jq) ;;
+    cli.ripgrep) packages+=(ripgrep) ;;
+    cli.psql) packages+=(postgresql-client) ;;
+    cli.docker) packages+=(docker.io docker-compose-v2) ;;
+    cli.uv) ;;
+    cli.gh|cli.glab) echo "$plan is installed by agentbox up" ;;
+    *) echo "$plan cannot be installed automatically" >&2; exit 2 ;;
+  esac
+done
+[ "${#packages[@]}" -eq 0 ] || apt_install "${packages[@]}"
+for plan in "$@"; do
+  case "$plan" in
+    # Root equivalent. The catalog says so where the owner picks Docker.
+    cli.docker) usermod -aG docker agentbox ;;
+    cli.uv) install_uv ;;
+  esac
+  echo "[cli] $plan ok"
+done
