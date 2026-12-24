@@ -6,6 +6,8 @@ Changes since rc.7:
   screen, Ace archives finished chats himself, and his data sources work without asking (their trust is in
   Settings → Ace). On a box, devices are still managed in Agentbox Setup. The store apps can send usage data, only
   after the user agrees.
+- **Cloud boxes** accept the Agentbox Cloud edge (issue 23): requests through it count only with a signed
+  identity of the box's owner.
 - **paseo-mcp 0.9.1:** Hermes can list, create and archive Paseo workspaces, so several agents share one task.
 - **paseo-multi-account 1.1.2:** loads on Paseo 0.19 and newer. Paseo on the box stays at 0.19.1.
 - **Agentbox 0.20.0 (formerly Agentbox UI):** the app is called Agentbox everywhere a user sees its name, and
