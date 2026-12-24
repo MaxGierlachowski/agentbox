@@ -1,16 +1,16 @@
 [
   {
     "name": "paseo-mcp",
-    "version": "0.8.1",
-    "url": "https://github.com/MaxGierlachowski/paseo-mcp/releases/download/v0.8.1/paseo-mcp-0.8.1.tgz",
-    "sha256": "7a8926189981050ffab55ce7a8de3fbd8a2310d2134ff73bc9a83b2eec102a2e",
+    "version": "0.9.1",
+    "url": "https://github.com/MaxGierlachowski/paseo-mcp/releases/download/v0.9.1/paseo-mcp-0.9.1.tgz",
+    "sha256": "c9bf78494245193bdea48bd6d5498611187c9f176ba0d94caf2b13b4a34f0ce8",
     "dir": "paseo-mcp"
   },
   {
     "name": "paseo-multi-account",
-    "version": "1.1.1",
-    "url": "https://github.com/MaxGierlachowski/paseo-multi-account/releases/download/v1.1.1/paseo-multi-account-1.1.1.tgz",
-    "sha256": "0197b8b8aa94b63785e32ddfd673194530babf0a742d39954c5ecbb06b7b6fcd",
+    "version": "1.1.2",
+    "url": "https://github.com/MaxGierlachowski/paseo-multi-account/releases/download/v1.1.2/paseo-multi-account-1.1.2.tgz",
+    "sha256": "7a8821ed3fdfddc44dceebf229c209eeab0e0c123576e6aa4811c5f650c8b88d",
     "dir": "paseo-multi-account"
   },
   {
@@ -22,9 +22,9 @@
   },
   {
     "name": "hermes-ui",
-    "version": "0.20.0",
-    "url": "https://github.com/MaxGierlachowski/agentbox-ui/releases/download/v0.20.0/agentbox-ui-0.20.0.tgz",
-    "sha256": "59d592769daa9e66f2e267c1244d9a983812baf52ac659116ebfb0ec0e9ed3d2",
+    "version": "0.22.0",
+    "url": "https://github.com/MaxGierlachowski/agentbox-ui/releases/download/v0.22.0/agentbox-ui-0.22.0.tgz",
+    "sha256": "b7726828f35b2f28915fdc1ae51d3b6ba0ffb0517e51227a02e2631ca37c1e5d",
     "dir": "agentbox-ui"
   }
 ]

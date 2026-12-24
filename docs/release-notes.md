@@ -1,7 +1,13 @@
-Release candidate 7 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
+Release candidate 8 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
 
-Changes since rc.7 (on main, not released yet):
+Changes since rc.7:
+- **Agentbox 0.22.0:** every mail has its own chat with Hermes, details open at the side, as a pop-over or full
+  screen, Ace archives finished chats himself, and his data sources work without asking (their trust is in
+  Settings → Ace). On a box, devices are still managed in Agentbox Setup. The store apps can send usage data, only
+  after the user agrees.
+- **paseo-mcp 0.9.1:** Hermes can list, create and archive Paseo workspaces, so several agents share one task.
+- **paseo-multi-account 1.1.2:** loads on Paseo 0.19 and newer. Paseo on the box stays at 0.19.1.
 - **Agentbox 0.20.0 (formerly Agentbox UI):** the app is called Agentbox everywhere a user sees its name, and
   its support chat goes to the shared Chatwoot at `support.hosting.home.mxgi.io` (the old host is gone). 0.20 brings
   the Agentbox box as the app icon, a desktop app that updates itself, and swipe to rate Ace's posts. Also in
