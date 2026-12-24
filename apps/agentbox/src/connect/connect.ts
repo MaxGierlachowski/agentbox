@@ -141,8 +141,8 @@ export async function connect(opts: {
           body: req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer(),
           redirect: "manual",
         })
+        // The body comes through as the box sent it, compressed or not: keep content-encoding.
         const headers = new Headers(res.headers)
-        headers.delete("content-encoding")
         headers.delete("content-length")
         return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
       } catch (err) {

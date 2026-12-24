@@ -18,6 +18,9 @@ https:// {
 	tls {
 		on_demand
 	}
+	# Scripts and styles only: streams must never be held back.
+	@assets path *.js *.css *.svg
+	encode @assets zstd gzip
 	reverse_proxy edge:8791 {
 		flush_interval -1
 	}
