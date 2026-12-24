@@ -10,6 +10,7 @@ const cfg = loadConfig({
   PROXMOX_URL: "https://pve.test:8006",
   PROXMOX_TOKEN: "agentbox@pve!runner=secret",
   SSH_PUBLIC_KEY: "ssh-ed25519 AAAA max@laptop",
+  MAX_BOXES: "1",
 })
 
 interface FakeVm {

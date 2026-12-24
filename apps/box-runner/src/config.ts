@@ -16,8 +16,8 @@ const Env = z.object({
   PROXMOX_TEMPLATE_ID: z.coerce.number().default(9000),
   /** Boxes get the first free VM id from here on. */
   FIRST_VM_ID: z.coerce.number().default(9001),
-  /** The host is small: refuse more boxes than this. */
-  MAX_BOXES: z.coerce.number().default(1),
+  /** The host is small (boxes shrink to half their memory when it is full): refuse more than this. */
+  MAX_BOXES: z.coerce.number().default(2),
   /** Optional public key for `ssh ubuntu@<box>`. */
   SSH_PUBLIC_KEY: z
     .string()
