@@ -199,7 +199,7 @@ function Notes({ box }: { box: Box }) {
     <>
       {box.error && box.state !== "failed" && (
         <Notice role="status" tone="caution">
-          {box.error} We keep trying, you do not need to do anything.
+          {box.error}
         </Notice>
       )}
       {(needsCard(sub) || ended || (isPaid(sub) && sub.cancelAtPeriodEnd)) && (

@@ -210,7 +210,7 @@ export function Provisioning() {
         {progress.isError && <ConnectionLost className="w-full" />}
         {box.error && !failed && !ready && (
           <Notice tone="caution" role="status" className="w-full">
-            {box.error} We keep trying, you do not need to do anything.
+            {box.error}
           </Notice>
         )}
         {failed && <BuildAgain box={box} />}
