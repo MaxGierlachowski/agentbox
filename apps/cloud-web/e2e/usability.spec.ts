@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test"
-import { saveBox, signUp, startTrial, uniqueName } from "./helpers"
+import { freshContext, holdForward, saveBox, signUp, startTrial, uniqueName } from "./helpers"
 
 /** Regression tests for the usability review (QA pass, cloud-saas.md §5). */
 
 test.describe.configure({ mode: "serial" })
 
 test("signup: one clear action that opens the sign up screen and keeps next", async ({ page }) => {
+  await holdForward(page)
   await page.goto("/signup")
-  await expect(page.getByText("Step 1 of 3")).toBeVisible()
   await expect(page.getByRole("link", { name: "Create account" })).toHaveAttribute(
     "href",
     "/api/auth/sign-in?mode=signUp",
@@ -17,6 +17,38 @@ test("signup: one clear action that opens the sign up screen and keeps next", as
     "href",
     "/api/auth/sign-in?mode=signIn&next=%2Fbilling",
   )
+})
+
+test("signup leads straight to the form, and signed in visitors skip both pages", async ({
+  page,
+}) => {
+  await freshContext(page.context())
+  await page.goto("/signup")
+  await expect(page).toHaveURL(/\/__mock-logto\/oidc\/auth\?/)
+  await signUp(page)
+  for (const path of ["/login?next=%2Fbilling", "/signup?next=%2Fbilling"]) {
+    await page.goto(path)
+    await expect(page).toHaveURL(/\/billing$/)
+  }
+  // Never to another site.
+  await page.goto("/login?next=%2F%2Fexample.com")
+  await expect(page).toHaveURL(/\/new$/)
+})
+
+test("a new order starts with a free name and can change its country", async ({ page }) => {
+  await signUp(page)
+  const name = page.getByLabel("Name", { exact: true })
+  await expect(name).toHaveValue(/^[a-z]+-[a-z]+(-\d)?$/)
+  await expect(page.getByText("Available", { exact: true })).toBeVisible()
+  await expect(page.getByText("Germany", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Change location" }).click()
+  await page.getByText("Finland", { exact: true }).click()
+  await page.getByRole("button", { name: "Save box for later" }).click()
+  await expect(page.getByText("Your box is saved")).toBeVisible()
+  await expect(page.getByText("Finland", { exact: true })).toBeVisible()
+  // The open order continues instead of a second form that would rename its box.
+  await page.goto("/new")
+  await expect(page).toHaveURL(/\/new\?box=/)
 })
 
 test("focus follows navigation and saving; network failures read as such", async ({ page }) => {
@@ -73,6 +105,10 @@ test("trial: banner space is reserved, New box says why it is off, security link
   const newBox = page.getByRole("button", { name: "New box" })
   await expect(newBox).toBeDisabled()
   await expect(newBox).toHaveAccessibleDescription("Available after the trial.")
+  await page.goto("/new")
+  await expect(page.getByText("You cannot add another box right now.")).toBeVisible()
+  await page.getByRole("link", { name: "Go to your boxes" }).click()
+  await expect(page).toHaveURL(/\/boxes$/)
 
   // Reload with a slow /me: the banner's slot is already there before the data arrives, so the
   // heading does not move when the banner renders.

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "@playwright/test"
+import { holdForward } from "./helpers"
 
 /**
  * The dev server does not apply out/_headers; Cloudflare does. Apply each page's CSP from
@@ -28,6 +29,7 @@ for (const route of ["/login", "/signup", "/boxes", "/new", "/account"]) {
         headers: { ...res.headers(), "content-security-policy": policy ?? "" },
       })
     })
+    await holdForward(page)
     await page.goto(route)
     await page.waitForLoadState("networkidle")
     // Hydrated: the client rendered something interactive (or redirected to /login).

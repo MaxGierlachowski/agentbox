@@ -154,15 +154,21 @@ function paymentProblem(boxes: Box[]) {
         ? `Update your card by ${shortDate(date)} or ${boxWord(overdue)} powered off.`
         : `Update your card to start ${overdue.length > 1 ? "your boxes" : "your box"} again.`,
       card: true,
+      boxId: overdue[0]?.id,
     }
   }
   const ended = boxes.filter((b) => b.subscription.deletesAt)
   const date = earliest(ended.map((b) => b.subscription.deletesAt))
   if (!date) return null
+  const card = ended.every((b) => needsCard(b.subscription))
+  const names = ended.length > 1 ? "Boxes are" : `${ended[0]?.name} is`
   return {
-    pill: "Subscription ended",
-    text: `${ended.length > 1 ? "Boxes are" : `${ended[0]?.name} is`} powered off and will be deleted on ${shortDate(date)}.`,
-    card: ended.every((b) => needsCard(b.subscription)),
+    pill: card ? "Payment failed" : "Subscription ended",
+    text: card
+      ? `${names} powered off. Update your card by ${shortDate(date)} or ${ended.length > 1 ? "they are" : "it is"} deleted.`
+      : `${names} powered off and will be deleted on ${shortDate(date)}.`,
+    card,
+    boxId: ended[0]?.id,
   }
 }
 const boxWord = (boxes: Box[]) => (boxes.length > 1 ? "your boxes are" : "your box is")
@@ -199,7 +205,7 @@ function BillingBanner({ me }: { me: Me }) {
         <button
           type="button"
           disabled={portal.isPending}
-          onClick={() => portal.mutate()}
+          onClick={() => portal.mutate({ boxId: problem.boxId, flow: "payment_method" })}
           className="ml-auto cursor-pointer text-brand-ink underline-offset-4 hover:underline"
         >
           Update card

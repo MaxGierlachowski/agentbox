@@ -216,7 +216,8 @@ function DangerZone({ me }: { me: Me }) {
           await client.account.delete({ confirmEmail: typed })
           forgetBanner()
           queryClient.clear()
-          router.replace("/signup")
+          toast.success("Your account is deleted.")
+          router.replace("/login")
         }}
       />
     </Section>

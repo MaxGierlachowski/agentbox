@@ -44,7 +44,10 @@ export const daysUntil = (iso: string, now = Date.now()) =>
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
 
-export const locationLabel = (l: Location) => `${LOCATIONS[l].city}, ${LOCATIONS[l].country}`
+const COUNTRIES: Record<string, string> = { DE: "Germany", FI: "Finland" }
+
+export const locationLabel = (l: Location) =>
+  COUNTRIES[LOCATIONS[l].country] ?? LOCATIONS[l].country
 
 export const eur = (n: number) => `€${n}`
 

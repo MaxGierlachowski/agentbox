@@ -14,14 +14,19 @@ import Link from "next/link"
 import { useState } from "react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Notice } from "@/components/field"
+import { TextButton } from "@/components/text-button"
 import {
   boxStatus,
+  canCancel,
   isBuilding,
   isDeleting,
   isPaid,
   needsCard,
   subscriptionInfo,
+  timeLeft,
+  useBuild,
   useCheckout,
+  useOpenBox,
   usePortal,
 } from "@/lib/boxes"
 import { errorMessage } from "@/lib/errors"
@@ -32,7 +37,7 @@ import { SIZES } from "@/lib/plans"
 const CHECKS = [
   { key: "claimed", label: "Box linked to your account" },
   { key: "aiConnected", label: "Connect your AI" },
-  { key: "onboardingComplete", label: "Tell Hermes what you work on" },
+  { key: "onboardingComplete", label: "Tell Ace what you work on" },
 ] as const
 
 export function BoxCard({ box, trialAvailable }: { box: Box; trialAvailable: boolean }) {
@@ -41,11 +46,8 @@ export function BoxCard({ box, trialAvailable }: { box: Box; trialAvailable: boo
   const [confirmStop, setConfirmStop] = useState(false)
   const refresh = () => queryClient.invalidateQueries({ queryKey: orpc.boxes.key() })
 
-  const open = useMutation({
-    mutationFn: () => client.boxes.openUrl({ id: box.id }),
-    onSuccess: ({ url }) => window.location.assign(url),
-    onError: (err) => toast.error(errorMessage(err)),
-  })
+  const open = useOpenBox(box.id)
+  const portal = usePortal()
   const start = useMutation({
     mutationFn: () => client.boxes.start({ id: box.id }),
     onSuccess: refresh,
@@ -59,9 +61,10 @@ export function BoxCard({ box, trialAvailable }: { box: Box; trialAvailable: boo
   const canStop = ready || (restarted && box.desiredState === "running")
   const setupDone = box.setup.onboardingComplete
   const deleting = isDeleting(box)
+  const settingUp = ready && !setupDone
 
   return (
-    <BeamCard beam={ready && !setupDone} className="p-6 sm:p-7">
+    <BeamCard beam={settingUp} className="p-6 sm:p-7">
       <article aria-labelledby={`box-${box.id}`} className="flex flex-col gap-[22px]">
         <header className="flex items-center gap-3.5">
           <AgentboxMark className="hidden size-12 shrink-0 rounded-[14px] sm:inline-flex [&_svg]:size-[22px]" />
@@ -83,71 +86,35 @@ export function BoxCard({ box, trialAvailable }: { box: Box; trialAvailable: boo
           <Kv label="Location" value={locationLabel(box.location)} />
           <Kv label="Size" value={sizeLabel(box.size)} />
           <Kv label="Version" value={box.version ? `agentbox ${box.version}` : "–"} />
-          <Kv label="Up since" value={box.upSince && ready ? since(box.upSince) : "–"} />
+          <Kv label="Up for" value={box.upSince && ready ? since(box.upSince) : "–"} />
         </dl>
 
         {!deleting && <Notes box={box} />}
 
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
-          <div className="flex flex-1 flex-col gap-[9px]">
-            {ready && !setupDone ? (
-              <p className="flex items-center gap-2.5 font-semibold text-sm">
-                <HermesOrb state="thinking" />
-                Hermes is ready to set up your box with you
-              </p>
-            ) : (
-              <p className="font-semibold text-sm">Setup</p>
-            )}
-            <ul className="flex flex-col gap-[9px]">
-              {CHECKS.map((c) => {
-                const done = box.setup[c.key]
-                return (
-                  <li
-                    key={c.key}
-                    className={cn(
-                      "flex items-center gap-2.5 text-[13.5px]",
-                      !done && "text-ink-muted",
-                    )}
-                  >
-                    {done ? (
-                      <span className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-live text-stage">
-                        <Check aria-hidden className="size-2.5" strokeWidth={3.5} />
-                      </span>
-                    ) : (
-                      <span
-                        aria-hidden
-                        className="size-[18px] shrink-0 rounded-full border-[1.5px] border-hairline-strong"
-                      />
-                    )}
-                    {c.label}
-                    <span className="sr-only">{done ? "(done)" : "(to do)"}</span>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-          <div className="flex flex-col items-stretch gap-2.5 empty:hidden sm:items-end">
-            <PrimaryAction
-              box={box}
-              trialAvailable={trialAvailable}
-              ready={ready}
-              setupDone={setupDone}
-              open={() => open.mutate()}
-              opening={open.isPending}
-              start={() => start.mutate()}
-              starting={start.isPending}
-            />
-          </div>
-        </div>
+        {isBuilding(box) && <BuildStatus id={box.id} />}
 
-        {!deleting && (
-          <footer className="flex flex-wrap gap-x-6 border-hairline border-t pt-2 text-[13px] sm:pt-4">
-            {canStop && <TextButton onClick={() => setConfirmStop(true)}>Stop box</TextButton>}
-            <TextButton danger onClick={() => setConfirmDelete(true)}>
-              Delete box
-            </TextButton>
-          </footer>
-        )}
+        {settingUp && <SetupChecks box={box} />}
+
+        <div className="flex flex-col gap-4 empty:hidden sm:flex-row-reverse sm:items-center sm:justify-between">
+          <PrimaryAction
+            box={box}
+            trialAvailable={trialAvailable}
+            ready={ready}
+            setupDone={setupDone}
+            open={() => open.mutate()}
+            opening={open.isPending || open.isSuccess}
+            start={() => start.mutate()}
+            starting={start.isPending}
+          />
+          {!deleting && (
+            <div className="flex flex-wrap gap-x-6">
+              {canStop && <TextButton onClick={() => setConfirmStop(true)}>Stop box</TextButton>}
+              <TextButton danger onClick={() => setConfirmDelete(true)}>
+                Delete box
+              </TextButton>
+            </div>
+          )}
+        </div>
       </article>
       <ConfirmDialog
         open={confirmStop}
@@ -165,6 +132,25 @@ export function BoxCard({ box, trialAvailable }: { box: Box; trialAvailable: boo
         onOpenChange={setConfirmDelete}
         title={`Delete ${box.name}?`}
         description={deleteText(box)}
+        alternative={
+          canCancel(box.subscription) &&
+          box.state !== "failed" && (
+            <p className="text-ink-muted text-sm">
+              {box.subscription.status === "trialing"
+                ? "Want to use the rest of your trial?"
+                : "Want to use the time you paid for?"}{" "}
+              <button
+                type="button"
+                disabled={portal.isPending || portal.isSuccess}
+                onClick={() => portal.mutate({ boxId: box.id, flow: "cancel" })}
+                className="cursor-pointer rounded text-brand-ink underline underline-offset-4"
+              >
+                Cancel the subscription instead
+              </button>
+              .
+            </p>
+          )
+        }
         typed={{ expected: box.name, label: "Type the box name to confirm" }}
         confirmLabel="Delete box"
         onConfirm={async (typed) => {
@@ -174,6 +160,59 @@ export function BoxCard({ box, trialAvailable }: { box: Box; trialAvailable: boo
         }}
       />
     </BeamCard>
+  )
+}
+
+/** What is left of the setup on the box. */
+function SetupChecks({ box }: { box: Box }) {
+  return (
+    <div className="flex flex-col gap-[9px]">
+      <p className="flex items-center gap-2.5 font-semibold text-sm">
+        <HermesOrb state="thinking" />
+        Ace is ready to set up your box with you
+      </p>
+      <ul className="flex flex-col gap-[9px]">
+        {CHECKS.map((c) => {
+          const done = box.setup[c.key]
+          return (
+            <li
+              key={c.key}
+              className={cn("flex items-center gap-2.5 text-[13.5px]", !done && "text-ink-muted")}
+            >
+              {done ? (
+                <span className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-live text-stage">
+                  <Check aria-hidden className="size-2.5" strokeWidth={3.5} />
+                </span>
+              ) : (
+                <span
+                  aria-hidden
+                  className="size-[18px] shrink-0 rounded-full border-[1.5px] border-hairline-strong"
+                />
+              )}
+              {c.label}
+              <span className="sr-only">{done ? "(done)" : "(to do)"}</span>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+/** The step a build is at and how long it still takes. */
+function BuildStatus({ id }: { id: string }) {
+  const build = useBuild(id).data
+  if (!build) return null
+  const step = build.steps.find((s) => s.status === "running")
+  const text = [
+    step && (build.installing ? `Installing ${build.installing}` : step.label),
+    build.etaSeconds !== null && timeLeft(build.etaSeconds),
+  ].filter(Boolean)
+  if (text.length === 0) return null
+  return (
+    <p role="status" className="text-ink-muted text-sm">
+      {text.join(" · ")}
+    </p>
   )
 }
 
@@ -195,8 +234,8 @@ function Notes({ box }: { box: Box }) {
   const ended = sub.status === "canceled" && box.state !== "requested"
   return (
     <>
-      {box.error && box.state !== "failed" && (
-        <Notice role="status" tone="caution">
+      {box.error && (
+        <Notice role="status" tone={box.state === "failed" ? "danger" : "caution"}>
           {box.error}
         </Notice>
       )}
@@ -218,7 +257,9 @@ function Notes({ box }: { box: Box }) {
             <ShimmerButton
               tone={needsCard(sub) ? "brand" : "ghost"}
               loading={portal.isPending || portal.isSuccess}
-              onClick={() => portal.mutate()}
+              onClick={() =>
+                portal.mutate(needsCard(sub) ? { boxId: box.id, flow: "payment_method" } : {})
+              }
             >
               {needsCard(sub) ? "Update card" : "Manage billing"}
             </ShimmerButton>
@@ -250,7 +291,7 @@ function PrimaryAction({
 }) {
   if (ready)
     return (
-      <>
+      <div className="flex flex-col items-stretch gap-2 text-center sm:items-end sm:text-right">
         <ShimmerButton
           size="lg"
           arrow
@@ -262,14 +303,10 @@ function PrimaryAction({
         >
           {setupDone ? "Open" : "Finish setup"}
         </ShimmerButton>
-        <span id={`open-hint-${box.id}`} className="text-[12.5px] text-ink-faint">
-          {box.openable
-            ? setupDone
-              ? box.host
-              : "about 6 minutes"
-            : "Getting the connection ready"}
+        <span id={`open-hint-${box.id}`} className="text-[12.5px] text-ink-faint empty:hidden">
+          {!box.openable ? "Getting the connection ready" : setupDone ? null : "Three short steps"}
         </span>
-      </>
+      </div>
     )
   if (box.state === "stopped" && box.desiredState === "stopped" && isPaid(box.subscription))
     return (
@@ -302,23 +339,5 @@ function Kv({ label, value }: { label: string; value: string }) {
       <dt className="text-ink-faint text-xs">{label}</dt>
       <dd className="text-sm tabular-nums">{value}</dd>
     </div>
-  )
-}
-
-function TextButton({
-  danger,
-  className,
-  ...props
-}: React.ComponentProps<"button"> & { danger?: boolean }) {
-  return (
-    <button
-      type="button"
-      className={cn(
-        "min-h-11 cursor-pointer rounded text-ink-muted underline-offset-4 hover:text-ink hover:underline disabled:opacity-50 sm:min-h-6",
-        danger && "text-danger hover:text-danger",
-        className,
-      )}
-      {...props}
-    />
   )
 }

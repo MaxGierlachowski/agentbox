@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test"
-import { completeMockLogto, saveBox, shot, signUp, startTrial, uniqueName } from "./helpers"
+import {
+  completeMockLogto,
+  holdForward,
+  saveBox,
+  shot,
+  signUp,
+  startTrial,
+  uniqueName,
+} from "./helpers"
 
 test.describe.configure({ mode: "serial" })
 
@@ -11,8 +19,10 @@ test("signed out visitors land on /login", async ({ page }) => {
 
 test("signup through Logto, box, trial, build, panel, account", async ({ page }) => {
   // Cloud 2: create account
+  await holdForward(page)
   await page.goto("/signup")
   await shot(page, "cloud-2-signup.png")
+  await page.unroute("**/api/auth/session")
   const { email } = await signUp(page)
 
   // Cloud 3: configure; billing is not configured in dev, so checkout is disabled with a notice
@@ -32,7 +42,7 @@ test("signup through Logto, box, trial, build, panel, account", async ({ page })
   await expect(page.getByText("Use 3 to 32 characters")).toBeVisible()
   await expect(name).toHaveAttribute("aria-invalid", "true")
   await name.fill("admin")
-  await expect(page.getByText("Taken", { exact: true })).toBeVisible()
+  await expect(page.getByText("Not available", { exact: true })).toBeVisible()
 
   await name.fill("studio")
   await expect(page.getByText("Available", { exact: true })).toBeVisible()
@@ -53,13 +63,19 @@ test("signup through Logto, box, trial, build, panel, account", async ({ page })
   startTrial(box.boxId)
   await page.goto("/")
   await expect(page).toHaveURL(/\/boxes\/provisioning\?id=/)
-  await expect(page.getByRole("heading", { name: /Building/ })).toBeVisible()
+  await expect(page.getByRole("heading", { level: 1, name: /Building/ })).toBeVisible()
   await expect(page.getByText("Creating your server")).toBeVisible()
   await page.waitForTimeout(4_000)
   await shot(page, "cloud-4-provisioning.png")
 
-  // Cloud 5: redirected to the panel once ready
-  await expect(page).toHaveURL(/\/boxes$/, { timeout: 120_000 })
+  // Ready: the setup starts right here (off in development, where a box cannot be opened)
+  await expect(page.getByRole("heading", { name: /^Ready/ })).toBeVisible({ timeout: 120_000 })
+  await expect(page).toHaveTitle(`Ready · ${box.name}`)
+  await expect(page.getByRole("button", { name: "Start setup" })).toBeVisible()
+
+  // Cloud 5: the panel
+  await page.getByRole("link", { name: "Go to your boxes" }).click()
+  await expect(page).toHaveTitle(/^Boxes|^Your boxes/)
   const card = page.getByRole("article", { name: box.name })
   await expect(card.getByText("Running")).toBeVisible()
   await expect(page.getByText(/days? left/)).toBeVisible()
