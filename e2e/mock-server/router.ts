@@ -72,8 +72,9 @@ export function createRouter(getState: () => MockState) {
   function startRun(
     kind: RunSummary["kind"],
     title: string,
-    steps: { provider: string; lines: string[] }[],
+    steps: { provider: string; lines: string[]; fails?: boolean }[],
     onDone?: () => void,
+    onStep?: (provider: string) => void,
   ): RunSummary {
     const summary: RunSummary = {
       id: rid("run"),
@@ -113,10 +114,11 @@ export function createRouter(getState: () => MockState) {
         push({
           type: "provider.finished",
           provider: step.provider,
-          outcome: entry.cancelled ? "cancelled" : "ok",
+          outcome: entry.cancelled ? "cancelled" : step.fails ? "failed" : "ok",
           durationMs: Date.now() - started,
         })
-        if (!entry.cancelled) {
+        if (!entry.cancelled) onStep?.(step.provider)
+        if (!entry.cancelled && !step.fails) {
           push({
             type: "check.result",
             provider: step.provider,
@@ -126,7 +128,8 @@ export function createRouter(getState: () => MockState) {
           })
         }
       }
-      const status = entry.cancelled ? "cancelled" : "succeeded"
+      const failed = steps.some((step) => step.fails)
+      const status = entry.cancelled ? "cancelled" : failed ? "failed" : "succeeded"
       if (!entry.cancelled) onDone?.()
       summary.status = status
       summary.finishedAt = now()
@@ -172,6 +175,8 @@ export function createRouter(getState: () => MockState) {
       const user = entry.kind === "gh" ? "ada-example" : "ada.example"
       Object.assign(cli, { authed: true, user, host: entry.host ?? cli.host })
       Object.assign(f, { state: "done", user, message: null })
+      if (entry.kind === "gh")
+        s().git ??= { name: "Ada Example", email: "7+ada-example@users.noreply.github.com" }
     }
     return f
   }
@@ -285,6 +290,13 @@ export function createRouter(getState: () => MockState) {
     return out.slice(0, 3)
   }
 
+  const runningInstall = () => {
+    const i = s().install
+    if (!i || s().runs.get(i.runId)?.summary.status !== "running") return null
+    return { id: i.runId, done: i.done, total: i.ids.length, current: i.ids[i.done] ?? null }
+  }
+  const pendingFlow = (kind: "gh" | "glab") =>
+    [...s().flows.values()].find((e) => e.kind === kind && e.flow.state === "waiting")?.flow ?? null
   const cliFor = (id: "gh" | "glab"): CliStatus => s().clis[id]
 
   return os.router({
@@ -635,15 +647,28 @@ export function createRouter(getState: () => MockState) {
       get: a.toolkit.get.handler(() => ({
         selection: s().onboarding.selection,
         installed: s().installed,
+        connected: [...s().oauth],
+        issues: [...s().issues].map(([id, state]) => {
+          const name = byId.get(id)?.name ?? id
+          const message = state === "waiting" ? "needs a key" : "could not be installed"
+          return { id, name, state, message: `${name} ${message}.` }
+        }),
+        run: runningInstall(),
       })),
       apply: a.toolkit.apply.handler(({ input }) => {
+        const active = runningInstall() && s().install
         const add = input.add.filter((id) => !selectionIds(s().installed).includes(id))
+        // Like the real server: what the running install covers returns that run.
+        if (active && add.every((id) => active.ids.includes(id)))
+          return s().runs.get(active.runId)?.summary as RunSummary
+        for (const id of add) s().issues.delete(id)
         for (const [id, values] of Object.entries(input.env ?? {})) {
           s().envSet.set(id, Object.keys(values))
         }
         const steps = [
           ...add.map((id) => ({
             provider: id,
+            fails: s().failItems.includes(id),
             lines: id.startsWith("cli.")
               ? [`apt-get install -y ${id.slice(4)}`, "Unpacking…", "Setting up…", "done"]
               : id.startsWith("mcp.")
@@ -662,28 +687,37 @@ export function createRouter(getState: () => MockState) {
           })),
           ...input.remove.map((id) => ({ provider: id, lines: [`removing ${id}`, "removed"] })),
         ]
-        if (steps.length === 0) steps.push({ provider: "hermes", lines: ["nothing to change"] })
+        if (steps.length === 0) steps.push({ provider: "assistant", lines: ["nothing to change"] })
         if (add.length > 0 && !add.every((x) => x.startsWith("cli."))) {
           steps.push({
-            provider: "hermes",
+            provider: "assistant",
             lines: ["writing config.yaml", "graceful restart", "healthy"],
           })
         }
         const title = `Install ${add.length} · remove ${input.remove.length}`
-        return startRun("apply", title, steps, () => {
+        const markInstalled = (id: string) => {
           const st = s()
-          const ids = new Set(selectionIds(st.installed))
-          for (const id of add) ids.add(id)
-          for (const id of input.remove) ids.delete(id)
-          st.installed = toSelection([...ids])
-          for (const id of add) {
-            if (id === "cli.gh" || id === "cli.glab") {
-              const cli = cliFor(id.slice(4) as "gh" | "glab")
-              cli.installed = true
-              cli.version = id === "cli.gh" ? "2.105.0" : "1.131.0"
-            }
+          if (!add.includes(id)) return
+          if (st.install) st.install.done += 1
+          if (st.failItems.includes(id)) return void st.issues.set(id, "failed")
+          const needsKey = byId.get(id)?.env.some((v) => v.required !== false)
+          if (needsKey && !st.envSet.has(id)) return void st.issues.set(id, "waiting")
+          st.installed = toSelection([...new Set([...selectionIds(st.installed), id])])
+          if (id === "cli.gh" || id === "cli.glab") {
+            const cli = cliFor(id.slice(4) as "gh" | "glab")
+            cli.installed = true
+            cli.version = id === "cli.gh" ? "2.105.0" : "1.131.0"
           }
-        })
+        }
+        const finish = () => {
+          const st = s()
+          st.installed = toSelection(
+            selectionIds(st.installed).filter((id) => !input.remove.includes(id)),
+          )
+        }
+        const run = startRun("apply", title, steps, finish, markInstalled)
+        s().install = { runId: run.id, ids: add, done: 0 }
+        return run
       }),
       connect: a.toolkit.connect.handler(({ input }) => {
         const item = byId.get(input.id)
@@ -728,11 +762,15 @@ export function createRouter(getState: () => MockState) {
       }),
     },
     clis: {
-      status: a.clis.status.handler(() => [s().clis.gh, s().clis.glab]),
+      status: a.clis.status.handler(() =>
+        (["gh", "glab"] as const).map((id) => ({ ...s().clis[id], flow: pendingFlow(id) })),
+      ),
       authStart: a.clis.authStart.handler(({ input }) => {
         const cli = cliFor(input.cli)
         if (!cli.installed)
           throw new ORPCError("CONFLICT", { message: `${input.cli} is still being installed` })
+        const open = pendingFlow(input.cli)
+        if (open) return open
         const flow: LoginFlow = {
           flowId: rid("flow"),
           url:

@@ -1,16 +1,16 @@
 "use client"
 
-import { useQueries, useQuery } from "@tanstack/react-query"
+import { useQueries } from "@tanstack/react-query"
 import { Skeleton } from "@workspace/ui/components/skeleton"
-import { LinkIcon } from "lucide-react"
 import {
   asDetail,
   CliLoginCard,
   EnvCard,
   GitIdentityCard,
   OAuthCard,
+  useGitIdentity,
 } from "@/components/connect-cards"
-import { selectionIds } from "@/lib/catalog"
+import { selectionIds, useToolkit } from "@/lib/catalog"
 import { orpc } from "@/lib/orpc"
 import { useWizard } from "../context"
 import { StepLayout } from "../step-layout"
@@ -18,9 +18,9 @@ import { StepLayout } from "../step-layout"
 export function AccountsStep() {
   const w = useWizard()
   const sel = w.state.selection
-  const toolkit = useQuery(orpc.toolkit.get.queryOptions())
+  const toolkit = useToolkit()
+  const identity = useGitIdentity()
   const installed = new Set(toolkit.data ? selectionIds(toolkit.data.installed) : [])
-  const clis = (["gh", "glab"] as const).filter((c) => sel.clis.includes(`cli.${c}`))
   const ids = selectionIds(sel).filter((id) => !id.startsWith("skill."))
   const details = useQueries({
     queries: ids.map((id) => ({
@@ -32,25 +32,29 @@ export function AccountsStep() {
   const items = details.flatMap((d) =>
     d.data ? [{ hit: d.data, detail: asDetail(d.data.detail) }] : [],
   )
-  const oauth = items.filter((i) => i.detail.auth?.type === "oauth")
-  const withEnv = items.filter(
-    (i) => i.detail.auth?.type !== "oauth" && (i.detail.env ?? []).length > 0,
+  // A connector that needs the owner's own OAuth client asks for it first, then for the sign-in.
+  const needsValues = (i: (typeof items)[number]) =>
+    (i.detail.env ?? []).length > 0 && !installed.has(i.hit.id)
+  const isOAuth = (i: (typeof items)[number]) => i.detail.auth?.type === "oauth"
+  const oauth = items.filter((i) => isOAuth(i) && !needsValues(i))
+  const withEnv = items.filter((i) =>
+    isOAuth(i) ? needsValues(i) : (i.detail.env ?? []).length > 0,
   )
-  const derived = items.filter((i) => i.detail.auth?.type === "derived")
-  const nothing = !loading && clis.length + oauth.length + withEnv.length === 0
 
   return (
     <StepLayout
       title="Connect accounts"
-      description="Only what your toolkit needs. Each sign-in runs on the box; tokens stay there and are shared by the tools that need them."
+      description="Sign in to the services your agents should use. All of this is optional, and every sign-in stays on this box."
+      onContinue={async () => {
+        if (identity.canSave) await identity.save()
+        await w.advance()
+      }}
+      pending={identity.saving}
     >
-      {clis.length ? (
-        <div className="grid items-start gap-4 xl:grid-cols-2">
-          {clis.map((c) => (
-            <CliLoginCard key={c} cli={c} />
-          ))}
-        </div>
-      ) : null}
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <CliLoginCard cli="gh" />
+        {sel.clis.includes("cli.glab") ? <CliLoginCard cli="glab" /> : null}
+      </div>
 
       {loading ? <Skeleton className="h-32" /> : null}
 
@@ -61,7 +65,7 @@ export function AccountsStep() {
           </h2>
           <div className="grid gap-4">
             {oauth.map(({ hit }) => (
-              <OAuthCard key={hit.id} hit={hit} installed={installed.has(hit.id)} />
+              <OAuthCard key={hit.id} hit={hit} />
             ))}
           </div>
         </section>
@@ -80,23 +84,7 @@ export function AccountsStep() {
         </section>
       ) : null}
 
-      {derived.length ? (
-        <p className="flex items-start gap-2 text-muted-foreground text-sm">
-          <LinkIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>
-            {derived.map((d) => d.hit.name).join(", ")} {derived.length === 1 ? "reuses" : "reuse"}{" "}
-            the CLI sign-in above; nothing else to do.
-          </span>
-        </p>
-      ) : null}
-
-      {nothing ? (
-        <p className="rounded-xl border border-dashed p-6 text-center text-muted-foreground text-sm">
-          Nothing in your toolkit needs a sign-in right now.
-        </p>
-      ) : null}
-
-      <GitIdentityCard />
+      <GitIdentityCard identity={identity} />
     </StepLayout>
   )
 }

@@ -1,6 +1,6 @@
 "use client"
 
-import { useQueries } from "@tanstack/react-query"
+import { useQueries, useQuery } from "@tanstack/react-query"
 import type { CatalogHit, Selection } from "@workspace/contract"
 import { orpc } from "./orpc"
 
@@ -13,6 +13,14 @@ export function toSelection(ids: readonly string[]): Selection {
 }
 
 export const selectionIds = (s: Selection) => [...s.skills, ...s.mcps, ...s.clis]
+
+/** What is installed, connected or stuck; follows a running install. */
+export function useToolkit() {
+  return useQuery({
+    ...orpc.toolkit.get.queryOptions(),
+    refetchInterval: (q) => (q.state.data?.run ? 1500 : false),
+  })
+}
 
 /** Resolves catalog ids to hits: from hits already at hand, otherwise one `catalog.get` each. */
 export function useCatalogHits(ids: readonly string[], known: readonly CatalogHit[]) {

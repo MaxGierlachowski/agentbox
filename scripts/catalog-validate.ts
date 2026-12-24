@@ -92,6 +92,15 @@ export async function validateCatalog(
     else items.push(...parsed.data.items)
   }
 
+  // `cli.x) …` and `cli.x|cli.y) …` branches of the install script.
+  const cliScript = await readFile(
+    join(root, "packages/providers/src/host/scripts/cli.sh"),
+    "utf8",
+  ).catch(() => "")
+  const plans = new Set(
+    [...cliScript.matchAll(/^\s*(cli\.[a-z0-9.|-]+)\)/gm)].flatMap((m) => (m[1] ?? "").split("|")),
+  )
+
   const byId = new Map<string, CatalogItem>()
   for (const item of items) {
     if (byId.has(item.id)) errors.push(`${item.id}: duplicate id`)
@@ -110,6 +119,9 @@ export async function validateCatalog(
     }
     if ("cli" in item.install && item.install.cli.plan !== item.id) {
       errors.push(`${at}: install.cli.plan must equal the item id`)
+    }
+    if ("cli" in item.install && !plans.has(item.install.cli.plan)) {
+      errors.push(`${at}: cli.sh has no install plan ${item.install.cli.plan}`)
     }
     if ("skill" in item.install) {
       const s = item.install.skill
@@ -173,6 +185,11 @@ export async function validateCatalog(
         if (!item) errors.push(`${rel}: ${key} references unknown item ${id}`)
         else if (item.kind !== kind) errors.push(`${rel}: ${id} is a ${item.kind}, not a ${kind}`)
       }
+    }
+    // What a role gets without asking must work without the owner's own keys.
+    for (const id of listed) {
+      if (!b.opt_in.includes(id) && byId.get(id)?.env.some((e) => e.required))
+        errors.push(`${rel}: ${id} needs a key, so it must be in opt_in`)
     }
     for (const id of b.opt_in) {
       if (!listed.has(id)) errors.push(`${rel}: opt_in ${id} is not in skills, mcps or clis`)

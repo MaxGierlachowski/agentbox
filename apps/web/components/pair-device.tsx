@@ -15,6 +15,7 @@ import { Skeleton } from "@workspace/ui/components/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs"
 import { CopyField } from "@workspace/ui/composites/copy-field"
 import { QrCode } from "@workspace/ui/composites/qr-code"
+import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import {
   AppWindowIcon,
   CircleCheckIcon,
@@ -43,6 +44,24 @@ function useCountdown(expiresAt: string | undefined) {
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
 
+function PhoneQr({ link }: { link: string }) {
+  return (
+    <>
+      <div className="flex justify-center">
+        <QrCode
+          value={link}
+          label="QR code that opens Agentbox on your phone and pairs it with this box"
+          className="w-56 border p-1"
+        />
+      </div>
+      <ol className="list-decimal space-y-1 pl-5 text-muted-foreground text-sm">
+        <li>Scan the code with your phone's camera.</li>
+        <li>Agentbox opens and pairs with this box. Add it to your home screen.</li>
+      </ol>
+    </>
+  )
+}
+
 /**
  * Opens a pairing window and shows the phone link as a QR code and the laptop command, with a
  * countdown. Watches the device list and reports the new device once it pairs.
@@ -60,6 +79,8 @@ export function PairPanel({ initialKind = "phone" }: { initialKind?: Kind }) {
   })
   const remaining = useCountdown(window_?.expiresAt)
   const expired = remaining === 0
+  // A phone cannot scan its own screen.
+  const onPhone = useIsMobile()
 
   // One window serves both kinds; open it once when the panel mounts.
   const { mutate } = start
@@ -130,17 +151,16 @@ export function PairPanel({ initialKind = "phone" }: { initialKind?: Kind }) {
       ) : (
         <>
           <TabsContent value="phone" className="space-y-4">
-            <div className="flex justify-center">
-              <QrCode
-                value={window_.pwaLink}
-                label="QR code that opens Agentbox on your phone and pairs it with this box"
-                className="w-56 border p-1"
-              />
-            </div>
-            <ol className="list-decimal space-y-1 pl-5 text-muted-foreground text-sm">
-              <li>Scan the code with your phone's camera.</li>
-              <li>Agentbox opens and pairs with this box. Add it to your home screen.</li>
-            </ol>
+            {onPhone ? (
+              <Button className="w-full" asChild>
+                <a href={window_.pwaLink}>
+                  <SmartphoneIcon />
+                  Open on this phone
+                </a>
+              </Button>
+            ) : (
+              <PhoneQr link={window_.pwaLink} />
+            )}
             <CopyField value={window_.pwaLink} />
           </TabsContent>
           <TabsContent value="app" className="space-y-3">

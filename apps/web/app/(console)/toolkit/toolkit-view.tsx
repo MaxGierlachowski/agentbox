@@ -16,18 +16,18 @@ import { PlayIcon, Undo2Icon, XIcon } from "lucide-react"
 import { useState } from "react"
 import { QueryError } from "@/components/query-error"
 import { RunLogDrawer } from "@/components/run-log"
-import { selectionIds, useCatalogHits } from "@/lib/catalog"
+import { selectionIds, useCatalogHits, useToolkit } from "@/lib/catalog"
 import { errorMessage } from "@/lib/errors"
 import { client, orpc } from "@/lib/orpc"
 
 const KINDS = [
   { kind: "skill", title: "Skills" },
   { kind: "mcp", title: "Connectors" },
-  { kind: "cli", title: "CLIs" },
+  { kind: "cli", title: "Command line tools" },
 ] as const
 
 export function ToolkitView() {
-  const toolkit = useQuery(orpc.toolkit.get.queryOptions())
+  const toolkit = useToolkit()
   const onboarding = useQuery(orpc.onboarding.get.queryOptions())
   const [add, setAdd] = useState<CatalogHit[]>([])
   const [remove, setRemove] = useState<string[]>([])
@@ -53,7 +53,7 @@ export function ToolkitView() {
     <>
       <PageHeader
         title="Toolkit"
-        description="What Hermes and your agents can use: skills (know-how), connectors to apps and services (MCP servers) and command-line tools (CLIs)."
+        description="What Ace and your agents can use: skills, connectors to apps, and command line tools."
         actions={
           pending ? (
             <>

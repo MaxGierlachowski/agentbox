@@ -1,6 +1,6 @@
 ---
 name: agentbox-onboard
-description: Set up or re-run the setup of this Agentbox by chatting instead of using the setup wizard. Use when the user wants to (re)configure the box, says "set up my box", "onboard me", "change my role/toolkit", or a fresh box has no toolkit yet. Picks a role bundle, installs skills/MCP servers/CLIs, connects accounts, SSH and repos, and drafts agents, all through the local agentbox API.
+description: Set up or re-run the setup of this Agentbox by chatting instead of using the setup wizard. Use when the user wants to (re)configure the box, says "set up my box", "onboard me", "change my role/toolkit", or a fresh box has no toolkit yet. Picks a role bundle, installs skills/MCP servers/CLIs, connects accounts and repos, and drafts agents, all through the local agentbox API.
 license: MIT
 compatibility: Runs on an Agentbox host. Needs the `agentbox` CLI on PATH.
 metadata:
@@ -51,13 +51,14 @@ the user in one sentence and stop that step. Procedures without input take `--js
 
 4. **Install.** After the user agrees, call `toolkit.apply {"add": [ids], "remove": []}`. It
    returns a run id. Poll `runs.get {"id": "<run id>"}` every 10 seconds until the run is
-   finished, and report success or the first error. Do not start a second apply while one runs.
+   finished. One item that fails does not stop the others: report what was not installed and
+   offer to try those again. A second apply joins the active run.
 
 5. **Connect accounts.** For `gh` and `glab`, use the `agentbox-auth-cli` skill. For MCP servers
    that need OAuth or an API key, send the user to the config UI page "Connect accounts", which
    shows one card per item. Wait until they say they are done, then check with `system.doctor`.
 
-6. **SSH and repos.** If the user works with GitHub or GitLab, run the `agentbox-ssh` skill, then
+6. **Repos.** If the user works with GitHub or GitLab, sign in with `agentbox-auth-cli`, then run
    the `agentbox-repo-setup` skill for the repos they pick.
 
 7. **Agents.** Offer one to three agent profiles that fit the roles (for example a reviewer for

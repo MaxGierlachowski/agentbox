@@ -5,7 +5,7 @@ import { join } from "node:path"
 import type { RemoteRepo, SshStatus } from "@workspace/contract"
 import { exec, execOk } from "../exec"
 import type { Kv } from "../kv"
-import type { RunService } from "../runs/service"
+import type { JobContext, RunService } from "../runs/service"
 import type { CliService } from "./clis"
 
 type GitHost = "github.com" | "gitlab.com"
@@ -23,6 +23,17 @@ export function parseRepoUrl(url: string) {
   )
     return null
   return { host, fullName }
+}
+
+const HOST_CLI = { "github.com": "gh", "gitlab.com": "glab" } as const
+
+/** Where to clone from: HTTPS with the CLI's login when there is one, otherwise the URL as given. */
+export function cloneUrl(
+  url: string,
+  target: { host: string; fullName: string },
+  authed: string[],
+) {
+  return authed.includes(target.host) ? `https://${target.host}/${target.fullName}.git` : url
 }
 
 export class GitService {
@@ -63,6 +74,13 @@ export class GitService {
     await execOk(["git", "config", "--global", "user.email", id.email], { env: this.env() })
     await execOk(["git", "config", "--global", "init.defaultBranch", "main"], { env: this.env() })
     return id
+  }
+
+  /** After a GitHub sign-in: commits get the owner's name unless one is set already. */
+  async adoptGithubIdentity() {
+    if (await this.identity()) return
+    const identity = await this.deps.clis.githubIdentity()
+    if (identity) await this.setIdentity(identity)
   }
 
   async sshStatus(): Promise<SshStatus> {
@@ -118,6 +136,8 @@ export class GitService {
         ? ["gh", "ssh-key", "add", pub, "--title", title, "--type", "authentication"]
         : ["glab", "ssh-key", "add", pub, "--title", title]
     const r = await exec(argv, { env: this.env(), timeoutMs: 30_000 })
+    if (host === "github.com" && /admin:public_key/.test(r.stdout + r.stderr))
+      throw new Error("Add the key yourself at https://github.com/settings/ssh/new")
     // "already exists" counts as registered.
     if (r.code !== 0 && !/already|exists|taken/i.test(r.stdout + r.stderr))
       throw new Error(`Could not add the key: ${(r.stderr || r.stdout).trim().slice(0, 300)}`)
@@ -210,29 +230,45 @@ export class GitService {
       `Clone ${urls.length} repositor${urls.length === 1 ? "y" : "ies"}`,
       actor,
       async (ctx) => {
-        for (const { url, target } of parsed) {
-          if (!target) continue
-          const dir = join(this.deps.work, target.host, target.fullName)
-          await ctx.step(target.fullName, async () => {
-            if (existsSync(join(dir, ".git"))) {
-              ctx.log("already cloned, fetching\n")
-              await execOk(["git", "-C", dir, "fetch", "--all", "--prune"], {
-                env: this.env(),
-                signal: ctx.signal,
-                onLine: (l, s) => ctx.log(`${l}\n`, s),
-              })
-              return
-            }
-            await mkdir(join(dir, ".."), { recursive: true })
-            await execOk(["git", "clone", "--progress", url, dir], {
-              env: { ...this.env(), GIT_TERMINAL_PROMPT: "0" },
-              signal: ctx.signal,
-              timeoutMs: 30 * 60_000,
-              onLine: (l, s) => ctx.log(`${l}\n`, s),
-            })
-          })
+        const authed: string[] = []
+        for (const host of ["github.com", "gitlab.com"] as const) {
+          if (!parsed.some((p) => p.target?.host === host)) continue
+          if (!(await this.deps.clis.user(HOST_CLI[host]))) continue
+          authed.push(host)
+          await this.deps.clis.useForGit(HOST_CLI[host])
         }
+        // One repo that fails must not stop the others.
+        const failed: string[] = []
+        for (const { url, target } of parsed) {
+          if (!target || ctx.signal.aborted) continue
+          await ctx
+            .step(target.fullName, () => this.cloneOne(cloneUrl(url, target, authed), target, ctx))
+            .catch(() => failed.push(target.fullName))
+        }
+        if (ctx.signal.aborted) throw new Error("Stopped.")
+        if (failed.length)
+          throw new Error(
+            `${parsed.length - failed.length} of ${parsed.length} cloned. Not cloned: ${failed.join(", ")}.`,
+          )
       },
     )
+  }
+
+  private async cloneOne(url: string, target: { host: string; fullName: string }, ctx: JobContext) {
+    const dir = join(this.deps.work, target.host, target.fullName)
+    const opts = {
+      // Never ask on a terminal nobody sees.
+      env: { ...this.env(), GIT_TERMINAL_PROMPT: "0" },
+      signal: ctx.signal,
+      timeoutMs: 30 * 60_000,
+      onLine: (l: string, s: "stdout" | "stderr") => ctx.log(`${l}\n`, s),
+    }
+    if (existsSync(join(dir, ".git"))) {
+      ctx.log("already cloned, fetching\n")
+      await execOk(["git", "-C", dir, "fetch", "--all", "--prune"], opts)
+      return
+    }
+    await mkdir(join(dir, ".."), { recursive: true })
+    await execOk(["git", "clone", "--progress", url, dir], opts)
   }
 }

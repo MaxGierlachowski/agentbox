@@ -6,8 +6,8 @@ items:
   # ── Box ───────────────────────────────────────────────────────────────────────────────
   - id: mcp.paseo
     kind: mcp
-    name: Paseo
-    summary: Start, watch and steer Paseo coding agents (Claude Code) from Hermes.
+    name: Coding agents
+    summary: Lets Ace start, watch and steer coding agents (Claude Code).
     source: [curated]
     tier: T0
     licence: Apache-2.0
@@ -252,37 +252,6 @@ items:
     homepage: https://docs.mixpanel.com/docs/mcp
     tags: [analytics]
 
-  - id: mcp.google-analytics
-    kind: mcp
-    name: Google Analytics
-    summary: Read GA4 account data, run reports and realtime queries.
-    source: [curated]
-    tier: T0
-    licence: Apache-2.0
-    roles: [data, designer-marketer, founder-ops]
-    install:
-      mcp:
-        transport: stdio
-        command: uvx
-        args: ["analytics-mcp==1.1.0"]
-        env:
-          GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT}
-    auth: { type: derived, from: cli.gcloud }
-    env:
-      - name: GOOGLE_CLOUD_PROJECT
-        secret: false
-        description: Google Cloud project id used for the Analytics API quota.
-        help_url: https://support.google.com/googleapi/answer/7014113
-    targets: [hermes]
-    pinned_version: 1.1.0
-    homepage: https://github.com/googleanalytics/google-analytics-mcp
-    requires: [cli.uv, cli.gcloud]
-    tags: [analytics]
-    notes: >-
-      Uses Application Default Credentials: run `gcloud auth application-default login` with the
-      analytics.readonly scope (agentbox-auth-cli) and enable the Analytics Admin and Data APIs.
-
-  # ── Observability and cloud ───────────────────────────────────────────────────────────
   - id: mcp.sentry
     kind: mcp
     name: Sentry
@@ -333,7 +302,7 @@ items:
   - id: mcp.grafana-cloud
     kind: mcp
     name: Grafana Cloud
-    summary: Grafana Cloud's hosted MCP for metrics, logs, dashboards and alerts.
+    summary: Metrics, logs, dashboards and alerts in Grafana Cloud.
     source: [curated]
     tier: T0
     licence: Proprietary
@@ -346,56 +315,6 @@ items:
     homepage: https://grafana.com/docs/grafana-cloud/ai-tools/mcp-servers/cloud-mcp/
     tags: [observability]
     notes: Needs a Grafana Cloud stack; each connected user counts as a Grafana Assistant user.
-
-  - id: mcp.kubernetes
-    kind: mcp
-    name: Kubernetes (read-only)
-    summary: Inspect pods, deployments, events and logs through your kubeconfig.
-    source: [curated]
-    tier: T0
-    licence: MIT
-    roles: [devops]
-    install:
-      mcp:
-        transport: stdio
-        command: npx
-        args: ["-y", "mcp-server-kubernetes@4.2.3"]
-        env:
-          ALLOW_ONLY_READONLY_TOOLS: "true"
-    targets: [hermes]
-    pinned_version: 4.2.3
-    homepage: https://github.com/Flux159/mcp-server-kubernetes
-    requires: [cli.kubectl]
-    tags: [kubernetes]
-    notes: Uses ~/.kube/config of the agentbox user. Read-only tools only.
-
-  - id: mcp.aws-api
-    kind: mcp
-    name: AWS API (read-only)
-    summary: Run read-only AWS CLI operations with your configured credentials.
-    source: [curated]
-    tier: T0
-    licence: Apache-2.0
-    roles: [devops]
-    install:
-      mcp:
-        transport: stdio
-        command: uvx
-        args: ["awslabs.aws-api-mcp-server==1.6.1"]
-        env:
-          AWS_REGION: ${AWS_REGION}
-          READ_OPERATIONS_ONLY: "true"
-    auth: { type: derived, from: cli.aws }
-    env:
-      - name: AWS_REGION
-        secret: false
-        description: Default region, e.g. eu-central-1.
-    targets: [hermes]
-    pinned_version: 1.6.1
-    homepage: https://github.com/awslabs/mcp/tree/main/src/aws-api-mcp-server
-    requires: [cli.uv, cli.aws]
-    tags: [cloud]
-    notes: IAM permissions remain the real guard; READ_OPERATIONS_ONLY is an extra check.
 
   - id: mcp.aws-knowledge
     kind: mcp
@@ -448,7 +367,7 @@ items:
   - id: mcp.gmail
     kind: mcp
     name: Gmail
-    summary: Search and read mail, manage labels and create drafts (Google's hosted MCP).
+    summary: Search and read mail, manage labels and create drafts. Needs your own Google OAuth client.
     source: [curated]
     tier: T0
     licence: Proprietary
@@ -482,7 +401,7 @@ items:
   - id: mcp.google-calendar
     kind: mcp
     name: Google Calendar
-    summary: Read and create calendar events (Google's hosted MCP).
+    summary: Read and create calendar events. Needs your own Google OAuth client.
     source: [curated]
     tier: T0
     licence: Proprietary
@@ -505,7 +424,7 @@ items:
   - id: mcp.google-drive
     kind: mcp
     name: Google Drive
-    summary: Search, read and create files in Google Drive (Google's hosted MCP).
+    summary: Search, read and create files in Google Drive. Needs your own Google OAuth client.
     source: [curated]
     tier: T0
     licence: Proprietary
@@ -528,7 +447,7 @@ items:
   - id: mcp.slack
     kind: mcp
     name: Slack
-    summary: Search Slack, read channels and threads, send messages and manage canvases.
+    summary: Search Slack, read channels and threads and send messages. Needs your own Slack app.
     source: [curated]
     tier: T0
     licence: Proprietary
@@ -595,7 +514,7 @@ items:
   - id: mcp.atlassian
     kind: mcp
     name: Jira and Confluence
-    summary: Jira issues and Confluence pages through Atlassian's hosted MCP.
+    summary: Jira issues and Confluence pages.
     source: [curated]
     tier: T0
     licence: Proprietary

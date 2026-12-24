@@ -68,7 +68,16 @@ export async function startServer(config: Config, webRoot: string | null) {
   await devices
     .trustEdge()
     .catch((err) => log.warn({ err: (err as Error).message }, "could not render iroh access"))
-  const clis = new CliService({ flows, runs, home: config.home })
+  const clis = new CliService({
+    flows,
+    runs,
+    home: config.home,
+    // The GitHub sign-in also names the commits and finishes the connectors that wait for it.
+    onSignedIn: async (cli, host) => {
+      if (cli === "gh" && host === "github.com") await git.adoptGithubIdentity()
+      await toolkit?.signedIn(cli)
+    },
+  })
 
   const onboarding = new OnboardingService(kv)
   const files = new HermesFiles(p.hermesHome)
@@ -144,6 +153,11 @@ export async function startServer(config: Config, webRoot: string | null) {
         await hostApply({ action: "restart", unit: "hermes" })
     },
   })
+  const guide = new GuideService({
+    kv,
+    apiKey: () => files.env("API_SERVER_KEY"),
+    redact: (text) => runs.redactText(text),
+  })
   toolkit = new ToolkitService({
     catalog,
     hermes,
@@ -157,6 +171,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     cacheDir: join(config.dataDir, "cache"),
     selection: () => onboarding.get().selection,
     afterChange: () => soul.refreshAll(profiles.slugs()),
+    isChatBusy: () => guide.get().busy,
   })
 
   const services: Services = {
@@ -167,11 +182,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     devices,
     clis,
     onboarding,
-    guide: new GuideService({
-      kv,
-      apiKey: () => files.env("API_SERVER_KEY"),
-      redact: (text) => runs.redactText(text),
-    }),
+    guide,
     catalog,
     toolkit,
     soul,

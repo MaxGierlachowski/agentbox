@@ -8,7 +8,7 @@ import { chromium, defineConfig, devices } from "@playwright/test"
  *   bun run --cwd e2e test             # builds the export, starts both servers, stops them on exit
  *   WEB_DEV=1 bun run --cwd e2e test   # use `next dev` instead of the export
  *
- * Env: WEB_PORT (3199), MOCK_PORT (7799; the specs hardcode it), CHROME_PATH (use this browser),
+ * Env: WEB_PORT (3199), MOCK_PORT (7799), CHROME_PATH (use this browser),
  * PLAYWRIGHT_TRACE=1 to record traces on failure. If the bundled browser of this Playwright
  * version is missing, /opt/pw-browsers/chromium is used when present.
  */

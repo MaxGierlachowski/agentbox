@@ -77,6 +77,7 @@ const server = Bun.serve({
       const b = await body(req)
       state = createState((str(b.preset) as Preset) || "fresh")
       if (typeof b.runLineDelayMs === "number") state.runLineDelayMs = b.runLineDelayMs
+      if (Array.isArray(b.failItems)) state.failItems = b.failItems.map(String)
       return json({ ok: true })
     }
     if (path === "/__mock/state") return json({ ...state, sessions: state.sessions.size })

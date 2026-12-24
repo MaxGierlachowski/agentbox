@@ -25,12 +25,12 @@ import {
   ProfileDraft,
   RemoteRepo,
   RoleId,
-  Selection,
   ServiceStatus,
   Soul,
   SshStatus,
   Suggestion,
   SystemInfo,
+  ToolkitState,
 } from "./domain"
 import { RunEvent, RunStatus } from "./events"
 
@@ -181,8 +181,11 @@ export const contract = {
       .output(Suggestion),
   },
   toolkit: {
-    get: get().output(z.object({ selection: Selection, installed: Selection })),
-    /** Installs/removes skills, MCP servers and CLIs; returns the run to follow. */
+    get: get().output(ToolkitState),
+    /**
+     * Installs/removes skills, MCP servers and CLIs; returns the run to follow. While an install is
+     * going on, new items join it and the same run is returned.
+     */
     apply: oc
       .input(
         z.object({

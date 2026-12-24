@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
 
-const MOCK = "http://127.0.0.1:7799"
+const MOCK = `http://127.0.0.1:${process.env.MOCK_PORT ?? 7799}`
 const OTP = "river-lamp-oak-mint-fold-acre"
 const PASSWORD = "Tidal-Orbit-Fennel-42"
 const API_KEY = "sk-ant-api03-test-key-abcdefghij-9f3k"
@@ -113,6 +113,7 @@ test("claim, every onboarding step, hand-off to Agentbox", async ({ page }) => {
 
   // ---- 3. Toolkit: suggestion + library search
   await expect(heading(page, "Your toolkit")).toBeVisible()
+  await page.getByRole("button", { name: "Show them" }).click()
   await expect(page.getByRole("checkbox", { name: "GitHub CLI" })).toBeChecked()
   await page
     .getByRole("checkbox", { name: /Postgres/ })
@@ -155,17 +156,16 @@ test("claim, every onboarding step, hand-off to Agentbox", async ({ page }) => {
   await postgres.getByRole("button", { name: /Save/ }).click()
   await expect(postgres.getByText("Saved and installed")).toBeVisible()
   expect(await page.content()).not.toContain("readonly:secret")
-  await page.getByRole("button", { name: "Save", exact: true }).click()
   await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible()
   await shot(page, "06-accounts")
   await next(page).click()
 
-  // ---- 6. SSH & repos: key, register, clone into the run drawer
-  await expect(heading(page, "SSH & repos")).toBeVisible()
-  await page.getByRole("button", { name: "Generate ed25519 key" }).click()
+  // ---- 6. Repositories: SSH key under Advanced, clone into the run drawer
+  await expect(heading(page, "Repositories").first()).toBeVisible()
+  await page.getByRole("button", { name: "Advanced: SSH key" }).click()
+  await page.getByRole("button", { name: "Create SSH key" }).click()
   await expect(page.getByText(/^ssh-ed25519 /)).toBeVisible()
-  await page.getByRole("button", { name: "Add to GitHub" }).click()
-  await expect(page.getByText("Added to GitHub", { exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Copy key and open GitHub" })).toBeVisible()
   await page.getByLabel("ada-example/agentbox-ui").check()
   await page.getByRole("button", { name: "Clone 1 repo" }).click()
   const drawer = page.getByRole("dialog")
@@ -199,14 +199,14 @@ test("claim, every onboarding step, hand-off to Agentbox", async ({ page }) => {
   await page.getByRole("button", { name: "Skip this step" }).click()
 
   // ---- 9. Hand-off: the install starts by itself
-  await expect(heading(page, /Your box is/)).toBeVisible()
-  await expect(page.getByTestId("run-log")).toHaveAttribute("data-status", "succeeded", {
+  await expect(heading(page, "Your box is ready.")).toBeVisible()
+  await expect(page.getByTestId("install-status")).toContainText(/\d+ tools installed\./, {
     timeout: 30_000,
   })
-  await expect(heading(page, "Your box is ready.")).toBeVisible()
-  await page.getByRole("button", { name: /Show pairing code/ }).click()
-  await expect(page.locator("svg[data-slot=qr-code]")).toBeVisible()
+  await page.getByRole("button", { name: "Pair your phone" }).click()
+  await expect(pairingEntry(page)).toBeVisible()
   await shot(page, "10-apply")
+  await page.keyboard.press("Escape")
   const state = await (await page.request.get(`${MOCK}/__mock/state`)).json()
   expect(state.onboarding.skipped).toContain("browser")
   expect(state.onboarding.completed).toEqual(
@@ -237,6 +237,10 @@ test("skip → open Agentbox works from the first step", async ({ page }) => {
   await expect(page.getByRole("heading", { name: /your box is ready/ })).toBeVisible()
 })
 
+/** A phone gets a link instead of a QR code, which it cannot scan from its own screen. */
+const pairingEntry = (page: Page) =>
+  page.locator("svg[data-slot=qr-code]").or(page.getByRole("link", { name: "Open on this phone" }))
+
 async function signIn(page: Page, next = "/onboarding/") {
   await page.goto(`/login/?next=${encodeURIComponent(next)}`)
   await page.getByLabel("Password", { exact: true }).fill("correct-horse-battery-staple")
@@ -249,7 +253,7 @@ const rpc = async (page: Page, path: string, input: unknown) => {
   return (await res.json()).json
 }
 
-test("hand-off: install starts by itself, survives a reload, leaving early asks first", async ({
+test("hand-off: install starts by itself, survives a reload, never blocks the first task", async ({
   page,
 }) => {
   // A slow install, so there is time to act while it runs.
@@ -273,26 +277,18 @@ test("hand-off: install starts by itself, survives a reload, leaving early asks 
     selection: { skills, mcps: ["mcp.github", "mcp.context7"], clis: ["cli.jq", "cli.ripgrep"] },
   })
   await page.goto("/onboarding/?step=apply")
-  const log = page.getByTestId("run-log")
-  await expect(log).toBeVisible()
-  await expect(page.getByTestId("install")).toHaveCount(0)
-
-  // Handing off while items are still installing needs a confirmation.
-  await next(page).click()
-  const confirm = page.getByRole("alertdialog", { name: "Open Agentbox now?" })
-  await expect(confirm).toContainText("still running")
-  await shot(page, "10-apply-confirm")
-  await confirm.getByRole("button", { name: "Stay here" }).click()
-  await expect(page).toHaveURL(/step=apply/)
+  const status = page.getByTestId("install-status")
+  await expect(status).toContainText(/Installing your tools, \d+ of \d+/)
 
   // A reload reattaches to the same run instead of starting another one.
   await page.reload()
-  await expect(log).toHaveAttribute("data-status", "succeeded", { timeout: 30_000 })
-  await expect(log.locator(".xterm-rows")).toContainText("run succeeded")
+  await expect(status).toContainText(/Installing your tools, \d+ of \d+/)
+  await status.getByRole("button", { name: "Details" }).click()
+  await expect(page.getByTestId("run-log")).toBeVisible()
   const runs: { kind: string }[] = await rpc(page, "runs/list", { limit: 100 })
   expect(runs.filter((r) => r.kind === "apply")).toHaveLength(1)
 
-  // Everything installed: no question asked.
+  // The first task opens while the tools are still installing.
   await next(page).click()
   await expect(page).toHaveURL(/\/hermes\//)
 })
@@ -315,7 +311,7 @@ test("guided setup: Hermes chats and opens each step screen inside the chat", as
   await expect(toolkit.getByRole("checkbox", { checked: true }).first()).toBeVisible()
   await shot(page, "11-guide-toolkit")
   // Installing from the proposal starts the toolkit run right away.
-  await expect(toolkit.getByTestId("continue")).toHaveText(/Install \d+ items/)
+  await expect(toolkit.getByTestId("continue")).toHaveText(/Install \d+ and continue/)
   await toolkit.getByTestId("continue").click()
   await expect(page.getByText("Done: Your toolkit")).toBeVisible()
   await expect(toolkit).toHaveCount(0)
@@ -333,7 +329,7 @@ test("guided setup: Hermes chats and opens each step screen inside the chat", as
 
   // Last screen: install, then hand-off to Agentbox.
   const apply = page.getByTestId("guide-panel-apply")
-  await expect(apply.getByTestId("run-log")).toHaveAttribute("data-status", "succeeded", {
+  await expect(apply.getByTestId("install-status")).toContainText(/\d+ tools installed\./, {
     timeout: 30_000,
   })
   await shot(page, "12-guide-apply")
@@ -377,7 +373,7 @@ test("devices: ?pair=1 opens the pairing dialog, a phone pairs, then gets revoke
   await page.getByRole("button", { name: "Sign in" }).click()
   const dialog = page.getByRole("dialog", { name: "Pair a device" })
   await expect(dialog).toBeVisible()
-  await expect(dialog.locator("svg[data-slot=qr-code]")).toBeVisible()
+  await expect(pairingEntry(page)).toBeVisible()
   await expect(dialog.getByText(/expires in \d+:\d\d/)).toBeVisible()
   await shot(page, "11-devices-pair")
   await dialog.getByRole("tab", { name: "Laptop" }).click()

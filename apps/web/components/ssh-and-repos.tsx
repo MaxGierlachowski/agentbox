@@ -13,6 +13,11 @@ import {
   CardTitle,
 } from "@workspace/ui/components/card"
 import { Checkbox } from "@workspace/ui/components/checkbox"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@workspace/ui/components/collapsible"
 import { Input } from "@workspace/ui/components/input"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { toast } from "@workspace/ui/components/sonner"
@@ -20,8 +25,17 @@ import { Spinner } from "@workspace/ui/components/spinner"
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/tabs"
 import { CopyField } from "@workspace/ui/composites/copy-field"
 import { formatDistanceToNow } from "date-fns"
-import { CircleCheckIcon, DownloadIcon, KeyRoundIcon, LockIcon, SearchIcon } from "lucide-react"
+import {
+  ChevronDownIcon,
+  CircleCheckIcon,
+  DownloadIcon,
+  ExternalLinkIcon,
+  KeyRoundIcon,
+  LockIcon,
+  SearchIcon,
+} from "lucide-react"
 import { useState } from "react"
+import { CliLoginCard } from "@/components/connect-cards"
 import { RunLogDrawer } from "@/components/run-log"
 import { errorMessage } from "@/lib/errors"
 import { orpc } from "@/lib/orpc"
@@ -32,7 +46,22 @@ const HOSTS: { host: Host; cli: "gh" | "glab"; name: string }[] = [
   { host: "gitlab.com", cli: "glab", name: "GitLab" },
 ]
 
-export function SshKeyCard() {
+/** Cloning uses the GitHub or GitLab sign-in; a key is only for other git servers and habits. */
+export function AdvancedSsh() {
+  return (
+    <Collapsible>
+      <CollapsibleTrigger className="group flex items-center gap-1 rounded text-muted-foreground text-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+        Advanced: SSH key
+        <ChevronDownIcon className="size-4 transition-transform group-data-[state=open]:rotate-180" />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="pt-3">
+        <SshKeyCard />
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+function SshKeyCard() {
   const queryClient = useQueryClient()
   const ssh = useQuery(orpc.ssh.status.queryOptions())
   const clis = useQuery(orpc.clis.status.queryOptions())
@@ -48,6 +77,7 @@ export function SshKeyCard() {
     }),
   )
   const key = ssh.data?.publicKey
+  const gitlab = clis.data?.find((c) => c.id === "glab")?.authed
 
   return (
     <Card>
@@ -57,7 +87,8 @@ export function SshKeyCard() {
           SSH key
         </CardTitle>
         <CardDescription>
-          The box's own ed25519 key for git over SSH. The private half never leaves it.
+          Only needed for git servers other than GitHub and GitLab. The private half never leaves
+          the box.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -65,7 +96,7 @@ export function SshKeyCard() {
         {ssh.data && !key ? (
           <Button onClick={() => generate.mutate({})} disabled={generate.isPending}>
             {generate.isPending ? <Spinner /> : null}
-            Generate ed25519 key
+            Create SSH key
           </Button>
         ) : null}
         {key ? (
@@ -74,42 +105,37 @@ export function SshKeyCard() {
               <CopyField value={key} />
               <p className="font-mono text-muted-foreground text-xs">{ssh.data?.fingerprint}</p>
             </div>
-            <ul className="flex flex-wrap gap-2">
-              {HOSTS.map(({ host, cli, name }) => {
-                const done = ssh.data?.registered[host]
-                const authed = clis.data?.find((c) => c.id === cli)?.authed
-                return (
-                  <li key={host}>
-                    {done ? (
-                      <Badge
-                        variant="outline"
-                        className="h-8 gap-1.5 px-3 text-emerald-700 dark:text-emerald-400"
-                      >
-                        <CircleCheckIcon className="size-3.5" aria-hidden />
-                        Added to {name}
-                      </Badge>
-                    ) : (
-                      <Button
-                        variant="outline"
-                        disabled={!authed || register.isPending}
-                        title={authed ? undefined : `Sign in to ${name} first`}
-                        onClick={() => register.mutate({ host })}
-                      >
-                        {register.isPending && register.variables?.host === host ? (
-                          <Spinner />
-                        ) : null}
-                        Add to {name}
-                      </Button>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-            {!clis.data?.some((c) => c.authed) ? (
-              <p className="text-muted-foreground text-xs">
-                Not signed in to GitHub or GitLab? Copy the key and add it in their SSH settings.
-              </p>
-            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" asChild>
+                <a
+                  href="https://github.com/settings/ssh/new"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => void navigator.clipboard?.writeText(key).catch(() => {})}
+                >
+                  Copy key and open GitHub
+                  <ExternalLinkIcon />
+                </a>
+              </Button>
+              {ssh.data?.registered["gitlab.com"] ? (
+                <Badge
+                  variant="outline"
+                  className="h-8 gap-1.5 px-3 text-emerald-700 dark:text-emerald-400"
+                >
+                  <CircleCheckIcon className="size-3.5" aria-hidden />
+                  Added to GitLab
+                </Badge>
+              ) : gitlab ? (
+                <Button
+                  variant="outline"
+                  disabled={register.isPending}
+                  onClick={() => register.mutate({ host: "gitlab.com" })}
+                >
+                  {register.isPending ? <Spinner /> : null}
+                  Add to GitLab
+                </Button>
+              ) : null}
+            </div>
           </>
         ) : null}
       </CardContent>
@@ -149,11 +175,7 @@ export function RepoPicker() {
     <Card>
       <CardHeader>
         <CardTitle>Repositories</CardTitle>
-        <CardDescription>
-          Cloned to{" "}
-          <code className="font-mono text-xs">~/work/&lt;host&gt;/&lt;owner&gt;/&lt;repo&gt;</code>{" "}
-          in the background.
-        </CardDescription>
+        <CardDescription>Your agents find them in the work folder of the box.</CardDescription>
         {picked.length ? (
           <CardAction>
             <Button onClick={() => clone.mutate({ repos: picked })} disabled={clone.isPending}>
@@ -165,9 +187,10 @@ export function RepoPicker() {
       </CardHeader>
       <CardContent className="space-y-3">
         {clis.data && authedHosts.length === 0 ? (
-          <p className="rounded-lg border border-dashed p-6 text-center text-muted-foreground text-sm">
-            Sign in to GitHub or GitLab on “Connect accounts” to pick repositories here.
-          </p>
+          <div className="grid items-start gap-4">
+            <CliLoginCard cli="gh" />
+            <CliLoginCard cli="glab" />
+          </div>
         ) : null}
         {authedHosts.length > 1 ? (
           <Tabs value={host ?? undefined} onValueChange={(v) => setHost(v as Host)}>
@@ -196,7 +219,7 @@ export function RepoPicker() {
               />
             </div>
             <ul
-              className="max-h-96 divide-y overflow-y-auto rounded-lg border"
+              className="divide-y rounded-lg border sm:max-h-96 sm:overflow-y-auto"
               aria-label="Repositories"
             >
               {repos.isPending
@@ -218,6 +241,17 @@ export function RepoPicker() {
                   }
                 />
               ))}
+              {repos.isError ? (
+                <li
+                  className="flex flex-wrap items-center justify-center gap-3 p-6 text-sm"
+                  role="alert"
+                >
+                  Could not load your repositories.
+                  <Button size="sm" variant="outline" onClick={() => void repos.refetch()}>
+                    Try again
+                  </Button>
+                </li>
+              ) : null}
               {repos.data && sorted.length === 0 ? (
                 <li className="p-6 text-center text-muted-foreground text-sm">
                   No repositories found.

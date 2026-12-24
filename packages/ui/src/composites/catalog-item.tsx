@@ -57,7 +57,7 @@ export function TierBadge({ tier, className }: { tier: CatalogEntry["tier"]; cla
 
 export const kindLabel = { skill: "Skill", mcp: "Connector", cli: "CLI" } as const
 
-/** One catalog row: name, tier, licence, auth hint, summary and why it was suggested. */
+/** One catalog row: name, tier, auth hint, summary and why it was suggested. */
 export function CatalogItemRow({
   item,
   action,
@@ -96,10 +96,9 @@ export function CatalogItemRow({
           ) : null}
         </div>
         <p className="text-muted-foreground text-xs leading-snug">{item.summary}</p>
-        <p className="text-[0.7rem] text-muted-foreground/80">
-          {item.licence ?? "No licence"} · {item.source.join(", ")}
-          {item.reason ? <> · {item.reason}</> : null}
-        </p>
+        {item.reason ? (
+          <p className="text-[0.7rem] text-muted-foreground/80">{item.reason}</p>
+        ) : null}
       </div>
     </div>
   )

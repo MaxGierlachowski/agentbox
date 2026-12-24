@@ -35,6 +35,13 @@
 }
 
 (apps) {
+	# Scripts and styles only: streams must never be held back. Over iroh only the cloud edge gets
+	# them compressed, because older `agentbox connect` clients drop the Content-Encoding header.
+	@assets {
+		path *.js *.css *.svg
+		expression `{http.request.header.X-Agentbox-Via} != "iroh" || {http.request.header.X-Agentbox-Edge-Identity} != ""`
+	}
+	encode @assets zstd gzip
 	handle /healthz {
 		respond "ok" 200
 	}
