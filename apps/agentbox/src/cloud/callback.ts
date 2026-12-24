@@ -12,6 +12,8 @@ export interface BoxCallback {
   ai_connected: boolean
   /** The iroh gateway's endpoint id, or "" while unknown. */
   endpoint_id: string
+  /** The edge from cloud.toml may connect, so the control plane can offer "Open". */
+  edge_trusted: boolean
 }
 
 export type BoxReport = Omit<BoxCallback, "box_id" | "version">

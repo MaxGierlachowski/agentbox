@@ -152,7 +152,7 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
   app.post("/api/cloud/claim", bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
     const cloud = config.cloud
     if (!cloudMode(cloud)) return c.json({ error: "not found" }, 404)
-    const identity = auth.resolve({
+    const identity = await auth.resolve({
       via: c.get("via"),
       headers: c.req.raw.headers,
       sessionToken: undefined,
@@ -163,6 +163,7 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
     try {
       const claim = await verifyClaimToken(parsed.data.token, cloud)
       const status = auth.claimCloud(claim)
+      await devices.trustEdge()
       log.info({ status }, "cloud claim")
       return c.json({ ok: true, status, email: claim.email })
     } catch (err) {
@@ -223,11 +224,11 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
 
   // ---- Caddy forward_auth for /hermes/* and /browser/* ------------------------------------
 
-  app.get("/api/auth/check", (c) => {
+  app.get("/api/auth/check", async (c) => {
     const via = c.get("via")
     if (via === "direct") return c.text("forward_auth only", 403)
     const uri = c.req.header("x-forwarded-uri") ?? "/"
-    const identity = auth.resolve({
+    const identity = await auth.resolve({
       via,
       headers: c.req.raw.headers,
       sessionToken: getCookie(c, SESSION_COOKIE),
@@ -263,7 +264,7 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
 
   app.use("/api/rpc/*", bodyLimit({ maxSize: 1024 * 1024 }), async (c, next) => {
     const via = c.get("via")
-    const identity = auth.resolve({
+    const identity = await auth.resolve({
       via,
       headers: c.req.raw.headers,
       sessionToken: getCookie(c, SESSION_COOKIE),
@@ -283,10 +284,10 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
 
   // ---- static UI -------------------------------------------------------------------------
 
-  app.get("*", (c) => {
+  app.get("*", async (c) => {
     if (
       c.get("via") === "iroh" &&
-      !auth.resolve({ via: "iroh", headers: c.req.raw.headers, sessionToken: undefined })
+      !(await auth.resolve({ via: "iroh", headers: c.req.raw.headers, sessionToken: undefined }))
     ) {
       // Unpaired iroh clients see nothing but the pairing endpoint.
       if (!PAIR_PATHS.includes(c.req.path)) return c.text("Not paired", 401)

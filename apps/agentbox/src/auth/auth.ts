@@ -6,6 +6,8 @@ import type { Db } from "@workspace/infra/db"
 import { schema } from "@workspace/infra/db"
 import { and, eq, gt, isNull, lt } from "drizzle-orm"
 import { ClaimError, type CloudClaim } from "../cloud/claim"
+import { cloudMode } from "../cloud/config"
+import { EDGE_IDENTITY_HEADER, verifyEdgeIdentity } from "../cloud/edge"
 import type { Config } from "../config"
 import { generateOtp, hashOtp } from "./otp"
 
@@ -67,21 +69,25 @@ export class Auth {
     return this.owner() !== null
   }
 
-  resolve({ via, headers, sessionToken }: RequestFacts): Identity | null {
+  async resolve({ via, headers, sessionToken }: RequestFacts): Promise<Identity | null> {
     if (via === "direct") {
       const bearer = headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1]
       if (bearer && safeEqual(bearer, this.cliToken))
         return { login: "cli", name: null, via: "cli" }
     }
     if (via === "iroh") {
-      // TODO(ADR 0016): requests from the trusted edge device carry X-Agentbox-Edge-Identity (Ed25519
-      // JWT, aud = box id, exp 60 s) verified against `[edge] public_key`; not implemented yet, and
-      // the edge is never added as a device until it is.
       // Over iroh only the paired device counts, never a cookie.
       const device = this.deviceFor(headers.get("x-iroh-remote-id"))
       if (!device) return null
       const owner = this.owner()
-      return owner ? { login: owner.email, name: owner.name, via: "device" } : null
+      if (!owner) return null
+      if (device.kind !== "edge") return { login: owner.email, name: owner.name, via: "device" }
+      // The edge serves many users: it counts only with a token that names this box's owner.
+      const { cloud } = this.config
+      if (!cloudMode(cloud)) return null
+      const user = await verifyEdgeIdentity(headers.get(EDGE_IDENTITY_HEADER), cloud)
+      const isOwner = owner.authProvider === "cloud" && user !== null && owner.externalId === user
+      return isOwner ? { login: owner.email, name: owner.name, via: "session" } : null
     }
     if (sessionToken) {
       const session = this.db

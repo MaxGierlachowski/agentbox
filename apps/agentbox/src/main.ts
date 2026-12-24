@@ -46,7 +46,7 @@ program
     "--claim-token <file>",
     "hosted box: file with the control plane's claim token (needs /etc/agentbox/cloud.toml)",
   )
-  .option("--trusted-device <endpoint>", "hosted box: the edge's iroh endpoint id (not used yet)")
+  .option("--trusted-device <endpoint>", "hosted box: the edge's iroh endpoint id")
   .action(async (opts) => {
     const { up } = await import("./host/up")
     await up({

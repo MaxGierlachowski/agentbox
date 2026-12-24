@@ -5,8 +5,9 @@ import type { Device, PairingWindow } from "@workspace/contract"
 import type { Db } from "@workspace/infra/db"
 import { schema } from "@workspace/infra/db"
 import { writeFileAtomic } from "@workspace/infra/fs"
-import { and, eq, gt, isNull } from "drizzle-orm"
+import { and, eq, gt, isNull, ne } from "drizzle-orm"
 import { hashToken } from "../auth/auth"
+import { cloudMode } from "../cloud/config"
 import { type Config, paths } from "../config"
 import { log } from "../log"
 
@@ -117,8 +118,55 @@ export class DeviceService {
     }
   }
 
+  /** The pinned edge of a hosted box; null when self-hosted or without an edge. */
+  private edgeId() {
+    const { cloud } = this.config
+    if (!cloudMode(cloud) || !cloud.edge.publicKey) return null
+    return /^[0-9a-f]{64}$/.test(cloud.edge.endpointId) ? cloud.edge.endpointId : null
+  }
+
+  /**
+   * Lets the edge from cloud.toml connect, and only that one (ADR 0016). Being listed is not a
+   * login: `Auth.resolve` also wants a signed identity on every request of an edge device.
+   */
+  async trustEdge() {
+    const irohId = this.edgeId()
+    const owner = this.db.select().from(schema.users).where(eq(schema.users.role, "owner")).get()
+    this.db.transaction((tx) => {
+      const others = irohId ? ne(schema.devices.irohId, irohId) : undefined
+      tx.delete(schema.devices)
+        .where(and(eq(schema.devices.kind, "edge"), others))
+        .run()
+      if (!irohId || !owner) return
+      const edge = {
+        userId: owner.id,
+        name: "Agentbox Cloud",
+        kind: "edge" as const,
+        revokedAt: null,
+      }
+      tx.insert(schema.devices)
+        .values({ id: crypto.randomUUID(), irohId, createdAt: new Date(), ...edge })
+        .onConflictDoUpdate({ target: schema.devices.irohId, set: edge })
+        .run()
+    })
+    await this.sync()
+  }
+
+  trustsEdge() {
+    const irohId = this.edgeId()
+    if (!irohId) return false
+    const row = this.db
+      .select({ kind: schema.devices.kind })
+      .from(schema.devices)
+      .where(eq(schema.devices.irohId, irohId))
+      .get()
+    return row?.kind === "edge"
+  }
+
   /** Completes pairing for the iroh client that presented a valid code. */
   async redeem(code: string, irohId: string, name?: string) {
+    // Pairing through the edge would turn it into a device that needs no signed identity.
+    if (irohId === this.edgeId()) return null
     const now = new Date()
     const window = this.db
       .update(schema.pairings)

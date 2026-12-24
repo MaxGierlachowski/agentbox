@@ -207,7 +207,10 @@ export const router = (() => {
         }),
       ),
       openUrl: a.boxes.openUrl.handler(({ input, context: { ctx, session } }) =>
-        guard(async () => openUrl(ctx, await ownedBox(ctx, session.customer.id, input.id))),
+        guard(async () => {
+          const box = await ownedBox(ctx, session.customer.id, input.id)
+          return openUrl(ctx, box, session.user.id)
+        }),
       ),
     },
 
