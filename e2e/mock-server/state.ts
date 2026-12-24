@@ -2,7 +2,7 @@ import type {
   AiStatus,
   CliStatus,
   Device,
-  GuideItem,
+  GuideState,
   LoginFlow,
   OnboardingState,
   PairingWindow,
@@ -66,7 +66,7 @@ export interface MockState {
   /** Item id → env names supplied with `toolkit.apply` (values are dropped). */
   envSet: Map<string, string[]>
   /** The setup chat (see guide.ts). */
-  guide: { items: GuideItem[]; busy: boolean }
+  guide: GuideState
 }
 
 const emptySelection = (): Selection => ({ skills: [], mcps: [], clis: [] })
@@ -91,8 +91,8 @@ export function createState(preset: Preset = "fresh"): MockState {
     sessions: new Set(),
     onboarding: {
       step: onboarded ? "apply" : connected ? "role" : "ai",
-      completed: onboarded ? ["ai", "role", "toolkit", "soul"] : connected ? ["ai"] : [],
-      skipped: onboarded ? ["accounts", "repos", "agents", "browser", "apply"] : [],
+      completed: onboarded ? ["ai", "role", "apply"] : connected ? ["ai"] : [],
+      skipped: [],
       roles: onboarded ? ["developer"] : [],
       about: "",
       // Unset until the wizard saves the browser's values, like the real server.
@@ -165,9 +165,9 @@ export function createState(preset: Preset = "fresh"): MockState {
     profiles: [
       {
         slug: "default",
-        name: "Hermes",
+        name: "Ace",
         role: "orchestrator",
-        purpose: "Plans your work and delegates coding to Paseo agents",
+        purpose: "Plans your work and hands coding to agents",
         isDefault: true,
       },
     ],
@@ -191,7 +191,7 @@ export function createState(preset: Preset = "fresh"): MockState {
     hermesClaude: connected,
     oauth: new Set(),
     envSet: new Map(),
-    guide: { items: [], busy: false },
+    guide: { items: [], busy: false, restarting: false },
   }
   return state
 }

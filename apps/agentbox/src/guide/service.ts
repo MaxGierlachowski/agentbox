@@ -5,37 +5,55 @@ import { log } from "../log"
 import prompt from "./prompt.md" with { type: "text" }
 
 const KEY = "guide"
-const KICKOFF =
-  "[Setup screen] The owner connected their AI and opened the setup chat. Greet them in one sentence and start."
+const EXPIRED = "expired"
+const INTERRUPTED = "[Setup screen] Interrupted by a restart. Check the state and continue."
+
+type Answer = Extract<GuideItem, { kind: "assistant" }>
 
 interface Stored {
   sessionId: string
   items: GuideItem[]
+  /** Message of the turn that is running or failed; null once it was answered. */
+  open?: string | null
+  /** Messages that arrived while a turn was running. */
+  queue?: string[]
 }
 
 export interface GuideDeps {
   kv: Kv
   /** Hermes' API server key (from its .env); null while Hermes is not set up. */
   apiKey: () => string | null
+  owner: () => { name: string; language: string }
+  /** Current setup facts for the prompt (see describeState). */
+  describe: (greeting: string) => Promise<string>
   baseUrl?: string
   fetch?: typeof fetch
   /** Removes secrets from text shown to the owner. */
   redact?: (text: string) => string
+  /** How long a restarting Hermes is waited for, and how often it is tried. */
+  restartMs?: number
+  retryMs?: number
 }
+
+/** The answer stopped halfway: Hermes went away while it was working on the turn. */
+class Interrupted extends Error {}
 
 /** The setup guide: a chat with Hermes through its OpenAI compatible API server (streamed). */
 export class GuideService {
   private state: Stored
   private busy = false
-  private queue: string[] = []
+  private restarting = false
+  /** The reply being streamed; a tool line, a request or a screen starts a new one. */
+  private answer: Answer | null = null
   /** Approval item id → Hermes run id, for answering it. */
   private runs = new Map<string, string>()
 
   constructor(private readonly deps: GuideDeps) {
-    const saved = deps.kv.get<Stored>(KEY)
-    this.state = saved ?? { sessionId: newSession(), items: [] }
-    // A restart ended any turn that was running.
-    for (const item of this.state.items) if (item.kind === "tool") item.status = "done"
+    this.state = deps.kv.get<Stored>(KEY) ?? { sessionId: newSession(), items: [] }
+    // A restart of agentbox ended the turn that was running.
+    this.settle()
+    if (this.state.open && !this.state.items.some((i) => i.kind === "error"))
+      this.fail("The setup was interrupted.")
   }
 
   get(): GuideState {
@@ -43,19 +61,31 @@ export class GuideService {
     const items = this.state.items.map((i) =>
       "text" in i ? { ...i, text: redact(i.text) } : i,
     ) as GuideItem[]
-    return { items, busy: this.busy }
+    return { items, busy: this.busy, restarting: this.restarting }
   }
 
+  /** Says hello right away; the model is first asked when the owner answers. */
   start(): GuideState {
-    if (!this.state.items.length && !this.busy) void this.turn(KICKOFF)
+    if (!this.state.items.length)
+      this.push({ id: randomUUID(), kind: "assistant", text: this.greeting() })
     return this.get()
   }
 
   send(text: string, note = false): GuideState {
+    if (!note && looksLikeKey(text))
+      throw new Error(
+        "That looks like a key. Enter it in the AI or Connect accounts form, never in the chat.",
+      )
     this.push({ id: randomUUID(), kind: note ? "note" : "user", text })
-    const message = note ? `[Setup screen] ${text}` : text
-    if (this.busy) this.queue.push(message)
-    else void this.turn(message)
+    this.state.queue = [...(this.state.queue ?? []), note ? `[Setup screen] ${text}` : text]
+    this.save()
+    if (!this.busy) void this.work()
+    return this.get()
+  }
+
+  /** Runs the failed turn again. */
+  retry(): GuideState {
+    if (!this.busy && this.state.open) void this.work()
     return this.get()
   }
 
@@ -77,32 +107,54 @@ export class GuideService {
 
   async approve(id: string, choice: string): Promise<GuideState> {
     const item = this.state.items.find((i) => i.id === id)
-    const runId = this.runs.get(id)
     if (item?.kind !== "approval" || item.answer) throw new Error("Nothing to answer")
     if (!item.choices.includes(choice)) throw new Error(`Choose one of: ${item.choices.join(", ")}`)
-    if (!runId) throw new Error("This request has expired")
-    const res = await this.request(`/v1/runs/${encodeURIComponent(runId)}/approval`, { choice })
-    if (!res.ok) throw new Error(`Hermes did not take the answer (HTTP ${res.status})`)
-    item.answer = choice
+    const runId = this.runs.get(id)
+    const res = runId
+      ? await this.request(`/v1/runs/${encodeURIComponent(runId)}/approval`, { choice })
+      : null
+    if (res && !res.ok && res.status !== 404)
+      throw new Error(`Ace did not take the answer (HTTP ${res.status})`)
+    item.answer = res?.ok ? choice : EXPIRED
     this.save()
     return this.get()
   }
 
   reset(): GuideState {
-    if (this.busy) throw new Error("Wait until Hermes has answered")
+    if (this.busy) throw new Error("Wait until Ace has answered")
     this.state = { sessionId: newSession(), items: [] }
-    this.queue = []
     this.save()
     return this.get()
   }
 
+  private greeting() {
+    const first = this.state.items[0]
+    if (first?.kind === "assistant") return first.text
+    const { name, language } = this.deps.owner()
+    return greet(name, language)
+  }
+
   private push(item: GuideItem) {
+    if (item.kind === "tool" || item.kind === "approval" || item.kind === "panel")
+      this.answer = null
     this.state.items.push(item)
     this.save()
   }
 
   private save() {
     this.deps.kv.set(KEY, this.state)
+  }
+
+  private fail(text: string) {
+    this.push({ id: randomUUID(), kind: "error", text })
+  }
+
+  /** Nothing runs any more: tool lines are done, open requests can no longer be answered. */
+  private settle() {
+    for (const item of this.state.items) {
+      if (item.kind === "tool") item.status = "done"
+      if (item.kind === "approval" && !item.answer && !this.runs.has(item.id)) item.answer = EXPIRED
+    }
   }
 
   private request(path: string, body: unknown, headers: Record<string, string> = {}) {
@@ -115,42 +167,103 @@ export class GuideService {
     })
   }
 
-  /** One turn: streams Hermes' answer into the transcript, then sends what was queued meanwhile. */
-  private async turn(message: string) {
+  /** Answers what is open and queued, turn by turn, until nothing is left or a turn fails. */
+  private async work() {
     this.busy = true
+    // An earlier failure is handled now: its message goes out again with the new ones.
+    this.state.items = this.state.items.filter((i) => i.kind !== "error")
     try {
-      const res = await this.request(
-        "/v1/chat/completions",
-        {
-          stream: true,
-          messages: [
-            { role: "system", content: prompt },
-            { role: "user", content: message },
-          ],
-        },
-        { "X-Hermes-Session-Id": this.state.sessionId },
-      )
-      if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
-      for await (const frame of sseFrames(res.body)) this.apply(frame)
+      while (this.state.open || this.state.queue?.length) {
+        const message = [this.state.open, ...(this.state.queue ?? [])].filter(Boolean).join("\n\n")
+        this.state.open = message
+        this.state.queue = []
+        this.save()
+        await this.turn(message)
+        this.state.open = null
+      }
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err)
       log.warn({ err: reason.slice(0, 200) }, "setup guide turn failed")
-      this.push({
-        id: randomUUID(),
-        kind: "error",
-        text: "Hermes did not answer. Check Connect AI, then send your message again.",
-      })
+      this.fail(explain(reason))
     } finally {
-      for (const item of this.state.items) if (item.kind === "tool") item.status = "done"
+      this.settle()
       this.busy = false
+      this.restarting = false
       this.save()
     }
-    const next = this.queue.splice(0).join("\n\n")
-    if (next) await this.turn(next)
+  }
+
+  /**
+   * One turn: streams Hermes' answer into the transcript. A restart in the middle does not repeat
+   * the message, since part of it may be done already: Hermes is asked to check and go on.
+   */
+  private async turn(message: string) {
+    try {
+      await this.stream(message)
+    } catch (err) {
+      if (!(err instanceof Interrupted)) throw err
+      this.runs.clear()
+      this.settle()
+      if (this.answer) this.answer.text += " …"
+      this.state.open = `${INTERRUPTED} The last message was: ${message}`
+      this.save()
+      await this.stream(this.state.open)
+    }
+  }
+
+  private async stream(message: string) {
+    this.answer = null
+    const res = await this.ask(message)
+    if (!res.ok || !res.body)
+      throw new Error(`HTTP ${res.status} ${(await res.text().catch(() => "")).slice(0, 500)}`)
+    let done = false
+    try {
+      for await (const frame of sseFrames(res.body)) {
+        if (frame.data === "[DONE]") done = true
+        else this.apply(frame)
+      }
+    } catch (err) {
+      if (err instanceof TurnFailed) throw err
+      throw new Interrupted((err as Error).message)
+    }
+    if (!done) throw new Interrupted("The answer stopped halfway")
+  }
+
+  /** Sends the message; while Hermes restarts (refused, or 503 as it drains) it is sent again. */
+  private async ask(message: string) {
+    const until = Date.now() + (this.deps.restartMs ?? 90_000)
+    const state = await this.deps.describe(this.greeting())
+    for (;;) {
+      let problem = "HTTP 503"
+      try {
+        const res = await this.request(
+          "/v1/chat/completions",
+          {
+            stream: true,
+            messages: [
+              { role: "system", content: prompt.replace("{{STATE}}", () => state) },
+              { role: "user", content: message },
+            ],
+          },
+          { "X-Hermes-Session-Id": this.state.sessionId },
+        )
+        if (res.status !== 503) {
+          this.restarting = false
+          return res
+        }
+      } catch (err) {
+        if (!this.deps.apiKey()) throw err
+        // Only a refused connection is sure not to have delivered the message.
+        if (!isRefused(err)) throw new Interrupted((err as Error).message)
+        problem = (err as Error).message
+      }
+      if (Date.now() >= until) throw new Error(problem)
+      this.restarting = true
+      await Bun.sleep(this.deps.retryMs ?? 1000)
+    }
   }
 
   private apply({ event, data }: { event: string; data: string }) {
-    if (data === "[DONE]") return
     const json = JSON.parse(data) as Record<string, unknown>
     if (event === "hermes.tool.progress") return this.toolProgress(json)
     if (event === "approval.request") {
@@ -165,14 +278,24 @@ export class GuideService {
       })
     }
     if (event !== "message") return
-    const choice = (json.choices as { delta?: { content?: string } }[] | undefined)?.[0]
-    const error = (json.error as { message?: string } | undefined)?.message
-    if (error) this.push({ id: randomUUID(), kind: "error", text: error })
+    const choice = (
+      json.choices as { delta?: { content?: string }; finish_reason?: string }[] | undefined
+    )?.[0]
     const text = choice?.delta?.content
-    if (!text) return
-    const last = this.state.items.at(-1)
-    if (last?.kind === "assistant") last.text += text
-    else this.state.items.push({ id: randomUUID(), kind: "assistant", text })
+    if (text) {
+      if (!this.answer) {
+        this.answer = { id: randomUUID(), kind: "assistant", text: "" }
+        this.state.items.push(this.answer)
+      }
+      this.answer.text += text
+    }
+    const error = (json.error as { message?: string } | undefined)?.message
+    if (error || choice?.finish_reason === "error") {
+      // Hermes also streams the raw provider error as if it were an answer.
+      const raw = this.answer?.text ?? ""
+      if (RAW_ERROR.test(raw)) this.state.items = this.state.items.filter((i) => i !== this.answer)
+      throw new TurnFailed(error ?? raw)
+    }
   }
 
   private toolProgress(json: Record<string, unknown>) {
@@ -182,14 +305,61 @@ export class GuideService {
       if (existing?.kind === "tool") existing.status = "done"
       return this.save()
     }
-    const label = String(json.label ?? json.tool ?? "")
-    // Opening a setup screen shows the screen itself; no need for a line about it.
-    if (!existing && !label.includes("guide.show"))
-      this.push({ id, kind: "tool", label, status: "running" })
+    if (existing) return
+    const label = toolLabel(String(json.label ?? json.tool ?? ""))
+    const last = this.state.items.at(-1)
+    // The same work in a row stays one line.
+    if (last?.kind === "tool" && last.label === label)
+      Object.assign(last, { id, status: "running" })
+    else this.push({ id, kind: "tool", label, status: "running" })
   }
 }
 
+/** Hermes answered that the turn failed (as opposed to going away). */
+class TurnFailed extends Error {}
+
+const RAW_ERROR = /^\s*(API call failed|Error:|HTTP \d{3})/i
+
 const newSession = () => `agentbox-setup-${randomUUID()}`
+
+function greet(name: string, language: string) {
+  const first = name.trim().split(/\s+/)[0]
+  if (language === "German")
+    return `Hi${first ? ` ${first}` : ""}, ich bin Ace! Ich bin dein Assistent auf dieser Box. Woran arbeitest du? Ein Satz reicht, dann richte ich dir die passenden Werkzeuge ein.`
+  return `Hi${first ? ` ${first}` : ""}, I'm Ace! I'm your assistant on this box. What do you work on? One sentence is enough, and I set up the right tools for you.`
+}
+
+const TOOL_LABELS: [RegExp, string][] = [
+  [/toolkit\.apply/, "Starting the install"],
+  [/onboarding\.save/, "Saving your setup"],
+  [/catalog\.(suggest|search)/, "Choosing your tools"],
+  [/guide\.show/, "Opening the next step"],
+  [/\.(get|list|status)\b/, "Checking your box"],
+]
+
+/** Plain words instead of the command line. */
+const toolLabel = (command: string) =>
+  TOOL_LABELS.find(([re]) => re.test(command))?.[1] ?? "Working on your box"
+
+/** What went wrong in words the owner can act on. */
+function explain(reason: string) {
+  if (/usage.?limit|rate.?limit|quota|insufficient|credit|billing|\b(402|429)\b/i.test(reason))
+    return "Your AI plan has reached its limit. Wait for it to reset, or switch the model."
+  if (/\b(401|403)\b|unauthori[sz]ed|authentication|invalid.{0,20}key|expired/i.test(reason))
+    return "Your AI did not accept the sign-in or key. Check your AI connection, then try again."
+  return "Ace could not answer. Try again in a moment, or check your AI connection."
+}
+
+const isRefused = (err: unknown) =>
+  /ConnectionRefused|ECONNREFUSED|Unable to connect/i.test(
+    `${(err as { code?: string }).code ?? ""} ${(err as Error).message}`,
+  )
+
+const KEY_PATTERN =
+  /\b(sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|xox[abprs]-[\w-]{10,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,})|-----BEGIN [A-Z ]*PRIVATE KEY-----|:\/\/[^\s:/@]+:[^\s/@]+@/
+
+/** Obvious keys, tokens and URLs with a password: they must not reach the chat or the model. */
+export const looksLikeKey = (text: string) => KEY_PATTERN.test(text)
 
 /** Server-sent events from a fetch body: `{ event, data }` per frame (event defaults to "message"). */
 export async function* sseFrames(body: ReadableStream<Uint8Array>) {

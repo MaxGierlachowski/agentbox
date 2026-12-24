@@ -85,6 +85,8 @@ export const OnboardingStep = z.enum([
 ])
 export type OnboardingStep = z.infer<typeof OnboardingStep>
 export const ONBOARDING_STEPS = OnboardingStep.options
+/** The first run is three screens; every other step is an optional form (Settings, `?step=`). */
+export const FIRST_RUN_STEPS = ["ai", "role", "apply"] as const satisfies readonly OnboardingStep[]
 
 export const Selection = z.object({
   skills: z.array(z.string()),
@@ -109,9 +111,9 @@ export const OnboardingState = z.object({
   firstTask: z.string(),
   firstTaskAlternatives: z.array(z.string()),
   suggestedSites: z.array(z.string()),
-  /** Last toolkit install started from the hand-off step, so a reload reattaches to its log. */
+  /** Toolkit install started during setup, so a reload reattaches to it. */
   applyRunId: z.string().nullable(),
-  /** "guide": after Connect AI, a chat with Hermes leads through the rest; "steps": the forms. */
+  /** Older boxes may have "steps" stored; the setup no longer has two modes. */
   mode: z.enum(["guide", "steps"]),
   finishedAt: z.iso.datetime().nullable(),
 })
@@ -340,8 +342,10 @@ export const GuideItem = z.discriminatedUnion("kind", [
     kind: z.literal("approval"),
     command: z.string(),
     choices: z.array(z.string()),
+    /** The chosen answer, or "expired" when the run that asked is gone. */
     answer: z.string().nullable(),
   }),
+  /** The last turn failed; `guide.retry` runs it again and removes this line. */
   GuideBase.extend({ kind: z.literal("error"), text: z.string() }),
 ])
 export type GuideItem = z.infer<typeof GuideItem>
@@ -350,5 +354,7 @@ export const GuideState = z.object({
   items: z.array(GuideItem),
   /** Hermes is working on a turn. */
   busy: z.boolean(),
+  /** Hermes is restarting (new tools); the turn goes on by itself once it is back. */
+  restarting: z.boolean(),
 })
 export type GuideState = z.infer<typeof GuideState>

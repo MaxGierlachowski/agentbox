@@ -1,8 +1,7 @@
 "use client"
 
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation } from "@tanstack/react-query"
 import type { RoleId } from "@workspace/contract"
-import { Checkbox } from "@workspace/ui/components/checkbox"
 import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field"
 import {
   Select,
@@ -11,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select"
+import { toast } from "@workspace/ui/components/sonner"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { cn } from "@workspace/ui/lib/utils"
 import {
@@ -26,6 +26,7 @@ import {
   SparklesIcon,
 } from "lucide-react"
 import { useState } from "react"
+import { errorMessage } from "@/lib/errors"
 import { browserLanguage, browserTimezone, LANGUAGES } from "@/lib/locale"
 import { orpc } from "@/lib/orpc"
 import { useWizard } from "../context"
@@ -64,29 +65,28 @@ function timezones(current: string): string[] {
 
 export function RoleStep() {
   const w = useWizard()
-  const ai = useQuery(orpc.ai.status.queryOptions())
   const [roles, setRoles] = useState<RoleId[]>(w.state.roles)
   const [about, setAbout] = useState(w.state.about)
   // Nothing picked yet: suggest the browser's timezone and language.
   const [timezone, setTimezone] = useState(() => w.state.timezone || browserTimezone())
   const [language, setLanguage] = useState(() => w.state.language || browserLanguage())
-  const [refineChoice, setRefine] = useState<boolean | null>(null)
-  const refine = refineChoice ?? ai.data?.hermes.ready === true
   const suggest = useMutation(orpc.catalog.suggest.mutationOptions())
 
   const toggle = (id: RoleId) =>
     setRoles((r) => (r.includes(id) ? r.filter((x) => x !== id) : [...r, id]))
 
   async function onContinue() {
-    const changed =
-      roles.join() !== w.state.roles.join() ||
-      about !== w.state.about ||
-      w.state.selection.skills.length + w.state.selection.mcps.length === 0
-    if (!changed) {
-      await w.advance({ timezone, language })
-      return
-    }
-    const s = await suggest.mutateAsync({ roles, about: about || undefined, refine })
+    // During the setup other roles mean other tools; later the tools are changed under Toolkit.
+    const sameTools =
+      w.rerun ||
+      ([...roles].sort().join() === [...w.state.roles].sort().join() &&
+        Object.values(w.state.selection).flat().length > 0)
+    if (sameTools) return w.advance({ roles, about, timezone, language })
+    const s = await suggest.mutateAsync({ roles }).catch((err) => {
+      toast.error("Could not pick your tools", { description: errorMessage(err) })
+      return null
+    })
+    if (!s) return
     await w.advance({
       roles,
       about,
@@ -101,16 +101,19 @@ export function RoleStep() {
 
   return (
     <StepLayout
-      title="Who are you?"
-      description="Pick what describes your work. Your toolkit, Hermes' instructions (SOUL) and first task are suggested from it."
+      title="About you"
+      description={
+        w.rerun
+          ? "Ace uses this in every chat."
+          : "Pick what describes your work. Ace chooses your tools and a first task from it."
+      }
       onContinue={onContinue}
+      continueLabel={w.rerun || w.embedded ? undefined : "Continue"}
       continueDisabled={roles.length === 0}
       pending={suggest.isPending}
       hint={
         suggest.isPending
-          ? refine
-            ? "Your AI is tailoring the suggestions…"
-            : "Putting your toolkit together…"
+          ? "Picking your tools…"
           : roles.length === 0
             ? "Pick at least one role."
             : `${roles.length} selected`
@@ -170,7 +173,7 @@ export function RoleStep() {
             placeholder="e.g. Solo founder of a small SaaS; I review PRs, answer support mail and watch Sentry."
             className="min-h-20"
           />
-          <FieldDescription>Hermes reads this. Mention the tools you use.</FieldDescription>
+          <FieldDescription>Ace reads this. Mention the tools you use.</FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor="timezone">Timezone</FieldLabel>
@@ -202,21 +205,7 @@ export function RoleStep() {
               ))}
             </SelectContent>
           </Select>
-          <FieldDescription>Hermes answers in this language.</FieldDescription>
-        </Field>
-        <Field orientation="horizontal" className="lg:col-span-2">
-          <Checkbox
-            id="refine"
-            checked={refine}
-            disabled={!ai.data?.hermes.ready}
-            onCheckedChange={(v) => setRefine(v === true)}
-          />
-          <FieldLabel htmlFor="refine" className="font-normal">
-            Let my AI refine the suggestions from my description
-            {!ai.data?.hermes.ready ? (
-              <span className="text-muted-foreground"> (needs a Hermes model)</span>
-            ) : null}
-          </FieldLabel>
+          <FieldDescription>Ace answers in this language.</FieldDescription>
         </Field>
       </div>
     </StepLayout>

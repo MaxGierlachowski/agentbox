@@ -45,7 +45,7 @@ export function AgentsView() {
     <>
       <PageHeader
         title="Agents"
-        description="Specialised Hermes profiles, each with its own instructions (SOUL), tools and schedules. Hermes itself is the default."
+        description="Specialists next to Ace, each with its own instructions and chats."
         actions={
           <Button variant="outline" onClick={() => draft.mutate({})} disabled={draft.isPending}>
             {draft.isPending ? <Spinner /> : <SparklesIcon />}
@@ -102,9 +102,7 @@ function ProfileCard({ profile }: { profile: Profile }) {
           {profile.name}
           {profile.isDefault ? <Badge variant="secondary">Default</Badge> : null}
         </p>
-        <p className="font-mono text-muted-foreground text-xs">
-          {profile.slug} · {profile.role}
-        </p>
+        <p className="font-mono text-muted-foreground text-xs">{profile.slug}</p>
         <p className="text-sm">{profile.purpose}</p>
       </div>
       {!profile.isDefault ? (
@@ -118,7 +116,8 @@ function ProfileCard({ profile }: { profile: Profile }) {
             <AlertDialogHeader>
               <AlertDialogTitle>Remove {profile.name}?</AlertDialogTitle>
               <AlertDialogDescription>
-                Its SOUL, settings and schedules are deleted. Conversations in Agentbox stay.
+                Its instructions, settings and schedules are deleted. Conversations in Agentbox
+                stay.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

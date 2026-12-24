@@ -1,25 +1,37 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { GuideItem, GuideState, OnboardingPatch } from "@workspace/contract"
+import type { GuideItem, GuideState, OnboardingState, RunStatus } from "@workspace/contract"
 import { Button } from "@workspace/ui/components/button"
 import { toast } from "@workspace/ui/components/sonner"
+import { Spinner } from "@workspace/ui/components/spinner"
 import { ErrorState } from "@workspace/ui/composites/error-state"
 import { AgentMessage, UserMessage } from "@workspace/ui/composites/onboarding/agent-message"
 import { BeamCard } from "@workspace/ui/composites/onboarding/beam-card"
 import { PromptInput, PromptTool } from "@workspace/ui/composites/onboarding/prompt-input"
+import { ShimmerButton } from "@workspace/ui/composites/onboarding/shimmer-button"
 import { SignalPill } from "@workspace/ui/composites/onboarding/signal-pill"
 import { SuggestionChip } from "@workspace/ui/composites/onboarding/suggestion-chip"
 import { ToolCallRow } from "@workspace/ui/composites/onboarding/tool-call-row"
-import { CheckIcon, PencilIcon, RotateCcwIcon, ShieldAlertIcon } from "lucide-react"
+import {
+  ArrowRightIcon,
+  CheckIcon,
+  CircleAlertIcon,
+  PencilIcon,
+  RotateCcwIcon,
+  RotateCwIcon,
+  ShieldAlertIcon,
+} from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { ChatText } from "@/components/chat-text"
 import { errorMessage } from "@/lib/errors"
 import { browserLanguage, browserTimezone } from "@/lib/locale"
-import { STEPS, withItem, without } from "@/lib/onboarding"
-import { client, orpc } from "@/lib/orpc"
+import { titleOf } from "@/lib/onboarding"
+import { orpc } from "@/lib/orpc"
 import { type WizardApi, WizardContext } from "./context"
 import { screens } from "./screens"
+
+type Panel = Extract<GuideItem, { kind: "panel" }>
 
 const CHOICES: Record<string, string> = {
   once: "Allow once",
@@ -28,9 +40,14 @@ const CHOICES: Record<string, string> = {
   deny: "Deny",
 }
 
-const titleOf = (step: string) => STEPS.find((s) => s.id === step)?.title ?? step
+const smooth = (): ScrollBehavior =>
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
 
-/** Setup after Connect AI: Hermes chats with the owner and opens step screens inline. */
+/** Close enough to the end that new text should stay in view; reading further up is left alone. */
+const nearEnd = () =>
+  window.innerHeight + window.scrollY > document.documentElement.scrollHeight - 320
+
+/** Second screen of the first run: Ace asks what the owner works on and sets up the box. */
 export function Guide({ wizard }: { wizard: WizardApi }) {
   const queryClient = useQueryClient()
   const key = orpc.guide.get.queryKey()
@@ -43,15 +60,19 @@ export function Guide({ wizard }: { wizard: WizardApi }) {
   const send = useMutation(orpc.guide.send.mutationOptions(update))
   const close = useMutation(orpc.guide.close.mutationOptions(update))
   const approve = useMutation(orpc.guide.approve.mutationOptions(update))
+  const retry = useMutation(orpc.guide.retry.mutationOptions(update))
   const reset = useMutation(orpc.guide.reset.mutationOptions(update))
   const [draft, setDraft] = useState("")
   const bottom = useRef<HTMLDivElement>(null)
   const started = useRef(false)
+  const opened = useRef(false)
 
-  const items = guide.data?.items ?? []
+  // The way to the first task has its own card below the chat.
+  const items = (guide.data?.items ?? []).filter((i) => i.kind !== "panel" || i.step !== "apply")
   const busy = guide.data?.busy ?? false
+  const state = wizard.state
 
-  // First visit: the browser's timezone and language, then Hermes says hello.
+  // First visit: the browser's timezone and language, then Ace says hello in that language.
   useEffect(() => {
     if (!guide.data || guide.data.items.length || started.current) return
     started.current = true
@@ -63,47 +84,53 @@ export function Guide({ wizard }: { wizard: WizardApi }) {
             timezone: timezone || browserTimezone(),
             language: language || browserLanguage(),
           })
-    void locale.then(() => start.mutateAsync({})).catch(() => {})
+    void locale.catch(() => {}).then(() => start.mutate({}))
   }, [guide.data, wizard, start])
 
   const count = items.length
-  const lastText = items.at(-1)
-  const tail = lastText && "text" in lastText ? lastText.text.length : 0
-  // Hermes changes the setup (roles, toolkit) through the API: screens must show its latest state.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh when a turn ends or grows
+  const last = items.at(-1)
+  const tail = last && "text" in last ? last.text.length : 0
+  const openPanel = items.findLast((i): i is Panel => i.kind === "panel" && !i.done)?.id
+  const ready = !busy && state.completed.includes("role")
+
+  // Ace changes the setup (roles, tools) through the API: the cards must show its latest state.
   useEffect(() => {
     void queryClient.invalidateQueries({ queryKey: orpc.onboarding.key() })
     void queryClient.invalidateQueries({ queryKey: orpc.toolkit.key() })
   }, [count, busy, queryClient])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll when the transcript grows
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" })
-  }, [count, tail, busy])
+    if (!count) return
+    // Coming back to a longer chat starts at its end.
+    if (!opened.current) bottom.current?.scrollIntoView({ block: "end" })
+    else if (nearEnd()) bottom.current?.scrollIntoView({ behavior: smooth(), block: "end" })
+    opened.current = true
+  }, [count, tail, busy, ready])
+  // A new screen is read from its top.
+  useEffect(() => {
+    if (openPanel)
+      document.getElementById(openPanel)?.scrollIntoView({ behavior: smooth(), block: "start" })
+  }, [openPanel])
 
-  if (guide.isError)
+  if (guide.isError && !guide.data)
     return <ErrorState title="Could not load the setup chat" onRetry={() => void guide.refetch()} />
 
+  const say = (text: string) => {
+    bottom.current?.scrollIntoView({ behavior: smooth(), block: "end" })
+    // A message that did not arrive goes back into the field.
+    send.mutate({ text, note: false }, { onError: () => setDraft((d) => d || text) })
+  }
   const submit = () => {
     const text = draft.trim()
     if (!text) return
     setDraft("")
-    send.mutate(
-      { text, note: false },
-      { onError: (err) => toast.error("Message not sent", { description: errorMessage(err) }) },
-    )
+    say(text)
   }
 
-  /** A step screen inside the chat: finishing or skipping it tells Hermes. */
-  const panelApi = (item: Extract<GuideItem, { kind: "panel" }>): WizardApi => {
-    // Progress is merged into the server's latest state: Hermes may have saved steps meanwhile.
-    const done = async (finished: boolean, patch: OnboardingPatch = {}) => {
+  /** A setup form inside the chat: finishing or skipping it tells Ace. */
+  const panelApi = (item: Panel): WizardApi => {
+    const done = async (finished: boolean, patch = {}) => {
       try {
-        const { completed, skipped } = await client.onboarding.get()
-        await wizard.save({
-          ...patch,
-          completed: finished ? withItem(completed, item.step) : completed,
-          skipped: finished ? without(skipped, item.step) : withItem(skipped, item.step),
-        })
+        await wizard.save({ ...patch, [finished ? "completed" : "skipped"]: [item.step] })
         const label = finished ? "Done" : "Skipped"
         await close.mutateAsync({ id: item.id, note: `${label}: ${titleOf(item.step)}` })
       } catch (err) {
@@ -124,36 +151,33 @@ export function Guide({ wizard }: { wizard: WizardApi }) {
   const userSpoke = items.some((i) => i.kind === "user")
   const pendingApproval = items.some((i) => i.kind === "approval" && !i.answer)
   const firstReply = items.find((i) => i.kind === "assistant")?.id
-  const chips = !busy && !userSpoke && lastText?.kind === "assistant" && !wizard.state.roles.length
+  const chips = !busy && !userSpoke && last?.kind === "assistant" && !state.roles.length
   const placeholder = pendingApproval
-    ? "Ask why, or tell Hermes to skip this…"
-    : wizard.state.roles.length
-      ? "Ask Hermes to add or drop something…"
-      : "Tell Hermes what you work on…"
-  const say = (text: string) =>
-    send.mutate(
-      { text, note: false },
-      { onError: (err) => toast.error("Message not sent", { description: errorMessage(err) }) },
-    )
+    ? "Ask why, or tell Ace to skip this…"
+    : state.roles.length
+      ? "Ask Ace anything, or add a tool…"
+      : "Tell Ace what you work on…"
 
   return (
     <div className="flex flex-1 flex-col">
-      <h1 className="sr-only">Set up your box with Hermes</h1>
-      <Connected onChange={() => wizard.goto("ai")} />
+      <h1 className="sr-only">Set up your box with Ace</h1>
+      {!userSpoke ? <Connected onChange={() => wizard.goto("ai")} /> : null}
       <ol
-        className="mt-6 space-y-5 [&>li]:scroll-mb-48"
+        className="mt-6 space-y-5"
         aria-label="Setup chat"
         aria-live="polite"
         aria-relevant="additions text"
       >
         {items.map((item) => (
-          <li key={item.id}>
+          <li key={item.id} id={item.id} className="scroll-mt-20 scroll-mb-48">
             <Item
               item={item}
               wizard={wizard}
               panelApi={panelApi}
               hero={item.id === firstReply && !userSpoke}
-              streaming={busy && item === lastText && item.kind === "assistant"}
+              streaming={busy && item === last && item.kind === "assistant"}
+              retrying={retry.isPending}
+              onRetry={() => retry.mutate({})}
               onApprove={(choice) =>
                 approve.mutate(
                   { id: item.id, choice },
@@ -163,16 +187,9 @@ export function Guide({ wizard }: { wizard: WizardApi }) {
             />
           </li>
         ))}
-        {busy && lastText?.kind !== "assistant" ? (
+        {busy && (guide.data?.restarting || last?.kind !== "assistant") ? (
           <li>
-            <AgentMessage thinking meta="thinking…">
-              <p className="sr-only">Hermes is thinking…</p>
-              <span className="flex gap-1 pt-1" aria-hidden>
-                <span className="size-1.5 animate-pulse rounded-full bg-ob-ink-muted motion-reduce:animate-none" />
-                <span className="size-1.5 animate-pulse rounded-full bg-ob-ink-muted [animation-delay:150ms] motion-reduce:animate-none" />
-                <span className="size-1.5 animate-pulse rounded-full bg-ob-ink-muted [animation-delay:300ms] motion-reduce:animate-none" />
-              </span>
-            </AgentMessage>
+            <Thinking restarting={guide.data?.restarting ?? false} />
           </li>
         ) : null}
       </ol>
@@ -186,29 +203,44 @@ export function Guide({ wizard }: { wizard: WizardApi }) {
           ))}
         </fieldset>
       ) : null}
-      <div ref={bottom} className="h-6" />
+      {ready ? (
+        <NextCard
+          state={state}
+          onChange={() => wizard.goto("toolkit")}
+          onContinue={() => wizard.goto("apply")}
+        />
+      ) : null}
+      <div ref={bottom} className="h-6 scroll-mb-36" />
 
-      <div className="sticky bottom-0 z-20 mt-auto bg-linear-to-t from-ob-stage via-ob-stage/95 to-transparent pt-8 pb-5">
+      <div className="sticky bottom-0 z-20 mt-auto space-y-2 bg-linear-to-t from-ob-stage via-ob-stage/95 to-transparent pt-8 pb-3 sm:pb-5">
+        {send.isError ? (
+          <p role="alert" className="rounded-xl bg-ob-stage px-3 text-destructive text-sm">
+            {errorMessage(send.error)}
+          </p>
+        ) : null}
         <PromptInput
           value={draft}
           onChange={setDraft}
           onSubmit={submit}
-          label="Message to Hermes"
+          label="Message to Ace"
           placeholder={placeholder}
           textareaProps={{ "data-testid": "guide-input" }}
-          note="Keys and passwords go into the cards Hermes opens, never into the chat."
+          note="Never enter keys or passwords here. Ace opens a safe form for them."
+          className="max-sm:[&>p]:hidden"
           tools={
-            <PromptTool
-              aria-label="Start over"
-              title="Start over"
-              disabled={busy || reset.isPending || !items.length}
-              onClick={() => {
-                started.current = false
-                reset.mutate({})
-              }}
-            >
-              <RotateCcwIcon />
-            </PromptTool>
+            userSpoke ? (
+              <PromptTool
+                aria-label="Start over"
+                title="Start over"
+                disabled={busy || reset.isPending}
+                onClick={() => {
+                  started.current = false
+                  reset.mutate({})
+                }}
+              >
+                <RotateCcwIcon />
+              </PromptTool>
+            ) : null
           }
         />
       </div>
@@ -226,7 +258,24 @@ const SUGGESTIONS = [
   "Show me what you can do",
 ]
 
-/** "Connected": which model Hermes runs on, with a way back to Connect AI. */
+function Thinking({ restarting }: { restarting: boolean }) {
+  return (
+    <AgentMessage thinking meta={restarting ? undefined : "thinking…"}>
+      {restarting ? (
+        <p className="text-ob-ink-muted">Ace is restarting with your new tools…</p>
+      ) : (
+        <p className="sr-only">Ace is thinking…</p>
+      )}
+      <span className="flex gap-1 pt-1" aria-hidden>
+        <span className="size-1.5 animate-pulse rounded-full bg-ob-ink-muted motion-reduce:animate-none" />
+        <span className="size-1.5 animate-pulse rounded-full bg-ob-ink-muted [animation-delay:150ms] motion-reduce:animate-none" />
+        <span className="size-1.5 animate-pulse rounded-full bg-ob-ink-muted [animation-delay:300ms] motion-reduce:animate-none" />
+      </span>
+    </AgentMessage>
+  )
+}
+
+/** Which model Ace runs on, with a way back to the AI form. */
 function Connected({ onChange }: { onChange: () => void }) {
   const ai = useQuery(orpc.ai.status.queryOptions())
   const h = ai.data?.hermes
@@ -235,19 +284,96 @@ function Connected({ onChange }: { onChange: () => void }) {
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-ob-live/25 bg-ob-live-soft/40 px-4 py-3">
       <SignalPill tone="live">Connected</SignalPill>
       <p className="min-w-0 flex-1 text-ob-ink text-sm">
-        Hermes thinks with <span className="font-mono">{h.model}</span> via{" "}
-        {h.source === "claude-account" ? "your Claude subscription" : h.provider}.
+        Ace thinks with <span className="font-mono">{h.model}</span>.
       </p>
-      <button
-        type="button"
-        onClick={onChange}
-        className="rounded text-ob-ink-muted text-sm outline-none hover:text-ob-ink focus-visible:ring-2 focus-visible:ring-ob-brand"
-      >
-        Change
-      </button>
+      <TextButton onClick={onChange}>Change</TextButton>
     </div>
   )
 }
+
+function TextButton(props: { onClick: () => void; children: string }) {
+  return (
+    <button
+      type="button"
+      className="rounded text-ob-ink-muted text-sm underline underline-offset-4 outline-none hover:text-ob-ink focus-visible:ring-2 focus-visible:ring-ob-brand"
+      {...props}
+    />
+  )
+}
+
+/** The end of the chat: the background install as one line, and the way to the first task. */
+function NextCard({
+  state,
+  onChange,
+  onContinue,
+}: {
+  state: OnboardingState
+  onChange: () => void
+  onContinue: () => void
+}) {
+  return (
+    <div className={`${INDENT} mt-5`}>
+      <BeamCard className="space-y-4" data-testid="next-card">
+        <InstallLine state={state} onChange={onChange} />
+        <div className="flex flex-wrap items-end justify-between gap-4 border-ob-hairline border-t pt-4">
+          <div className="min-w-0 flex-1 basis-64 space-y-1">
+            <h2 className="font-semibold text-[17px] text-ob-ink tracking-tight">
+              Your first task is ready
+            </h2>
+            <p className="line-clamp-3 text-ob-ink-muted text-sm">
+              {state.firstTask || "Tell Ace what to do first."}
+            </p>
+          </div>
+          <ShimmerButton onClick={onContinue} data-testid="to-first-task">
+            Continue
+            <ArrowRightIcon />
+          </ShimmerButton>
+        </div>
+      </BeamCard>
+    </div>
+  )
+}
+
+const KIND_OF_TOOLS: Partial<Record<string, string>> = {
+  developer: "developer tools",
+  data: "data tools",
+  devops: "DevOps tools",
+  support: "support tools",
+}
+
+function InstallLine({ state, onChange }: { state: OnboardingState; onChange: () => void }) {
+  const id = state.applyRunId
+  const run = useQuery({
+    ...orpc.runs.get.queryOptions({ input: { id: id ?? "" } }),
+    enabled: id !== null,
+    refetchInterval: (q) => (isRunning(q.state.data?.status) ? 3000 : false),
+  })
+  const tools = (state.roles.length === 1 && KIND_OF_TOOLS[state.roles[0] ?? ""]) || "tools"
+  const status = run.data?.status
+  const text =
+    status === "succeeded"
+      ? `Your ${tools} are installed`
+      : status === "failed" || status === "cancelled"
+        ? `Some of your ${tools} are not installed yet`
+        : isRunning(status)
+          ? `Installing your ${tools}`
+          : `Your ${tools} are picked`
+  return (
+    <p className="flex items-center gap-2.5 text-ob-ink text-sm" aria-live="polite">
+      {isRunning(status) ? (
+        <Spinner className="size-4 text-ob-brand-ink" />
+      ) : status === "failed" || status === "cancelled" ? (
+        <CircleAlertIcon className="size-4 text-ob-caution" aria-hidden />
+      ) : (
+        <CheckIcon className="size-4 text-ob-live" aria-hidden />
+      )}
+      <span className="min-w-0 flex-1">{text}</span>
+      <TextButton onClick={onChange}>Change</TextButton>
+    </p>
+  )
+}
+
+const isRunning = (s: RunStatus | undefined) => s === "running" || s === "pending"
 
 /** The first reply opens big: its first sentence as a headline. */
 function splitHero(text: string): [string, string] {
@@ -261,13 +387,17 @@ function Item({
   panelApi,
   hero,
   streaming,
+  retrying,
+  onRetry,
   onApprove,
 }: {
   item: GuideItem
   wizard: WizardApi
-  panelApi: (item: Extract<GuideItem, { kind: "panel" }>) => WizardApi
+  panelApi: (item: Panel) => WizardApi
   hero: boolean
   streaming: boolean
+  retrying: boolean
+  onRetry: () => void
   onApprove: (choice: string) => void
 }) {
   switch (item.kind) {
@@ -304,24 +434,34 @@ function Item({
       )
     case "error":
       return (
-        <p
+        <div
           role="alert"
-          className={`${INDENT} rounded-xl border border-destructive/40 px-3 py-2 text-destructive text-sm`}
+          className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 px-4 py-3 text-ob-ink text-sm sm:ml-11"
         >
-          {item.text}
-        </p>
+          <CircleAlertIcon className="size-4 shrink-0 text-destructive" aria-hidden />
+          <p className="min-w-0 flex-1 basis-56">{item.text}</p>
+          <Button variant="outline" size="sm" onClick={onRetry} disabled={retrying}>
+            <RotateCwIcon />
+            Try again
+          </Button>
+          <TextButton onClick={() => wizard.goto("ai")}>AI connection</TextButton>
+        </div>
       )
     case "approval":
       return (
         <div className={INDENT}>
           <div className="space-y-3 rounded-[22px] border border-ob-caution/35 bg-[linear-gradient(180deg,var(--ob-caution-soft),transparent)] p-4">
             <p className="flex items-center gap-2 font-semibold text-ob-caution text-sm">
-              <ShieldAlertIcon className="size-4" aria-hidden /> Hermes asks before running this
+              <ShieldAlertIcon className="size-4" aria-hidden /> Ace asks before running this
             </p>
             <pre className="overflow-x-auto rounded-xl border border-ob-hairline bg-ob-surface-sunken p-3 font-mono text-[13px] text-ob-ink">
               {item.command}
             </pre>
-            {item.answer ? (
+            {item.answer === "expired" ? (
+              <p className="text-ob-ink-muted text-sm">
+                This request has expired. Ask Ace to try again if you still need it.
+              </p>
+            ) : item.answer ? (
               <p className="text-ob-ink-muted text-sm">
                 Answered: {CHOICES[item.answer] ?? item.answer}
               </p>

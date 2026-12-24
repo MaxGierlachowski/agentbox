@@ -18,8 +18,9 @@ Role templates: `orchestrator`, `developer`, `manager`, `ops`, `support`, `data`
 
 Text between `<!-- agentbox:generated -->` and `<!-- /agentbox:generated -->` belongs to
 agentbox. When box facts change (new repos, accounts, MCP servers), only these blocks are
-rewritten; edits the user made outside them survive. `box-facts.md` is one generated block and is
-shown read-only in the UI.
+rewritten; edits the user made outside them survive. Everything that can change later (the owner's
+answers and the box facts) therefore belongs in `box-facts.md`, which is one generated block and
+is shown read-only in the UI.
 
 ## Placeholders
 
@@ -30,7 +31,7 @@ exported as `SoulPlaceholder` from `@workspace/contract`.
 
 | Placeholder | Filled from | Example |
 |---|---|---|
-| `{{agent.name}}` | Profile display name (default profile: "Hermes" or the name the user chose) | `Reviewer` |
+| `{{agent.name}}` | Agent display name (the main assistant is "Ace") | `Reviewer` |
 | `{{user.name}}` | Owner name from the claim screen | `Alex` |
 | `{{user.language}}` | Onboarding screen 3 | `English` |
 | `{{user.timezone}}` | Onboarding screen 3 (IANA) | `Europe/Berlin` |
@@ -40,7 +41,7 @@ exported as `SoulPlaceholder` from `@workspace/contract`.
 | `{{paseo.accounts}}` | Claude accounts registered as Paseo providers | `work, personal` |
 | `{{paseo.default}}` | Default Paseo account | `work` |
 | `{{repos.list}}` | Cloned repos (`<host>/<owner>/<repo>`) | `github.com/alex/app` |
-| `{{browser.sites}}` | Sites marked as logged in on the browser screen | `GitHub, Google` |
+| `{{browser.sites}}` | Sites suggested for sign in (not verified) | `GitHub, Google` |
 | `{{clis.authed}}` | Signed-in CLIs with account | `gh (@alex), glab (@alex)` |
 | `{{git.name}}` | `git config --global user.name` | `Alex Example` |
 | `{{git.email}}` | `git config --global user.email` | `alex@example.com` |
