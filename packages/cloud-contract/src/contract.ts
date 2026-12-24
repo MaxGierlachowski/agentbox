@@ -34,7 +34,7 @@ export const cloudContract = {
      * Deletes the Logto user, cancels the subscription, destroys boxes, deletes personal data.
      * Needs the typed email.
      */
-    delete: oc.input(z.object({ confirmEmail: z.email() })).output(Ok),
+    delete: oc.input(z.object({ confirmEmail: z.string() })).output(Ok),
   },
   boxes: {
     list: get().output(z.array(Box)),
@@ -53,7 +53,12 @@ export const cloudContract = {
     create: oc.input(z.object({ name: BoxSlug, location: Location, size: BoxSize })).output(Box),
     start: oc.input(Id).output(Box),
     stop: oc.input(Id).output(Box),
-    retry: oc.input(Id).output(Box),
+    /**
+     * Builds a failed box again on a new server. A box that was ready before (`readyAt`) loses its
+     * disk that way, so it needs the typed name.
+     */
+    retry: oc.input(Id.extend({ confirmName: z.string().optional() })).output(Box),
+    /** Also ends the subscription of the box right away. */
     delete: oc.input(Id.extend({ confirmName: z.string() })).output(Ok),
     /** URL of the box onboarding ("Finish setup") or the box itself ("Open"). */
     openUrl: get()
@@ -62,7 +67,10 @@ export const cloudContract = {
   },
   billing: {
     get: get().output(Billing),
-    /** Stripe Checkout with the 7 day trial for the given box. Returns the Stripe URL. */
+    /**
+     * Stripe Checkout for a new box, or for one whose subscription ended (reactivation). With the
+     * trial only while `Billing.trialAvailable`. Returns the Stripe URL.
+     */
     checkout: oc.input(z.object({ boxId: z.string() })).output(z.object({ url: z.string() })),
     portal: oc.output(z.object({ url: z.string() })),
   },
