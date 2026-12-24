@@ -145,7 +145,7 @@ const SCENARIOS: Scenario[] = [
   { id: "building", boxes: [building()], see: ["Building", "View progress"] },
   {
     id: "building-error",
-    boxes: [building({ error: "The data center has no free server right now." })],
+    boxes: [building({ error: "Creating your server takes longer than usual. We keep trying." })],
     see: ["We keep trying"],
   },
   {
@@ -243,7 +243,12 @@ const SCENARIOS: Scenario[] = [
   {
     id: "build-slow",
     path: BUILD,
-    boxes: [building({ subscription: ACTIVE, error: "The install step did not answer." })],
+    boxes: [
+      building({
+        subscription: ACTIVE,
+        error: "Starting your box takes longer than usual. We keep trying.",
+      }),
+    ],
     steps: steps(2, 14),
     see: ["Payment confirmed", "Taking longer than usual", "We keep trying"],
     not: ["we email you"],
