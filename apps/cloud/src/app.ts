@@ -10,7 +10,7 @@ import { readSession, sessionToken } from "./auth/session"
 import { handleStripeEvent, type StripeEvent, startDevTrial } from "./billing/service"
 import { verifyStripeSignature } from "./billing/stripe"
 import { applyCallback, readSystem, reconcileNow } from "./boxes/reconcile"
-import { UserError } from "./boxes/service"
+import { isBoxHost, UserError } from "./boxes/service"
 import { type AppOptions, createCtx } from "./ctx"
 import { hmacSha256Hex, sha256Hex, timingSafeEqual } from "./lib/crypto"
 import {
@@ -139,6 +139,14 @@ export function createApp(opts: AppOptions = {}) {
     const { box_id: _, ...callback } = parsed.data
     await applyCallback(ctx, box, callback)
     return c.json({ ok: true })
+  })
+
+  // Asked by the edge's Caddy before it requests a certificate: 200 only for hosts with a box.
+  app.get("/api/edge/host", async (c) => {
+    const ctx = c.get("ctx")
+    const domain = c.req.query("domain") ?? ""
+    const exists = domain === ctx.cfg.boxDomain || (await isBoxHost(ctx, domain))
+    return exists ? c.body(null, 200) : c.json({ error: "Not found." }, 404)
   })
 
   app.use("/api/rpc/*", bodyLimit({ maxSize: 64 * 1024 }), async (c, next) => {

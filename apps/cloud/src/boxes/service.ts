@@ -56,6 +56,20 @@ export function toApiBox(ctx: Ctx, row: BoxRow): Box {
   }
 }
 
+/** Whether a box that can be opened lives at `<name>.<boxDomain>`. */
+export async function isBoxHost(ctx: Ctx, host: string) {
+  const suffix = `.${ctx.cfg.boxDomain}`
+  if (!host.endsWith(suffix)) return false
+  const box = await ctx.db.query.boxes.findFirst({
+    where: and(
+      eq(boxes.name, host.slice(0, -suffix.length)),
+      eq(boxes.edgeTrusted, true),
+      isNull(boxes.deletedAt),
+    ),
+  })
+  return Boolean(box)
+}
+
 /** Live (not deleted) boxes of a customer, oldest first. */
 export function listBoxes(ctx: Ctx, customerId: string) {
   return ctx.db

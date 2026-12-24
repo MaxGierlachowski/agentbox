@@ -1,0 +1,57 @@
+# The edge with its own TLS behind a shared Traefik (Dokploy): Traefik passes port 443 of
+# BOX_DOMAIN and its subdomains through, Caddy gets the certificates.
+# Environment: APP_URL, BOX_DOMAIN, CONTROL_PLANE_PUBLIC_KEY.
+services:
+  # Makes EDGE_SECRET once. It stays in this volume; without it the existing boxes stay closed.
+  secret:
+    image: caddy:2.11.9-alpine
+    restart: "no"
+    volumes: ["edge-secret:/secret"]
+    command:
+      - sh
+      - -c
+      - |
+        test -s /secret/edge || head -c 48 /dev/urandom | base64 -w0 > /secret/edge
+        chown 1000 /secret/edge && chmod 400 /secret/edge
+
+  edge:
+    build:
+      context: ../..
+      dockerfile: apps/cloud-edge/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      secret:
+        condition: service_completed_successfully
+    environment:
+      APP_URL: ${APP_URL}
+      BOX_DOMAIN: ${BOX_DOMAIN}
+      CONTROL_PLANE_PUBLIC_KEY: ${CONTROL_PLANE_PUBLIC_KEY}
+    volumes: ["edge-secret:/secret:ro"]
+    command: ["sh", "-c", 'EDGE_SECRET="$$(cat /secret/edge)" exec bun apps/cloud-edge/src/main.ts']
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    depends_on: [edge]
+    environment:
+      APP_URL: ${APP_URL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    networks: [default, dokploy-network]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.tcp.routers.cloud-edge.rule=HostSNIRegexp(`^([a-z0-9-]+\.)?${BOX_DOMAIN}$$`)
+      - traefik.tcp.routers.cloud-edge.entrypoints=websecure
+      - traefik.tcp.routers.cloud-edge.tls.passthrough=true
+      - traefik.tcp.routers.cloud-edge.service=cloud-edge
+      - traefik.tcp.services.cloud-edge.loadbalancer.server.port=443
+
+networks:
+  dokploy-network:
+    external: true
+
+volumes:
+  edge-secret:
+  caddy-data:

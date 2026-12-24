@@ -139,10 +139,18 @@ describe("signup to ready box (fake provider)", () => {
     const set = (values: Partial<typeof boxes.$inferInsert>) =>
       t.db.update(boxes).set(values).where(eq(boxes.id, box.id))
 
+    const certificateFor = async (domain: string) =>
+      (await b.request(`/api/edge/host?domain=${domain}`)).status
+
     // Before the box reported that it knows the edge, there is nothing to open.
     await set({ state: "ready", endpointId: "f".repeat(64) })
     expect(await b.rpcStatus("boxes/openUrl", { id: box.id })).toBe(412)
+    expect(await certificateFor("open.box.test.example")).toBe(404)
     await set({ edgeTrusted: true })
+    expect(await certificateFor("open.box.test.example")).toBe(200)
+    expect(await certificateFor("box.test.example")).toBe(200)
+    expect(await certificateFor("other.box.test.example")).toBe(404)
+    expect(await certificateFor("open.example.com")).toBe(404)
     expect((await b.rpc<Box>("boxes/get", { id: box.id })).openable).toBe(true)
 
     const url = new URL((await b.rpc<{ url: string }>("boxes/openUrl", { id: box.id })).url)

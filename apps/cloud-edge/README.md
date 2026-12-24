@@ -30,6 +30,10 @@ A new `EDGE_SECRET` locks the edge out of the boxes that exist.
 WebSockets on to port 8791. Then set the `EDGE_PUBLIC_KEY` it prints at the start as a var of the
 Worker. Boxes built before that, or with an Agentbox release from before the edge, stay closed.
 
+`compose.yml` does all of this behind Dokploy's Traefik: it makes `EDGE_SECRET` itself and gets one
+certificate per box with Caddy, so it needs no DNS token. Let's Encrypt allows 50 new certificates a
+week per registered domain: use a wildcard certificate once there are more boxes than that.
+
 Run one instance: used tickets are remembered in memory, and two edges with the same keys would fight
 over the relay.
 
