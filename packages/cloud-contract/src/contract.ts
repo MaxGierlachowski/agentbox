@@ -72,7 +72,18 @@ export const cloudContract = {
      * trial only while `Billing.trialAvailable`. Returns the Stripe URL.
      */
     checkout: oc.input(z.object({ boxId: z.string() })).output(z.object({ url: z.string() })),
-    portal: oc.output(z.object({ url: z.string() })),
+    /**
+     * Stripe's customer portal. `flow` opens one task directly: canceling the subscription of
+     * `boxId`, or changing the card.
+     */
+    portal: oc
+      .input(
+        z.object({
+          boxId: z.string().optional(),
+          flow: z.enum(["cancel", "payment_method"]).optional(),
+        }),
+      )
+      .output(z.object({ url: z.string() })),
   },
 }
 
