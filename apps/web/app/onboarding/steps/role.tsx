@@ -108,7 +108,7 @@ export function RoleStep() {
           : "Pick what describes your work. Ace chooses your tools and a first task from it."
       }
       onContinue={onContinue}
-      continueLabel={w.rerun || w.embedded ? undefined : "Continue"}
+      continueLabel={w.rerun ? "Save" : "Continue"}
       continueDisabled={roles.length === 0}
       pending={suggest.isPending}
       hint={

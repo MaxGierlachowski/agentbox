@@ -44,7 +44,7 @@ export function StepLayout({
   const w = useWizard()
   const busy = pending || w.busy
   const Heading = w.embedded ? "h2" : "h1"
-  const label = continueLabel ?? (w.embedded ? "Continue" : "Save")
+  const label = continueLabel ?? (w.embedded ? "Continue" : "Done")
   const titleId = `step-title-${w.step}`
 
   return (

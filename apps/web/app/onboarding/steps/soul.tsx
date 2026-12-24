@@ -64,6 +64,7 @@ export function SoulStep() {
       title="How Ace works"
       description="The instructions Ace follows in every chat. Change them in your own words. The part about you and this box is kept up to date for you."
       onContinue={onContinue}
+      continueLabel="Save"
       pending={save.isPending}
       hint={dirty ? "You have unsaved changes." : undefined}
       actions={

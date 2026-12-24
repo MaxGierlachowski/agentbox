@@ -43,9 +43,22 @@ const CHOICES: Record<string, string> = {
 const smooth = (): ScrollBehavior =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
 
-/** Close enough to the end that new text should stay in view; reading further up is left alone. */
-const nearEnd = () =>
-  window.innerHeight + window.scrollY > document.documentElement.scrollHeight - 320
+/** Keeps the end of the page in view while it grows, until the reader scrolls up. */
+function useStickToEnd() {
+  const stickRef = useRef(true)
+  useEffect(() => {
+    let y = window.scrollY
+    const onScroll = () => {
+      const left = document.documentElement.scrollHeight - window.innerHeight - window.scrollY
+      if (left < 80) stickRef.current = true
+      else if (window.scrollY < y) stickRef.current = false
+      y = window.scrollY
+    }
+    window.addEventListener("scroll", onScroll, { passive: true })
+    return () => window.removeEventListener("scroll", onScroll)
+  }, [])
+  return stickRef
+}
 
 /** Second screen of the first run: Ace asks what the owner works on and sets up the box. */
 export function Guide({ wizard }: { wizard: WizardApi }) {
@@ -65,6 +78,8 @@ export function Guide({ wizard }: { wizard: WizardApi }) {
   const [draft, setDraft] = useState("")
   const bottom = useRef<HTMLDivElement>(null)
   const started = useRef(false)
+  const stickRef = useStickToEnd()
+  // Coming back to a longer chat starts at its end, without the ride.
   const opened = useRef(false)
 
   // The way to the first task has its own card below the chat.
@@ -90,7 +105,8 @@ export function Guide({ wizard }: { wizard: WizardApi }) {
   const count = items.length
   const last = items.at(-1)
   const tail = last && "text" in last ? last.text.length : 0
-  const openPanel = items.findLast((i): i is Panel => i.kind === "panel" && !i.done)?.id
+  const sinceUser = items.slice(items.findLastIndex((i) => i.kind === "user") + 1)
+  const openPanel = sinceUser.findLast((i) => i.kind === "panel" && !i.done)?.id
   const ready = !busy && state.completed.includes("role")
 
   // Ace changes the setup (roles, tools) through the API: the cards must show its latest state.
@@ -100,22 +116,22 @@ export function Guide({ wizard }: { wizard: WizardApi }) {
   }, [count, busy, queryClient])
   useEffect(() => {
     if (!count) return
-    // Coming back to a longer chat starts at its end.
-    if (!opened.current) bottom.current?.scrollIntoView({ block: "end" })
-    else if (nearEnd()) bottom.current?.scrollIntoView({ behavior: smooth(), block: "end" })
+    if (stickRef.current)
+      bottom.current?.scrollIntoView({ behavior: opened.current ? smooth() : "auto", block: "end" })
     opened.current = true
-  }, [count, tail, busy, ready])
-  // A new screen is read from its top.
+  }, [count, tail, busy, ready, stickRef])
+  // A new form is read from its top, and stays there while Ace goes on writing.
   useEffect(() => {
-    if (openPanel)
-      document.getElementById(openPanel)?.scrollIntoView({ behavior: smooth(), block: "start" })
-  }, [openPanel])
+    if (!openPanel) return
+    stickRef.current = false
+    document.getElementById(openPanel)?.scrollIntoView({ behavior: smooth(), block: "start" })
+  }, [openPanel, stickRef])
 
   if (guide.isError && !guide.data)
     return <ErrorState title="Could not load the setup chat" onRetry={() => void guide.refetch()} />
 
   const say = (text: string) => {
-    bottom.current?.scrollIntoView({ behavior: smooth(), block: "end" })
+    stickRef.current = true
     // A message that did not arrive goes back into the field.
     send.mutate({ text, note: false }, { onError: () => setDraft((d) => d || text) })
   }
@@ -220,7 +236,10 @@ export function Guide({ wizard }: { wizard: WizardApi }) {
         ) : null}
         <PromptInput
           value={draft}
-          onChange={setDraft}
+          onChange={(text) => {
+            setDraft(text)
+            if (send.isError) send.reset()
+          }}
           onSubmit={submit}
           label="Message to Ace"
           placeholder={placeholder}
