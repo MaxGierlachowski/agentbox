@@ -13,6 +13,7 @@ import {
 import { and, eq, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm"
 import { signClaimToken } from "../claim"
 import type { Ctx } from "../ctx"
+import { edgeFor } from "../edge"
 import { newId, randomToken, sha256Hex } from "../lib/crypto"
 import { pruneRateLimits } from "../lib/rate-limit"
 import { buildCloudInit } from "../provider/cloud-init"
@@ -63,6 +64,7 @@ export async function applyCallback(ctx: Ctx, box: BoxRow, cb: Omit<BoxCallback,
   await setBoxState(ctx, box, next.state, {
     version: cb.version,
     endpointId: cb.endpoint_id || box.endpointId,
+    edgeTrusted: cb.edge_trusted ?? false,
     healthy: cb.healthy,
     onboardingComplete: cb.onboarding_complete,
     aiConnected: cb.ai_connected ?? box.aiConnected,
@@ -128,6 +130,7 @@ async function runCreate(ctx: Ctx, box: BoxRow) {
     .limit(1)
   if (!user) throw new PermanentError("box owner missing")
 
+  const edge = await edgeFor(ctx, box.id)
   const claim = await signClaimToken(key, {
     issuer: ctx.cfg.appUrl,
     boxId: box.id,
@@ -153,8 +156,8 @@ async function runCreate(ctx: Ctx, box: BoxRow) {
     claimToken: claim.token,
     claimPublicKey: key.publicKey,
     callbackToken,
-    edgeEndpointId: "",
-    edgePublicKey: "",
+    edgeEndpointId: edge.endpointId,
+    edgePublicKey: edge.publicKey,
   })
   const server = await provider.create({
     boxId: box.id,

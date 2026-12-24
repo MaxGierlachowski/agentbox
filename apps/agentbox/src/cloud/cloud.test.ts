@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { openDb, schema } from "@workspace/infra/db"
 import { eq } from "drizzle-orm"
 import { importJWK, type JWTPayload, SignJWT } from "jose"
-import { Auth } from "../auth/auth"
-import { type Config, loadConfig } from "../config"
+import { Auth, hashToken } from "../auth/auth"
+import { type Config, loadConfig, paths } from "../config"
 import { DeviceService } from "../devices/service"
 import { createApp } from "../server/app"
 import { createRouter } from "../server/router"
@@ -162,7 +162,7 @@ async function app(cloudConfig: CloudConfig | null) {
         headers: { host: "127.0.0.1:7777", "content-type": "application/json", ...headers },
       }),
     )
-  return { auth, call }
+  return { auth, db, devices, call }
 }
 
 const realSign = (claims: Claims = {}) => sign(claims, CONTROL, Math.floor(Date.now() / 1000))
@@ -208,6 +208,99 @@ test("a self-hosted box keeps the OTP claim and has no cloud claim", async () =>
   expect((await call("/api/setup/claim", { ...setupClaim, otp })).status).toBe(200)
 })
 
+// ---- edge --------------------------------------------------------------------------------------
+
+const EDGE_ID = "e".repeat(64)
+const PHONE_ID = "a".repeat(64)
+const edgeCloud: CloudConfig = { ...cloud, edge: { publicKey: OTHER.x, endpointId: EDGE_ID } }
+
+const viaIroh = (irohId: string, identity?: string) => ({
+  "x-agentbox-proxy-secret": "p",
+  "x-agentbox-via": "iroh",
+  "x-iroh-remote-id": irohId,
+  ...(identity ? { "x-agentbox-edge-identity": identity } : {}),
+})
+
+async function identity(claims: Claims = {}, key = OTHER, typ = "edge-identity") {
+  const iat = claims.iat ?? Math.floor(Date.now() / 1000)
+  return new SignJWT({})
+    .setProtectedHeader({ alg: "EdDSA", typ })
+    .setAudience(claims.aud ?? BOX)
+    .setSubject(claims.sub ?? "usr_1")
+    .setIssuedAt(iat)
+    .setExpirationTime(claims.exp ?? iat + 60)
+    .sign(await importJWK({ ...key }, "EdDSA"))
+}
+
+async function claimedBox() {
+  const box = await app(edgeCloud)
+  await box.call("/api/cloud/claim", { token: await realSign() }, cli)
+  const check = async (headers: Record<string, string>) =>
+    (await box.call("/api/auth/check", undefined, headers)).status
+  return { ...box, check }
+}
+
+test("the claim lets the pinned edge connect, hidden from the device list", async () => {
+  const { devices } = await claimedBox()
+  const access = await readFile(paths(config).irohEnv, "utf8")
+  expect(access).toContain(`IROH_ALLOW_CLIENTS=${EDGE_ID}\n`)
+  expect(devices.list()).toEqual([])
+  expect(devices.trustsEdge()).toBe(true)
+})
+
+test("the edge counts only with a signed identity of the owner", async () => {
+  const { check } = await claimedBox()
+  const now = Math.floor(Date.now() / 1000)
+  expect(await check(viaIroh(EDGE_ID, await identity()))).toBe(200)
+  expect(await check(viaIroh(EDGE_ID))).toBe(401)
+  expect(await check(viaIroh(EDGE_ID, "garbage"))).toBe(401)
+  expect(await check(viaIroh(EDGE_ID, await identity({ sub: "usr_2" })))).toBe(401)
+  expect(await check(viaIroh(EDGE_ID, await identity({ aud: "box_other" })))).toBe(401)
+  expect(await check(viaIroh(EDGE_ID, await identity({ iat: now - 600 })))).toBe(401)
+  expect(await check(viaIroh(EDGE_ID, await identity({ iat: now - 600, exp: now + 60 })))).toBe(401)
+  expect(await check(viaIroh(EDGE_ID, await identity({}, CONTROL)))).toBe(401)
+  expect(await check(viaIroh(EDGE_ID, await identity({}, OTHER, "JWT")))).toBe(401)
+})
+
+test("an identity from anyone but the edge over iroh is worthless", async () => {
+  const { check } = await claimedBox()
+  const token = await identity()
+  expect(await check(viaIroh(PHONE_ID, token))).toBe(401)
+  expect(await check({ ...viaIroh(EDGE_ID, token), "x-agentbox-via": "local" })).toBe(401)
+})
+
+test("the edge cannot pair itself into a device that needs no identity", async () => {
+  const { check, call, db } = await claimedBox()
+  const owner = db.select().from(schema.users).get()
+  expect(owner).toBeTruthy()
+  db.insert(schema.pairings)
+    .values({
+      id: "p1",
+      codeHash: hashToken("ABCD2345"),
+      kind: "laptop",
+      expiresAt: new Date(Date.now() + 60_000),
+    })
+    .run()
+  const res = await call("/api/devices/pair/redeem", { code: "ABCD2345" }, viaIroh(EDGE_ID))
+  expect(res.status).toBe(401)
+  expect(await check(viaIroh(EDGE_ID))).toBe(401)
+})
+
+test("a new edge replaces the old one; without an edge none is left", async () => {
+  const { db } = await claimedBox()
+  const edges = () =>
+    db
+      .select()
+      .from(schema.devices)
+      .all()
+      .map((d) => d.irohId)
+  const next = { ...edgeCloud, edge: { publicKey: OTHER.x, endpointId: PHONE_ID } }
+  await new DeviceService(db, { ...config, cloud: next }).trustEdge()
+  expect(edges()).toEqual([PHONE_ID])
+  await new DeviceService(db, { ...config, cloud }).trustEdge()
+  expect(edges()).toEqual([])
+})
+
 // ---- config ------------------------------------------------------------------------------------
 
 test("cloud.toml as written by cloud-init is read; a malformed one fails loudly", async () => {
@@ -247,6 +340,7 @@ function reporter(responses: number[]) {
     onboarding_complete: false,
     ai_connected: false,
     endpoint_id: "e".repeat(64),
+    edge_trusted: true,
   }
   const cb = new CloudCallback({
     boxId: BOX,
@@ -293,6 +387,7 @@ test("the callback posts exactly the agreed body with the bearer token", async (
     onboarding_complete: false,
     ai_connected: false,
     endpoint_id: "e".repeat(64),
+    edge_trusted: true,
   })
 })
 

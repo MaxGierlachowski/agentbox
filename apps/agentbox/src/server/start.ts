@@ -66,7 +66,7 @@ export async function startServer(config: Config, webRoot: string | null) {
   const paseo = new PaseoConfig(p.paseoHome, p.claudeAccounts)
   const devices = new DeviceService(db, config)
   await devices
-    .sync()
+    .trustEdge()
     .catch((err) => log.warn({ err: (err as Error).message }, "could not render iroh access"))
   const clis = new CliService({ flows, runs, home: config.home })
 
@@ -215,6 +215,7 @@ export async function startServer(config: Config, webRoot: string | null) {
             onboarding_complete: onboarding.get().finishedAt !== null,
             ai_connected: kv.get<boolean>("ai.hermesReady") === true,
             endpoint_id: (await devices.endpointId()) ?? "",
+            edge_trusted: devices.trustsEdge(),
           }),
         })
       : null

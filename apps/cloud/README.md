@@ -63,7 +63,20 @@ Secrets (`wrangler secret put`, all optional):
 | `CLAIM_SIGNING_KEY` (Ed25519 private JWK JSON) | fake mode uses an ephemeral key; `hetzner` refuses to provision |
 | `HCLOUD_TOKEN` | `hetzner` jobs fail |
 
+`HCLOUD_API_URL` (var) points the Hetzner client at another server with the same API: staging uses
+`apps/box-runner`, which builds the boxes on our Proxmox host.
+
+`EDGE_PUBLIC_KEY` (var) turns on "Open" in the panel through `apps/cloud-edge` on `BOX_DOMAIN`. Set it
+only once that service runs: provisioning asks it for the identity each new box has to trust.
+
 Generate a claim key: `bun -e 'import {generateKeyPair,exportJWK} from "jose"; const k=await generateKeyPair("EdDSA",{crv:"Ed25519",extractable:true}); console.log(JSON.stringify(await exportJWK(k.privateKey)))'`.
+
+## Staging
+
+`agentbox-cloud-staging` on `staging.agentbox.mxgi.io` (`env.staging` in `wrangler.jsonc`): own D1
+database, own Logto app, Stripe test keys. Deploy any branch with the workflow "Deploy cloud"
+(target `staging`). Its secrets are separate from production; `HCLOUD_TOKEN` is the runner's
+`RUNNER_TOKEN`.
 
 ## Reconciler
 

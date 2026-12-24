@@ -42,5 +42,31 @@
     // Optional: profile page instead of the Logto Account Center (<LOGTO_ENDPOINT>/account)
     "LOGTO_ACCOUNT_URL": ""
   },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // `wrangler deploy --env staging`: the same Worker with boxes on our own Proxmox host. The box
+  // runner (apps/box-runner) answers the Hetzner API there; HCLOUD_TOKEN is its RUNNER_TOKEN.
+  "env": {
+    "staging": {
+      "name": "agentbox-cloud-staging",
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "agentbox-cloud-staging",
+          "database_id": "fc2643c4-33b5-4c7d-8346-0139e356e6a2",
+          "migrations_dir": "../../packages/cloud-db/migrations"
+        }
+      ],
+      "routes": [{ "pattern": "staging.agentbox.mxgi.io", "custom_domain": true }],
+      "vars": {
+        "APP_URL": "https://staging.agentbox.mxgi.io",
+        "BOX_DOMAIN": "box.staging.agentbox.mxgi.io",
+        "PROVIDER": "hetzner",
+        "HCLOUD_API_URL": "https://boxes.agentbox.hosting.home.mxgi.io/v1",
+        "ENVIRONMENT": "production",
+        "LOGTO_ENDPOINT": "https://auth.agentbox.hosting.home.mxgi.io",
+        "LOGTO_APP_ID": "f0j57ki0n8o8iqiksxwty",
+        "LOGTO_ACCOUNT_URL": ""
+      }
+    }
+  }
 }

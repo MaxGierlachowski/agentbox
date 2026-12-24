@@ -140,5 +140,7 @@ export const BoxCallback = z.object({
   onboarding_complete: z.boolean(),
   ai_connected: z.boolean().optional(),
   endpoint_id: z.string().max(128),
+  /** The box accepts the edge from its cloud.toml. Boxes from before the edge do not send it. */
+  edge_trusted: z.boolean().optional(),
 })
 export type BoxCallback = z.infer<typeof BoxCallback>

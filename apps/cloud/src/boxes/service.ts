@@ -13,6 +13,7 @@ import { boxEvents, boxes, jobs, subscriptions } from "@workspace/cloud-db"
 import { and, asc, desc, eq, isNull, ne } from "drizzle-orm"
 import type { CustomerRow } from "../auth/session"
 import type { Ctx } from "../ctx"
+import { openLink } from "../edge"
 import { newId } from "../lib/crypto"
 import { type BoxRow, entitlement, progressSteps, type SubscriptionRow } from "./state"
 
@@ -47,8 +48,11 @@ export function toApiBox(ctx: Ctx, row: BoxRow): Box {
       onboardingComplete: row.onboardingComplete,
     },
     error: row.state === "failed" ? row.error : null,
-    // No edge yet (ADR 0018): boxes cannot be opened from the panel.
-    openable: false,
+    openable:
+      ctx.cfg.edgePublicKey !== null &&
+      row.state === "ready" &&
+      row.edgeTrusted &&
+      row.endpointId !== null,
   }
 }
 
@@ -255,15 +259,17 @@ export async function boxProgress(ctx: Ctx, box: BoxRow): Promise<BoxProgress> {
   return { box: toApiBox(ctx, box), steps, etaSeconds }
 }
 
-export function openUrl(ctx: Ctx, box: BoxRow) {
-  const api = toApiBox(ctx, box)
-  if (!api.openable)
+export async function openUrl(ctx: Ctx, box: BoxRow, userId: string) {
+  const { openable, host } = toApiBox(ctx, box)
+  const key = await ctx.claimKey()
+  if (!openable || !box.endpointId || !key)
     throw new UserError(
       "PRECONDITION_FAILED",
       "Opening boxes from the panel is not available yet. We will email you when it is.",
     )
   const path = box.onboardingComplete ? "/hermes/" : "/onboarding"
-  return { url: `https://${api.host}${path}` }
+  const { id: boxId, endpointId } = box
+  return { url: await openLink(ctx, key, host, { sub: userId, boxId, endpointId, path }) }
 }
 
 const BUILDING: BoxState[] = ["provisioning", "booting", "converging"]

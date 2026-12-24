@@ -925,10 +925,9 @@ async function finish(ctx: Ctx, net: Net) {
  */
 async function finishCloud(ctx: Ctx, opts: UpOptions) {
   await summary(ctx)
-  // TODO(ADR 0016): add the edge as a trusted device once the box verifies X-Agentbox-Edge-Identity;
-  // trusting it earlier would give the edge owner access without a per-user token.
-  if (opts.trustedDevice)
-    console.log(pc.yellow("  --trusted-device is not supported yet; ignored."))
+  // The server trusts the edge pinned in cloud.toml (key and endpoint id belong together).
+  if (opts.trustedDevice && opts.trustedDevice !== ctx.cloud?.edge.endpointId)
+    throw new Error(`--trusted-device does not match [edge] endpoint_id in ${CLOUD_TOML}`)
   if (!opts.claimToken || !existsSync(opts.claimToken)) {
     const { claimed } = (await fetch("http://127.0.0.1:7777/api/setup/status").then((r) =>
       r.json(),

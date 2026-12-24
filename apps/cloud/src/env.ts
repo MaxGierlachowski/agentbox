@@ -1,4 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types"
+import { HETZNER_API } from "./provider/hetzner"
 
 /** Worker bindings, vars (wrangler.jsonc) and secrets (`wrangler secret put`). Secrets are optional. */
 export interface Env {
@@ -30,7 +31,11 @@ export interface Env {
   STRIPE_PRICE_STANDARD?: string
   /** Ed25519 private key as JWK JSON, signs claim tokens. */
   CLAIM_SIGNING_KEY?: string
+  /** Public key of the edge (apps/cloud-edge prints it). Empty: boxes cannot be opened. */
+  EDGE_PUBLIC_KEY?: string
   HCLOUD_TOKEN?: string
+  /** Another server with the Hetzner API, e.g. apps/box-runner on staging. */
+  HCLOUD_API_URL?: string
 }
 
 export interface Config {
@@ -46,7 +51,9 @@ export interface Config {
   stripe: { secretKey: string; webhookSecret: string; price: string } | null
   logto: LogtoConfig | null
   claimSigningKey: string | null
+  edgePublicKey: string | null
   hcloudToken: string | null
+  hcloudApiUrl: string
 }
 
 export interface LogtoConfig {
@@ -143,6 +150,8 @@ export function loadConfig(env: Env): Config {
       stripeKey && webhookSecret && price ? { secretKey: stripeKey, webhookSecret, price } : null,
     logto: loadLogto(env, url.origin, dev),
     claimSigningKey: filled(env.CLAIM_SIGNING_KEY),
+    edgePublicKey: filled(env.EDGE_PUBLIC_KEY),
     hcloudToken: filled(env.HCLOUD_TOKEN),
+    hcloudApiUrl: filled(env.HCLOUD_API_URL) ?? HETZNER_API,
   }
 }
