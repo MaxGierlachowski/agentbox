@@ -36,6 +36,10 @@ export interface Env {
   HCLOUD_TOKEN?: string
   /** Another server with the Hetzner API, e.g. apps/box-runner on staging. */
   HCLOUD_API_URL?: string
+  /** Emails to customers go through Resend; without the key and the sender none are sent. */
+  RESEND_API_KEY?: string
+  /** Sender, e.g. `Agentbox <no-reply@example.com>` (its domain verified in Resend). */
+  MAIL_FROM?: string
 }
 
 export interface Config {
@@ -54,6 +58,7 @@ export interface Config {
   edgePublicKey: string | null
   hcloudToken: string | null
   hcloudApiUrl: string
+  mail: { apiKey: string; from: string } | null
 }
 
 export interface LogtoConfig {
@@ -138,6 +143,8 @@ export function loadConfig(env: Env): Config {
   const stripeKey = filled(env.STRIPE_SECRET_KEY)
   const webhookSecret = filled(env.STRIPE_WEBHOOK_SECRET)
   const price = filled(env.STRIPE_PRICE_STANDARD)
+  const mailKey = filled(env.RESEND_API_KEY)
+  const mailFrom = filled(env.MAIL_FROM)
   return {
     appUrl: url.origin,
     origin: url.origin,
@@ -153,5 +160,6 @@ export function loadConfig(env: Env): Config {
     edgePublicKey: filled(env.EDGE_PUBLIC_KEY),
     hcloudToken: filled(env.HCLOUD_TOKEN),
     hcloudApiUrl: filled(env.HCLOUD_API_URL) ?? HETZNER_API,
+    mail: mailKey && mailFrom ? { apiKey: mailKey, from: mailFrom } : null,
   }
 }

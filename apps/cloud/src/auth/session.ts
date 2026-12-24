@@ -16,6 +16,8 @@ export interface SessionInfo {
   id: string
   user: UserRow
   customer: CustomerRow
+  /** The expiry just moved: send the cookie again, or the browser drops it after 30 days. */
+  refreshed: boolean
 }
 
 export async function createSession(ctx: Ctx, userId: string, userAgent: string) {
@@ -48,13 +50,14 @@ export async function readSession(
     .where(and(eq(sessions.tokenHash, await sha256Hex(token)), gt(sessions.expiresAt, now)))
     .limit(1)
   if (!row || row.user.deletedAt) return null
-  if (now - row.session.lastSeenAt > REFRESH_AFTER_MS) {
+  const refreshed = now - row.session.lastSeenAt > REFRESH_AFTER_MS
+  if (refreshed) {
     await ctx.db
       .update(sessions)
       .set({ lastSeenAt: now, expiresAt: now + SESSION_TTL_MS })
       .where(eq(sessions.id, row.session.id))
   }
-  return { id: row.session.id, user: row.user, customer: row.customer }
+  return { id: row.session.id, user: row.user, customer: row.customer, refreshed }
 }
 
 export function setSessionCookie(c: Context, ctx: Ctx, token: string) {

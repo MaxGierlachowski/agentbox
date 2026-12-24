@@ -1,3 +1,4 @@
+import type { Box } from "@workspace/cloud-contract"
 import { createTestDb } from "@workspace/cloud-db/testing"
 import { createApp } from "../src/app"
 import { createMockIdp, type MockIdp } from "../src/auth/mock-idp"
@@ -44,9 +45,63 @@ export interface Outbound {
   body: string
 }
 
+type StripeObject = Record<string, unknown>
+
+const STRIPE_API = "https://api.stripe.com/v1"
+
+/**
+ * Just enough Stripe. A webhook helper call stores its subscription here, so reading it back gives
+ * the last delivered state; tests change `subscriptions` to move Stripe ahead of the webhooks.
+ */
+function createFakeStripe() {
+  const subscriptions = new Map<string, StripeObject>()
+  /** Paid payment intents per invoice. */
+  const payments = new Map<string, string[]>()
+  const refunded: string[] = []
+  let sessions = 0
+  const gone = () =>
+    Response.json({ error: { code: "resource_missing", type: "invalid_request" } }, { status: 404 })
+
+  const handle = ({ url, method, body }: Outbound): Response | undefined => {
+    if (!url.startsWith(STRIPE_API)) return undefined
+    const { pathname, searchParams } = new URL(url)
+    const [, , resource, id = ""] = pathname.split("/")
+    if (resource === "subscriptions") {
+      const sub = subscriptions.get(id)
+      if (!sub || (method === "DELETE" && sub.status === "canceled")) return gone()
+      if (method === "DELETE") sub.status = "canceled"
+      return Response.json(sub)
+    }
+    if (resource === "customers") return Response.json({ id: "cus_test_1" })
+    if (resource === "payment_methods") return Response.json({ card: { fingerprint: "fp_card_1" } })
+    if (resource === "invoice_payments") {
+      const paid = payments.get(searchParams.get("invoice") ?? "") ?? []
+      return Response.json({ data: paid.map((pi) => ({ payment: { payment_intent: pi } })) })
+    }
+    if (resource === "refunds") {
+      const pi = new URLSearchParams(body).get("payment_intent") ?? ""
+      if (refunded.includes(pi))
+        return Response.json({ error: { code: "charge_already_refunded" } }, { status: 400 })
+      refunded.push(pi)
+      return Response.json({})
+    }
+    if (pathname === "/v1/checkout/sessions") {
+      sessions++
+      return Response.json({
+        id: `cs_test_${sessions}`,
+        url: `https://checkout.stripe.com/c/pay/cs_test_${sessions}`,
+      })
+    }
+    if (pathname === "/v1/billing_portal/sessions")
+      return Response.json({ url: "https://billing.stripe.com/p/session/test" })
+    return Response.json({})
+  }
+  return { subscriptions, payments, refunded, handle }
+}
+
 export interface TestOptions {
   env?: Partial<Env>
-  /** Answers outbound calls (Stripe, Hetzner); default 200 `{}`. Logto calls go to the mock IdP. */
+  /** Answers outbound calls before the fake Stripe; default 200 `{}`. Logto calls go to the mock IdP. */
   respond?: (call: Outbound) => Response | undefined
   /** false: no Logto configuration at all. */
   logto?: boolean
@@ -57,6 +112,7 @@ export async function setup(options: TestOptions = {}) {
   const clock = { now: START }
   const now = () => clock.now
   const outbound: Outbound[] = []
+  const stripe = createFakeStripe()
   const idp: MockIdp = await createMockIdp({
     endpoint: LOGTO_ENDPOINT,
     clientId: "test-app",
@@ -73,7 +129,7 @@ export async function setup(options: TestOptions = {}) {
     }
     outbound.push(call)
     if (fromIdp) return fromIdp
-    return options.respond?.(call) ?? Response.json({})
+    return options.respond?.(call) ?? stripe.handle(call) ?? Response.json({})
   }
   let provider: FakeProvider | null = null
   const claimKey = await loadClaimKey(TEST_CLAIM_JWK)
@@ -206,7 +262,11 @@ export async function setup(options: TestOptions = {}) {
     )
   }
 
+  /** Delivers a Stripe event. A subscription in it becomes what Stripe answers from now on. */
   const webhook = async (event: object, secret = WEBHOOK_SECRET) => {
+    const object = (event as { data?: { object?: StripeObject } }).data?.object
+    if (object?.object === "subscription")
+      stripe.subscriptions.set(String(object.id), { ...object })
     const payload = JSON.stringify(event)
     return app.request(
       `${ORIGIN}/api/stripe/webhook`,
@@ -235,6 +295,7 @@ export async function setup(options: TestOptions = {}) {
     ctx,
     clock,
     outbound,
+    stripe,
     browser,
     idp,
     signInFlow,
@@ -252,6 +313,52 @@ export const stripeEnv: Partial<Env> = {
   STRIPE_SECRET_KEY: "sk_test_only",
   STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
   STRIPE_PRICE_STANDARD: "price_test_standard",
+}
+
+export const mailEnv: Partial<Env> = {
+  RESEND_API_KEY: "re_test_only",
+  MAIL_FROM: "Agentbox <no-reply@test.example>",
+}
+
+/** A signed-in customer with one box and the values for the Stripe fixtures. */
+export async function customerWithBox(
+  email = "flow@example.com",
+  name = "flow-box",
+  options: TestOptions = {},
+) {
+  const t = await setup({ ...options, env: { ...stripeEnv, ...options.env } })
+  const b = await t.signUp(email)
+  const box = await b.rpc<Box>("boxes/create", { name, location: "fsn1", size: "standard" })
+  const customer = await t.db.query.customers.findFirst()
+  const end = Math.floor(t.clock.now / 1000) + 7 * 86400
+  const vars = {
+    customer: "cus_test_1",
+    subscription: "sub_test_1",
+    box_id: box.id,
+    customer_id: customer?.id ?? "",
+    status: "trialing",
+    trial_end: end,
+    period_end: end,
+  }
+  let events = 0
+  /** Delivers `customer.subscription.<kind>` with a new event id. */
+  const subscription = async (
+    kind: "created" | "updated" | "deleted",
+    change: Record<string, string | number> = {},
+  ) => {
+    events++
+    const id = `evt_sub_${events}`
+    return t.webhook(
+      await fixture(`customer.subscription.${kind}`, { ...vars, ...change, event_id: id }),
+    )
+  }
+  const getBox = () => b.rpc<Box>("boxes/get", { id: box.id })
+  /** Trial started, box built. */
+  const makeReady = async () => {
+    await subscription("created")
+    await t.advance(60)
+  }
+  return { t, b, box, vars, subscription, getBox, makeReady }
 }
 
 /** Loads a Stripe fixture and fills `"{{placeholders}}"` with JSON values. */

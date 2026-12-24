@@ -2,16 +2,16 @@ import { implement, ORPCError } from "@orpc/server"
 import { cloudContract } from "@workspace/cloud-contract"
 import { sessions, users } from "@workspace/cloud-db"
 import { and, desc, eq, ne } from "drizzle-orm"
-import { deleteLocalAccount } from "../auth/account"
+import { deleteLocalAccount, releaseAccount } from "../auth/account"
 import { deleteLogtoUser, OidcError, updateLogtoName } from "../auth/oidc"
 import type { SessionInfo } from "../auth/session"
-import { cancelSubscriptions, createCheckout, createPortal, getBilling } from "../billing/service"
+import { createCheckout, createPortal, getBilling } from "../billing/service"
 import { StripeError } from "../billing/stripe"
+import { deleteBox } from "../boxes/delete"
 import {
   boxProgress,
   checkName,
   createBox,
-  deleteBox,
   listBoxes,
   nextStep,
   openUrl,
@@ -20,9 +20,10 @@ import {
   setDesired,
   toApiBox,
   UserError,
+  unpaidBox,
 } from "../boxes/service"
 import type { Ctx } from "../ctx"
-import { hit } from "../lib/rate-limit"
+import { hit, type LimitName } from "../lib/rate-limit"
 
 export interface RpcContext {
   ctx: Ctx
@@ -60,6 +61,11 @@ async function guard<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+async function limit(ctx: Ctx, name: LimitName, session: SessionInfo) {
+  if (!(await hit(ctx, name, session.user.id)))
+    throw new ORPCError("TOO_MANY_REQUESTS", { message: "Slow down a little." })
+}
+
 const iso = (ms: number) => new Date(ms).toISOString()
 
 export const router = (() => {
@@ -77,7 +83,7 @@ export const router = (() => {
             emailVerified: u.emailVerified,
             createdAt: iso(u.createdAt),
           },
-          billing: await getBilling(ctx, session.customer.id),
+          billing: await getBilling(ctx, session.customer),
           next,
           boxId,
         }
@@ -88,6 +94,7 @@ export const router = (() => {
       update: a.account.update.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
           const name = input.name.trim()
+          if (!name) throw new UserError("BAD_REQUEST", "Enter a name.")
           await ctx.db.update(users).set({ name }).where(eq(users.id, session.user.id))
           // Best effort: the Logto profile shows the same name (needs the M2M app).
           const { logto } = ctx.cfg
@@ -144,7 +151,7 @@ export const router = (() => {
               "Account deletion is not available yet. Write to support and we delete it for you.",
             )
           // Stripe first: a failure there must not leave a paid subscription without an account.
-          await cancelSubscriptions(ctx, session.customer.id)
+          await releaseAccount(ctx, session.customer)
           if (user.logtoSub && logto) await deleteLogtoUser(ctx, logto, user.logtoSub)
           await deleteLocalAccount(ctx, user, "user")
           return { ok: true }
@@ -155,9 +162,11 @@ export const router = (() => {
     boxes: {
       list: a.boxes.list.handler(({ context: { ctx, session } }) =>
         guard(async () =>
-          (await listBoxes(ctx, session.customer.id))
-            .filter((b) => b.desiredState !== "deleted")
-            .map((b) => toApiBox(ctx, b)),
+          Promise.all(
+            (await listBoxes(ctx, session.customer.id))
+              .filter((b) => b.desiredState !== "deleted")
+              .map((b) => toApiBox(ctx, b)),
+          ),
         ),
       ),
       get: a.boxes.get.handler(({ input, context: { ctx, session } }) =>
@@ -168,13 +177,14 @@ export const router = (() => {
       ),
       checkName: a.boxes.checkName.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
-          if (!(await hit(ctx, "checkName", session.user.id)))
-            throw new ORPCError("TOO_MANY_REQUESTS", { message: "Slow down a little." })
-          return checkName(ctx, input.name.trim().toLowerCase())
+          await limit(ctx, "checkName", session)
+          const own = await unpaidBox(ctx, session.customer.id)
+          return checkName(ctx, input.name.trim().toLowerCase(), own?.id)
         }),
       ),
       create: a.boxes.create.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
+          await limit(ctx, "createBox", session)
           const box = await createBox(ctx, session.customer, input)
           await ctx.audit("box.created", session.user.id, box.id)
           return toApiBox(ctx, box)
@@ -195,7 +205,7 @@ export const router = (() => {
       retry: a.boxes.retry.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
           const box = await ownedBox(ctx, session.customer.id, input.id)
-          return toApiBox(ctx, await retryBox(ctx, box))
+          return toApiBox(ctx, await retryBox(ctx, box, input.confirmName))
         }),
       ),
       delete: a.boxes.delete.handler(({ input, context: { ctx, session } }) =>
@@ -216,10 +226,13 @@ export const router = (() => {
 
     billing: {
       get: a.billing.get.handler(({ context: { ctx, session } }) =>
-        guard(() => getBilling(ctx, session.customer.id)),
+        guard(() => getBilling(ctx, session.customer)),
       ),
       checkout: a.billing.checkout.handler(({ input, context: { ctx, session } }) =>
-        guard(() => createCheckout(ctx, session.user, session.customer, input.boxId)),
+        guard(async () => {
+          await limit(ctx, "checkout", session)
+          return createCheckout(ctx, session.user, session.customer, input.boxId)
+        }),
       ),
       portal: a.billing.portal.handler(({ context: { ctx, session } }) =>
         guard(() => createPortal(ctx, session.customer)),

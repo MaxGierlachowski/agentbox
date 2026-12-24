@@ -30,13 +30,19 @@ export interface BoxProvider {
   /** null when the server does not exist (any more). */
   get(id: string): Promise<Server | null>
   start(id: string): Promise<void>
+  /** Asks the system to shut down; it may take a while or be ignored. */
   stop(id: string): Promise<void>
+  /** Cuts the power. */
+  powerOff(id: string): Promise<void>
   destroy(id: string): Promise<void>
   listByLabel(labels: Record<string, string>): Promise<Server[]>
 }
 
 export const ROLE_LABEL = "agentbox-role"
 export const BOX_LABEL = "agentbox-box-id"
+
+/** Which control plane a server belongs to, when several share one provider account. */
+export const ENV_LABEL = "agentbox-env"
 
 export const boxLabels = (boxId: string) => ({ [ROLE_LABEL]: "box", [BOX_LABEL]: boxId })
 

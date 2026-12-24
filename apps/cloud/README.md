@@ -27,7 +27,7 @@ and tests; the Worker treats `mock` as "not configured".
 | `POST /api/auth/logout` | | ends the session, answers `{ ok, endSessionUrl }` (Logto sign out back to `/login`) |
 | `POST /api/logto/webhook` | `logto-signature-sha-256` | `User.Deleted` deletes the local account, `User.Data.Updated` copies email and name; 503 without `LOGTO_WEBHOOK_SECRET` |
 | `GET /api/auth/session` | | `{ signedIn }`, always 200 |
-| `POST /api/stripe/webhook` | Stripe-Signature | idempotent: the event id is claimed before processing; older events delivered late are skipped; a second live subscription for one box is canceled |
+| `POST /api/stripe/webhook` | Stripe-Signature | an event only says which subscription changed: its state is read from Stripe, so order and repeats do not matter; the event id is recorded after processing. A live subscription without a box to pay for (deleted box, second checkout) is refunded and canceled |
 | `POST /api/box/callback` | per-box bearer | ADR 0016 callback |
 | `GET /api/healthz`, `GET /api/config` | public | version and last cron run; public settings |
 | `POST /api/dev/start-trial` | session cookie | `ENVIRONMENT=development` only (404 otherwise): trialing like the webhook, for e2e |
@@ -37,8 +37,9 @@ Bodies of the plain routes are zod schemas in `packages/cloud-contract/src/http.
 request other than GET and HEAD (OPTIONS included) must carry `Origin: <APP_URL>` (except the
 webhooks and the box callback). The Worker answers only on the custom domain (`workers_dev` and
 preview URLs off). An account from before Logto is linked to a Logto user only by a verified email;
-the sessions it had end then (account pre-hijacking). Account deletion cancels Stripe, deletes the
-Logto user (Management API), then the local data.
+the sessions it had end then (account pre-hijacking). Deleting a box expires its
+open checkout and cancels its subscription first. Account deletion does that for every box, deletes
+the Logto user (Management API) and the Stripe customer, then the local data.
 
 ## Configuration
 
@@ -62,9 +63,13 @@ Secrets (`wrangler secret put`, all optional):
 | `LOGTO_WEBHOOK_SECRET` | `/api/logto/webhook` answers 503 (email changes then reach us at the next sign in) |
 | `CLAIM_SIGNING_KEY` (Ed25519 private JWK JSON) | fake mode uses an ephemeral key; `hetzner` refuses to provision |
 | `HCLOUD_TOKEN` | `hetzner` jobs fail |
+| `RESEND_API_KEY` (with the var `MAIL_FROM`, e.g. `Agentbox <no-reply@example.com>`, its domain verified in Resend) | no emails (box ready, build failed, trial ends in 2 days, payment failed); `/api/config` says `emailConfigured: false` |
 
 `HCLOUD_API_URL` (var) points the Hetzner client at another server with the same API: staging uses
-`apps/box-runner`, which builds the boxes on our Proxmox host.
+`apps/box-runner`, which builds the boxes on our Proxmox host. Servers carry the label `agentbox-env`
+(host of `APP_URL`), and the janitor only sees servers with its own.
+
+With `PROVIDER=fake`, checkout refuses live Stripe keys: nobody pays for a simulated box.
 
 `EDGE_PUBLIC_KEY` (var) turns on "Open" in the panel through `apps/cloud-edge` on `BOX_DOMAIN`. Set it
 only once that service runs: provisioning asks it for the identity each new box has to trust.
@@ -81,10 +86,13 @@ database, own Logto app, Stripe test keys. Deploy any branch with the workflow "
 ## Reconciler
 
 `scheduled()` runs every minute and ticks up to five times, 10 s apart, while boxes are moving.
-A tick records `last_cron_at`, plans every box with the pure `planBox` (`src/boxes/state.ts`),
-runs due jobs (create, start, stop, destroy; lock, backoff 30 s · 2ⁿ, three attempts, then
-`failed` with a readable error), simulates the box callback in fake mode and runs the janitor
-every 10 minutes (orphan servers, expired tokens, canceled subscriptions after 30 days).
+A tick plans every box with the pure `planBox` (`src/boxes/state.ts`), runs due jobs, simulates the
+box callback in fake mode and records `last_cron_at` once all of it worked. Jobs lock and back off
+30 s · 2ⁿ up to 10 min. A build gives up after eight attempts (`failed`, Retry builds a new server);
+start, stop and destroy keep trying and say so in `box.error`. Stop asks the system to shut down and
+cuts the power after 2 min. A box that was ready before never fails because it does not answer.
+The janitor runs every 10 minutes: orphan servers, subscriptions not read from Stripe for 6 h, trial
+reminders, boxes 30 days after their subscription ended or 7 days unpaid, expired tokens.
 Ticks hold a lease in `system_state` (`reconcile_lock`, 2 min) so cron runs, the post-webhook
 pass and the dev loop never overlap, and `jobs_open_box_idx` allows one open job per box.
 Billing drives boxes: trialing/active run, past_due runs for 7 days, canceled/unpaid suspend

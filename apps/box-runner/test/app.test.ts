@@ -97,6 +97,8 @@ describe("box runner behind the control plane's Hetzner client", () => {
     expect((await provider.get(server.id))?.status).toBe("off")
     await provider.start(server.id)
     expect((await provider.get(server.id))?.status).toBe("running")
+    await provider.powerOff(server.id)
+    expect((await provider.get(server.id))?.status).toBe("off")
 
     await provider.destroy(server.id)
     expect(await provider.get(server.id)).toBeNull()
@@ -122,6 +124,15 @@ describe("box runner behind the control plane's Hetzner client", () => {
   test("refuses more boxes than MAX_BOXES", async () => {
     await provider.create(input)
     expect(provider.create({ ...input, boxId: "box_y" })).rejects.toThrow("resource_limit_exceeded")
+  })
+
+  test("parallel creates do not get past MAX_BOXES", async () => {
+    const results = await Promise.allSettled([
+      provider.create(input),
+      provider.create({ ...input, boxId: "box_y" }),
+    ])
+    expect(results.map((r) => r.status)).toEqual(["fulfilled", "rejected"])
+    expect(vms.size).toBe(4)
   })
 
   test("removes a half-built VM when the start fails", async () => {

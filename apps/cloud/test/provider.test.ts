@@ -46,7 +46,8 @@ describe("HetznerProvider", () => {
         { server: { id: 42, status: "initializing", labels: {} } },
         { status: 201 },
       )
-    if (String(url).includes("/servers/404")) return new Response("{}", { status: 404 })
+    if (String(url).includes("/servers/404"))
+      return Response.json({ error: { code: "not_found" } }, { status: 404 })
     if (String(url).includes("label_selector"))
       return Response.json({
         servers: [{ id: 7, status: "running", labels: { "agentbox-box-id": "box_x" } }],
@@ -82,6 +83,28 @@ describe("HetznerProvider", () => {
     const list = await p.listByLabel({ "agentbox-role": "box" })
     expect(list[0]?.id).toBe("7")
     expect(calls.at(-1)?.url).toContain("label_selector=agentbox-role%3Dbox")
+  })
+  test("a 404 that is not the API's own answer is an error, not a missing server", async () => {
+    const proxy = new HetznerProvider("t", async () => new Response("no route", { status: 404 }))
+    expect(proxy.get("1")).rejects.toThrow("404")
+  })
+  test("environments sharing one account only see their own servers", async () => {
+    const staging = new HetznerProvider("t", http, undefined, "staging.test.example")
+    await staging.listByLabel({ "agentbox-role": "box" })
+    expect(decodeURIComponent(calls.at(-1)?.url ?? "")).toContain(
+      "label_selector=agentbox-role=box,agentbox-env=staging.test.example",
+    )
+    const input = {
+      boxId: "b",
+      name: "n",
+      location: "nbg1",
+      size: "standard",
+      userData: "",
+    } as const
+    await staging.create(input)
+    expect(JSON.parse(String(calls.at(-1)?.init?.body)).labels).toMatchObject({
+      "agentbox-env": "staging.test.example",
+    })
   })
   test("errors never contain the token", async () => {
     const failing = new HetznerProvider("hc-secret", async () =>

@@ -140,8 +140,12 @@ export class Proxmox {
     })
   }
 
+  stop(id: number) {
+    return this.task("POST", `${this.qemu}/${id}/status/stop`)
+  }
+
   async destroy(id: number) {
-    await this.task("POST", `${this.qemu}/${id}/status/stop`)
+    await this.stop(id)
     await this.task("DELETE", `${this.qemu}/${id}?purge=1`)
   }
 }

@@ -7,6 +7,8 @@ export const LIMITS = {
   /** Sign in starts per IP (each creates an OIDC flow row); Logto limits the sign in itself. */
   signIn: { limit: 30, windowMs: 15 * 60_000 },
   checkName: { limit: 60, windowMs: 60_000 },
+  createBox: { limit: 20, windowMs: 60 * 60_000 },
+  checkout: { limit: 20, windowMs: 60 * 60_000 },
 } as const
 
 export type LimitName = keyof typeof LIMITS

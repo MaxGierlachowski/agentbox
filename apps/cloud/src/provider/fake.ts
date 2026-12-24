@@ -21,6 +21,8 @@ export type FakeOperation = "create" | "start" | "stop" | "destroy"
  */
 export class FakeProvider implements BoxProvider {
   readonly kind = "fake" as const
+  /** The guest ignores shutdown requests. */
+  ignoreShutdown = false
   readonly failNext: Partial<Record<FakeOperation, number>> = {}
 
   constructor(
@@ -84,6 +86,10 @@ export class FakeProvider implements BoxProvider {
 
   async stop(id: string) {
     this.maybeFail("stop")
+    if (!this.ignoreShutdown) await this.powerOff(id)
+  }
+
+  async powerOff(id: string) {
     await this.setPower(id, "off")
   }
 

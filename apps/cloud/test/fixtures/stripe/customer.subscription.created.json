@@ -11,6 +11,7 @@
       "status": "{{status}}",
       "trial_end": "{{trial_end}}",
       "cancel_at_period_end": false,
+      "latest_invoice": "in_test_1",
       "default_payment_method": "pm_test_card",
       "metadata": { "box_id": "{{box_id}}", "customer_id": "{{customer_id}}" },
       "items": {

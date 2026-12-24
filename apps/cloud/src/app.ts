@@ -6,7 +6,7 @@ import { type Context, Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { applyLogtoEvent, type LogtoWebhookEvent } from "./auth/account"
 import { authRoutes } from "./auth/routes"
-import { readSession, sessionToken } from "./auth/session"
+import { readSession, sessionToken, setSessionCookie } from "./auth/session"
 import { handleStripeEvent, type StripeEvent, startDevTrial } from "./billing/service"
 import { verifyStripeSignature } from "./billing/stripe"
 import { applyCallback, readSystem, reconcileNow } from "./boxes/reconcile"
@@ -56,6 +56,7 @@ export function createApp(opts: AppOptions = {}) {
       billingConfigured: cfg.stripe !== null,
       environment: cfg.dev ? "development" : "production",
       boxDomain: cfg.boxDomain,
+      emailConfigured: cfg.mail !== null,
     }
     return c.json(body)
   })
@@ -102,7 +103,7 @@ export function createApp(opts: AppOptions = {}) {
       return c.json({ error: "Invalid event." }, 400)
     }
     const processed = await handleStripeEvent(ctx, event)
-    if (processed && event.type.startsWith("customer.subscription.")) await kickReconcile(c)
+    if (processed) await kickReconcile(c)
     return c.json({ received: true, duplicate: !processed })
   })
 
@@ -154,7 +155,9 @@ export function createApp(opts: AppOptions = {}) {
     if (c.req.method !== "GET" && c.req.method !== "POST")
       return c.json({ error: "Method not allowed." }, 405)
     const ctx = c.get("ctx")
-    const session = await readSession(ctx, sessionToken(c, ctx))
+    const token = sessionToken(c, ctx)
+    const session = await readSession(ctx, token)
+    if (session?.refreshed && token) setSessionCookie(c, ctx, token)
     const { matched, response } = await rpc.handle(c.req.raw, {
       prefix: "/api/rpc",
       context: { ctx, session, ip: clientIp(c) },
