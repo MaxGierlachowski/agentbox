@@ -191,7 +191,7 @@ async function install(ctx: Ctx) {
       binOk(["/usr/local/bin/node", "--version"], new RegExp(C.node.version)),
     ),
   )
-  await step(ctx, `Paseo ${C.paseo.version}`, () =>
+  await step(ctx, `Coding agents ${C.paseo.version}`, () =>
     script(ctx, "paseo", "paseo", [C.paseo.version, "agentbox", PASEO_HOME], () =>
       binOk(["/usr/local/bin/paseo", "--version"]),
     ),
@@ -221,7 +221,7 @@ async function install(ctx: Ctx) {
       binOk(["/usr/local/bin/agentbox-chrome", "--version"]),
     ),
   )
-  await step(ctx, `Hermes ${C.hermes.version} (takes a few minutes)`, () =>
+  await step(ctx, `Ace ${C.hermes.version} (takes a few minutes)`, () =>
     script(
       ctx,
       "hermes",
@@ -544,7 +544,7 @@ async function start(ctx: Ctx) {
     return changed ? "changed" : "noop"
   })
 
-  await step(ctx, "Paseo daemon and plugins", async () => {
+  await step(ctx, "Coding agents (service and plugins)", async () => {
     let changed = false
     // Plugins must be enabled before the daemon starts (a running daemon needs a restart).
     const p = await asUser([
@@ -572,8 +572,8 @@ async function start(ctx: Ctx) {
       changed = true
     }
     changed = (await restartIfChanged(ctx, "agentbox-paseo.service")) || changed
-    await waitFor("Paseo", httpOk("http://127.0.0.1:6767/api/health"))
-    await waitFor("Paseo daemon", async () =>
+    await waitFor("Coding agents", httpOk("http://127.0.0.1:6767/api/health"))
+    await waitFor("Coding agents service", async () =>
       /running/.test(
         (await asUser(["/usr/local/bin/paseo", "daemon", "status", "--home", PASEO_HOME])).stdout,
       ),
@@ -602,7 +602,7 @@ async function start(ctx: Ctx) {
     return changed ? "changed" : "noop"
   })
 
-  await step(ctx, "Hermes (config, MCP, bridge, skills)", async () => {
+  await step(ctx, "Ace (settings, connectors, skills)", async () => {
     let changed = false
     // Hermes reads config.yaml and .env at start: a change needs a restart on an existing box too.
     if (paseoMcp && (await configureHermes(ctx, bridge))) {
@@ -612,11 +612,7 @@ async function start(ctx: Ctx) {
     changed = (await restartIfChanged(ctx, "agentbox-hermes.service")) || changed
     // Any answer means the API server listens (the setup guide chats through it).
     if (paseoMcp)
-      await waitFor(
-        "Hermes API server",
-        httpOk(`http://127.0.0.1:${HERMES_API_PORT}/health`, true),
-        120_000,
-      )
+      await waitFor("Ace", httpOk(`http://127.0.0.1:${HERMES_API_PORT}/health`, true), 120_000)
     return changed ? "changed" : "noop"
   })
 

@@ -27,7 +27,7 @@ function RunList() {
     <>
       <PageHeader
         title="Runs"
-        description="Installs, clones and checks, from the UI, the CLI and Hermes."
+        description="Installs, clones and checks, from the UI, the command line and Ace."
       />
       <Card>
         <CardContent>

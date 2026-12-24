@@ -330,9 +330,9 @@ export function createRouter(getState: () => MockState) {
             message: "Disk 81% full on /home (12 GB free)",
           },
           {
-            id: "hermes-model",
+            id: "service.hermes",
             level: s().ai.hermes.ready ? ("ok" as const) : ("fail" as const),
-            message: s().ai.hermes.ready ? "Hermes answers" : "Hermes has no model yet",
+            message: s().ai.hermes.ready ? "Ace answers" : "Ace has no model yet",
           },
         ],
       })),
@@ -346,9 +346,9 @@ export function createRouter(getState: () => MockState) {
       updateStart: a.system.updateStart.handler(() => ({ ok: true })),
       services: a.system.services.handler(() =>
         [
-          ["hermes", "Hermes agent"],
+          ["hermes", "Ace"],
           ["hermes-ui", "Agentbox app"],
-          ["paseo", "Paseo daemon"],
+          ["paseo", "Coding agents"],
           ["caddy", "Caddy"],
           ["iroh", "iroh gateway"],
           ["browser", "Chrome + KasmVNC"],

@@ -244,7 +244,7 @@ function ClaimForm() {
             className="w-full"
           >
             {pending ? <Spinner /> : null}
-            Claim and meet Hermes
+            Claim and meet Ace
             {!pending ? <ArrowRightIcon /> : null}
           </ShimmerButton>
         </form>

@@ -27,7 +27,7 @@ Call the API with `agentbox api <procedure> --json '<json input>'`.
 
 ## 2. Set up each repo
 
-When running inside Hermes with the `paseo` MCP, hand each repo to its own Paseo agent (cwd = the
+When running as Ace with the `paseo` MCP, hand each repo to its own Paseo agent (cwd = the
 repo path) with the steps below as its brief, and report back when they finish. Otherwise do the
 steps yourself, one repo at a time.
 

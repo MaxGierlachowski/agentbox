@@ -11,7 +11,9 @@ import { resolveWebRoot } from "./web-root"
 
 const program = new Command()
   .name("agentbox")
-  .description("Your agentbox: Hermes, Paseo and a shared browser on one VM, reachable over iroh")
+  .description(
+    "Your agentbox: Ace, coding agents and a shared browser on one VM, reachable over iroh",
+  )
   .version(pkg.version)
 
 async function serve(mode: "production" | "development") {

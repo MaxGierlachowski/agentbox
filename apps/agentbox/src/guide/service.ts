@@ -159,7 +159,7 @@ export class GuideService {
 
   private request(path: string, body: unknown, headers: Record<string, string> = {}) {
     const key = this.deps.apiKey()
-    if (!key) throw new Error("Hermes is not set up yet")
+    if (!key) throw new Error("Ace is not set up yet")
     return (this.deps.fetch ?? fetch)(`${this.deps.baseUrl ?? "http://127.0.0.1:8642"}${path}`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${key}`, ...headers },

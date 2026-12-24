@@ -44,48 +44,17 @@ test("claim, connect AI, one sentence, first task", async ({ page }) => {
   await page.getByLabel("Email").fill("ada@example.org")
   await page.getByLabel("Password", { exact: true }).fill("short")
   await expect(page.getByText("Use 12 or more characters.")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Claim and meet Hermes" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Claim and meet Ace" })).toBeDisabled()
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD)
   await expect(page.getByText(/^Strong|^Very strong/)).toBeVisible()
   await shot(page, "01-setup")
-  await page.getByRole("button", { name: "Claim and meet Hermes" }).click()
+  await page.getByRole("button", { name: "Claim and meet Ace" }).click()
 
-  // ---- 1. Connect AI: Hermes asks for a model on the stage
+  // ---- 1. Connect AI: one key, then the setup goes on by itself (details: connect-ai.spec.ts)
   await expect(page).toHaveURL(/\/onboarding\//)
   await expect(heading(page, /Welcome to your box/)).toBeVisible()
-  await expect(page.getByLabel("Message to Hermes")).toBeDisabled()
-  // An API key is write-only: it never comes back to the page.
-  await page.getByRole("radio", { name: /Anthropic API key/ }).click()
-  await page.getByLabel("Anthropic API key").fill(API_KEY)
-  await page.getByRole("button", { name: "Save" }).click()
-  await expect(page.getByText(/Anthropic key saved/)).toBeVisible()
-  expect(await page.content()).not.toContain(API_KEY)
-  // Hermes signs in with its own Claude OAuth.
-  await page.getByRole("radio", { name: /Claude subscription/ }).click()
-  await page.getByRole("button", { name: "Sign in with Claude" }).click()
-  await expect(page.getByRole("link", { name: /Open claude\.ai/ })).toBeVisible()
-  await page.getByLabel(/Paste the code/).fill("hermes-code-5678")
-  await page.getByRole("button", { name: "Finish sign-in" }).click()
-  await expect(page.getByText("Signed in as ada@example.org")).toBeVisible()
-  await page.getByRole("button", { name: "Done" }).click()
-  await expect(page.getByText(/Now: .*via Claude subscription/)).toBeVisible()
-  await page.getByRole("button", { name: "Test Hermes" }).click()
-  await expect(page.getByText(/Hermes answered/)).toBeVisible()
-  await shot(page, "02-ai")
-
-  // ---- All AI settings: Claude accounts for the coding agents, on the full form
-  await page.getByRole("button", { name: "Open all AI settings" }).click()
-  await expect(heading(page, "Connect your AI")).toBeVisible()
-  await page.getByRole("button", { name: "Add account" }).click()
-  await page.getByRole("button", { name: "Start sign-in" }).click()
-  await expect(page.getByRole("link", { name: /Open claude\.ai/ })).toBeVisible()
-  await page.getByLabel(/Paste the code/).fill("abcd-efgh-1234")
-  await page.getByRole("button", { name: "Finish sign-in" }).click()
-  await expect(page.getByText("Signed in as personal@example.org")).toBeVisible()
-  await page.getByRole("button", { name: "Done" }).click()
-  await expect(page.getByText("••••9f3k")).toBeVisible()
-  await shot(page, "02-ai-settings")
-  await next(page).click()
+  await page.getByLabel("Paste your API key").fill(API_KEY)
+  await page.getByRole("button", { name: "Connect", exact: true }).click()
 
   // ---- 2. Ace asks one question; everything else happens in the background
   await expect(page.getByTestId("guide-reply").first()).toContainText("Hi Ada, I'm Ace!")
@@ -417,7 +386,7 @@ test("console pages render", async ({ page }) => {
   await page.getByLabel("Password", { exact: true }).fill("correct-horse-battery-staple")
   await page.getByRole("button", { name: "Sign in" }).click()
   await expect(page.getByRole("heading", { name: /your box is ready/ })).toBeVisible()
-  await expect(page.getByText("Hermes agent")).toBeVisible()
+  await expect(page.getByText("Ace", { exact: true }).first()).toBeVisible()
   await shot(page, "20-overview")
   for (const [path, title, name] of [
     ["/toolkit/", "Toolkit", "21-toolkit"],
@@ -428,6 +397,8 @@ test("console pages render", async ({ page }) => {
   ] as const) {
     await page.goto(path)
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible()
+    // Customers know the assistant as Ace only.
+    await expect(page.locator("body")).not.toContainText(/hermes/i)
     await shot(page, name)
   }
   await expect(page.getByText("Disk 81% full")).toBeVisible()
@@ -460,21 +431,20 @@ test("connect AI: an API key survives a failed save, the error is readable, focu
 }) => {
   await reset(page, "claimed")
   await signIn(page)
-  // After the sign in navigation, focus starts at Hermes' heading.
+  // After the sign in navigation, focus starts at Ace's heading.
   await expect(heading(page, /Welcome to your box/)).toBeFocused()
-  await page.getByRole("radio", { name: /Anthropic API key/ }).click()
-  const key = page.getByLabel("Anthropic API key")
+  const key = page.getByLabel("Paste your API key")
   await key.fill(API_KEY)
   await page.route("**/api/rpc/**", (r) =>
     r.request().method() === "POST" ? r.abort() : r.continue(),
   )
-  await page.getByRole("button", { name: "Save" }).click()
+  await page.getByRole("button", { name: "Connect", exact: true }).click()
   await expect(page.getByText("The box cannot be reached. Check your connection")).toBeVisible()
   await expect(page.getByText("Failed to fetch")).toHaveCount(0)
   // The key is still in the field: retrying does not mean pasting it again.
   await expect(key).toHaveValue(API_KEY)
   await expect(key).toHaveAccessibleDescription(/cannot be reached/)
   await page.unroute("**/api/rpc/**")
-  await page.getByRole("button", { name: "Save" }).click()
-  await expect(page.getByText(/Anthropic key saved/)).toBeVisible()
+  await page.getByRole("button", { name: "Connect", exact: true }).click()
+  await expect(page.getByTestId("guide-reply").first()).toBeVisible()
 })

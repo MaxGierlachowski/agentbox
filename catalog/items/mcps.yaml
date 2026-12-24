@@ -645,7 +645,7 @@ items:
     homepage: https://developers.figma.com/docs/figma-mcp-server/remote-server-installation/
     tags: [design]
     notes: >-
-      Figma only registers allow-listed OAuth client names; Hermes registers as "Claude Code"
+      Figma only registers allow-listed OAuth client names; Ace registers as "Claude Code"
       for this host automatically.
 
   - id: mcp.canva

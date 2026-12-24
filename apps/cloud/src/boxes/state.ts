@@ -167,8 +167,8 @@ export const BUILD_SECONDS = 9 * 60
 
 /** What a box installs, in the customer's words: they never meet the parts behind Ace. */
 export function installLabel(step: string) {
-  if (/hermes/i.test(step)) return "Ace, your assistant"
-  if (/paseo/i.test(step)) return "Coding agents"
+  if (/hermes|^ace\b/i.test(step)) return "Ace, your assistant"
+  if (/paseo|^coding agents/i.test(step)) return "Coding agents"
   if (/kasmvnc/i.test(step)) return "Browser"
   return step
 }

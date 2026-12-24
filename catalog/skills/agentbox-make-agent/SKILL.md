@@ -1,6 +1,6 @@
 ---
 name: agentbox-make-agent
-description: Create a new Hermes agent profile (its own SOUL, purpose and a scoped set of skills and MCP servers) from a short description. Use when the user says "make me an agent/bot for X", "I want a reviewer/inbox assistant/ops agent", or wants to list existing agent profiles.
+description: Create an extra assistant (its own instructions, purpose and a scoped set of skills and connectors) from a short description. Use when the user says "make me an agent/bot for X", "I want a reviewer/inbox assistant/ops agent", or wants to list the existing assistants.
 license: MIT
 compatibility: Runs on an Agentbox host. Needs the `agentbox` CLI on PATH.
 metadata:
@@ -10,7 +10,7 @@ metadata:
 
 # Create an agent profile
 
-A profile is a separate Hermes persona with its own SOUL.md, memory and toolset. Agentbox
+A profile is a separate assistant with its own SOUL.md, memory and toolset. Agentbox
 composes its SOUL from the shared base, the box facts and a role template, plus the purpose you
 give it. Create profiles only through the API.
 
@@ -41,7 +41,7 @@ Call the API with `agentbox api <procedure> --json '<json input>'`.
    `hermes -p <slug> chat -q ping` should answer.
 6. **Schedules (optional).** If the job is recurring (a morning brief, a daily PR sweep),
    suggest a cron in words (schedule, prompt, where to deliver). Do not enable it yourself; the
-   user turns it on in Hermes when they are happy with it.
+   user turns it on in Agentbox when they are happy with it.
 
 ## Rules
 

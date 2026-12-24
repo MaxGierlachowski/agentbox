@@ -11,7 +11,7 @@ metadata:
 # Agentbox onboarding (conversational)
 
 The same steps as the onboarding wizard in the config UI, done in chat. Every change goes
-through the local API; never edit config files, systemd units or Hermes/Paseo config by hand.
+through the local API; never edit config files, systemd units or the config of Ace or the coding agents by hand.
 
 ## Calling the API
 
@@ -27,7 +27,9 @@ the user in one sentence and stop that step. Procedures without input take `--js
 - Ask one question at a time and keep it short. Offer sensible defaults.
 - **Never ask the user to paste a password, token, API key or client secret into chat.** Secrets
   are entered only in the config UI (page "Connect accounts"), which stores them encrypted.
-- Show what will be installed before installing it, and get a clear yes.
+- Install the suggested toolkit without asking: everything can be removed again. Ask only before
+  something that costs money or needs an account.
+- Say "connector", not "MCP server", and "Ace", never the names of the parts behind it.
 - The user can stop at any point; everything can be re-run later.
 
 ## Steps
@@ -49,7 +51,7 @@ the user in one sentence and stop that step. Procedures without input take `--js
    Present the result as three short lists (skills, MCP servers, CLIs) with one line each, and
    mark items that need an account or key.
 
-4. **Install.** After the user agrees, call `toolkit.apply {"add": [ids], "remove": []}`. It
+4. **Install.** Say in one line what you install, then call `toolkit.apply {"add": [ids], "remove": []}`. It
    returns a run id. Poll `runs.get {"id": "<run id>"}` every 10 seconds until the run is
    finished. One item that fails does not stop the others: report what was not installed and
    offer to try those again. A second apply joins the active run.

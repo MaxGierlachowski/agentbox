@@ -206,7 +206,6 @@ function Doctor() {
               <li key={c.id} className="flex items-start gap-3 py-2.5">
                 <StatusBadge status={c.level} />
                 <div className="min-w-0">
-                  <p className="font-mono text-muted-foreground text-xs">{c.id}</p>
                   <p className="text-sm">{c.message}</p>
                 </div>
               </li>

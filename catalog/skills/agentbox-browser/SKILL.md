@@ -2,7 +2,7 @@
 name: agentbox-browser
 description: Use the box's shared, logged-in Chrome for web tasks that need a real browser - logged-in sites, clicking, forms, JS-heavy or bot-protected pages, screenshots. Attaches over CDP at http://127.0.0.1:9333 and never launches its own browser. Use whenever a task needs a browser on this Agentbox. Not for plain public pages that curl or a fetch tool can read.
 license: MIT
-compatibility: Runs on an Agentbox host. Uses browser-harness or Hermes browser tools; the shared Chrome listens on 127.0.0.1:9333.
+compatibility: Runs on an Agentbox host. Uses browser-harness or Ace's own browser tools; the shared Chrome listens on 127.0.0.1:9333.
 metadata:
   author: agentbox
   version: "1.0"
@@ -60,13 +60,13 @@ PY
   render in the background.
 - Close only the tab(s) you created at the end.
 
-## With Hermes browser tools
+## With Ace's own browser tools
 
-Hermes is configured with `browser.cdp_url = http://127.0.0.1:9333`, so its browser tools
+Ace is configured with `browser.cdp_url = http://127.0.0.1:9333`, so its browser tools
 already attach to the shared Chrome. The same rules apply: open your own tab first, check the
 lock between steps, and never close tabs you did not open.
 
-## Paseo / Claude Code agents
+## Coding agents (Claude Code)
 
 Coding agents use the same browser through browser-harness as shown above. For automated UI
 tests of an app under development, prefer an isolated headless browser (`mcp.playwright`) so the
