@@ -35,6 +35,8 @@ export interface FlowParser {
   autoAnswers?: { match: RegExp; send: string }[]
   /** Runs after a successful exit; returns the signed-in user. */
   verify?: () => Promise<string | null>
+  /** Turns a failed login into a sentence for the user; without it the last output lines are shown. */
+  explain?: (output: string, pasted: boolean) => string
 }
 
 interface Entry {
@@ -42,6 +44,8 @@ interface Entry {
   proc: ReturnType<typeof Bun.spawn> | null
   output: string
   answered: Set<number>
+  /** The user's code was typed in; the CLI is checking it. */
+  pasted: boolean
   onDone?: (flow: LoginFlow) => Promise<void> | void
   timer: ReturnType<typeof setTimeout>
 }
@@ -75,6 +79,7 @@ export class FlowRegistry {
       proc: null,
       output: "",
       answered: new Set(),
+      pasted: false,
       onDone: opts.onDone,
       timer: setTimeout(() => this.expire(flowId), FLOW_TTL_MS),
     }
@@ -106,7 +111,7 @@ export class FlowRegistry {
     if (found.url) entry.flow.url = found.url
     if (found.code) entry.flow.code = found.code
     if (found.needsPaste !== undefined) entry.flow.needsPaste = found.needsPaste
-    if (entry.flow.state === "starting" && (entry.flow.url || entry.flow.code))
+    if (entry.flow.state === "starting" && !entry.pasted && (entry.flow.url || entry.flow.code))
       entry.flow.state = "waiting"
     parser.autoAnswers?.forEach((a, i) => {
       if (!entry.answered.has(i) && a.match.test(entry.output)) {
@@ -116,29 +121,26 @@ export class FlowRegistry {
     })
   }
 
+  /** `done` comes last, so whoever sees it also sees what `onDone` set up. */
   private async onExit(entry: Entry, parser: FlowParser, code: number) {
-    if (entry.flow.state === "cancelled") return
-    if (code === 0) {
-      try {
-        entry.flow.user = (await parser.verify?.()) ?? entry.flow.user
-        entry.flow.state = "done"
-      } catch (err) {
-        entry.flow.state = "error"
-        entry.flow.message = (err as Error).message
-      }
-    } else {
-      entry.flow.state = "error"
+    const { flow } = entry
+    if (flow.state === "cancelled") return
+    if (code !== 0) {
       const tail = entry.output.trim().split("\n").filter(Boolean).slice(-3).join(" ")
-      entry.flow.message = tail ? tail.slice(0, 400) : `exited with ${code}`
+      flow.message =
+        parser.explain?.(entry.output, entry.pasted) ??
+        (tail ? tail.slice(0, 400) : `exited with ${code}`)
+      flow.state = "error"
       log.warn({ code }, "login flow failed")
+      return
     }
-    if (entry.flow.state === "done") {
-      try {
-        await entry.onDone?.(entry.flow)
-      } catch (err) {
-        entry.flow.state = "error"
-        entry.flow.message = (err as Error).message
-      }
+    try {
+      flow.user = (await parser.verify?.()) ?? flow.user
+      await entry.onDone?.(flow)
+      if (entry.flow.state !== "cancelled") flow.state = "done"
+    } catch (err) {
+      flow.message = (err as Error).message
+      flow.state = "error"
     }
   }
 
@@ -146,7 +148,9 @@ export class FlowRegistry {
   write(flowId: string, text: string) {
     const entry = this.require(flowId)
     if (entry.flow.state !== "waiting" && entry.flow.state !== "starting")
-      throw new Error(`This login is ${entry.flow.state}`)
+      throw new Error("This sign in has already ended. Get a new link.")
+    entry.pasted = true
+    entry.flow.state = "starting"
     entry.proc?.terminal?.write(text)
   }
 

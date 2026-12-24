@@ -1,8 +1,7 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { AiStatus, ApiKeyProvider, LoginFlow } from "@workspace/contract"
-import { Alert, AlertDescription } from "@workspace/ui/components/alert"
+import type { AiStatus, ApiKeyProvider } from "@workspace/contract"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -26,7 +25,6 @@ import {
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { toast } from "@workspace/ui/components/sonner"
 import { Spinner } from "@workspace/ui/components/spinner"
-import { CopyField } from "@workspace/ui/composites/copy-field"
 import { StatusBadge } from "@workspace/ui/composites/status-badge"
 import {
   CheckIcon,
@@ -39,10 +37,13 @@ import {
   ZapIcon,
 } from "lucide-react"
 import { type FormEvent, useState } from "react"
+import { ClaudePasteForm } from "@/components/claude-paste-form"
+import { ModelPicker } from "@/components/model-picker"
 import { PasswordInput } from "@/components/password-field"
 import { errorMessage } from "@/lib/errors"
-import { orpc } from "@/lib/orpc"
-import { useLoginFlow } from "@/lib/use-login-flow"
+import { client, orpc } from "@/lib/orpc"
+import { useAceCheck } from "@/lib/use-ace-check"
+import { useClaudeSignIn } from "@/lib/use-claude-sign-in"
 
 function useAiStatus() {
   return useQuery(orpc.ai.status.queryOptions())
@@ -60,6 +61,19 @@ export function ClaudeAccountsCard() {
   const status = useAiStatus()
   const invalidate = useInvalidateAi()
   const [adding, setAdding] = useState(false)
+  const accounts = status.data?.accounts ?? []
+  const suggestedLabel = accounts.length ? `Account ${accounts.length + 1}` : "Personal"
+  const signIn = useClaudeSignIn(
+    "coding",
+    (label: string | undefined) => client.ai.accountLoginStart({ label: label ?? suggestedLabel }),
+    () => {
+      setAdding(false)
+      toast.success("Claude account added")
+      void invalidate()
+    },
+  )
+  // An unfinished sign in shows as the form below, not as an account.
+  const listed = signIn.active ? accounts.filter((a) => a.status === "ready") : accounts
   const remove = useMutation(
     orpc.ai.accountRemove.mutationOptions({
       onSuccess: invalidate,
@@ -67,19 +81,21 @@ export function ClaudeAccountsCard() {
     }),
   )
   const setDefault = useMutation(
-    orpc.ai.accountSetDefault.mutationOptions({ onSuccess: invalidate }),
+    orpc.ai.accountSetDefault.mutationOptions({
+      onSuccess: invalidate,
+      onError: (e) => toast.error("Could not switch the account", { description: errorMessage(e) }),
+    }),
   )
-  const accounts = status.data?.accounts ?? []
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Claude accounts</CardTitle>
+        <CardTitle>Claude plans for coding agents</CardTitle>
         <CardDescription>
-          Pro or Max subscriptions for Claude Code agents. Add two or more and agents switch when
-          one hits its limit.
+          Your coding agents use the default account here. Without one they use your Anthropic or
+          OpenRouter key. You can add more accounts and use different ones for Ace and for coding.
         </CardDescription>
-        {!adding ? (
+        {!adding && !signIn.active ? (
           <CardAction>
             <Button
               size="sm"
@@ -94,9 +110,9 @@ export function ClaudeAccountsCard() {
       </CardHeader>
       <CardContent className="space-y-3">
         {status.isPending ? <Skeleton className="h-12" /> : null}
-        {accounts.length > 0 ? (
+        {listed.length > 0 ? (
           <ul className="divide-y rounded-lg border">
-            {accounts.map((a) => (
+            {listed.map((a) => (
               <li key={a.slug} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 font-medium text-sm">
@@ -141,24 +157,21 @@ export function ClaudeAccountsCard() {
             ))}
           </ul>
         ) : null}
-        {adding ? (
+        {signIn.active ? (
+          <ClaudePasteForm id="claude-code" signIn={signIn} />
+        ) : adding || signIn.startError ? (
           <AddClaudeAccount
-            suggestedLabel={accounts.length ? `Account ${accounts.length + 1}` : "Personal"}
-            onDone={() => {
-              setAdding(false)
-              void invalidate()
-            }}
+            suggestedLabel={suggestedLabel}
+            error={signIn.startError}
+            onStart={signIn.begin}
+            onCancel={() => setAdding(false)}
           />
-        ) : null}
-        {!adding && !status.isPending && accounts.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            No account yet. You can also use an API key.
-          </p>
+        ) : !status.isPending && accounts.length === 0 ? (
+          <p className="text-muted-foreground text-sm">No Claude plan connected yet.</p>
         ) : null}
         <p className="text-muted-foreground text-xs">
-          Your subscription is used by Claude Code on your own box, like on your laptop. Check that
-          your use fits Anthropic's terms for your plan; for shared or automated use an API key is
-          the safer choice.
+          Claude Code uses your plan on your own box, like on your laptop. Check that this fits
+          Anthropic's terms for your plan. For shared or automated use an API key is safer.
         </p>
       </CardContent>
     </Card>
@@ -167,32 +180,22 @@ export function ClaudeAccountsCard() {
 
 function AddClaudeAccount({
   suggestedLabel,
-  onDone,
+  error,
+  onStart,
+  onCancel,
 }: {
   suggestedLabel: string
-  onDone: () => void
+  error: Error | null
+  onStart: (label: string) => void
+  onCancel: () => void
 }) {
   const [label, setLabel] = useState(suggestedLabel)
-  const start = useMutation(orpc.ai.accountLoginStart.mutationOptions())
-
-  if (start.data) {
-    return (
-      <PasteLogin
-        started={start.data}
-        idPrefix="claude"
-        intro={<>Open the Claude sign-in page and log in with the account for “{label}”.</>}
-        onDone={onDone}
-        onCancel={onDone}
-      />
-    )
-  }
-
   return (
     <form
       className="flex flex-wrap items-end gap-2 rounded-lg border bg-muted/30 p-3"
       onSubmit={(e: FormEvent) => {
         e.preventDefault()
-        if (label.trim()) start.mutate({ label: label.trim() })
+        if (label.trim()) onStart(label.trim())
       }}
     >
       <Field className="min-w-48 flex-1">
@@ -204,128 +207,19 @@ function AddClaudeAccount({
           maxLength={40}
         />
       </Field>
-      <Button type="submit" disabled={!label.trim() || start.isPending}>
-        {start.isPending ? <Spinner /> : null}
-        Start sign-in
+      <Button type="submit" disabled={!label.trim()}>
+        Sign in with Claude
+        <ExternalLinkIcon />
       </Button>
-      <Button type="button" variant="ghost" onClick={onDone}>
+      <Button type="button" variant="ghost" onClick={onCancel}>
         Cancel
       </Button>
-      {start.isError ? (
+      {error ? (
         <p className="basis-full text-destructive text-sm" role="alert">
-          {errorMessage(start.error)}
+          {errorMessage(error)}
         </p>
       ) : null}
     </form>
-  )
-}
-
-/**
- * Claude's paste-code login (`claude auth login`, Hermes' Anthropic OAuth): open the page, sign
- * in, paste the code it shows back here; then poll the flow until the CLI confirms.
- */
-export function PasteLogin({
-  started,
-  idPrefix,
-  intro,
-  onDone,
-  onCancel,
-}: {
-  started: LoginFlow
-  idPrefix: string
-  intro: React.ReactNode
-  onDone: (flow: LoginFlow) => void
-  onCancel: () => void
-}) {
-  const [code, setCode] = useState("")
-  const flow = useLoginFlow(started.flowId, started)
-  const finish = useMutation(
-    orpc.ai.accountLoginFinish.mutationOptions({ onSuccess: () => void flow.refetch() }),
-  )
-  const cancel = useMutation(orpc.flows.cancel.mutationOptions({ onSettled: onCancel }))
-  const f = flow.data ?? started
-
-  if (f.state === "done") {
-    return (
-      <div
-        className="flex items-center gap-2 rounded-lg border border-emerald-600/30 bg-emerald-50/50 p-3 text-sm dark:bg-emerald-950/20"
-        aria-live="polite"
-      >
-        <CircleCheckIcon className="size-4 text-emerald-600" aria-hidden />
-        <span className="flex-1">Signed in{f.user ? ` as ${f.user}` : ""}.</span>
-        <Button size="sm" onClick={() => onDone(f)}>
-          Done
-        </Button>
-      </div>
-    )
-  }
-
-  const verifying = f.state === "starting" || finish.isPending
-  const codeId = `${idPrefix}-code`
-  return (
-    <div className="space-y-4 rounded-lg border bg-muted/30 p-3 sm:p-4">
-      <ol className="space-y-4 text-sm">
-        <li className="space-y-2">
-          <p>
-            <span className="font-medium">1.</span> {intro}
-          </p>
-          {f.url ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button asChild>
-                <a href={f.url} target="_blank" rel="noopener noreferrer">
-                  Open claude.ai
-                  <ExternalLinkIcon />
-                </a>
-              </Button>
-              <CopyField value={f.url} className="min-w-0 flex-1" />
-            </div>
-          ) : (
-            <p className="flex items-center gap-2 text-muted-foreground">
-              <Spinner className="size-4" /> Preparing the link…
-            </p>
-          )}
-        </li>
-        <li>
-          <form
-            className="space-y-2"
-            onSubmit={(e: FormEvent) => {
-              e.preventDefault()
-              if (code.trim().length >= 4) finish.mutate({ flowId: f.flowId, code: code.trim() })
-            }}
-          >
-            <label htmlFor={codeId} className="block">
-              <span className="font-medium">2.</span> Paste the code Claude shows you:
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <Input
-                id={codeId}
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-                className="min-w-48 flex-1 font-mono"
-                disabled={verifying}
-              />
-              <Button type="submit" disabled={code.trim().length < 4 || verifying}>
-                {verifying ? <Spinner /> : null}
-                {verifying ? "Checking…" : "Finish sign-in"}
-              </Button>
-            </div>
-          </form>
-        </li>
-      </ol>
-      {finish.isError || f.state === "error" ? (
-        <Alert variant="destructive">
-          <CircleXIcon />
-          <AlertDescription>
-            {finish.isError ? errorMessage(finish.error) : f.message}
-          </AlertDescription>
-        </Alert>
-      ) : null}
-      <Button variant="ghost" size="sm" onClick={() => cancel.mutate({ flowId: f.flowId })}>
-        Cancel sign-in
-      </Button>
-    </div>
   )
 }
 
@@ -353,6 +247,9 @@ export const providers: { id: ApiKeyProvider; name: string; url: string; placeho
   },
 ]
 
+const providerName = (id: string | null | undefined) =>
+  providers.find((p) => p.id === id)?.name ?? id ?? ""
+
 export function ApiKeysCard() {
   const status = useAiStatus()
   return (
@@ -360,7 +257,8 @@ export function ApiKeysCard() {
       <CardHeader>
         <CardTitle>API keys</CardTitle>
         <CardDescription>
-          Pay-per-use keys. Stored encrypted on the box and never shown again.
+          Pay per use. Any key can run Ace. Anthropic and OpenRouter keys also run your coding
+          agents. Keys are stored encrypted on the box and never shown again.
         </CardDescription>
       </CardHeader>
       <CardContent className="divide-y">
@@ -396,7 +294,12 @@ function ApiKeyRow({
       },
     }),
   )
-  const remove = useMutation(orpc.ai.removeApiKey.mutationOptions({ onSuccess: invalidate }))
+  const remove = useMutation(
+    orpc.ai.removeApiKey.mutationOptions({
+      onSuccess: invalidate,
+      onError: (e) => toast.error("Could not remove the key", { description: errorMessage(e) }),
+    }),
+  )
   const id = `key-${provider.id}`
   const showInput = !state?.set || editing
 
@@ -464,6 +367,7 @@ function ApiKeyRow({
           <Button
             size="sm"
             variant="ghost"
+            disabled={remove.isPending}
             onClick={() => remove.mutate({ provider: provider.id })}
           >
             Remove
@@ -480,140 +384,135 @@ function ApiKeyRow({
 }
 
 // ---------------------------------------------------------------------------------------------
-// Hermes model
+// The assistant's model
 
-export function HermesModelCard() {
+/** `plan`: also offer the assistant's own Claude sign in (Settings only, not in the first setup). */
+export function HermesModelCard({ plan = true }: { plan?: boolean }) {
   const status = useAiStatus()
   const queryClient = useQueryClient()
   const invalidate = useInvalidateAi()
+  const check = useAceCheck()
   const data = status.data
-  const hermes = data?.hermes
+  const ace = data?.hermes
   const keyProviders = data?.apiKeys.filter((k) => k.set).map((k) => k.provider) ?? []
-  const claudeReady = hermes?.source === "claude-account" && hermes.ready
+  const onPlan = ace?.source === "claude-account"
 
   const [wayChoice, setWay] = useState<"claude" | "api-key" | null>(null)
   const [provider, setProvider] = useState<string | null>(null)
   const [model, setModel] = useState<string | null>(null)
-  const way =
-    wayChoice ??
-    (hermes?.source === "api-key" || (!claudeReady && keyProviders.length > 0)
-      ? "api-key"
-      : "claude")
+  const way = wayChoice ?? (onPlan ? "claude" : "api-key")
+  const activeProvider = ace?.source === "api-key" ? ace.provider : null
   const prov =
-    way === "claude"
-      ? "anthropic"
-      : (provider ??
-        (hermes?.source === "api-key" ? hermes.provider : null) ??
-        keyProviders[0] ??
-        null)
+    way === "claude" ? "anthropic" : (provider ?? activeProvider ?? keyProviders[0] ?? null)
   const models = (prov && data?.models[prov]) || []
-  const current = hermes?.model && models.includes(hermes.model) ? hermes.model : null
-  const mdl = model && models.includes(model) ? model : (current ?? models[0] ?? null)
+  const sameSource = way === "claude" ? onPlan : activeProvider !== null && activeProvider === prov
+  const current = sameSource ? (ace?.model ?? null) : null
+  const mdl = model ?? current ?? (prov && data?.defaultModels[prov]) ?? null
+  const inUse = current !== null && current === mdl
 
-  const login = useMutation(orpc.ai.hermesLoginStart.mutationOptions())
+  const signIn = useClaudeSignIn(
+    "ace",
+    () => client.ai.hermesLoginStart({ model: (way === "claude" && mdl) || undefined }),
+    () => {
+      check.reset()
+      void invalidate()
+    },
+  )
   const apply = useMutation(
     orpc.ai.setHermesModel.mutationOptions({
       onSuccess: (s) => {
         queryClient.setQueryData(orpc.ai.status.queryKey(), s)
-        toast.success("Hermes model saved")
+        check.reset()
       },
     }),
   )
-  const probe = useMutation(orpc.ai.probe.mutationOptions())
-  const inUse =
-    hermes?.ready &&
-    hermes.model === mdl &&
-    (way === "claude" ? hermes.source === "claude-account" : hermes.provider === prov)
   const canApply =
-    !!prov &&
-    !!mdl &&
-    !inUse &&
-    (way === "claude" ? claudeReady : keyProviders.includes(prov as ApiKeyProvider))
+    !!mdl && !inUse && (way === "claude" ? onPlan : keyProviders.some((p) => p === prov))
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Hermes model</CardTitle>
-        <CardDescription>
-          The model your assistant thinks with. This is the one thing Hermes needs.
-        </CardDescription>
+        <CardTitle>Ace's model</CardTitle>
+        <CardDescription>The model your assistant thinks with.</CardDescription>
         <CardAction>
-          {hermes?.ready ? (
+          {!data ? null : check.checking ? (
+            <StatusBadge status="pending" label="Checking" />
+          ) : ace?.ready ? (
             <StatusBadge status="ok" label="Ready" />
-          ) : data ? (
-            <StatusBadge status="warn" label="Not set" />
-          ) : null}
+          ) : (
+            <StatusBadge
+              status={ace?.source === "none" ? "warn" : "fail"}
+              label={ace?.source === "none" ? "Not set" : "No answer"}
+            />
+          )}
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-4">
-        <RadioGroup
-          value={way}
-          onValueChange={(v) => setWay(v as typeof way)}
-          className="grid gap-2 sm:grid-cols-2"
-          aria-label="How Hermes gets its model"
-        >
-          <SourceOption
-            value="claude"
-            title="Claude subscription"
-            hint={claudeReady ? "Hermes is signed in" : "One more sign-in, same account"}
-          />
-          <SourceOption
-            value="api-key"
-            title="API key"
-            hint={keyProviders.length ? keyProviders.join(", ") : "Add a key above first"}
-          />
-        </RadioGroup>
-
-        {way === "claude" && !claudeReady ? (
-          login.data ? (
-            <PasteLogin
-              started={login.data}
-              idPrefix="hermes"
-              intro="Open the Claude sign-in page and log in. This login is only for Hermes."
-              onDone={() => {
-                login.reset()
-                void invalidate()
-              }}
-              onCancel={() => login.reset()}
+        {plan || onPlan ? (
+          <RadioGroup
+            value={way}
+            onValueChange={(v) => {
+              setWay(v as typeof way)
+              setModel(null)
+            }}
+            className="grid gap-2 sm:grid-cols-2"
+            aria-label="How Ace gets its model"
+          >
+            <SourceOption
+              value="api-key"
+              title="API key"
+              hint={
+                keyProviders.length
+                  ? keyProviders.map(providerName).join(", ")
+                  : "Add a key above first"
+              }
             />
-          ) : (
-            <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 p-3">
-              <p className="min-w-56 flex-1 text-sm">
-                Hermes signs in separately from your coding agents — it's the same Claude account,
-                one more click.
+            <SourceOption
+              value="claude"
+              title="Claude plan"
+              hint={onPlan ? "Ace is signed in" : "Needs its own sign in"}
+            />
+          </RadioGroup>
+        ) : null}
+
+        {signIn.active ? (
+          <ClaudePasteForm id="ace-code" signIn={signIn} />
+        ) : way === "claude" && !onPlan ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 p-3">
+            <p className="min-w-56 flex-1 text-sm">
+              Ace signs in separately from your coding agents. You can use the same Claude account.
+            </p>
+            <Button onClick={() => signIn.begin()}>
+              Sign in with Claude
+              <ExternalLinkIcon />
+            </Button>
+            {signIn.startError ? (
+              <p className="basis-full text-destructive text-sm" role="alert">
+                {errorMessage(signIn.startError)}
               </p>
-              <Button
-                onClick={() => login.mutate({ model: mdl ?? undefined })}
-                disabled={login.isPending}
-              >
-                {login.isPending ? <Spinner /> : null}
-                Sign in for Hermes
-              </Button>
-              {login.isError ? (
-                <p className="basis-full text-destructive text-sm" role="alert">
-                  {errorMessage(login.error)}
-                </p>
-              ) : null}
-            </div>
-          )
+            ) : null}
+          </div>
         ) : null}
 
         <div className="grid gap-3 sm:grid-cols-2">
           {way === "api-key" ? (
             <Field>
-              <FieldLabel htmlFor="hermes-provider">Provider</FieldLabel>
+              <FieldLabel htmlFor="ace-provider">Provider</FieldLabel>
               <Select
                 value={prov ?? ""}
-                onValueChange={setProvider}
+                onValueChange={(v) => {
+                  setProvider(v)
+                  setModel(null)
+                }}
                 disabled={!keyProviders.length}
               >
-                <SelectTrigger id="hermes-provider" className="w-full">
+                <SelectTrigger id="ace-provider" className="w-full">
                   <SelectValue placeholder="No API key yet" />
                 </SelectTrigger>
                 <SelectContent>
                   {keyProviders.map((p) => (
                     <SelectItem key={p} value={p}>
-                      {providers.find((x) => x.id === p)?.name ?? p}
+                      {providerName(p)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -621,19 +520,8 @@ export function HermesModelCard() {
             </Field>
           ) : null}
           <Field>
-            <FieldLabel htmlFor="hermes-model">Model</FieldLabel>
-            <Select value={mdl ?? ""} onValueChange={setModel} disabled={!models.length}>
-              <SelectTrigger id="hermes-model" className="w-full">
-                <SelectValue placeholder="Pick a model" />
-              </SelectTrigger>
-              <SelectContent>
-                {models.map((m) => (
-                  <SelectItem key={m} value={m}>
-                    {m}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <FieldLabel htmlFor="ace-model">Model</FieldLabel>
+            <ModelPicker id="ace-model" models={models} value={mdl} onChange={setModel} />
           </Field>
         </div>
 
@@ -656,16 +544,16 @@ export function HermesModelCard() {
           </Button>
           <Button
             variant="outline"
-            disabled={!hermes?.ready || probe.isPending}
-            onClick={() => probe.mutate({})}
+            disabled={!ace || ace.source === "none" || check.checking}
+            onClick={check.run}
           >
-            {probe.isPending ? <Spinner /> : <ZapIcon />}
-            Test Hermes
+            {check.checking ? <Spinner /> : <ZapIcon />}
+            Test Ace
           </Button>
-          {hermes?.ready ? (
-            <span className="text-muted-foreground text-xs">
-              Now: <span className="font-mono">{hermes.model}</span> via{" "}
-              {hermes.source === "claude-account" ? "Claude subscription" : hermes.provider}
+          {ace?.ready ? (
+            <span className="min-w-0 break-words text-muted-foreground text-xs">
+              Now: <span className="font-mono">{ace.model}</span> with{" "}
+              {onPlan ? "your Claude plan" : `your ${providerName(ace.provider)} key`}
             </span>
           ) : null}
         </div>
@@ -674,26 +562,35 @@ export function HermesModelCard() {
             {errorMessage(apply.error)}
           </p>
         ) : null}
-        {probe.data ? (
-          <p
-            role="status"
-            className={
-              probe.data.ok
-                ? "flex items-center gap-2 text-emerald-700 text-sm dark:text-emerald-400"
-                : "flex items-center gap-2 text-destructive text-sm"
-            }
-          >
-            {probe.data.ok ? (
-              <CircleCheckIcon className="size-4" aria-hidden />
-            ) : (
-              <CircleXIcon className="size-4" aria-hidden />
-            )}
-            {probe.data.ok ? `Hermes answered: “${probe.data.reply}”` : probe.data.message}
-          </p>
-        ) : null}
+        <AceCheckResult check={check} />
       </CardContent>
     </Card>
   )
+}
+
+function AceCheckResult({ check }: { check: ReturnType<typeof useAceCheck> }) {
+  if (check.checking)
+    return (
+      <p role="status" className="text-muted-foreground text-sm">
+        Checking that Ace answers…
+      </p>
+    )
+  if (check.problem)
+    return (
+      <p role="alert" className="flex items-center gap-2 text-destructive text-sm">
+        <CircleXIcon className="size-4 shrink-0" aria-hidden />
+        {check.problem}
+      </p>
+    )
+  return check.passed ? (
+    <p
+      role="status"
+      className="flex items-center gap-2 text-emerald-700 text-sm dark:text-emerald-400"
+    >
+      <CircleCheckIcon className="size-4 shrink-0" aria-hidden />
+      Ace answered.
+    </p>
+  ) : null
 }
 
 function SourceOption({ value, title, hint }: { value: string; title: string; hint: string }) {

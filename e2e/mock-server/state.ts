@@ -61,6 +61,8 @@ export interface MockState {
   soulUser: string
   /** Hermes' own Claude subscription login finished (`ai.hermesLoginStart`). */
   hermesClaude: boolean
+  /** What the next test message ends with; null: the model answers. */
+  probeError: string | null
   /** OAuth MCPs that finished `toolkit.connect`. */
   oauth: Set<string>
   /** Item id → env names supplied with `toolkit.apply` (values are dropped). */
@@ -71,10 +73,15 @@ export interface MockState {
 
 const emptySelection = (): Selection => ({ skills: [], mcps: [], clis: [] })
 
-export const MODELS: Record<string, string[]> = {
-  anthropic: ["claude-sonnet-5", "claude-opus-5", "claude-haiku-5"],
-  openai: ["gpt-5.2", "gpt-5.2-mini"],
-  openrouter: ["anthropic/claude-sonnet-5", "openai/gpt-5.2", "meta/llama-5-70b"],
+const MODELS: Record<string, string[]> = {
+  anthropic: ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"],
+  openai: ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"],
+  openrouter: ["anthropic/claude-sonnet-5.6", "openai/gpt-6.2-sol", "moonshotai/kimi-k3"],
+}
+export const DEFAULT_MODELS: Record<string, string> = {
+  anthropic: "claude-sonnet-5-6",
+  openai: "gpt-6.2-sol",
+  openrouter: "anthropic/claude-sonnet-5.6",
 }
 
 export function createState(preset: Preset = "fresh"): MockState {
@@ -128,12 +135,13 @@ export function createState(preset: Preset = "fresh"): MockState {
         ? {
             source: "claude-account",
             provider: "anthropic",
-            model: "claude-sonnet-5",
+            model: "claude-sonnet-5-6",
             ready: true,
             message: null,
           }
-        : { source: "none", provider: null, model: null, ready: false, message: "No model yet" },
+        : { source: "none", provider: null, model: null, ready: false, message: null },
       models: MODELS,
+      defaultModels: DEFAULT_MODELS,
     },
     apiKeyValues: new Map(),
     flows: new Map(),
@@ -189,6 +197,7 @@ export function createState(preset: Preset = "fresh"): MockState {
     installed: emptySelection(),
     soulUser: "",
     hermesClaude: connected,
+    probeError: null,
     oauth: new Set(),
     envSet: new Map(),
     guide: { items: [], busy: false },

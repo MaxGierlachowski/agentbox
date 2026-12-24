@@ -6,23 +6,28 @@ import type { AiStatus, ApiKeyProvider, LoginFlow } from "@workspace/contract"
 import type { SecretStore } from "@workspace/infra/secrets"
 import { exec } from "../exec"
 import type { FlowRegistry } from "../flows/flows"
-import { claudeParser } from "../flows/parsers"
-import type { Hermes } from "../hermes/hermes"
+import { claudeParser, hermesClaudeParser } from "../flows/parsers"
+import type { Hermes, HermesCredential } from "../hermes/hermes"
 import type { Kv } from "../kv"
 import { log } from "../log"
 import { accountSlug, type PaseoConfig } from "../paseo/accounts"
 import type { RunService } from "../runs/service"
+import { checkKey, defaultModel, ModelCatalog } from "./models"
 
 const CLAUDE_BIN = "/usr/local/bin/claude"
 /** paseo-multi-account's CLI (wrapper installed by `agentbox up`); talks to the running daemon. */
 const ACCOUNTS_BIN = "/usr/local/bin/paseo-claude-accounts"
+const PASEO_BIN = "/usr/local/bin/paseo"
 
-/** Models offered in the Hermes model picker. Anything else can be set with `hermes config`. */
-export const MODELS: Record<string, string[]> = {
-  anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-4-5-20251001"],
-  openai: ["gpt-5.5", "gpt-5.5-mini"],
-  openrouter: ["anthropic/claude-sonnet-5.5", "anthropic/claude-opus-5.5", "openai/gpt-5.5"],
+const PROVIDERS = ["anthropic", "openai", "openrouter"] as const satisfies ApiKeyProvider[]
+const NAMES: Record<string, string> = {
+  anthropic: "Anthropic",
+  openai: "OpenAI",
+  openrouter: "OpenRouter",
 }
+/** Hermes calls the pay-per-use OpenAI API "openai-api"; plain "openai" is unknown to it. */
+const hermesProvider = (provider: string) => (provider === "openai" ? "openai-api" : provider)
+const secretRef = (provider: ApiKeyProvider) => `ai.${provider}_api_key`
 
 interface HermesChoice {
   source: "claude-account" | "api-key"
@@ -31,20 +36,30 @@ interface HermesChoice {
   account?: string
 }
 
-const KEY_CHECKS: Record<ApiKeyProvider, (key: string) => Promise<Response>> = {
-  anthropic: (key) =>
-    fetch("https://api.anthropic.com/v1/models?limit=1", {
-      headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
-    }),
-  openai: (key) =>
-    fetch("https://api.openai.com/v1/models", { headers: { authorization: `Bearer ${key}` } }),
-  openrouter: (key) =>
-    fetch("https://openrouter.ai/api/v1/key", { headers: { authorization: `Bearer ${key}` } }),
+interface ProbeResult {
+  ok: boolean
+  reply: string | null
+  message: string | null
+}
+
+/** Runs a box command for the user: details go to the log, `message` to the screen. */
+async function step<T>(message: string, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work()
+  } catch (err) {
+    log.warn({ err: (err as Error).message.slice(0, 400) }, message)
+    throw new Error(message)
+  }
 }
 
 export class AiService {
   /** flowId → account being logged in. */
   private readonly pending = new Map<string, { id: string; label: string; dir: string }>()
+  private readonly models: ModelCatalog
+  private probing: Promise<ProbeResult> | null = null
+  private probeMessage: string | null = null
+  /** Counts model changes, so a test of the previous model never speaks for the new one. */
+  private generation = 0
 
   constructor(
     private readonly deps: {
@@ -55,7 +70,19 @@ export class AiService {
       runs: RunService
       kv: Kv
     },
-  ) {}
+  ) {
+    this.models = new ModelCatalog(deps.kv, (provider) => this.keyOf(provider))
+  }
+
+  private keyOf(provider: ApiKeyProvider) {
+    const { secrets } = this.deps
+    const ref = secretRef(provider)
+    return !secrets.sealed && secrets.has(ref) ? secrets.reveal(ref) : null
+  }
+
+  private get choice() {
+    return this.deps.kv.get<HermesChoice>("ai.hermes")
+  }
 
   private claudeEnv(dir: string) {
     return { CLAUDE_CONFIG_DIR: dir, DISABLE_AUTOUPDATER: "1" }
@@ -111,16 +138,14 @@ export class AiService {
       })
     }
     const known = new Set(accounts.map((a) => a.slug))
-    const apiKeys = (["anthropic", "openai", "openrouter"] as const).map((provider) => {
-      const ref = `ai.${provider}_api_key`
-      const set = !this.deps.secrets.sealed && this.deps.secrets.has(ref)
-      return {
-        provider,
-        set,
-        last4: set ? this.deps.secrets.reveal(ref).slice(-4) : null,
-      }
+    const apiKeys = PROVIDERS.map((provider) => {
+      const key = this.keyOf(provider)
+      return { provider, set: key !== null, last4: key?.slice(-4) ?? null }
     })
-    const choice = this.deps.kv.get<HermesChoice>("ai.hermes")
+    const choice = this.choice
+    const lists = await Promise.all(
+      PROVIDERS.map(async (p) => [p, await this.models.list(p)] as const),
+    )
     return {
       accounts: [...accounts, ...pending.filter((p) => !known.has(p.slug))],
       apiKeys,
@@ -129,13 +154,17 @@ export class AiService {
         provider: choice?.provider ?? null,
         model: choice?.model ?? null,
         ready: this.deps.kv.get<boolean>("ai.hermesReady") === true,
-        message: null,
+        message: this.probeMessage,
       },
-      models: MODELS,
+      models: Object.fromEntries(lists),
+      defaultModels: Object.fromEntries(lists.map(([p, list]) => [p, defaultModel(p, list)])),
     }
   }
 
   async accountLoginStart(label: string): Promise<LoginFlow> {
+    // A new link replaces an unfinished sign in for the same account.
+    for (const p of [...this.pending.values()])
+      if (p.label === label) await this.accountRemove(p.id)
     const taken = [
       ...this.deps.paseo.accounts().map((a) => a.id),
       ...[...this.pending.values()].map((p) => p.id),
@@ -149,7 +178,9 @@ export class AiService {
       {
         env: this.claudeEnv(dir),
         onDone: async () => {
-          await this.registerAccount(id, label, dir)
+          await step("Signed in, but the account could not be saved. Try again.", () =>
+            this.registerAccount(id, label, dir),
+          )
           this.pending.delete(flow.flowId)
         },
       },
@@ -189,19 +220,25 @@ export class AiService {
         "plugin add failed, writing config",
       )
       await this.deps.paseo.upsertAccount({ id, label, enabled: false, configDir: dir })
-      await exec(
-        ["/usr/local/bin/paseo", "daemon", "reload", "--home", this.deps.paseo.paseoHome],
-        { timeoutMs: 30_000 },
-      )
+      await this.reloadAgents()
     }
-    if (!this.deps.kv.get<string>("ai.defaultAccount")) await this.accountSetDefault(id)
+    if (!this.deps.kv.get<string>("ai.defaultAccount"))
+      await this.accountSetDefault(id).catch(() => undefined) // logged; can be chosen in Settings
+    await this.syncAgentsKey()
     log.info({ account: id }, "claude account added")
   }
 
   async accountRemove(slug: string) {
+    for (const [flowId, p] of this.pending) {
+      if (p.id !== slug) continue
+      this.deps.flows.cancel(flowId)
+      this.pending.delete(flowId)
+      await rm(p.dir, { recursive: true, force: true })
+      return { ok: true }
+    }
     const accounts = this.deps.paseo.accounts()
     const account = accounts.find((a) => a.id === slug)
-    if (!account) return { ok: false, message: "Unknown account" }
+    if (!account) throw new Error("This account does not exist anymore.")
     // The plugin refuses to remove the active account: switch away first.
     if (this.deps.kv.get<string>("ai.defaultAccount") === slug) {
       const other = accounts.find((a) => a.id !== slug)
@@ -211,79 +248,185 @@ export class AiService {
     const r = await this.accountsCli(["remove", slug])
     if (r.code !== 0) await this.deps.paseo.removeAccount(slug)
     await rm(account.configDir, { recursive: true, force: true })
+    await this.syncAgentsKey()
     return { ok: true }
   }
 
   /** Paseo agents use the active account (per-agent pinning is not supported by the plugin). */
   async accountSetDefault(slug: string) {
     if (!this.deps.paseo.accounts().some((a) => a.id === slug))
-      return { ok: false, message: "Unknown account" }
-    const r = await this.accountsCli(["switch", slug])
-    if (r.code !== 0) return { ok: false, message: (r.stderr || r.stdout).trim().slice(0, 300) }
+      throw new Error("This account does not exist anymore.")
+    await step("Could not switch to this account. Try again.", async () => {
+      const r = await this.accountsCli(["switch", slug])
+      if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim())
+    })
     this.deps.kv.set("ai.defaultAccount", slug)
     return { ok: true }
   }
 
-  async setApiKey(provider: ApiKeyProvider, key: string) {
+  async setApiKey({
+    provider,
+    key,
+    use = false,
+  }: {
+    provider: ApiKeyProvider
+    key: string
+    use?: boolean
+  }) {
     const trimmed = key.trim()
+    const name = NAMES[provider]
     this.deps.runs.addRedaction(trimmed)
-    const res = await KEY_CHECKS[provider](trimmed).catch(() => null)
-    if (!res) return { ok: false, message: "Could not reach the provider to check the key" }
+    const res = await checkKey(provider, trimmed).catch(() => null)
+    if (!res) throw new Error(`The box could not reach ${name}. Nothing was saved. Try again.`)
     if (res.status === 401 || res.status === 403)
-      return { ok: false, message: "The provider rejected this key" }
-    await this.deps.secrets.set(`ai.${provider}_api_key`, trimmed, "api_key")
-    await this.deps.hermes.authAddApiKey(provider, trimmed)
-    // Without a Claude subscription, Paseo's Claude Code agents use the API key.
-    if (provider === "anthropic") await this.setPaseoClaudeKey(trimmed)
-    return { ok: true, message: res.ok ? null : `Saved (provider answered ${res.status})` }
+      throw new Error(`${name} rejected this key. Check that you copied all of it.`)
+    if (res.status === 429)
+      throw new Error(
+        `${name} is limiting requests for this key right now. Nothing was saved. Try again in a minute.`,
+      )
+    if (!res.ok)
+      throw new Error(
+        `${name} could not check the key (error ${res.status}). Nothing was saved. Try again in a minute.`,
+      )
+    if (provider === "openrouter") await this.models.refresh(provider, trimmed)
+    else this.models.store(provider, await res.json().catch(() => null))
+
+    await step("The key is valid, but the box could not save it. Try again.", () =>
+      this.replaceKey(provider, trimmed),
+    )
+    await this.syncAgentsKey()
+
+    const current = this.choice
+    const active = current?.source === "api-key" && current.provider === provider
+    if (current && !active && !use) return this.status()
+    const model = active ? current.model : defaultModel(provider, await this.models.list(provider))
+    return this.setHermesModel({ source: "api-key", provider, model })
   }
 
-  private async setPaseoClaudeKey(key: string | null) {
-    await this.deps.paseo.setProviderEnv("claude", { ANTHROPIC_API_KEY: key })
-    await exec(["/usr/local/bin/paseo", "daemon", "reload", "--home", this.deps.paseo.paseoHome], {
+  /** Hermes keeps every key it is given and tries the oldest first, so the old ones have to go. */
+  private async replaceKey(provider: ApiKeyProvider, key: string) {
+    const id = hermesProvider(provider)
+    const old = await this.deps.hermes.authList(id)
+    await this.deps.hermes.authAddApiKey(id, key)
+    await this.deps.secrets.set(secretRef(provider), key, "api_key")
+    await this.removeKeys(id, old)
+  }
+
+  private async removeKeys(id: string, credentials: HermesCredential[]) {
+    for (const c of credentials)
+      if (c.type === "api_key") await this.deps.hermes.authRemove(id, c.id)
+  }
+
+  private async reloadAgents() {
+    await exec([PASEO_BIN, "daemon", "reload", "--home", this.deps.paseo.paseoHome], {
       timeoutMs: 30_000,
     })
   }
 
+  /**
+   * What Claude Code agents run on: a signed-in Claude plan, else the Anthropic key, else the
+   * OpenRouter key (https://openrouter.ai/docs/cookbook/coding-agents/claude-code-integration).
+   * A key in the environment would win over the plan, so with a plan there must be none.
+   */
+  private async syncAgentsKey() {
+    if (this.deps.secrets.sealed) return
+    const env: Record<string, string | null> = {
+      ANTHROPIC_API_KEY: null,
+      ANTHROPIC_AUTH_TOKEN: null,
+      ANTHROPIC_BASE_URL: null,
+    }
+    const anthropic = this.keyOf("anthropic")
+    const openrouter = this.keyOf("openrouter")
+    if (this.deps.paseo.accounts().length === 0) {
+      if (anthropic) env.ANTHROPIC_API_KEY = anthropic
+      else if (openrouter) {
+        env.ANTHROPIC_BASE_URL = "https://openrouter.ai/api"
+        env.ANTHROPIC_AUTH_TOKEN = openrouter
+        env.ANTHROPIC_API_KEY = ""
+      }
+    }
+    await step("The coding agents could not be updated. Try again.", async () => {
+      await this.deps.paseo.setProviderEnv("claude", env)
+      await this.reloadAgents()
+    }).catch(() => undefined) // logged; the assistant works without them
+  }
+
   async removeApiKey(provider: ApiKeyProvider) {
-    if (provider === "anthropic") await this.setPaseoClaudeKey(null).catch(() => undefined)
-    const deleted = await this.deps.secrets.delete(`ai.${provider}_api_key`)
-    await this.deps.hermes.run(["auth", "remove", provider]).catch(() => null)
+    const id = hermesProvider(provider)
+    await step("The box could not remove the key. Try again.", async () =>
+      this.removeKeys(id, await this.deps.hermes.authList(id)),
+    )
+    const deleted = await this.deps.secrets.delete(secretRef(provider))
+    this.deps.kv.delete(`ai.models.${provider}`)
+    await this.syncAgentsKey()
+    const current = this.choice
+    if (current?.source === "api-key" && current.provider === provider) this.modelChanged(null)
     return { ok: deleted }
   }
 
-  async setHermesModel(choice: HermesChoice) {
-    const h = this.deps.hermes
-    // A Claude subscription for Hermes needs its own sign-in first (hermesLoginStart).
-    if (
-      choice.source === "claude-account" &&
-      this.deps.kv.get<HermesChoice>("ai.hermes")?.source !== "claude-account"
-    )
-      throw new Error("Sign Hermes in with your Claude subscription first")
-    await h.configSet("model.provider", choice.provider)
-    await h.configSet("model.default", choice.model)
-    this.deps.kv.set("ai.hermes", choice)
+  /** Remembers the choice and tests it right away, also when nobody waits for the answer. */
+  private modelChanged(choice: HermesChoice | null) {
+    this.generation++
+    this.probing = null
+    this.probeMessage = null
     this.deps.kv.set("ai.hermesReady", false)
+    if (!choice) return this.deps.kv.delete("ai.hermes")
+    this.deps.kv.set("ai.hermes", choice)
+    void this.probe()
+  }
+
+  private async writeModel(provider: string, model: string) {
+    await this.deps.hermes.configSet("model.provider", hermesProvider(provider))
+    await this.deps.hermes.configSet("model.default", model)
+  }
+
+  async setHermesModel(choice: HermesChoice) {
+    // The assistant's Claude subscription needs its own sign-in first (hermesLoginStart).
+    if (choice.source === "claude-account" && this.choice?.source !== "claude-account")
+      throw new Error("Sign Ace in with your Claude plan first.")
+    const name = NAMES[choice.provider] ?? choice.provider
+    const key =
+      choice.source === "api-key" ? this.keyOf(choice.provider as ApiKeyProvider) : undefined
+    if (key === null) throw new Error(`Add an ${name} API key first.`)
+    await step("The box could not switch the model. Try again.", async () => {
+      await this.preferCredential(hermesProvider(choice.provider), key)
+      await this.writeModel(choice.provider, choice.model)
+    })
+    this.modelChanged(choice)
     return this.status()
   }
 
+  /** A key and a subscription can both be stored for Anthropic: the chosen one has to come first. */
+  private async preferCredential(id: string, key: string | undefined) {
+    const { hermes } = this.deps
+    const type = key ? "api_key" : "oauth"
+    let list = await hermes.authList(id)
+    if (key && !list.some((c) => c.type === type)) {
+      await hermes.authAddApiKey(id, key)
+      list = await hermes.authList(id)
+    }
+    const wanted = list.find((c) => c.type === type)
+    if (wanted && wanted !== list[0]) await hermes.authFirst(id, wanted.id)
+  }
+
   /** Hermes' own Anthropic OAuth (Claude subscription): URL + "Authorization code:" prompt. */
-  async hermesLoginStart(model: string): Promise<LoginFlow> {
+  async hermesLoginStart(wanted?: string): Promise<LoginFlow> {
+    const model = wanted ?? defaultModel("anthropic", await this.models.list("anthropic"))
     const flow = this.deps.flows.start(
       ["/usr/local/bin/hermes", "auth", "add", "anthropic", "--type", "oauth", "--no-browser"],
-      {
-        parse: (out) => {
-          const url = out.match(/(https:\/\/claude\.ai\/oauth\/authorize\?\S+)/)?.[1]
-          return { url, needsPaste: Boolean(url) }
-        },
-      },
+      hermesClaudeParser,
       {
         env: { HERMES_HOME: this.deps.hermes.home },
         onDone: async () => {
-          await this.deps.hermes.configSet("model.provider", "anthropic")
-          await this.deps.hermes.configSet("model.default", model)
-          this.deps.kv.set("ai.hermes", { source: "claude-account", provider: "anthropic", model })
-          this.deps.kv.set("ai.hermesReady", false)
+          await step("Signed in, but Ace could not be set up. Try again.", async () => {
+            // The new login is the last one in the list; older ones may have expired.
+            const latest = (await this.deps.hermes.authList("anthropic")).findLast(
+              (c) => c.type === "oauth",
+            )
+            if (latest) await this.deps.hermes.authFirst("anthropic", latest.id)
+            await this.writeModel("anthropic", model)
+          })
+          this.modelChanged({ source: "claude-account", provider: "anthropic", model })
         },
       },
     )
@@ -294,7 +437,25 @@ export class AiService {
     )
   }
 
-  async probe() {
+  /** Sends a test message; everybody who asks while one is on its way gets the same answer. */
+  probe(): Promise<ProbeResult> {
+    if (this.probing) return this.probing
+    const run: Promise<ProbeResult> = this.runProbe(this.generation).finally(() => {
+      if (this.probing === run) this.probing = null
+    })
+    this.probing = run
+    return run
+  }
+
+  private async runProbe(generation: number): Promise<ProbeResult> {
+    const result = await this.askForReply()
+    if (generation !== this.generation) return this.probe()
+    this.deps.kv.set("ai.hermesReady", result.ok)
+    this.probeMessage = result.message
+    return result
+  }
+
+  private async askForReply(): Promise<ProbeResult> {
     try {
       // Language-independent: the reply must echo a one-time token (a persona that answers in
       // another language still copies it); a plain READY in any case counts too.
@@ -304,18 +465,47 @@ export class AiService {
         { timeoutMs: 120_000 },
       )
       const ok = readyReply(reply, nonce)
-      this.deps.kv.set("ai.hermesReady", ok)
       return {
         ok,
         reply: reply.slice(-200),
-        message: ok ? null : "Hermes answered, but not as expected",
+        message: ok ? null : "The model answered, but not as expected. Try another model.",
       }
     } catch (err) {
-      this.deps.kv.set("ai.hermesReady", false)
-      return { ok: false, reply: null, message: (err as Error).message.slice(0, 400) }
+      const detail = (err as Error).message
+      log.warn({ err: detail.slice(-400) }, "model test failed")
+      return { ok: false, reply: null, message: explainProbe(detail) }
     }
   }
 }
+
+const PROBE_ERRORS: [RegExp, string][] = [
+  [
+    /credit balance|insufficient_quota|billing|payment|\b402\b/i,
+    "This account has no credit left. Add credit with your AI provider, then try again.",
+  ],
+  [
+    /\b401\b|rejected your|invalid.{0,12}key|unauthori[sz]ed|authentication/i,
+    "Your AI provider rejected the login. Connect it again.",
+  ],
+  [
+    /\b429\b|rate.?limit|usage limit|too many requests/i,
+    "This account has reached its limit for now. Try again later.",
+  ],
+  [
+    /\b404\b|model.{0,20}not.?found|not_found_error|does not exist/i,
+    "This account cannot use this model. Pick another one.",
+  ],
+  [
+    /\b5(00|02|03|29)\b|overloaded/i,
+    "Your AI provider has trouble right now. Try again in a minute.",
+  ],
+  [/exited with 143|timed? ?out/i, "Ace did not answer in time. Try again."],
+]
+
+/** The CLI's error text names internals; the user gets the reason and what to do. */
+export const explainProbe = (detail: string) =>
+  PROBE_ERRORS.find(([match]) => match.test(detail))?.[1] ??
+  "Ace could not get an answer from the model. Try again or pick another model."
 
 /** READY check of the box's model connection: the echoed token, or a bare READY (any case). */
 export function readyReply(reply: string, nonce: string) {
