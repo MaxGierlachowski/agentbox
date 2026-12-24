@@ -83,7 +83,7 @@ export function BoxCard({ box, trialAvailable }: { box: Box; trialAvailable: boo
           <Kv label="Location" value={locationLabel(box.location)} />
           <Kv label="Size" value={sizeLabel(box.size)} />
           <Kv label="Version" value={box.version ? `agentbox ${box.version}` : "–"} />
-          <Kv label="Up since" value={box.readyAt && ready ? since(box.readyAt) : "–"} />
+          <Kv label="Up since" value={box.upSince && ready ? since(box.upSince) : "–"} />
         </dl>
 
         {!deleting && <Notes box={box} />}
@@ -134,6 +134,8 @@ export function BoxCard({ box, trialAvailable }: { box: Box; trialAvailable: boo
               setupDone={setupDone}
               open={() => open.mutate()}
               opening={open.isPending}
+              start={() => start.mutate()}
+              starting={start.isPending}
             />
           </div>
         </div>
@@ -141,13 +143,6 @@ export function BoxCard({ box, trialAvailable }: { box: Box; trialAvailable: boo
         {!deleting && (
           <footer className="flex flex-wrap gap-x-6 border-hairline border-t pt-2 text-[13px] sm:pt-4">
             {canStop && <TextButton onClick={() => setConfirmStop(true)}>Stop box</TextButton>}
-            {box.state === "stopped" &&
-              box.desiredState === "stopped" &&
-              isPaid(box.subscription) && (
-                <TextButton onClick={() => start.mutate()} disabled={start.isPending}>
-                  Start box
-                </TextButton>
-              )}
             <TextButton danger onClick={() => setConfirmDelete(true)}>
               Delete box
             </TextButton>
@@ -241,6 +236,8 @@ function PrimaryAction({
   setupDone,
   open,
   opening,
+  start,
+  starting,
 }: {
   box: Box
   trialAvailable: boolean
@@ -248,6 +245,8 @@ function PrimaryAction({
   setupDone: boolean
   open: () => void
   opening: boolean
+  start: () => void
+  starting: boolean
 }) {
   if (ready)
     return (
@@ -271,6 +270,12 @@ function PrimaryAction({
             : "Getting the connection ready"}
         </span>
       </>
+    )
+  if (box.state === "stopped" && box.desiredState === "stopped" && isPaid(box.subscription))
+    return (
+      <ShimmerButton size="lg" loading={starting} onClick={start}>
+        Start box
+      </ShimmerButton>
     )
   if (isBuilding(box) || box.state === "failed")
     return (

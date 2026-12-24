@@ -66,6 +66,7 @@ export async function toApiBox(ctx: Ctx, row: BoxRow): Promise<Box> {
     version: row.version,
     createdAt: new Date(row.createdAt).toISOString(),
     readyAt: iso(row.readyAt),
+    upSince: row.state === "ready" ? iso(row.stateChangedAt) : null,
     lastSeenAt: iso(row.lastSeenAt),
     setup: {
       claimed: row.setupClaimed,

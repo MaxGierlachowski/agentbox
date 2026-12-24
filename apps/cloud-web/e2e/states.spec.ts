@@ -35,6 +35,7 @@ const box = (over: Partial<Box> = {}): Box => ({
   version: "0.4.0",
   createdAt: days(-2),
   readyAt: days(-2),
+  upSince: days(-2),
   lastSeenAt: at(0),
   setup: { claimed: true, aiConnected: true, onboardingComplete: true },
   error: null,

@@ -105,6 +105,8 @@ export const Box = z.object({
   version: z.string().nullable(),
   createdAt: z.iso.datetime(),
   readyAt: z.iso.datetime().nullable(),
+  /** Since when the box runs without a break; null while it does not. */
+  upSince: z.iso.datetime().nullable(),
   lastSeenAt: z.iso.datetime().nullable(),
   setup: SetupCheck,
   /**
