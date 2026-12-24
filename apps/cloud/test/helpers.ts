@@ -58,7 +58,10 @@ function createFakeStripe() {
   /** Paid payment intents per invoice. */
   const payments = new Map<string, string[]>()
   const refunded: string[] = []
-  let sessions = 0
+  /** Checkouts. Set `status: "complete"` and `subscription` to pay one. */
+  const sessions = new Map<string, StripeObject>()
+  /** The card a customer chose in the portal. */
+  const customer: StripeObject = { id: "cus_test_1" }
   const gone = () =>
     Response.json({ error: { code: "resource_missing", type: "invalid_request" } }, { status: 404 })
 
@@ -70,9 +73,10 @@ function createFakeStripe() {
       const sub = subscriptions.get(id)
       if (!sub || (method === "DELETE" && sub.status === "canceled")) return gone()
       if (method === "DELETE") sub.status = "canceled"
+      if (method === "POST") Object.assign(sub, Object.fromEntries(new URLSearchParams(body)))
       return Response.json(sub)
     }
-    if (resource === "customers") return Response.json({ id: "cus_test_1" })
+    if (resource === "customers") return Response.json(customer)
     if (resource === "payment_methods") return Response.json({ card: { fingerprint: "fp_card_1" } })
     if (resource === "invoice_payments") {
       const paid = payments.get(searchParams.get("invoice") ?? "") ?? []
@@ -86,17 +90,23 @@ function createFakeStripe() {
       return Response.json({})
     }
     if (pathname === "/v1/checkout/sessions") {
-      sessions++
-      return Response.json({
-        id: `cs_test_${sessions}`,
-        url: `https://checkout.stripe.com/c/pay/cs_test_${sessions}`,
-      })
+      const id = `cs_test_${sessions.size + 1}`
+      const session = { id, status: "open", url: `https://checkout.stripe.com/c/pay/${id}` }
+      sessions.set(id, session)
+      return Response.json(session)
+    }
+    const [, sessionId = "", expire] = pathname.match(/sessions\/(cs_test_\d+)(\/expire)?$/) ?? []
+    const session = sessions.get(sessionId)
+    if (session) {
+      if (expire && session.status !== "open") return Response.json({ error: {} }, { status: 400 })
+      if (expire) session.status = "expired"
+      return Response.json(session)
     }
     if (pathname === "/v1/billing_portal/sessions")
       return Response.json({ url: "https://billing.stripe.com/p/session/test" })
     return Response.json({})
   }
-  return { subscriptions, payments, refunded, handle }
+  return { subscriptions, sessions, customer, payments, refunded, handle }
 }
 
 export interface TestOptions {
@@ -352,13 +362,21 @@ export async function customerWithBox(
       await fixture(`customer.subscription.${kind}`, { ...vars, ...change, event_id: id }),
     )
   }
+  /** The customer paid the open checkout, but no webhook tells us. */
+  const payWithoutWebhook = async (id = "sub_test_1") => {
+    const [session] = [...t.stripe.sessions.values()].slice(-1)
+    Object.assign(session ?? {}, { status: "complete", subscription: id })
+    const values = { ...vars, subscription: id, event_id: "never" }
+    const { data } = await fixture("customer.subscription.created", values)
+    t.stripe.subscriptions.set(id, data.object)
+  }
   const getBox = () => b.rpc<Box>("boxes/get", { id: box.id })
   /** Trial started, box built. */
   const makeReady = async () => {
     await subscription("created")
     await t.advance(60)
   }
-  return { t, b, box, vars, subscription, getBox, makeReady }
+  return { t, b, box, vars, subscription, payWithoutWebhook, getBox, makeReady }
 }
 
 /** Loads a Stripe fixture and fills `"{{placeholders}}"` with JSON values. */

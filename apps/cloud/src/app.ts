@@ -7,7 +7,12 @@ import { bodyLimit } from "hono/body-limit"
 import { applyLogtoEvent, type LogtoWebhookEvent } from "./auth/account"
 import { authRoutes } from "./auth/routes"
 import { readSession, sessionToken, setSessionCookie } from "./auth/session"
-import { handleStripeEvent, type StripeEvent, startDevTrial } from "./billing/service"
+import {
+  handleStripeEvent,
+  returnFromStripe,
+  type StripeEvent,
+  startDevTrial,
+} from "./billing/service"
 import { verifyStripeSignature } from "./billing/stripe"
 import { applyCallback, applyInstallStep, readSystem, reconcileNow } from "./boxes/reconcile"
 import { isBoxHost, UserError } from "./boxes/service"
@@ -105,6 +110,17 @@ export function createApp(opts: AppOptions = {}) {
     const processed = await handleStripeEvent(ctx, event)
     if (processed) await kickReconcile(c)
     return c.json({ received: true, duplicate: !processed })
+  })
+
+  // Checkout and the customer portal send the customer here, then on to the panel.
+  app.get("/api/billing/return", async (c) => {
+    const ctx = c.get("ctx")
+    const session = await readSession(ctx, sessionToken(c, ctx))
+    if (!session) return c.redirect("/boxes", 303)
+    // Not their box: just show what they have.
+    const page = await returnFromStripe(ctx, session.customer, c.req.query()).catch(() => "/boxes")
+    await kickReconcile(c)
+    return c.redirect(page, 303)
   })
 
   // Development only: start a trial without Stripe (replaces the panel e2e's database edit).

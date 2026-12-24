@@ -3,7 +3,7 @@ import { type Box, type BoxProgress, MAX_BOXES, type Me } from "@workspace/cloud
 import { boxes, customers, jobs, stripeEvents, subscriptions } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
 import { tick } from "../src/boxes/reconcile"
-import { TRYING_MESSAGES } from "../src/boxes/state"
+import { BUILD_SECONDS, TRYING_MESSAGES } from "../src/boxes/state"
 import { customerWithBox, fixture, mailEnv, type Outbound, setup, stripeEnv } from "./helpers"
 
 const DAY = 24 * 60 * 60
@@ -233,7 +233,6 @@ describe("checkout", () => {
     await b.rpc("billing/checkout", { boxId: box.id })
     const form = new URLSearchParams(checkouts(t.outbound).at(-1))
     expect(form.has("subscription_data[trial_period_days]")).toBe(false)
-    expect(form.get("success_url")).toBe("https://app.test.example/boxes")
     await subscription("created", { subscription: "sub_again", status: "active" })
     await t.advance(60)
     expect(await getBox()).toMatchObject({ state: "ready", subscription: { status: "active" } })
@@ -412,7 +411,7 @@ describe("start and stop", () => {
     expect(await b.rpcStatus("boxes/retry", { id: box.id })).toBe(400)
     await b.rpc("boxes/retry", { id: box.id, confirmName: box.name })
     const progress = await b.rpc<BoxProgress>("boxes/progress", { id: box.id })
-    expect(progress.etaSeconds).toBe(8 * 60)
+    expect(progress.etaSeconds).toBe(BUILD_SECONDS)
     await t.advance(90)
     expect((await getBox()).state).toBe("ready")
   })

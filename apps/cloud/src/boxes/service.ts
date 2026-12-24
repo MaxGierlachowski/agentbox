@@ -22,6 +22,7 @@ import {
   type BoxRow,
   CANCELED_RETENTION_MS,
   entitlement,
+  installLabel,
   type JobKind,
   PAST_DUE_GRACE_MS,
   progressSteps,
@@ -130,6 +131,7 @@ export async function subscriptionForBox(ctx: Ctx, boxId: string) {
   return rows.find((s) => LIVE_STATUSES.includes(s.status)) ?? rows[0] ?? null
 }
 
+const NAME_TAKEN = "This name is taken."
 const RESERVED = new Set([
   "account",
   "admin",
@@ -153,31 +155,38 @@ const RESERVED = new Set([
 ])
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$/
 
-export async function checkName(ctx: Ctx, name: string, exceptBoxId?: string) {
+/** `ownUnpaidId` is the customer's unpaid box: creating again renames it, so its name is free to them. */
+export async function checkName(
+  ctx: Ctx,
+  customerId: string,
+  name: string,
+  ownUnpaidId?: string,
+): Promise<{ available: boolean; reason: string | null; suggestion: string | null }> {
   if (!SLUG.test(name))
     return {
       available: false,
       reason: "Use 3 to 32 characters: a to z, 0 to 9 and dashes, not at the start or end.",
       suggestion: null,
     }
-  const taken = async (n: string) => {
+  const blocked = async (n: string) => {
     // xn-- would be shown as an international domain name.
-    if (RESERVED.has(n) || n.startsWith("xn--")) return true
-    const [row] = await ctx.db
-      .select({ id: boxes.id })
-      .from(boxes)
-      .where(and(eq(boxes.name, n), isNull(boxes.deletedAt)))
-      .limit(1)
-    return Boolean(row && row.id !== exceptBoxId)
+    if (RESERVED.has(n) || n.startsWith("xn--")) return "This name is reserved."
+    const row = await ctx.db.query.boxes.findFirst({
+      where: and(eq(boxes.name, n), isNull(boxes.deletedAt)),
+    })
+    if (!row || row.id === ownUnpaidId) return null
+    return row.customerId === customerId && row.desiredState === "deleted"
+      ? "Your old box is still being removed."
+      : NAME_TAKEN
   }
-  if (!(await taken(name))) return { available: true, reason: null, suggestion: null }
+  const reason = await blocked(name)
+  if (!reason) return { available: true, reason, suggestion: null }
   const base = name.slice(0, 28).replace(/-+$/, "")
   for (let i = 2; i < 10; i++) {
     const candidate = `${base}-${i}`
-    if (!(await taken(candidate)))
-      return { available: false, reason: "This name is taken.", suggestion: candidate }
+    if (!(await blocked(candidate))) return { available: false, reason, suggestion: candidate }
   }
-  return { available: false, reason: "This name is taken.", suggestion: null }
+  return { available: false, reason, suggestion: null }
 }
 
 const boxesNotDeleting = (customerId: string) =>
@@ -215,15 +224,14 @@ async function boxLimit(ctx: Ctx, customer: CustomerRow) {
   return trial || (await trialAvailable(ctx, customer)) ? MAX_TRIAL_BOXES : MAX_BOXES
 }
 
-const nameTaken = () => new UserError("CONFLICT", "This name is taken.")
-
 /** Two requests can pass the name check together; the unique index lets one of them win. */
 async function orNameTaken<T>(write: Promise<T>): Promise<T> {
   try {
     return await write
   } catch (err) {
     const { message, cause } = err as Error
-    if (`${message} ${cause}`.includes("UNIQUE constraint failed: boxes.name")) throw nameTaken()
+    if (`${message} ${cause}`.includes("UNIQUE constraint failed: boxes.name"))
+      throw new UserError("CONFLICT", NAME_TAKEN)
     throw err
   }
 }
@@ -241,7 +249,8 @@ export async function createBox(
     throw new UserError("BAD_REQUEST", "This box size is not available yet.")
   const { name, location, size } = input
   const unpaid = await unpaidBox(ctx, customer.id)
-  if (!(await checkName(ctx, name, unpaid?.id)).available) throw nameTaken()
+  const { reason } = await checkName(ctx, customer.id, name, unpaid?.id)
+  if (reason) throw new UserError("CONFLICT", reason)
   const now = ctx.now()
   if (unpaid) {
     const [row] = await orNameTaken(
@@ -295,17 +304,19 @@ export async function createBox(
 /**
  * Updates the state and records the transition in box_events. An error belongs to the state it
  * happened in, so a transition clears it. `readyAt` is the first time this server was ready.
+ * Changes nothing and returns false when the box left the state in `box` meanwhile: the reconciler
+ * and the box itself report at the same time, and the slower one must not undo the other.
  */
 export async function setBoxState(
   ctx: Ctx,
   box: Pick<BoxRow, "id" | "name" | "customerId" | "state" | "readyAt">,
   state: BoxState,
   patch: Partial<BoxRow> = {},
-) {
+): Promise<boolean> {
   const now = ctx.now()
   const changed = box.state !== state
   const firstReady = state === "ready" && !box.readyAt
-  await ctx.db
+  const [updated] = await ctx.db
     .update(boxes)
     .set({
       ...(changed ? { stateChangedAt: now, error: null } : {}),
@@ -315,8 +326,10 @@ export async function setBoxState(
       state,
       updatedAt: now,
     })
-    .where(eq(boxes.id, box.id))
-  if (!changed) return
+    .where(and(eq(boxes.id, box.id), eq(boxes.state, box.state)))
+    .returning({ id: boxes.id })
+  if (!updated) return false
+  if (!changed) return true
   await ctx.boxEvent(box.id, "state", state)
   if (firstReady)
     await sendMail(ctx, box.customerId, `ready-${box.id}-${now}`, {
@@ -328,6 +341,7 @@ export async function setBoxState(
       subject: `Your box ${box.name} needs your attention`,
       text: [patch.error ?? "Something went wrong with your box.", `${ctx.cfg.appUrl}/boxes`],
     })
+  return true
 }
 
 /** Drops the queued job of a box, unless it is running right now. The reconciler plans anew. */
@@ -360,6 +374,20 @@ export async function setDesired(ctx: Ctx, box: BoxRow, desiredState: "running" 
   return row
 }
 
+/** Starts a build from scratch: nothing the old server reported counts for the new one. */
+export const REBUILD = {
+  error: null,
+  healthy: false,
+  readyAt: null,
+  callbackTokenHash: null,
+  version: null,
+  endpointId: null,
+  edgeTrusted: false,
+  setupClaimed: false,
+  aiConnected: false,
+  onboardingComplete: false,
+} satisfies Partial<BoxRow>
+
 /** Builds a failed box again: the reconciler removes the old server first. */
 export async function retryBox(ctx: Ctx, box: BoxRow, confirmName?: string): Promise<BoxRow> {
   if (box.state !== "failed" || box.desiredState === "deleted")
@@ -370,14 +398,9 @@ export async function retryBox(ctx: Ctx, box: BoxRow, confirmName?: string): Pro
       "This builds an empty box and deletes everything on the old one. Type the box name to confirm.",
     )
   await cancelOpenJob(ctx, box.id)
-  const patch = {
-    error: null,
-    desiredState: "running",
-    healthy: false,
-    readyAt: null,
-    callbackTokenHash: null,
-  }
-  await setBoxState(ctx, box, "requested", patch)
+  const patch = { ...REBUILD, desiredState: "running" }
+  if (!(await setBoxState(ctx, box, "requested", patch)))
+    throw new UserError("CONFLICT", "Only a failed box can be retried.")
   return { ...box, ...patch, state: "requested" }
 }
 
@@ -385,18 +408,29 @@ export async function boxProgress(ctx: Ctx, box: BoxRow): Promise<BoxProgress> {
   const events = await ctx.db
     .select()
     .from(boxEvents)
-    .where(and(eq(boxEvents.boxId, box.id), inArray(boxEvents.kind, ["state", "install"])))
+    .where(
+      and(eq(boxEvents.boxId, box.id), inArray(boxEvents.kind, ["state", "provider", "install"])),
+    )
     .orderBy(asc(boxEvents.at), asc(boxEvents.id))
   let reached: Partial<Record<BoxState, number>> = {}
   let lastActive: BoxState | null = null
   let installing: string | null = null
   for (const e of events) {
     if (e.kind === "install") {
-      installing = e.message
+      installing = installLabel(e.message)
+      continue
+    }
+    if (e.kind === "provider") {
+      // The wait counts from the server that exists, not from attempts before it.
+      reached.provisioning = e.at
       continue
     }
     const s = e.message as BoxState
-    if (s === "requested") reached = {} // a retry starts over
+    if (s === "requested") {
+      // a retry starts over
+      reached = {}
+      installing = null
+    }
     reached[s] = e.at
     if (s !== "failed") lastActive = s
   }
@@ -428,6 +462,8 @@ const BUILDING: BoxState[] = ["provisioning", "booting", "converging"]
 export async function nextStep(ctx: Ctx, customerId: string): Promise<Pick<Me, "next" | "boxId">> {
   const live = (await listBoxes(ctx, customerId)).filter((b) => b.desiredState !== "deleted")
   if (live.length === 0) return { next: "new-box", boxId: null }
+  // Another order, paid or left open, must not keep the customer from a box they already have.
+  if (live.some((b) => b.readyAt)) return { next: "boxes", boxId: null }
   for (const box of live) {
     if (box.state !== "requested") continue
     const sub = await subscriptionForBox(ctx, box.id)

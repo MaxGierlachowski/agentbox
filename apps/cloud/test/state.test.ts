@@ -180,7 +180,7 @@ describe("callbackState", () => {
 })
 
 describe("progressSteps", () => {
-  const box = { state: "booting", setupClaimed: false, readyAt: null, createdAt: NOW }
+  const box = { state: "booting", setupClaimed: false, error: null }
   test("marks finished, running and pending steps", () => {
     const { steps, etaSeconds } = progressSteps(
       box,
@@ -202,6 +202,10 @@ describe("progressSteps", () => {
       NOW,
     )
     expect(steps[0]?.status).toBe("failed")
+    expect(etaSeconds).toBeNull()
+  })
+  test("no time is promised while we are trying again", () => {
+    const { etaSeconds } = progressSteps({ ...box, error: "We keep trying." }, {}, "booting", NOW)
     expect(etaSeconds).toBeNull()
   })
   test("ready is all done", () => {

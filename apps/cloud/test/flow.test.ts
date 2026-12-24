@@ -31,7 +31,9 @@ describe("signup to ready box (fake provider)", () => {
     expect(form.get("payment_method_types[0]")).toBe("card")
     expect(form.get("client_reference_id")).toBe(box.id)
     expect(form.get("customer")).toBe("cus_test_1")
-    expect(form.get("success_url")).toBe(`https://app.test.example/boxes/provisioning?id=${box.id}`)
+    expect(form.get("success_url")).toBe(
+      `https://app.test.example/api/billing/return?box=${box.id}&session_id={CHECKOUT_SESSION_ID}`,
+    )
     expect(form.get("cancel_url")).toBe(`https://app.test.example/new?box=${box.id}`)
 
     // Nothing is provisioned before the webhook, whatever the redirect says.
@@ -298,7 +300,10 @@ describe("boxes", () => {
       suggestion: "flow-box-2",
     })
     for (const name of ["www", "login", "auth", "account", "xn--bcher-kva"])
-      expect(await b.rpc("boxes/checkName", { name })).toMatchObject({ available: false })
+      expect(await b.rpc("boxes/checkName", { name })).toMatchObject({
+        available: false,
+        reason: "This name is reserved.",
+      })
     expect(await b.rpc("boxes/checkName", { name: "-bad" })).toMatchObject({
       available: false,
       suggestion: null,
@@ -395,7 +400,7 @@ describe("box callback", () => {
     expect((await send(`Bearer ${token}`, { ...step, step: "<b>" })).status).toBe(400)
     expect((await send(`Bearer ${token}`, step)).status).toBe(200)
     const progress = await b.rpc<BoxProgress>("boxes/progress", { id: box.id })
-    expect(progress.installing).toBe(step.step)
+    expect(progress.installing).toBe("Ace, your assistant")
     expect(progress.steps.find((s) => s.id === "install")?.status).toBe("running")
     expect((await send(`Bearer ${token}`, body)).status).toBe(200)
     // A late step does not take the box back into the build.

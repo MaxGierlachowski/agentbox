@@ -5,7 +5,7 @@ import { and, desc, eq, ne } from "drizzle-orm"
 import { deleteLocalAccount, releaseAccount } from "../auth/account"
 import { deleteLogtoUser, OidcError, updateLogtoName } from "../auth/oidc"
 import type { SessionInfo } from "../auth/session"
-import { createCheckout, createPortal, getBilling } from "../billing/service"
+import { closeOpenOrder, createCheckout, createPortal, getBilling } from "../billing/service"
 import { StripeError } from "../billing/stripe"
 import { deleteBox } from "../boxes/delete"
 import {
@@ -179,12 +179,13 @@ export const router = (() => {
         guard(async () => {
           await limit(ctx, "checkName", session)
           const own = await unpaidBox(ctx, session.customer.id)
-          return checkName(ctx, input.name.trim().toLowerCase(), own?.id)
+          return checkName(ctx, session.customer.id, input.name.trim().toLowerCase(), own?.id)
         }),
       ),
       create: a.boxes.create.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
           await limit(ctx, "createBox", session)
+          await closeOpenOrder(ctx, session.customer)
           const box = await createBox(ctx, session.customer, input)
           await ctx.audit("box.created", session.user.id, box.id)
           return toApiBox(ctx, box)
@@ -234,8 +235,8 @@ export const router = (() => {
           return createCheckout(ctx, session.user, session.customer, input.boxId)
         }),
       ),
-      portal: a.billing.portal.handler(({ context: { ctx, session } }) =>
-        guard(() => createPortal(ctx, session.customer)),
+      portal: a.billing.portal.handler(({ input, context: { ctx, session } }) =>
+        guard(() => createPortal(ctx, session.customer, input)),
       ),
     },
   })

@@ -69,6 +69,7 @@ export const FAILED_MESSAGES = {
 /** Something is slow or failing, but the box keeps its state and we keep trying. */
 export const TRYING_MESSAGES = {
   create: "Creating your server takes longer than usual. We keep trying.",
+  full: "We have no free servers right now. We build your box as soon as one is free.",
   start: "Starting your box takes longer than usual. We keep trying.",
   stop: "Stopping your box takes longer than usual. We keep trying.",
   destroy: "Removing the old server takes longer than usual. We keep trying.",
@@ -161,12 +162,20 @@ export function callbackState(state: BoxState, healthy: boolean): BoxState {
 type Step = BoxProgress["steps"][number]
 
 const STEP_ORDER: BoxState[] = ["requested", "provisioning", "booting", "converging", "ready"]
-/** A whole build, from the first step to ready. */
-export const BUILD_SECONDS = 8 * 60
+/** A whole build, from the order to ready: usually 8 to 10 minutes. */
+export const BUILD_SECONDS = 9 * 60
+
+/** What a box installs, in the customer's words: they never meet the parts behind Ace. */
+export function installLabel(step: string) {
+  if (/hermes/i.test(step)) return "Ace, your assistant"
+  if (/paseo/i.test(step)) return "Coding agents"
+  if (/kasmvnc/i.test(step)) return "Browser"
+  return step
+}
 
 /** The provisioning timeline (frame Cloud 4) derived from the box state and events. */
 export function progressSteps(
-  box: Pick<BoxRow, "state" | "setupClaimed" | "readyAt" | "createdAt">,
+  box: Pick<BoxRow, "state" | "setupClaimed" | "error">,
   reached: Partial<Record<BoxState, number>>,
   lastActiveState: BoxState | null,
   now: number,
@@ -199,7 +208,8 @@ export function progressSteps(
       at: at("ready"),
     },
   ]
-  const building = !failed && pos >= 0 && pos < 4
+  // With an error we are trying again, and nobody knows how long that takes.
+  const building = !failed && !box.error && pos >= 0 && pos < 4
   const elapsed = Math.floor((now - (reached.provisioning ?? now)) / 1000)
   const left = BUILD_SECONDS - elapsed
   return { steps, etaSeconds: building && left > 0 ? left : null }

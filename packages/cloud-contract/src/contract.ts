@@ -17,6 +17,7 @@ const get = () => oc.route({ method: "GET" })
  * - `GET  /api/auth/session`                          `{ signedIn }`, always 200
  * - `POST /api/dev/start-trial`                       development only, 404 in production
  * - `POST /api/stripe/webhook`                        Stripe signature
+ * - `GET  /api/billing/return?box=&session_id=&flow=`  back from Stripe, applies it, redirects to the panel
  * - `POST /api/box/callback`                          per box bearer token
  * - `GET  /api/healthz`
  * - `GET  /api/config`                                public settings (PublicConfig)
@@ -72,7 +73,20 @@ export const cloudContract = {
      * trial only while `Billing.trialAvailable`. Returns the Stripe URL.
      */
     checkout: oc.input(z.object({ boxId: z.string() })).output(z.object({ url: z.string() })),
-    portal: oc.output(z.object({ url: z.string() })),
+    /**
+     * Stripe's customer portal. `cancel` opens the cancellation of the box's subscription (needs
+     * `boxId`), `payment_method` the card form, for one box or for all.
+     */
+    portal: oc
+      .input(
+        z
+          .object({
+            boxId: z.string().optional(),
+            flow: z.enum(["cancel", "payment_method"]).optional(),
+          })
+          .default({}),
+      )
+      .output(z.object({ url: z.string() })),
   },
 }
 

@@ -1,5 +1,6 @@
 import type { BoxCallback, BoxSize, BoxState, Location } from "@workspace/cloud-contract"
 import {
+  boxEvents,
   boxes,
   claimTokens,
   customers,
@@ -14,6 +15,7 @@ import {
   closeCheckout,
   resyncSubscriptions,
   sendTrialReminders,
+  settleCheckouts,
   syncSubscription,
 } from "../billing/service"
 import { signClaimToken } from "../claim"
@@ -22,9 +24,15 @@ import { edgeFor } from "../edge"
 import { newId, randomToken, sha256Hex } from "../lib/crypto"
 import { pruneRateLimits } from "../lib/rate-limit"
 import { buildCloudInit } from "../provider/cloud-init"
-import { BOX_LABEL, boxLabels, ROLE_LABEL, type ServerStatus } from "../provider/types"
+import {
+  BOX_LABEL,
+  boxLabels,
+  NoCapacityError,
+  ROLE_LABEL,
+  type ServerStatus,
+} from "../provider/types"
 import { releaseBox } from "./delete"
-import { setBoxState, subscriptionForBox } from "./service"
+import { REBUILD, setBoxState, subscriptionForBox } from "./service"
 import {
   type BoxRow,
   CANCELED_RETENTION_MS,
@@ -41,6 +49,8 @@ import {
 export const MAX_CREATE_ATTEMPTS = 8
 export const BACKOFF_BASE_MS = 30_000
 export const BACKOFF_MAX_MS = 10 * 60_000
+/** How often a paid box asks for a free server while there is none. */
+export const FULL_RETRY_MS = 60_000
 /** A system that ignores the shutdown request loses its power after this time. */
 export const POWER_OFF_AFTER_MS = 2 * 60_000
 export const STOP_POLL_MS = 5_000
@@ -72,11 +82,17 @@ async function writeSystem(ctx: Ctx, key: string, value: string) {
 
 // ---- box callback --------------------------------------------------------------------------
 
+/** The box as it is now, unless its server was replaced since it reported. */
+async function sameServer(ctx: Ctx, box: BoxRow) {
+  const current = await loadBox(ctx, box.id)
+  return current?.callbackTokenHash === box.callbackTokenHash ? current : null
+}
+
 /** Applies a box callback (ADR 0016) or its fake-mode simulation. */
 export async function applyCallback(ctx: Ctx, box: BoxRow, cb: Omit<BoxCallback, "box_id">) {
   const now = ctx.now()
   const next = callbackState(box.state as BoxState, cb.healthy)
-  await setBoxState(ctx, box, next, {
+  const applied = await setBoxState(ctx, box, next, {
     version: cb.version,
     endpointId: cb.endpoint_id || box.endpointId,
     edgeTrusted: cb.edge_trusted ?? false,
@@ -86,6 +102,11 @@ export async function applyCallback(ctx: Ctx, box: BoxRow, cb: Omit<BoxCallback,
     setupClaimed: true,
     lastSeenAt: now,
   })
+  if (!applied) {
+    const moved = await sameServer(ctx, box)
+    if (moved) await applyCallback(ctx, moved, cb)
+    return
+  }
   if (!box.setupClaimed) {
     await ctx.db
       .update(claimTokens)
@@ -95,9 +116,14 @@ export async function applyCallback(ctx: Ctx, box: BoxRow, cb: Omit<BoxCallback,
 }
 
 /** A new box tells what it installs, for the progress page. */
-export async function applyInstallStep(ctx: Ctx, box: BoxRow, step: string) {
-  if (!["booting", "converging"].includes(box.state) || box.readyAt) return
-  await setBoxState(ctx, box, "converging")
+export async function applyInstallStep(ctx: Ctx, box: BoxRow, step: string): Promise<void> {
+  if (!["provisioning", "booting", "converging"].includes(box.state) || box.readyAt) return
+  // The box can be faster than the provider's answer to our create call: that one has to come first.
+  if (box.providerServerId && !(await setBoxState(ctx, box, "converging"))) {
+    const moved = await sameServer(ctx, box)
+    if (moved) await applyInstallStep(ctx, moved, step)
+    return
+  }
   await ctx.boxEvent(box.id, "install", step)
 }
 
@@ -131,6 +157,15 @@ async function loadBox(ctx: Ctx, id: string) {
   return (await ctx.db.query.boxes.findFirst({ where: eq(boxes.id, id) })) ?? null
 }
 
+/** From here the server has its full time to boot, however long it took to get one. */
+async function storeServer(ctx: Ctx, box: BoxRow, serverId: string) {
+  await ctx.db
+    .update(boxes)
+    .set({ providerServerId: serverId, stateChangedAt: ctx.now(), error: null })
+    .where(eq(boxes.id, box.id))
+  await ctx.boxEvent(box.id, "provider", "server created")
+}
+
 async function runCreate(ctx: Ctx, box: BoxRow) {
   if (box.state !== "provisioning" || box.desiredState === "deleted" || box.providerServerId) return
   const provider = ctx.provider()
@@ -139,7 +174,7 @@ async function runCreate(ctx: Ctx, box: BoxRow) {
     (s) => s.status !== "deleting",
   )
   if (existing) {
-    await ctx.db.update(boxes).set({ providerServerId: existing.id }).where(eq(boxes.id, box.id))
+    await storeServer(ctx, box, existing.id)
     return
   }
   const key = await ctx.claimKey()
@@ -189,8 +224,7 @@ async function runCreate(ctx: Ctx, box: BoxRow) {
     size: box.size as BoxSize,
     userData,
   })
-  await ctx.db.update(boxes).set({ providerServerId: server.id }).where(eq(boxes.id, box.id))
-  await ctx.boxEvent(box.id, "provider", "server created")
+  await storeServer(ctx, box, server.id)
 }
 
 interface StopPayload {
@@ -275,18 +309,22 @@ export async function runJobs(ctx: Ctx, limit = 20) {
       if (again) await finish({ payload: JSON.stringify(again), runAt: ctx.now() + STOP_POLL_MS })
       else await finish({ doneAt: ctx.now(), outcome: "done" })
     } catch (err) {
-      const attempts = job.attempts + 1
+      // The customer paid: a full house is no failed attempt, we wait for a free server.
+      const full = err instanceof NoCapacityError
+      const attempts = job.attempts + (full ? 0 : 1)
       const lastError = (err instanceof Error ? err.message : String(err)).slice(0, 300)
       console.warn("job failed", kind, job.boxId, attempts, lastError)
-      if (kind === "create" && (attempts >= MAX_CREATE_ATTEMPTS || err instanceof PermanentError)) {
+      const giveUp = attempts >= MAX_CREATE_ATTEMPTS || err instanceof PermanentError
+      if (kind === "create" && !full && giveUp) {
         await finish({ attempts, lastError, doneAt: ctx.now(), outcome: "failed" })
         if (box) await setBoxState(ctx, box, "failed", { error: FAILED_MESSAGES.create })
       } else {
-        const delay = Math.min(BACKOFF_BASE_MS * 2 ** (attempts - 1), BACKOFF_MAX_MS)
+        const backoff = Math.min(BACKOFF_BASE_MS * 2 ** (attempts - 1), BACKOFF_MAX_MS)
+        const delay = full ? FULL_RETRY_MS : backoff
         await finish({ attempts, lastError, runAt: ctx.now() + delay })
         await ctx.db
           .update(boxes)
-          .set({ error: TRYING_MESSAGES[kind] })
+          .set({ error: TRYING_MESSAGES[full ? "full" : kind] })
           .where(eq(boxes.id, job.boxId))
       }
     }
@@ -294,6 +332,19 @@ export async function runJobs(ctx: Ctx, limit = 20) {
 }
 
 // ---- reconcile -----------------------------------------------------------------------------
+
+/** The first build of a box that was never ready gets a second try on a new server by itself. */
+async function rebuildOnce(ctx: Ctx, box: BoxRow) {
+  if (box.readyAt) return false
+  const before = await ctx.db.query.boxEvents.findFirst({
+    where: and(eq(boxEvents.boxId, box.id), eq(boxEvents.kind, "rebuild")),
+  })
+  if (before) return false
+  console.warn("first build failed, building again", box.id)
+  if (await setBoxState(ctx, box, "requested", REBUILD))
+    await ctx.boxEvent(box.id, "rebuild", "first build failed")
+  return true
+}
 
 /** Plans every live box and applies the plan (state changes now, provider work as jobs). */
 export async function reconcileBoxes(ctx: Ctx) {
@@ -310,6 +361,7 @@ export async function reconcileBoxes(ctx: Ctx) {
         .catch(() => undefined)
     }
     const plan = planBox({ box, entitlement: entitlement(sub, now), server, now })
+    if (plan.state === "failed" && (await rebuildOnce(ctx, box))) continue
     if (plan.state || plan.error)
       await setBoxState(
         ctx,
@@ -350,6 +402,7 @@ export async function simulateCallbacks(ctx: Ctx) {
 export async function janitor(ctx: Ctx) {
   const chores = {
     deleteOrphanServers,
+    settleCheckouts,
     resyncSubscriptions,
     sendTrialReminders,
     releaseEndedBoxes,

@@ -1,7 +1,7 @@
 import type { Billing, SubscriptionStatus } from "@workspace/cloud-contract"
 import { SIZES, TRIAL_DAYS } from "@workspace/cloud-contract"
 import { boxes, customers, stripeEvents, subscriptions, users } from "@workspace/cloud-db"
-import { and, asc, desc, eq, gt, inArray, isNull, lt, ne } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne } from "drizzle-orm"
 import type { CustomerRow, UserRow } from "../auth/session"
 import {
   LIVE_STATUSES,
@@ -9,6 +9,7 @@ import {
   subscriptionForBox,
   trialAvailable,
   UserError,
+  unpaidBox,
 } from "../boxes/service"
 import type { BoxRow, SubscriptionRow } from "../boxes/state"
 import type { Ctx } from "../ctx"
@@ -92,12 +93,73 @@ export async function closeCheckout(ctx: Ctx, box: BoxRow) {
   } catch (err) {
     // 400: no longer open. 404: made with other keys.
     if (!(err instanceof StripeError) || ![400, 404].includes(err.status)) throw err
-    if (err.status === 400) {
-      const session = await stripe<{ subscription?: string | null }>(ctx, "GET", path)
-      if (session.subscription) await syncSubscription(ctx, session.subscription)
-    }
+    if (err.status === 400) await settleCheckout(ctx, box)
   }
-  await ctx.db.update(boxes).set({ checkoutSessionId: null }).where(eq(boxes.id, box.id))
+  await forgetCheckout(ctx, box)
+}
+
+const forgetCheckout = (ctx: Ctx, box: BoxRow) =>
+  ctx.db
+    .update(boxes)
+    .set({ checkoutSessionId: null })
+    .where(and(eq(boxes.id, box.id), eq(boxes.checkoutSessionId, box.checkoutSessionId ?? "")))
+
+/** Asks Stripe how the checkout of a box went and applies its subscription. No webhook needed. */
+export async function settleCheckout(ctx: Ctx, box: BoxRow) {
+  if (!box.checkoutSessionId || !ctx.cfg.stripe) return
+  let session: { status?: string; subscription?: string | null }
+  try {
+    session = await stripe(
+      ctx,
+      "GET",
+      `/checkout/sessions/${encodeURIComponent(box.checkoutSessionId)}`,
+    )
+  } catch (err) {
+    if (!isGone(err)) throw err
+    session = { status: "expired" }
+  }
+  if (session.subscription) await syncSubscription(ctx, session.subscription)
+  if (session.subscription || session.status === "expired") await forgetCheckout(ctx, box)
+}
+
+const SETTLE_AFTER_MS = 2 * 60_000
+
+/** Finds paid checkouts whose webhook never came (janitor). */
+export async function settleCheckouts(ctx: Ctx) {
+  const open = await ctx.db
+    .select()
+    .from(boxes)
+    .where(
+      and(isNotNull(boxes.checkoutSessionId), lt(boxes.updatedAt, ctx.now() - SETTLE_AFTER_MS)),
+    )
+    .limit(50)
+  for (const box of open)
+    await settleCheckout(ctx, box).catch(() => console.warn("checkout not settled", box.id))
+}
+
+/** Before an unpaid box changes: its checkout may have been paid a moment ago. */
+export async function closeOpenOrder(ctx: Ctx, customer: CustomerRow) {
+  const box = await unpaidBox(ctx, customer.id)
+  if (box) await closeCheckout(ctx, box)
+}
+
+/** Nobody pays for a box that cannot be built. */
+async function requireCapacity(ctx: Ctx) {
+  let free: boolean
+  try {
+    free = await ctx.provider().hasCapacity()
+  } catch (err) {
+    console.error("capacity check failed", String(err).slice(0, 200))
+    throw new UserError(
+      "PRECONDITION_FAILED",
+      "We cannot reach our servers right now. Nothing was charged. Please try again in a few minutes.",
+    )
+  }
+  if (!free)
+    throw new UserError(
+      "PRECONDITION_FAILED",
+      "We have no free servers right now. Nothing was charged.",
+    )
 }
 
 /** Stripe Checkout for one box: a new one, or one whose subscription ended (reactivation). */
@@ -118,8 +180,11 @@ export async function createCheckout(
   const status = (await subscriptionForBox(ctx, box.id))?.status
   if (status === "trialing" || status === "active")
     throw new UserError("CONFLICT", "This box already has a subscription.")
-  if (status === "past_due" || status === "unpaid")
+  // An unpaid one is over: the new subscription replaces it (endReplaced).
+  if (status === "past_due")
     throw new UserError("CONFLICT", "The last payment failed. Update your card in Billing.")
+
+  if (!box.providerServerId) await requireCapacity(ctx)
 
   // closeCheckout may just have applied the first trial of this customer.
   const current = await ctx.db.query.customers.findFirst({ where: eq(customers.id, customer.id) })
@@ -149,7 +214,8 @@ export async function createCheckout(
     // Only cards (with Apple Pay and Google Pay): "one trial per card" needs the card's fingerprint.
     payment_method_types: ["card"],
     wallet_options: { link: { display: "never" } },
-    success_url: isNew ? `${app}/boxes/provisioning?id=${box.id}` : `${app}/boxes`,
+    // Stripe fills in the id; as an encoded parameter it would not recognize the placeholder.
+    success_url: `${returnUrl(ctx, { box: box.id })}&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: isNew ? `${app}/new?box=${box.id}` : `${app}/boxes`,
     metadata: { box_id: box.id, customer_id: customer.id },
     subscription_data: {
@@ -171,7 +237,17 @@ export async function createCheckout(
   return { url: session.url }
 }
 
-export async function createPortal(ctx: Ctx, customer: CustomerRow) {
+/** Where Stripe sends the customer back: `GET /api/billing/return` catches up, then shows the page. */
+const returnUrl = (ctx: Ctx, params: Record<string, string>) =>
+  `${ctx.cfg.appUrl}/api/billing/return?${new URLSearchParams(params)}`
+
+export interface PortalInput {
+  boxId?: string
+  flow?: "cancel" | "payment_method"
+}
+
+/** Stripe's customer portal, or straight to one task in it. */
+export async function createPortal(ctx: Ctx, customer: CustomerRow, input: PortalInput = {}) {
   if (!ctx.cfg.stripe)
     throw new UserError("PRECONDITION_FAILED", "Billing is not configured yet. Try again later.")
   if (!customer.stripeCustomerId)
@@ -182,8 +258,82 @@ export async function createPortal(ctx: Ctx, customer: CustomerRow) {
   const session = await stripe<{ url: string }>(ctx, "POST", "/billing_portal/sessions", {
     customer: customer.stripeCustomerId,
     return_url: `${ctx.cfg.appUrl}/billing`,
+    flow_data: await portalFlow(ctx, customer, input),
   })
   return { url: session.url }
+}
+
+async function portalFlow(ctx: Ctx, customer: CustomerRow, { boxId, flow }: PortalInput) {
+  const box = boxId ? await ownedBox(ctx, customer.id, boxId) : null
+  if (!flow) return undefined
+  const params: Record<string, string> = { flow }
+  if (box) params.box = box.id
+  const done = {
+    after_completion: { type: "redirect", redirect: { return_url: returnUrl(ctx, params) } },
+  }
+  if (flow === "payment_method") return { type: "payment_method_update", ...done }
+
+  if (!box) throw new UserError("BAD_REQUEST", "Choose the box whose subscription you want to end.")
+  const sub = await subscriptionForBox(ctx, box.id)
+  if (!sub || !LIVE_STATUSES.includes(sub.status))
+    throw new UserError("CONFLICT", "This box has no running subscription.")
+  // Already canceled: the portal itself offers to keep it.
+  if (sub.cancelAtPeriodEnd) return undefined
+  return { type: "subscription_cancel", subscription_cancel: { subscription: sub.id }, ...done }
+}
+
+/**
+ * Back from Stripe: applies what the customer just did there, since webhooks can be late or lost.
+ * Returns the page of the panel to show.
+ */
+export async function returnFromStripe(
+  ctx: Ctx,
+  customer: CustomerRow,
+  { box: boxId, session_id: sessionId, flow }: Record<string, string>,
+) {
+  const box = boxId ? await ownedBox(ctx, customer.id, boxId) : null
+  const catchUp = async () => {
+    if (flow === "payment_method") await applyNewCard(ctx, customer, box?.id)
+    if (flow === "cancel" && box) {
+      const sub = await subscriptionForBox(ctx, box.id)
+      if (sub) await syncSubscription(ctx, sub.id)
+    }
+    // The box knows its own checkout, so an id from somewhere else changes nothing.
+    if (box && sessionId && sessionId === box.checkoutSessionId) await settleCheckout(ctx, box)
+  }
+  await catchUp().catch((err) => console.warn("return from stripe", String(err).slice(0, 200)))
+  if (!box || !sessionId) return "/billing"
+  if (box.readyAt) return "/boxes"
+  return `/boxes/provisioning?${new URLSearchParams({ id: box.id, session_id: sessionId })}`
+}
+
+/**
+ * The portal only sets the customer's default card, but Checkout stored a card on the subscription
+ * and that one wins: without this the old card would be charged again.
+ */
+async function applyNewCard(ctx: Ctx, customer: CustomerRow, boxId?: string) {
+  if (!customer.stripeCustomerId) return
+  const { invoice_settings } = await stripe<{
+    invoice_settings?: { default_payment_method?: string | null }
+  }>(ctx, "GET", `/customers/${encodeURIComponent(customer.stripeCustomerId)}`)
+  const card = invoice_settings?.default_payment_method
+  if (!card) return
+  const live = await ctx.db
+    .select({ id: subscriptions.id })
+    .from(subscriptions)
+    .where(
+      and(
+        eq(subscriptions.customerId, customer.id),
+        inArray(subscriptions.status, LIVE_STATUSES),
+        boxId ? eq(subscriptions.boxId, boxId) : undefined,
+      ),
+    )
+  for (const { id } of live) {
+    await stripe(ctx, "POST", `/subscriptions/${encodeURIComponent(id)}`, {
+      default_payment_method: card,
+    })
+    await syncSubscription(ctx, id)
+  }
 }
 
 /** Cancels in Stripe right away; one that is already gone counts as canceled. */
@@ -320,6 +470,19 @@ async function applySubscription(ctx: Ctx, sub: StripeSubscription) {
     .onConflictDoUpdate({ target: subscriptions.id, set: values })
   if (existing?.status !== status)
     await ctx.audit("billing.status", customer.userId, sub.id, status)
+  if (boxId && LIVE_STATUSES.includes(status)) await endReplaced(ctx, boxId)
+}
+
+/** A box is paid again: its old, unpaid subscription must not come back to life next to the new one. */
+async function endReplaced(ctx: Ctx, boxId: string) {
+  const old = await ctx.db
+    .select({ id: subscriptions.id })
+    .from(subscriptions)
+    .where(and(eq(subscriptions.boxId, boxId), eq(subscriptions.status, "unpaid")))
+  for (const { id } of old) {
+    await cancelInStripe(ctx, id)
+    await markCanceled(ctx, id)
+  }
 }
 
 /** Whether a live subscription has a box to pay for that no other subscription pays for. */
