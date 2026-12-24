@@ -448,7 +448,7 @@ export function HermesModelCard({ plan = true }: { plan?: boolean }) {
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-4">
-        {plan || onPlan ? (
+        {(plan && data?.planForAce !== "never") || onPlan ? (
           <RadioGroup
             value={way}
             onValueChange={(v) => {

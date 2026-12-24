@@ -147,6 +147,7 @@ export function createState(preset: Preset = "fresh"): MockState {
         : { source: "none", provider: null, model: null, ready: false, message: null },
       models: MODELS,
       defaultModels: DEFAULT_MODELS,
+      planForAce: "settings",
     },
     apiKeyValues: new Map(),
     flows: new Map(),

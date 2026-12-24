@@ -216,6 +216,7 @@ async function runCreate(ctx: Ctx, box: BoxRow) {
     callbackToken,
     edgeEndpointId: edge.endpointId,
     edgePublicKey: edge.publicKey,
+    planForAce: ctx.cfg.planForAce,
   })
   const server = await provider.create({
     boxId: box.id,

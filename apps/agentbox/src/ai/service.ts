@@ -69,6 +69,9 @@ export class AiService {
       secrets: SecretStore
       runs: RunService
       kv: Kv
+      planForAce: AiStatus["planForAce"]
+      /** Points Ace at the login in this Claude Code directory, or at none, and restarts it. */
+      shareLogin: (configDir: string | null) => Promise<void>
     },
   ) {
     this.models = new ModelCatalog(deps.kv, (provider) => this.keyOf(provider))
@@ -158,6 +161,7 @@ export class AiService {
       },
       models: Object.fromEntries(lists),
       defaultModels: Object.fromEntries(lists.map(([p, list]) => [p, defaultModel(p, list)])),
+      planForAce: this.deps.planForAce,
     }
   }
 
@@ -225,7 +229,16 @@ export class AiService {
     if (!this.deps.kv.get<string>("ai.defaultAccount"))
       await this.accountSetDefault(id).catch(() => undefined) // logged; can be chosen in Settings
     await this.syncAgentsKey()
+    if (this.deps.planForAce === "shared" && !this.choice) await this.runAceOn(id, dir)
     log.info({ account: id }, "claude account added")
+  }
+
+  /** One sign in for everything: Ace borrows the login of a coding account. */
+  private async runAceOn(account: string, dir: string) {
+    const model = defaultModel("anthropic", await this.models.list("anthropic"))
+    await this.deps.shareLogin(dir)
+    await this.writeModel("anthropic", model)
+    this.modelChanged({ source: "claude-account", provider: "anthropic", model, account })
   }
 
   async accountRemove(slug: string) {
@@ -249,6 +262,10 @@ export class AiService {
     if (r.code !== 0) await this.deps.paseo.removeAccount(slug)
     await rm(account.configDir, { recursive: true, force: true })
     await this.syncAgentsKey()
+    if (this.choice?.account === slug) {
+      await this.deps.shareLogin(null)
+      this.modelChanged(null)
+    }
     return { ok: true }
   }
 
@@ -392,7 +409,8 @@ export class AiService {
       await this.preferCredential(hermesProvider(choice.provider), key)
       await this.writeModel(choice.provider, choice.model)
     })
-    this.modelChanged(choice)
+    const account = choice.source === "claude-account" ? this.choice?.account : undefined
+    this.modelChanged({ ...choice, account })
     return this.status()
   }
 
@@ -411,6 +429,7 @@ export class AiService {
 
   /** Hermes' own Anthropic OAuth (Claude subscription): URL + "Authorization code:" prompt. */
   async hermesLoginStart(wanted?: string): Promise<LoginFlow> {
+    if (this.deps.planForAce === "never") throw new Error("Ace needs an API key on this box.")
     const model = wanted ?? defaultModel("anthropic", await this.models.list("anthropic"))
     const flow = this.deps.flows.start(
       ["/usr/local/bin/hermes", "auth", "add", "anthropic", "--type", "oauth", "--no-browser"],

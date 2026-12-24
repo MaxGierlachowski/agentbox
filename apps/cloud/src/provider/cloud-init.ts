@@ -18,6 +18,7 @@ export interface CloudInitInput {
   /** The edge's iroh endpoint id and public key; empty until the edge exists. */
   edgeEndpointId: string
   edgePublicKey: string
+  planForAce: boolean
   installUrl?: string
 }
 
@@ -57,6 +58,8 @@ export function buildCloudInit(input: CloudInitInput): string {
     `box_id = "${boxId}"`,
     `control_plane = "${appUrl}"`,
     `public_key = "${publicKey}"`,
+    // Only when on: releases before rc.9 do not need to know the key.
+    ...(input.planForAce ? ["plan_for_ace = true"] : []),
     "",
     "[edge]",
     `public_key = "${edgeKey}"`,

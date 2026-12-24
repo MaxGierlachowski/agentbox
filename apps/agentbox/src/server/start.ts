@@ -219,7 +219,23 @@ export async function startServer(config: Config, webRoot: string | null) {
     git,
     profiles,
     system: new SystemService(config, new Date()),
-    ai: new AiService({ flows, paseo, hermes, secrets, runs, kv }),
+    ai: new AiService({
+      flows,
+      paseo,
+      hermes,
+      secrets,
+      runs,
+      kv,
+      planForAce: !cloudMode(config.cloud)
+        ? "settings"
+        : config.cloud.planForAce
+          ? "shared"
+          : "never",
+      shareLogin: async (dir) => {
+        await files.setEnv({ CLAUDE_CONFIG_DIR: dir ?? "" })
+        await hostApply({ action: "restart", unit: "hermes" })
+      },
+    }),
     browser: new BrowserService(p.browserLock),
   }
 

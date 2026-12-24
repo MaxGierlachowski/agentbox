@@ -119,3 +119,21 @@ test("Settings: another model is used and tested right away", async ({ page }) =
     path: join(SHOTS, `${test.info().project.name}-ai-08-settings.png`),
   })
 })
+
+test("one Claude sign in for everything, on boxes that allow it", async ({ page }) => {
+  await open(page, "claimed", "/onboarding/")
+  await page.request.post(`${MOCK}/__mock/reset`, {
+    data: { preset: "claimed", planForAce: "shared" },
+  })
+  await page.goto("/login/?next=/onboarding/")
+  await page.getByLabel("Password", { exact: true }).fill("correct-horse-battery-staple")
+  await page.getByRole("button", { name: "Sign in" }).click()
+  await expect(page.getByText("One sign in for Ace and your coding agents.")).toBeInViewport()
+  await expect(keyField(page)).toBeVisible()
+  await shot(page, "09-plan-first")
+  await page.getByRole("button", { name: "Sign in with Claude" }).click()
+  await page.getByLabel(/Paste the code/).fill("good-code-1234")
+  await page.getByRole("button", { name: "Finish sign in" }).click()
+  await expect.poll(async () => (await box(page)).onboarding.completed).toContain("ai")
+  expect((await box(page)).ai.hermes).toMatchObject({ source: "claude-account", ready: true })
+})

@@ -172,6 +172,11 @@ export const AiStatus = z.object({
   models: z.record(z.string(), z.array(z.string())),
   /** The model picked for a provider when the user does not choose one. */
   defaultModels: z.record(z.string(), z.string()),
+  /**
+   * Whether Ace may run on a Claude plan: "shared" with the coding agents' sign in, with its own
+   * sign in under "settings", or "never".
+   */
+  planForAce: z.enum(["shared", "settings", "never"]),
 })
 export type AiStatus = z.infer<typeof AiStatus>
 

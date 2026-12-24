@@ -12,6 +12,7 @@ const base = {
   callbackToken: "cb-token_123",
   edgeEndpointId: "",
   edgePublicKey: "",
+  planForAce: false,
 }
 
 describe("cloud-init", () => {

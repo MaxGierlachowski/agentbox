@@ -64,6 +64,8 @@
         // Printed by the staging edge (Dokploy, apps/cloud-edge/compose.yml) when it starts.
         "EDGE_PUBLIC_KEY": "QlAcyQE0jZxNlSsvOCRmcfU_qWJzpBh3PV3Vml_Wez0",
         "PROVIDER": "hetzner",
+        // Not for production before Anthropic agrees in writing, see src/env.ts.
+        "PLAN_FOR_ACE": "1",
         "HCLOUD_API_URL": "https://boxes.agentbox.hosting.home.mxgi.io/v1",
         "ENVIRONMENT": "production",
         // Stripe sandbox "Agentbox Staging"; the price id is not a secret.

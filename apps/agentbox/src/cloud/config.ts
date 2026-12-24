@@ -12,6 +12,8 @@ export interface CloudConfig {
   /** The edge's identity key and iroh endpoint id; empty until the edge exists. */
   edge: { publicKey: string; endpointId: string }
   callback: { url: string; token: string } | null
+  /** One Claude sign in may run Ace too. Off for customers until Anthropic agrees in writing. */
+  planForAce: boolean
 }
 
 /** https, or http on loopback for a local control plane in development. */
@@ -26,6 +28,7 @@ const File = z.object({
     box_id: z.string().min(1).max(128),
     control_plane: Url,
     public_key: z.string().regex(/^[A-Za-z0-9_-]{43}$/, "must be a base64url Ed25519 key"),
+    plan_for_ace: z.boolean().default(false),
   }),
   edge: z
     .object({ public_key: z.string().default(""), endpoint_id: z.string().default("") })
@@ -49,6 +52,7 @@ export function readCloudConfig(file: string): CloudConfig | null {
     publicKey: cloud.public_key,
     edge: { publicKey: edge.public_key, endpointId: edge.endpoint_id },
     callback: callback ?? null,
+    planForAce: cloud.plan_for_ace,
   }
 }
 

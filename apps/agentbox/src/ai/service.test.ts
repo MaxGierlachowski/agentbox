@@ -53,6 +53,7 @@ let paseo: PaseoConfig
 let secrets: Map<string, string>
 let kv: Map<string, unknown>
 let ai: AiService
+let shared: (string | null)[]
 let answer: (url: string) => Response
 
 const agentsEnv = () =>
@@ -67,7 +68,13 @@ beforeEach(async () => {
   kv = new Map()
   answer = () => Response.json({ data: [{ id: "claude-sonnet-9", created_at: "2030-01-01" }] })
   globalThis.fetch = (async (url: string) => answer(String(url))) as unknown as typeof fetch
-  ai = new AiService({
+  shared = []
+  ai = create("settings")
+})
+const create = (planForAce: "shared" | "settings" | "never") =>
+  new AiService({
+    planForAce,
+    shareLogin: async (configDir) => void shared.push(configDir),
     flows: new FlowRegistry(),
     paseo,
     hermes: hermes as unknown as Hermes,
@@ -85,7 +92,6 @@ beforeEach(async () => {
       delete: (k: string) => void kv.delete(k),
     } as unknown as Kv,
   })
-})
 afterEach(async () => {
   globalThis.fetch = realFetch
   await rm(dir, { recursive: true, force: true })
@@ -238,4 +244,27 @@ test("chatModels: newest first, only what Ace can chat with", () => {
 test("explainProbe never shows the command line", () => {
   for (const detail of ["HTTP 401: invalid x-api-key", "HTTP 429", "exited with 143", "what?"])
     expect(explainProbe(`/usr/local/bin/hermes exited with 1: ${detail}`)).not.toMatch(/hermes/i)
+})
+
+test("one Claude sign in also runs Ace where the box allows it, and only there", async () => {
+  const signIn = (service: AiService) => {
+    // The tools of a real box: the accounts plugin fails, so the config file is written instead.
+    Object.assign(service, { accountsCli: async () => ({ code: 1, stdout: "", stderr: "" }) })
+    Object.assign(service, { reloadAgents: async () => {} })
+    // biome-ignore lint/complexity/useLiteralKeys: what the login flow calls when it is done
+    return service["registerAccount"]("personal", "Personal", join(dir, "accounts", "personal"))
+  }
+  await signIn(ai)
+  expect((await ai.status()).hermes.source).toBe("none")
+
+  ai = create("shared")
+  await signIn(ai)
+  expect(shared).toEqual([join(dir, "accounts", "personal")])
+  expect(await ai.probe()).toMatchObject({ ok: true })
+  expect((await ai.status()).hermes).toMatchObject({ source: "claude-account", ready: true })
+  await ai.accountRemove("personal")
+  expect(shared.at(-1)).toBeNull()
+  expect((await ai.status()).hermes.source).toBe("none")
+
+  await expect(create("never").hermesLoginStart()).rejects.toThrow("needs an API key")
 })

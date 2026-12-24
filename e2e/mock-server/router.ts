@@ -168,6 +168,14 @@ export function createRouter(getState: () => MockState) {
     if (entry.kind === "claude") {
       const acct = s().ai.accounts.find((x) => x.slug === entry.slug)
       const email = `${entry.slug}@example.org`
+      if (s().ai.planForAce === "shared" && s().ai.hermes.source === "none")
+        s().ai.hermes = {
+          source: "claude-account",
+          provider: "anthropic",
+          model: DEFAULT_MODELS.anthropic ?? null,
+          ready: false,
+          message: null,
+        }
       if (acct) Object.assign(acct, { status: "ready", email, message: null })
       Object.assign(f, { state: "done", user: email, message: "Signed in" })
     } else {

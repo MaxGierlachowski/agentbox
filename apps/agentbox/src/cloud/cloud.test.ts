@@ -40,6 +40,7 @@ const cloud: CloudConfig = {
   controlPlane: ISS,
   publicKey: CONTROL.x,
   edge: { publicKey: "", endpointId: "" },
+  planForAce: false,
   callback: { url: `${ISS}/api/box/callback`, token: "callback-token-0123456789" },
 }
 

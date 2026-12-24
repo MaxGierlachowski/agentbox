@@ -45,6 +45,8 @@ export function ConnectAi() {
     () => void queryClient.invalidateQueries({ queryKey: orpc.ai.key() }),
   )
   const ace = status.data?.hermes
+  // One Claude sign in for everything, where the box may do that.
+  const planFirst = status.data?.planForAce === "shared" && ace?.source === "none"
 
   // Go on as soon as Ace answered, but never away from a sign in that is still open.
   const goOn = check.passed && !replacing && !plan.active
@@ -80,6 +82,18 @@ export function ConnectAi() {
           <Problem text={errorMessage(status.error)} onRetry={() => void status.refetch()} />
         ) : !status.data || !ace ? (
           <Skeleton className="h-24" />
+        ) : planFirst ? (
+          <div className="space-y-5">
+            <PlanFirst signIn={plan} />
+            {plan.active ? null : (
+              <>
+                <p className="flex items-center gap-3 text-ob-ink-muted text-sm before:h-px before:flex-1 before:bg-ob-hairline-strong after:h-px after:flex-1 after:bg-ob-hairline-strong">
+                  or
+                </p>
+                <KeyForm onSaved={onSaved} />
+              </>
+            )}
+          </div>
         ) : ace.source === "none" || replacing ? (
           <KeyForm onSaved={onSaved} onCancel={replacing ? () => setReplacing(false) : undefined} />
         ) : check.checking ? (
@@ -109,7 +123,7 @@ export function ConnectAi() {
                 className={`${linkClass} text-sm`}
                 onClick={() => setReplacing(true)}
               >
-                Use another key
+                {ace.source === "claude-account" ? "Use an API key instead" : "Use another key"}
               </button>
               <ShimmerButton
                 onClick={() => void w.advance().catch(() => undefined)}
@@ -124,14 +138,37 @@ export function ConnectAi() {
           </div>
         )}
       </BeamCard>
-      <ClaudePlan
-        signIn={plan}
-        connected={status.data?.accounts.some((a) => a.status === "ready") ?? false}
-      />
+      {!status.data || planFirst || ace?.source === "claude-account" ? null : (
+        <ClaudePlan
+          signIn={plan}
+          connected={status.data.accounts.some((a) => a.status === "ready")}
+        />
+      )}
       <p className="text-ob-ink-muted text-sm">
         You can change this and add more accounts later in Settings.
       </p>
     </AgentMessage>
+  )
+}
+
+/** One sign in with a Claude plan runs Ace and the coding agents. */
+function PlanFirst({ signIn }: { signIn: ReturnType<typeof useClaudeSignIn> }) {
+  if (signIn.active) return <ClaudePasteForm id="plan-code" signIn={signIn} />
+  return (
+    <div className="space-y-3">
+      <ShimmerButton className="w-full" onClick={() => signIn.begin()}>
+        Sign in with Claude
+        <ExternalLinkIcon />
+      </ShimmerButton>
+      <p className="text-ob-ink-muted text-sm">
+        Use your Claude plan. One sign in for Ace and your coding agents.
+      </p>
+      {signIn.startError ? (
+        <p className="text-destructive text-sm" role="alert">
+          {errorMessage(signIn.startError)}
+        </p>
+      ) : null}
+    </div>
   )
 }
 
@@ -190,7 +227,7 @@ function KeyForm({
       </p>
       {onCancel ? (
         <Button variant="ghost" size="sm" onClick={onCancel}>
-          Keep the current key
+          Keep the current one
         </Button>
       ) : null}
     </div>
