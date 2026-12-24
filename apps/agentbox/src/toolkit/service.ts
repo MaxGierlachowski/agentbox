@@ -155,6 +155,7 @@ export class ToolkitService {
     }
     if (this.job) throw new Error("The last install is still stopping. Try again in a minute.")
 
+    for (const id of ids) this.setIssue(id, null)
     const job: Job = {
       runId: "",
       queue: this.sorted(ids),
@@ -201,7 +202,10 @@ export class ToolkitService {
     const extra = add.filter(
       (id) => env[id] || !(job.queue.includes(id) || job.current === id || installed.has(id)),
     )
-    for (const id of extra) job.results.delete(id)
+    for (const id of extra) {
+      job.results.delete(id)
+      this.setIssue(id, null)
+    }
     const keep = job.queue.filter((id) => !extra.includes(id) && !remove.includes(id))
     job.queue = [...this.sorted(extra), ...keep]
     job.remove = [...new Set([...job.remove.filter((id) => !add.includes(id)), ...remove])]

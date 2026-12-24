@@ -83,7 +83,7 @@ Check right away (optional): `sudo agentbox up` again → every line `noop`. `ag
 | **Your toolkit** | Review the preselected skills/MCPs/CLIs, search the library (e.g. "linear", "postgres"), add/remove | gh/glab start installing in the background |
 | **Your SOUL** | Read the composed SOUL; edit "About you" | Box facts block is read-only |
 | **Connect accounts** | GitHub card → copy the code → open github.com/login/device → approve. GitLab likewise if selected. OAuth MCPs (Gmail, Slack…) → "Connect" → finish the consent **in the box browser panel** | Cards turn green "signed in as @you" |
-| **SSH & repos** | Generate key → "Add to GitHub"; pick 1–2 repos → Clone | Key appears in GitHub → Settings → SSH keys; clone log runs |
+| **Repositories** | Pick 1–2 repos (one private) → Clone | Clone log runs over HTTPS with the GitHub sign-in; no SSH key needed |
 | **Your agents** | AI drafts 1–3 profiles (e.g. Reviewer, Inbox) → accept/edit | Profiles created (`hermes profile list` on the VM) |
 | **Browser logins** | The box's Chrome streams in the page. Turn on "Take control", log in to sites your agents should use (GitHub, Google…), then "Done" | Logins persist (Chrome profile on the box) |
 | **Install & hand-off** | Apply → watch the run log → **Open Agentbox** | Agentbox opens at `/hermes/` with the first task prefilled |

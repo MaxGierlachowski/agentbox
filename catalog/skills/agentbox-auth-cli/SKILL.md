@@ -36,9 +36,7 @@ Call the API with `agentbox api <procedure> --json '<json input>'`.
 
 ## Notes
 
-- The GitHub login asks for the `admin:public_key` scope so agentbox can register the box's SSH
-  key (`agentbox-ssh`). The user may see that scope on the consent page; it is expected.
+- The sign-in is also used by git: clone and push over HTTPS work right away, without an SSH key.
 - GitLab device login needs GitLab 17.9 or newer. For older self-managed GitLab, the user adds a
   personal access token in the config UI instead.
-- Other CLIs (aws, gcloud) are signed in from the config UI page "Connect accounts".
-- Git identity (name and email) is taken from the GitHub profile or set in the config UI.
+- Git identity (name and email) is taken from the GitHub profile if none is set, or set in the config UI.

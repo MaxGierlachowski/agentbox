@@ -18,8 +18,7 @@ Call the API with `agentbox api <procedure> --json '<json input>'`.
 ## 1. Clone
 
 1. `repos.list {"host": "github.com"}` (or `"gitlab.com"`) lists the user's repos, most recently
-   pushed first. If it fails because the CLI is not signed in, run `agentbox-auth-cli`; if SSH is
-   not set up, run `agentbox-ssh`.
+   pushed first. If it fails because the CLI is not signed in, run `agentbox-auth-cli`.
 2. Show the top entries and let the user pick. Use the repo identifiers exactly as `repos.list`
    returns them.
 3. `repos.clone {"repos": ["<id>", ...]}`. Cloning runs in the background; if the result

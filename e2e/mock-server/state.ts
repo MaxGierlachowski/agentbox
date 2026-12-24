@@ -61,6 +61,11 @@ export interface MockState {
   soulUser: string
   /** Hermes' own Claude subscription login finished (`ai.hermesLoginStart`). */
   hermesClaude: boolean
+  /** The toolkit install that is going on, and items that failed or wait for a key. */
+  install: { runId: string; ids: string[]; done: number } | null
+  /** Items the mock refuses to install (`/__mock/reset` with `failItems`). */
+  failItems: string[]
+  issues: Map<string, "failed" | "waiting">
   /** OAuth MCPs that finished `toolkit.connect`. */
   oauth: Set<string>
   /** Item id → env names supplied with `toolkit.apply` (values are dropped). */
@@ -140,16 +145,16 @@ export function createState(preset: Preset = "fresh"): MockState {
     clis: {
       gh: {
         id: "gh",
-        installed: onboarded,
-        version: onboarded ? "2.105.0" : null,
+        installed: true,
+        version: "2.105.0",
         authed: false,
         user: null,
         host: "github.com",
       },
       glab: {
         id: "glab",
-        installed: false,
-        version: null,
+        installed: true,
+        version: "1.131.0",
         authed: false,
         user: null,
         host: "gitlab.com",
@@ -189,6 +194,9 @@ export function createState(preset: Preset = "fresh"): MockState {
     installed: emptySelection(),
     soulUser: "",
     hermesClaude: connected,
+    install: null,
+    failItems: [],
+    issues: new Map(),
     oauth: new Set(),
     envSet: new Map(),
     guide: { items: [], busy: false },

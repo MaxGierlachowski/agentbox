@@ -22,20 +22,20 @@ import {
   KeyRoundIcon,
   PlugZapIcon,
 } from "lucide-react"
-import { type FormEvent, useEffect, useState } from "react"
+import { type FormEvent, useEffect, useEffectEvent, useState } from "react"
 import { PasswordInput } from "@/components/password-field"
+import { useToolkit } from "@/lib/catalog"
 import { errorMessage } from "@/lib/errors"
 import { orpc } from "@/lib/orpc"
 import { useLoginFlow } from "@/lib/use-login-flow"
-import { useRunEvents } from "@/lib/use-run-events"
 import { BrowserFrame } from "./browser-frame"
 
 // ---------------------------------------------------------------------------------------------
 // gh / glab device flows
 
 const CLI_META = {
-  gh: { title: "GitHub", tool: "GitHub CLI (gh)", defaultHost: "github.com" },
-  glab: { title: "GitLab", tool: "GitLab CLI (glab)", defaultHost: "gitlab.com" },
+  gh: { title: "GitHub", defaultHost: "github.com" },
+  glab: { title: "GitLab", defaultHost: "gitlab.com" },
 } as const
 
 function GitHubMark() {
@@ -63,7 +63,10 @@ export function CliLoginCard({ cli }: { cli: "gh" | "glab" }) {
     ...orpc.clis.status.queryOptions(),
     refetchInterval: (q) => (q.state.data?.find((c) => c.id === cli)?.installed ? false : 2000),
   })
-  const flow = useLoginFlow(flowStart?.flowId ?? null, flowStart)
+  const s = status.data?.find((c) => c.id === cli)
+  // A sign-in from before a reload goes on with the same code.
+  const active = flowStart ?? s?.flow ?? null
+  const flow = useLoginFlow(active?.flowId ?? null, active)
   const start = useMutation(
     orpc.clis.authStart.mutationOptions({
       onSuccess: setFlowStart,
@@ -74,27 +77,32 @@ export function CliLoginCard({ cli }: { cli: "gh" | "glab" }) {
   const cancel = useMutation(
     orpc.flows.cancel.mutationOptions({ onSettled: () => void flow.refetch() }),
   )
-  const s = status.data?.find((c) => c.id === cli)
   const f = flow.data
 
   const flowDone = f?.state === "done"
   useEffect(() => {
-    if (flowDone) void queryClient.invalidateQueries({ queryKey: orpc.clis.key() })
+    if (!flowDone) return
+    // The sign-in also sets the git identity and finishes connectors that waited for it.
+    for (const queryKey of [orpc.clis.key(), orpc.git.key(), orpc.toolkit.key(), orpc.repos.key()])
+      void queryClient.invalidateQueries({ queryKey })
   }, [flowDone, queryClient])
 
   let state: DeviceFlowState = "idle"
   if (!s?.installed) state = "unavailable"
   else if (s.authed) state = "done"
   else if (start.isPending) state = "starting"
+  // The box forgets a sign-in when its code runs out.
+  else if (flow.isError) state = "error"
   else if (f) state = f.state
+  const expired = flow.isError || /expired/i.test(f?.message ?? "")
 
   return (
     <DeviceFlowCard
       title={meta.title}
       description={
         s?.authed
-          ? `${meta.tool} on ${s.host}`
-          : `Signs in ${meta.tool} on the box. Agents use it for PRs, issues and SSH keys.`
+          ? `Your agents can use your repositories on ${s.host}.`
+          : "Lets your agents clone your repositories and work with issues and pull requests."
       }
       icon={cli === "gh" ? <GitHubMark /> : <GitLabMark />}
       state={state}
@@ -104,11 +112,16 @@ export function CliLoginCard({ cli }: { cli: "gh" | "glab" }) {
       message={
         state === "unavailable"
           ? s
-            ? `Installing ${cli} on the box…`
+            ? `Preparing ${meta.title} on the box…`
             : "Checking…"
-          : (f?.message ?? null)
+          : state === "error"
+            ? expired
+              ? "This code has expired."
+              : "The sign in did not finish."
+            : null
       }
       startLabel={`Sign in to ${meta.title}`}
+      retryLabel={expired ? "Get a new one" : "Try again"}
       onStart={() => start.mutate({ cli, host: host === meta.defaultHost ? undefined : host })}
       onCancel={f ? () => cancel.mutate({ flowId: f.flowId }) : undefined}
       footer={state === "done" ? null : <TokenFallback cli={cli} host={host} setHost={setHost} />}
@@ -236,17 +249,25 @@ function ItemHeader({ hit, icon }: { hit: CatalogHit; icon: React.ReactNode }) {
 export function EnvCard({ hit, env, done }: { hit: CatalogHit; env: EnvVar[]; done: boolean }) {
   const [values, setValues] = useState<Record<string, string>>({})
   const [runId, setRunId] = useState<string | null>(null)
-  const run = useRunEvents(runId)
+  const toolkit = useToolkit()
+  const queryClient = useQueryClient()
   const apply = useMutation(
     orpc.toolkit.apply.mutationOptions({
       onSuccess: (r) => {
         setValues({})
         setRunId(r.id)
+        return queryClient.invalidateQueries({ queryKey: orpc.toolkit.key() })
       },
     }),
   )
+  // The item may have joined a longer install, so its own state counts, not the end of the run.
+  const installing = apply.isPending || (runId !== null && toolkit.data?.run?.id === runId)
+  const failed =
+    runId !== null &&
+    !installing &&
+    toolkit.data?.issues.some((i) => i.id === hit.id && i.state === "failed")
   const missing = env.filter((v) => v.required !== false && !values[v.name]?.trim())
-  const saved = done || run.status === "succeeded"
+  const saved = done
 
   return (
     <section
@@ -308,21 +329,17 @@ export function EnvCard({ hit, env, done }: { hit: CatalogHit; env: EnvVar[]; do
             )
           })}
           <div className="flex items-center gap-3">
-            <Button
-              type="submit"
-              variant="outline"
-              disabled={missing.length > 0 || apply.isPending || run.status === "running"}
-            >
-              {apply.isPending || run.status === "running" ? <Spinner /> : null}
+            <Button type="submit" variant="outline" disabled={missing.length > 0 || installing}>
+              {installing ? <Spinner /> : null}
               Save &amp; install
             </Button>
             {apply.isError ? (
               <span className="text-destructive text-sm" role="alert">
                 {errorMessage(apply.error)}
               </span>
-            ) : run.status === "failed" ? (
+            ) : failed ? (
               <span className="text-destructive text-sm" role="alert">
-                Install failed. See Runs for the log.
+                This could not be installed. Check the value and try again.
               </span>
             ) : (
               <span className="text-muted-foreground text-xs">
@@ -337,11 +354,13 @@ export function EnvCard({ hit, env, done }: { hit: CatalogHit; env: EnvVar[]; do
 }
 
 /**
- * OAuth MCP (Gmail, Slack, Linear …): the consent page opens inside the box's browser, so the
+ * OAuth connector (Linear, Notion …): the consent page opens inside the box's browser, so the
  * callback lands on the box. Installs the item first when needed.
  */
-export function OAuthCard({ hit, installed }: { hit: CatalogHit; installed: boolean }) {
-  const [runId, setRunId] = useState<string | null>(null)
+export function OAuthCard({ hit }: { hit: CatalogHit }) {
+  const queryClient = useQueryClient()
+  const toolkit = useToolkit()
+  const [wanted, setWanted] = useState(false)
   const [flowStart, setFlowStart] = useState<LoginFlow | null>(null)
   const flow = useLoginFlow(flowStart?.flowId ?? null, flowStart)
   const connect = useMutation(
@@ -352,52 +371,54 @@ export function OAuthCard({ hit, installed }: { hit: CatalogHit; installed: bool
     }),
   )
   const install = useMutation(
-    orpc.toolkit.apply.mutationOptions({ onSuccess: (r) => setRunId(r.id) }),
+    orpc.toolkit.apply.mutationOptions({
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.toolkit.key() }),
+      onError: (e) => {
+        setWanted(false)
+        toast.error(`Could not install ${hit.name}`, { description: errorMessage(e) })
+      },
+    }),
   )
-  const run = useRunEvents(runId, (status) => {
-    if (status === "succeeded") connect.mutate({ id: hit.id })
-  })
+  const installed = toolkit.data?.installed.mcps.includes(hit.id) ?? false
+  const stuck = toolkit.data?.issues.find((i) => i.id === hit.id)
+  const installing = wanted && !installed && !stuck
   const f = flow.data
-  const installing =
-    install.isPending || run.status === "running" || (runId !== null && run.status === "connecting")
-  const waiting = f?.state === "waiting" || f?.state === "starting"
+  const connected = toolkit.data?.connected.includes(hit.id) || f?.state === "done"
+  const waiting = !connected && !flow.isError && (f?.state === "waiting" || f?.state === "starting")
+  const failed = !waiting && (flow.isError || f?.state === "error" || f?.state === "cancelled")
+
+  // "Connect" on an item that was not there yet goes on by itself once it is installed.
+  const signIn = useEffectEvent(() => connect.mutate({ id: hit.id }))
+  useEffect(() => {
+    if (wanted && installed) signIn()
+  }, [wanted, installed])
 
   const start = () => {
-    if (installed || run.status === "succeeded") connect.mutate({ id: hit.id })
-    else install.mutate({ add: [hit.id], remove: [] })
+    if (installed) return connect.mutate({ id: hit.id })
+    setWanted(true)
+    install.mutate({ add: [hit.id], remove: [] })
   }
 
   return (
     <section
       aria-label={hit.name}
       className="flex flex-col gap-4 rounded-xl border bg-card p-4 data-[done=true]:border-emerald-600/30 sm:p-5"
-      data-done={f?.state === "done"}
+      data-done={connected}
     >
       <ItemHeader hit={hit} icon={<PlugZapIcon />} />
-      {f?.state === "done" ? (
+      {connected ? (
         <p
           className="flex items-center gap-1.5 font-medium text-emerald-700 text-sm dark:text-emerald-400"
           aria-live="polite"
         >
           <CircleCheckIcon className="size-4" aria-hidden />
-          Connected{f.user ? ` as ${f.user}` : ""}
+          Connected
         </p>
       ) : waiting ? (
         <div className="space-y-3" aria-live="polite">
           <p className="flex flex-wrap items-center gap-2 text-sm">
             <Spinner className="size-4" />
             Finish signing in in the box browser below.
-            {f?.url ? (
-              <a
-                href={f.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-muted-foreground text-xs underline-offset-4 hover:text-foreground hover:underline"
-              >
-                Open link instead
-                <ExternalLinkIcon className="size-3" aria-hidden />
-              </a>
-            ) : null}
           </p>
           <BrowserFrame className="h-[28rem]" />
         </div>
@@ -407,9 +428,13 @@ export function OAuthCard({ hit, installed }: { hit: CatalogHit; installed: bool
             {installing || connect.isPending ? <Spinner /> : null}
             {installing ? "Installing…" : `Connect ${hit.name}`}
           </Button>
-          {f?.state === "error" || f?.state === "cancelled" ? (
+          {failed ? (
             <span className="text-destructive text-sm" role="alert">
-              {f.message ?? "Sign-in did not finish."}
+              The sign in did not finish. Try again.
+            </span>
+          ) : stuck && !installing ? (
+            <span className="text-destructive text-sm" role="alert">
+              {stuck.message}
             </span>
           ) : (
             <span className="text-muted-foreground text-xs">
@@ -425,26 +450,40 @@ export function OAuthCard({ hit, installed }: { hit: CatalogHit; installed: bool
 // ---------------------------------------------------------------------------------------------
 // git identity
 
-export function GitIdentityCard() {
+/** The commit identity form: prefilled from the box or the owner, saved with the button or by `save`. */
+export function useGitIdentity() {
   const queryClient = useQueryClient()
   const identity = useQuery(orpc.git.identity.queryOptions())
   const me = useQuery(orpc.auth.me.queryOptions())
-  const [name, setName] = useState<string | null>(null)
-  const [email, setEmail] = useState<string | null>(null)
-  const n = name ?? identity.data?.name ?? me.data?.name ?? ""
-  const e = email ?? identity.data?.email ?? (me.data?.login.includes("@") ? me.data.login : "")
-  const save = useMutation(
+  const [draft, setDraft] = useState<{ name?: string; email?: string }>({})
+  const name = draft.name ?? identity.data?.name ?? me.data?.name ?? ""
+  const email =
+    draft.email ?? identity.data?.email ?? (me.data?.login.includes("@") ? me.data.login : "")
+  const mutation = useMutation(
     orpc.git.setIdentity.mutationOptions({
       onSuccess: (d) => {
         queryClient.setQueryData(orpc.git.identity.queryKey(), d)
-        setName(null)
-        setEmail(null)
-        toast.success("Git identity saved")
+        setDraft({})
       },
+      onError: (e) =>
+        toast.error("Could not save the commit name", { description: errorMessage(e) }),
     }),
   )
-  const dirty = n !== (identity.data?.name ?? "") || e !== (identity.data?.email ?? "")
+  const dirty = name !== (identity.data?.name ?? "") || email !== (identity.data?.email ?? "")
+  const valid = !identity.isPending && name.trim() !== "" && email.includes("@")
+  return {
+    name,
+    email,
+    setName: (v: string) => setDraft((d) => ({ ...d, name: v })),
+    setEmail: (v: string) => setDraft((d) => ({ ...d, email: v })),
+    canSave: dirty && valid,
+    saved: Boolean(identity.data) && !dirty,
+    saving: mutation.isPending,
+    save: () => mutation.mutateAsync({ name: name.trim(), email: email.trim() }),
+  }
+}
 
+export function GitIdentityCard({ identity }: { identity: ReturnType<typeof useGitIdentity> }) {
   return (
     <section aria-labelledby="git-identity" className="rounded-xl border bg-card p-4 sm:p-5">
       <header className="mb-4 flex items-start gap-3">
@@ -456,7 +495,7 @@ export function GitIdentityCard() {
             Git identity
           </h3>
           <p className="mt-0.5 text-muted-foreground text-sm">
-            Commits made on the box are signed with this name.
+            Name and email on commits made by your agents.
           </p>
         </div>
       </header>
@@ -464,15 +503,15 @@ export function GitIdentityCard() {
         className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
         onSubmit={(ev: FormEvent) => {
           ev.preventDefault()
-          if (n.trim() && e.includes("@")) save.mutate({ name: n.trim(), email: e.trim() })
+          if (identity.canSave) void identity.save().catch(() => {})
         }}
       >
         <Field>
           <FieldLabel htmlFor="git-name">Name</FieldLabel>
           <Input
             id="git-name"
-            value={n}
-            onChange={(ev) => setName(ev.target.value)}
+            value={identity.name}
+            onChange={(ev) => identity.setName(ev.target.value)}
             autoComplete="name"
           />
         </Field>
@@ -481,18 +520,14 @@ export function GitIdentityCard() {
           <Input
             id="git-email"
             type="email"
-            value={e}
-            onChange={(ev) => setEmail(ev.target.value)}
+            value={identity.email}
+            onChange={(ev) => identity.setEmail(ev.target.value)}
             autoComplete="email"
           />
         </Field>
-        <Button
-          type="submit"
-          variant="outline"
-          disabled={!dirty || !n.trim() || !e.includes("@") || save.isPending}
-        >
-          {save.isPending ? <Spinner /> : identity.data && !dirty ? <CircleCheckIcon /> : null}
-          {identity.data && !dirty ? "Saved" : "Save"}
+        <Button type="submit" variant="outline" disabled={!identity.canSave || identity.saving}>
+          {identity.saving ? <Spinner /> : identity.saved ? <CircleCheckIcon /> : null}
+          {identity.saved ? "Saved" : "Save"}
         </Button>
       </form>
     </section>

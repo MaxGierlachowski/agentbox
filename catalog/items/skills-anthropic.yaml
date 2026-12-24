@@ -39,7 +39,7 @@ items:
   - id: skill.mcp-builder
     kind: skill
     name: "MCP builder"
-    summary: "Design and build high-quality MCP servers."
+    summary: "Design and build high-quality connectors (MCP)."
     source: [curated, anthropics-skills]
     tier: T0
     licence: Apache-2.0

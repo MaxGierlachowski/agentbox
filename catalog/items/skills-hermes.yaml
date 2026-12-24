@@ -618,8 +618,8 @@ items:
     homepage: https://github.com/NousResearch/hermes-agent/tree/v0.23.3/optional-skills/creative/creative-ideation
   - id: skill.hermes-agent
     kind: skill
-    name: "Hermes agent"
-    summary: "Use, configure and extend Hermes itself."
+    name: "Assistant settings"
+    summary: "Ace can change and extend its own setup."
     source: [curated, hermes]
     tier: T0
     licence: MIT
@@ -632,7 +632,7 @@ items:
   - id: skill.mcp-oauth-remote-gateway
     kind: skill
     name: "MCP OAuth on a headless box"
-    summary: "Complete OAuth for remote MCP servers when no local browser is available."
+    summary: "Complete OAuth for remote connectors when no local browser is available."
     source: [curated, hermes]
     tier: T0
     licence: MIT
