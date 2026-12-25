@@ -146,7 +146,7 @@ export const BoxProgress = z.object({
       at: z.iso.datetime().nullable(),
     }),
   ),
-  /** What the box installs right now, e.g. "Google Chrome". */
+  /** What the box installs right now, in everyday words, e.g. "your browser". */
   installing: z.string().nullable(),
   /** Rough seconds left, null when unknown. */
   etaSeconds: z.number().int().nullable(),
