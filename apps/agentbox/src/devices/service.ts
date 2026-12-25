@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import { dirname } from "node:path"
-import type { Device, PairingWindow } from "@workspace/contract"
+import type { Device, Identity, PairingWindow } from "@workspace/contract"
 import type { Db } from "@workspace/infra/db"
 import { schema } from "@workspace/infra/db"
 import { writeFileAtomic } from "@workspace/infra/fs"
@@ -95,7 +95,7 @@ export class DeviceService {
   /** `member`: the team member who asks; the device then stays only as long as they may use the box. */
   async pairStart(
     kind: "phone" | "laptop" | "other",
-    member: string | null = null,
+    { member, memberName }: Pick<Identity, "member" | "memberName"> = {},
   ): Promise<PairingWindow> {
     const endpointId = await this.endpointId()
     if (!endpointId)
@@ -104,7 +104,14 @@ export class DeviceService {
     const expiresAt = new Date(Date.now() + PAIR_TTL_MS)
     this.db
       .insert(schema.pairings)
-      .values({ id: crypto.randomUUID(), codeHash: hashToken(code), kind, member, expiresAt })
+      .values({
+        id: crypto.randomUUID(),
+        codeHash: hashToken(code),
+        kind,
+        member,
+        memberName,
+        expiresAt,
+      })
       .run()
     await this.sync()
     const fragment = new URLSearchParams({
@@ -192,14 +199,14 @@ export class DeviceService {
       .from(schema.devices)
       .where(eq(schema.devices.irohId, irohId))
       .get()
-    const { kind, member } = window
+    const { kind, member, memberName } = window
     const label = name?.trim() || (kind === "laptop" ? "Laptop" : "Phone")
     let id: string
     if (existing) {
       id = existing.id
       this.db
         .update(schema.devices)
-        .set({ revokedAt: null, name: label, kind, member, lastSeenAt: now })
+        .set({ revokedAt: null, name: label, kind, member, memberName, lastSeenAt: now })
         .where(eq(schema.devices.id, id))
         .run()
     } else {
@@ -212,6 +219,7 @@ export class DeviceService {
           name: label,
           kind,
           member,
+          memberName,
           irohId,
           createdAt: now,
           lastSeenAt: now,

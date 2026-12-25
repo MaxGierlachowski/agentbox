@@ -31,8 +31,8 @@ export function deriveKeys(secret: string) {
     irohEndpointId: (boxId: string) =>
       Buffer.from(ed25519(irohSeed(boxId)).publicKey, "base64url").toString("hex"),
     /** Tells the box that a request is from its owner, or from `member` of their team (ADR 0016). */
-    signIdentity: (boxId: string, userId: string, member?: string) =>
-      new SignJWT({ member })
+    signIdentity: (boxId: string, userId: string, member?: string, memberName?: string) =>
+      new SignJWT({ member, memberName })
         .setProtectedHeader({ alg: "EdDSA", typ: IDENTITY_TYP })
         .setAudience(boxId)
         .setSubject(userId)

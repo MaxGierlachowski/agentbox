@@ -202,10 +202,15 @@ describe("roles", () => {
       return decodeJwt(new URL(url).searchParams.get("ticket") ?? "")
     }
     const aliceId = (await alice.rpc<Me>("me")).user.id
-    expect(await claims(bob)).toMatchObject({ sub: aliceId, member: bobId })
+    expect(await claims(bob)).toMatchObject({
+      sub: aliceId,
+      member: bobId,
+      memberName: expect.any(String),
+    })
     const own = await claims(alice)
     expect(own.sub).toBe(aliceId)
     expect(own.member).toBeUndefined()
+    expect(own.memberName).toBeUndefined()
   })
 })
 

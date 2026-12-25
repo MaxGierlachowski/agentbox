@@ -14,7 +14,7 @@ Source of truth: `packages/providers/src/host/components.ts` and `apps/agentbox/
 | paseo-mcp | 0.9.1 (release tarball) |
 | paseo-multi-account | 1.1.2 (release tarball) |
 | hermes-paseo-bridge | 0.3.3 (release tarball; one per Hermes profile) |
-| agentbox-ui (component id `hermes-ui`, repo `agentbox-ui`; formerly Hermes UI) | 0.25.0 (release tarball) |
+| agentbox-ui (component id `hermes-ui`, repo `agentbox-ui`; formerly Hermes UI) | 0.26.0 (release tarball) |
 | Node.js | 24.22.3 |
 | iroh-gateway / iroh-fetch | 0.6.4 |
 | Caddy | 2.11.9 |
@@ -61,7 +61,7 @@ Tarballs are written to `dist/` in the repo, filename versions from package.json
 agentbox-ui ≥ 0.9.0 reads `AGENTBOX_UI_*`, with every `HERMES_UI_*` name as a fallback. Box-side names that
 keep `hermes-ui`: docs/HANDOFF.md §9.
 - Caddy routes `/hermes/*` → `127.0.0.1:8787` with the **prefix stripped** (`handle_path`). agentbox-ui must still emit URLs under `/hermes/` (`AGENTBOX_UI_BASE_PATH=/hermes`): HTML asset URLs, API calls, SSE/WS, service worker scope, manifest.
-- `AGENTBOX_UI_AUTH=proxy` + `AGENTBOX_UI_PROXY_SECRET=<secret>`: a request is authorized iff header `X-Agentbox-Proxy-Secret` equals the secret (timing-safe) **and** `X-Agentbox-User` is non-empty. Otherwise 401. Token/device-cookie/login flows and the built-in iroh gateway are off in proxy mode (`AGENTBOX_UI_REMOTE=off`).
+- `AGENTBOX_UI_AUTH=proxy` + `AGENTBOX_UI_PROXY_SECRET=<secret>`: a request is authorized iff header `X-Agentbox-Proxy-Secret` equals the secret (timing-safe) **and** `X-Agentbox-User` is non-empty. Otherwise 401. Optional `X-Agentbox-Member` (URL encoded): name of the team member who asks on a hosted box. Token/device-cookie/login flows and the built-in iroh gateway are off in proxy mode (`AGENTBOX_UI_REMOTE=off`).
 - `AGENTBOX_UI_PAIRING_URL` (e.g. `/devices?pair=1`): in proxy mode the "Pair device"/remote dialog shows a button that opens this URL instead of minting codes itself.
 - `?compose=<urlencoded text>` on the app URL prefills the composer of a new chat (not sent automatically).
 - PWA over iroh (phone): pairing link `<ui_url>/#iroh=<endpointId>&pair=<code>&base=/hermes[&relay=<url>]`. The PWA uses a persistent iroh identity, calls `POST {base}/api/pair/redeem {code,name}` through iroh-fetch (agentbox's Caddy maps that path to agentbox's device registry and returns `{ok:true}`), then prefixes every API call with `{base}`. Without `base`, behaviour is unchanged (standalone agentbox-ui).

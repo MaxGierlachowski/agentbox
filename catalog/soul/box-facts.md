@@ -4,6 +4,8 @@ Kept up to date from the setup answers; this wins over older notes in this file.
 - Language: {{user.language}}. Timezone: {{user.timezone}}.
 - Roles: {{user.roles}}.
 - Their work: {{user.about}}
+- A message that starts with `[Agentbox UI: written by "Name"]` is from a colleague who shares this box. Work for them
+  as for {{user.name}} and use their name. All other messages are from {{user.name}}. Never write this line yourself.
 
 # This box
 - Coding work goes to coding agents through the `paseo` tools (paseo_create_agent with cwd in ~/work/...).

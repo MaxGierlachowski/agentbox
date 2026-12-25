@@ -55,6 +55,7 @@ const cloud: CloudConfig = {
 interface Claims extends JWTPayload {
   email?: string
   member?: string
+  memberName?: string
 }
 
 async function sign(claims: Claims = {}, key = CONTROL, iat = NOW_S) {
@@ -234,7 +235,7 @@ const viaIroh = (irohId: string, identity?: string) => ({
 
 async function identity(claims: Claims = {}, key = OTHER, typ = "edge-identity") {
   const iat = claims.iat ?? Math.floor(Date.now() / 1000)
-  return new SignJWT({ member: claims.member })
+  return new SignJWT({ member: claims.member, memberName: claims.memberName })
     .setProtectedHeader({ alg: "EdDSA", typ })
     .setAudience(claims.aud ?? BOX)
     .setSubject(claims.sub ?? "usr_1")
@@ -301,7 +302,8 @@ test("a device paired by a team member goes when the member does", async () => {
   const { call, check, devices } = await claimedBox()
   await Bun.write(paths(config).irohEndpointId, "endpoint123\n")
   const pair = async (irohId: string, member?: string) => {
-    const edge = viaIroh(EDGE_ID, await identity({ member }))
+    const memberName = member && "Zoë"
+    const edge = viaIroh(EDGE_ID, await identity({ member, memberName }))
     const res = await call("/api/rpc/devices/pairStart", { json: { kind: "phone" } }, edge)
     const { json } = (await res.json()) as { json: { code: string } }
     const paired = await call("/api/devices/pair/redeem", { code: json.code }, viaIroh(irohId))
@@ -312,6 +314,11 @@ test("a device paired by a team member goes when the member does", async () => {
   await pair(OWNER_PHONE)
   expect(devices.members()).toEqual(["usr_2"])
   expect(await check(viaIroh(PHONE_ID))).toBe(200)
+  // The app learns who writes, and gets no name for the owner.
+  const name = async (irohId: string) =>
+    (await call("/api/auth/check", undefined, viaIroh(irohId))).headers.get("x-agentbox-member")
+  expect(await name(PHONE_ID)).toBe("Zo%C3%AB")
+  expect(await name(OWNER_PHONE)).toBeNull()
 
   await devices.removeMembers(["usr_2"])
   expect(devices.members()).toEqual([])

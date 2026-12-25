@@ -236,6 +236,9 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
     })
     if (identity) {
       c.header("X-Agentbox-User", identity.login)
+      // Header values are ASCII, names are not.
+      if (identity.memberName)
+        c.header("X-Agentbox-Member", encodeURIComponent(identity.memberName))
       return c.body(null, 200)
     }
     const accept = c.req.header("accept") ?? ""

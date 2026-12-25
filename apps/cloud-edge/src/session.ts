@@ -11,6 +11,7 @@ const SESSION_TYP = "edge-session"
 const Session = z.object({
   sub: z.string(),
   member: z.string().optional(),
+  memberName: z.string().optional(),
   boxId: z.string(),
   endpointId: z.string(),
 })
@@ -53,8 +54,8 @@ export function ticketReader(cfg: Config) {
 
 export function sessions(key: Uint8Array) {
   return {
-    create: ({ sub, member, boxId, endpointId }: Session, host: string) =>
-      new SignJWT({ member, boxId, endpointId })
+    create: ({ sub, member, memberName, boxId, endpointId }: Session, host: string) =>
+      new SignJWT({ member, memberName, boxId, endpointId })
         .setProtectedHeader({ alg: "HS256", typ: SESSION_TYP })
         .setSubject(sub)
         .setAudience(host)

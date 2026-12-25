@@ -18,7 +18,7 @@ export async function verifyEdgeIdentity(
   token: string | null,
   cloud: Pick<CloudConfig, "boxId" | "edge">,
   now = new Date(),
-): Promise<{ sub: string; member: string | null } | null> {
+): Promise<{ sub: string; member: string | null; memberName: string | null } | null> {
   if (!token || !cloud.edge.publicKey) return null
   try {
     const key = await importJWK({ kty: "OKP", crv: "Ed25519", x: cloud.edge.publicKey }, ALG)
@@ -32,7 +32,12 @@ export async function verifyEdgeIdentity(
       currentDate: now,
     })
     if (!payload.sub) return null
-    return { sub: payload.sub, member: typeof payload.member === "string" ? payload.member : null }
+    const text = (claim: unknown) => (typeof claim === "string" ? claim : null)
+    return {
+      sub: payload.sub,
+      member: text(payload.member),
+      memberName: text(payload.memberName),
+    }
   } catch (err) {
     if (err instanceof errors.JOSEError) return null
     throw err

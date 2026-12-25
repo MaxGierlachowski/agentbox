@@ -152,9 +152,9 @@ test("a request carries the user's signed identity and nothing the client made u
 })
 
 test("the box learns which team member is asking", async () => {
-  await get("/", await signedIn({ member: "usr_2" }))
+  await get("/", await signedIn({ member: "usr_2", memberName: "Zoë" }))
   const token = seen[0]?.init.headers.get(IDENTITY_HEADER) ?? ""
-  expect(decodeJwt(token)).toMatchObject({ sub: "usr_1", member: "usr_2" })
+  expect(decodeJwt(token)).toMatchObject({ sub: "usr_1", member: "usr_2", memberName: "Zoë" })
 })
 
 test("the box's cookies stay on its own host and cannot replace the session", async () => {

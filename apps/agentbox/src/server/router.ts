@@ -224,7 +224,7 @@ export function createRouter(s: Services) {
     devices: {
       list: a.devices.list.handler(() => s.devices.list()),
       pairStart: a.devices.pairStart.handler(({ input, context }) =>
-        guard(() => s.devices.pairStart(input.kind, context.identity.member)),
+        guard(() => s.devices.pairStart(input.kind, context.identity)),
       ),
       revoke: a.devices.revoke.handler(({ input }) =>
         guard(async () => ({ ok: await s.devices.revoke(input.id) })),
