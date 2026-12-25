@@ -100,6 +100,18 @@ export const Selection = z.object({
 })
 export type Selection = z.infer<typeof Selection>
 
+export const SetupAreaId = z.enum([
+  "ai",
+  "repos",
+  "accounts",
+  "toolkit",
+  "soul",
+  "agents",
+  "browser",
+  "devices",
+])
+export type SetupAreaId = z.infer<typeof SetupAreaId>
+
 export const OnboardingState = z.object({
   /** Step the user should see next. */
   step: OnboardingStep,
@@ -125,10 +137,16 @@ export const OnboardingState = z.object({
   template: z.string().nullable(),
   /** The introduction of Agentbox (agentbox-ui's /onboarding) was opened once. */
   introSeen: z.boolean(),
+  /** Open parts of the setup whose card the owner put away in Agentbox. */
+  dismissed: z.array(SetupAreaId),
 })
 export type OnboardingState = z.infer<typeof OnboardingState>
 
-export const OnboardingPatch = OnboardingState.omit({ finishedAt: true, template: true }).partial()
+export const OnboardingPatch = OnboardingState.omit({
+  finishedAt: true,
+  template: true,
+  dismissed: true,
+}).partial()
 export type OnboardingPatch = z.infer<typeof OnboardingPatch>
 
 // ---------------------------------------------------------------------------------------------
@@ -261,8 +279,10 @@ export type Workflow = z.infer<typeof Workflow>
 
 /** One row of "Set up your Agentbox": what is there already, as names (accounts, repositories …). */
 export const SetupArea = z.object({
-  id: z.enum(["ai", "repos", "accounts", "toolkit", "soul", "agents", "browser", "devices"]),
+  id: SetupAreaId,
   done: z.boolean(),
+  /** Waits as a card in "New": open, useful for the owner's work and not put away. */
+  card: z.boolean(),
   names: z.array(z.string()),
 })
 export type SetupArea = z.infer<typeof SetupArea>

@@ -28,6 +28,7 @@ import {
   RoleId,
   ServiceStatus,
   SetupArea,
+  SetupAreaId,
   Soul,
   SshStatus,
   Suggestion,
@@ -88,6 +89,8 @@ export const contract = {
     complete: oc.output(z.object({ redirect: z.string() })),
     /** What is set up and what is still open (the setup's end, both settings, agentbox-ui's board). */
     overview: get().output(z.array(SetupArea)),
+    /** Takes the card of an open part off the board; the part stays in the settings. */
+    dismiss: oc.input(z.object({ id: SetupAreaId })).output(Ok),
     /** Tasks to start with that fit the owner's work (a new chat in agentbox-ui offers them). */
     ideas: get().output(z.object({ ideas: z.array(z.string()) })),
   },
@@ -128,8 +131,8 @@ export const contract = {
   },
   ai: {
     status: get().output(AiStatus),
-    /** Whether Ace has any AI to answer with (agentbox-ui asks). */
-    connected: get().output(z.object({ connected: z.boolean() })),
+    /** Whether Ace has any AI to answer with, and is up to answer right now (agentbox-ui asks). */
+    connected: get().output(z.object({ connected: z.boolean(), ready: z.boolean() })),
     /** Starts `claude auth login --claudeai` for a new account in a PTY. */
     accountLoginStart: oc.input(z.object({ label: z.string().min(1).max(40) })).output(LoginFlow),
     /** Writes the code the user copied from the Claude page into the waiting login. */

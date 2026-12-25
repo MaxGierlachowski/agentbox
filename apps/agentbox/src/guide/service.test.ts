@@ -24,7 +24,7 @@ function fakeHermes(
   const requests: { url: string; headers: Headers; messages: string[] }[] = []
   let guide: GuideService
   const fetchFn = (async (url: string, init: RequestInit) => {
-    const body = JSON.parse(String(init.body))
+    const body = JSON.parse(String(init.body ?? "{}"))
     requests.push({
       url,
       headers: new Headers(init.headers),
@@ -51,6 +51,14 @@ const idle = async (g: GuideService) => {
   while (g.get().busy) await Bun.sleep(1)
 }
 const kinds = (g: GuideService) => g.get().items.map((i) => i.kind)
+
+test("knows whether Ace is up", async () => {
+  const up = fakeHermes([() => new Response("{}")])
+  expect(await up.guide.reachable()).toBe(true)
+  expect(up.requests[0]?.url).toEndWith("/health")
+  expect(await fakeHermes([refused]).guide.reachable()).toBe(false)
+  expect(await fakeHermes([() => new Response("", { status: 503 })]).guide.reachable()).toBe(false)
+})
 
 test("says hello at once in the owner's language, without asking the model", async () => {
   const { guide, requests } = fakeHermes([answer(delta("ok"), DONE)], { language: "German" })

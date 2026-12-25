@@ -91,6 +91,10 @@
 		rewrite * /api/rpc/onboarding/overview
 		reverse_proxy 127.0.0.1:7777
 	}
+	handle /hermes/api/box/setup/dismiss {
+		rewrite * /api/rpc/onboarding/dismiss
+		reverse_proxy 127.0.0.1:7777
+	}
 	# Only agentbox itself has a use for the edge's identity.
 	handle_path /browser/* {
 		request_header -X-Agentbox-Edge-Identity

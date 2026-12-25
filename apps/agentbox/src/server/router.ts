@@ -117,6 +117,7 @@ export function createRouter(s: Services) {
         }),
       ),
       overview: a.onboarding.overview.handler(() => guard(() => setupOverview(s))),
+      dismiss: a.onboarding.dismiss.handler(({ input }) => s.onboarding.dismiss(input.id)),
       ideas: a.onboarding.ideas.handler(() => ({
         ideas: s.onboarding.ideas((roles) => s.catalog.suggest({ roles, refine: false })),
       })),
@@ -149,7 +150,10 @@ export function createRouter(s: Services) {
     },
     ai: {
       status: a.ai.status.handler(() => guard(() => s.ai.status())),
-      connected: a.ai.connected.handler(() => ({ connected: s.ai.connected() })),
+      connected: a.ai.connected.handler(async () => {
+        const connected = s.ai.connected()
+        return { connected, ready: connected && (await s.guide.reachable()) }
+      }),
       accountLoginStart: a.ai.accountLoginStart.handler(({ input }) =>
         guard(() => s.ai.accountLoginStart(input.label)),
       ),

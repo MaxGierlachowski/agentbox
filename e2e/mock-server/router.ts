@@ -430,7 +430,7 @@ export function createRouter(getState: () => MockState) {
       }),
       overview: a.onboarding.overview.handler(() => {
         const st = s()
-        const { completed } = st.onboarding
+        const { completed, dismissed } = st.onboarding
         const { gh, glab } = st.clis
         const code = [
           ...(gh.authed ? [`GitHub @${gh.user}`] : []),
@@ -444,7 +444,7 @@ export function createRouter(getState: () => MockState) {
         const agents = st.profiles.filter((p) => !p.isDefault).map((p) => p.name)
         const devices = st.devices.map((d) => d.name)
         const { ready, model } = st.ai.hermes
-        return [
+        const areas = [
           { id: "ai" as const, done: ready, names: model ? [model] : [] },
           { id: "repos" as const, done: code.length > 0, names: code },
           { id: "accounts" as const, done: services.length > 0, names: services },
@@ -454,6 +454,14 @@ export function createRouter(getState: () => MockState) {
           { id: "browser" as const, done: completed.includes("browser"), names: [] },
           { id: "devices" as const, done: devices.length > 0, names: devices },
         ]
+        return areas.map((x) => ({
+          ...x,
+          card: !x.done && x.id !== "agents" && !dismissed.includes(x.id),
+        }))
+      }),
+      dismiss: a.onboarding.dismiss.handler(({ input }) => {
+        s().onboarding.dismissed.push(input.id)
+        return { ok: true }
       }),
       ideas: a.onboarding.ideas.handler(() => ({ ideas: [] })),
       complete: a.onboarding.complete.handler(() => {
@@ -504,7 +512,10 @@ export function createRouter(getState: () => MockState) {
     },
     ai: {
       status: a.ai.status.handler(() => s().ai),
-      connected: a.ai.connected.handler(() => ({ connected: s().ai.hermes.source !== "none" })),
+      connected: a.ai.connected.handler(() => {
+        const connected = s().ai.hermes.source !== "none"
+        return { connected, ready: connected }
+      }),
       accountLoginStart: a.ai.accountLoginStart.handler(({ input }) => {
         const st = s()
         let slug =

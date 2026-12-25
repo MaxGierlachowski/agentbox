@@ -19,7 +19,7 @@ export async function setupOverview(s: Services): Promise<SetupArea[]> {
     .filter((p) => !p.isDefault)
     .map((p) => p.name)
   const devices = s.devices.list().map((d) => d.name)
-  return [
+  const areas: Omit<SetupArea, "card">[] = [
     { id: "ai", done: ai.hermes.ready, names: ai.hermes.model ? [ai.hermes.model] : [] },
     { id: "repos", done: code.length > 0, names: code },
     { id: "accounts", done: services.length > 0, names: services },
@@ -29,4 +29,5 @@ export async function setupOverview(s: Services): Promise<SetupArea[]> {
     { id: "browser", done: completed.includes("browser"), names: [] },
     { id: "devices", done: devices.length > 0, names: devices },
   ]
+  return areas.map((a) => ({ ...a, card: !a.done && s.onboarding.offers(a.id) }))
 }

@@ -1,7 +1,10 @@
-import type { OnboardingState, PlannedStep } from "@workspace/contract"
+import type { OnboardingState, PlannedStep, RoleId } from "@workspace/contract"
 
 /** Work that has no use for code repositories. */
 const NO_CODE = ["manager", "founder-ops", "support", "designer-marketer"]
+
+export const worksWithCode = (roles: RoleId[]) =>
+  !roles.length || roles.some((r) => !NO_CODE.includes(r))
 
 const SAY = {
   English: {
@@ -25,10 +28,9 @@ export function defaultPlan(
   o: Pick<OnboardingState, "roles" | "completed" | "skipped" | "language">,
 ): PlannedStep[] {
   const say = SAY[o.language === "German" ? "German" : "English"]
-  const code = !o.roles.length || o.roles.some((r) => !NO_CODE.includes(r))
   const other = !o.roles.length || o.roles.some((r) => NO_CODE.includes(r))
   const steps = [
-    ...(code ? (["repos"] as const) : []),
+    ...(worksWithCode(o.roles) ? (["repos"] as const) : []),
     ...(other ? (["accounts"] as const) : []),
     "soul" as const,
   ]

@@ -125,6 +125,7 @@ export function createState(preset: Preset = "fresh"): MockState {
       finishedAt: onboarded ? new Date().toISOString() : null,
       template: null,
       introSeen: connected,
+      dismissed: [],
     },
     ai: {
       accounts: connected

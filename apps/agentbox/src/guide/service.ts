@@ -210,10 +210,22 @@ export class GuideService {
     }
   }
 
+  /** Whether Ace is up and answers; not while the box is being built or Ace restarts. */
+  async reachable() {
+    const signal = AbortSignal.timeout(2000)
+    const answer = await this.call("/health", { signal }).catch(() => null)
+    return answer?.ok ?? false
+  }
+
+  private async call(path: string, init: RequestInit) {
+    const { baseUrl = "http://127.0.0.1:8642" } = this.deps
+    return (this.deps.fetch ?? fetch)(`${baseUrl}${path}`, init)
+  }
+
   private request(path: string, body: unknown, headers: Record<string, string> = {}) {
     const key = this.deps.apiKey()
     if (!key) throw new Error("Ace is not set up yet")
-    return (this.deps.fetch ?? fetch)(`${this.deps.baseUrl ?? "http://127.0.0.1:8642"}${path}`, {
+    return this.call(path, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${key}`, ...headers },
       body: JSON.stringify(body),
