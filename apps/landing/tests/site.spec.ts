@@ -2,7 +2,15 @@ import AxeBuilder from "@axe-core/playwright"
 import { expect, type Page, test } from "@playwright/test"
 import { INSTALL_COMMAND, LOGIN_URL, SIGNUP_URL } from "../src/lib/site"
 
-const PAGES = ["/", "/pricing/", "/compare/", "/use-cases/", "/self-host/", "/legal/"]
+const PAGES = [
+  "/",
+  "/pricing/",
+  "/compare/",
+  "/use-cases/",
+  "/use-cases/finance/",
+  "/self-host/",
+  "/legal/",
+]
 const WIDTHS = [360, 390, 768, 1024, 1440]
 const ORIGIN = `http://127.0.0.1:${process.env.LANDING_PORT ?? 4410}`
 

@@ -1,10 +1,7 @@
 ---
-// The ready made templates of Agentbox Cloud: each card orders a box that already knows its job.
+// The ready made templates of Agentbox Cloud: each card shows what a box starts with.
 import { READY_TEMPLATES } from "@workspace/cloud-contract/ready-templates"
 import SectionHead from "@/components/sales/SectionHead.astro"
-import { SIGNUP_URL } from "@/lib/site"
-
-const orderUrl = (id: string) => `${SIGNUP_URL}?next=${encodeURIComponent(`/new?template=${id}`)}`
 ---
 
 <section id="templates" class="scroll-mt-20 pb-16 md:pb-24">
@@ -13,7 +10,7 @@ const orderUrl = (id: string) => `${SIGNUP_URL}?next=${encodeURIComponent(`/new?
     <ul class="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
       {READY_TEMPLATES.map((t) => (
         <li>
-          <a href={orderUrl(t.id)} class="card">
+          <a href={`/use-cases/${t.id}/`} class="card">
             <b>{t.name}</b>
             <span class="text-dim">{t.description}</span>
           </a>
