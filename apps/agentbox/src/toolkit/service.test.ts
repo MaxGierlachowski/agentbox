@@ -8,6 +8,7 @@ import { openDb } from "@workspace/infra/db"
 import { type CatalogData, CatalogService } from "../catalog/service"
 import { FlowRegistry } from "../flows/flows"
 import { HermesFiles } from "../hermes/config"
+import { HermesRestart } from "../hermes/restart"
 import type { HostAction } from "../host/helper"
 import { Kv } from "../kv"
 import { RunService } from "../runs/service"
@@ -72,7 +73,8 @@ const items = [
 ] as unknown as CatalogItem[]
 
 let home: string
-let busy: boolean
+let idle: Promise<void>
+let kv: Kv
 let calls: HostAction[]
 /** Runs before each root action; tests use it to act in the middle of an install. */
 let onHost: (a: HostAction) => void | Promise<void>
@@ -82,11 +84,11 @@ let files: HermesFiles
 
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "toolkit-"))
-  busy = false
+  idle = Promise.resolve()
   calls = []
   onHost = () => {}
   const db = openDb(":memory:")
-  const kv = new Kv(db)
+  kv = new Kv(db)
   runs = new RunService(db)
   files = new HermesFiles(home)
   const secrets = new Map<string, string>()
@@ -108,15 +110,17 @@ beforeEach(() => {
     cacheDir: home,
     selection: () => ({ skills: [], mcps: ["mcp.docs", "mcp.gone"], clis: [] }),
     afterChange: async () => {},
-    isChatBusy: () => busy,
-    host: async (a) => {
-      calls.push(a)
-      await onHost(a)
-      if (a.action === "cli" && a.ids.includes("cli.bad")) throw new Error("exit 2")
-      return { code: 0, stdout: "", stderr: "" }
-    },
+    restart: new HermesRestart(kv, host),
+    host,
   })
 })
+const host = async (a: HostAction) => {
+  calls.push(a)
+  if (a.action === "restart-idle") await idle
+  await onHost(a)
+  if (a.action === "cli" && a.ids.includes("cli.bad")) throw new Error("exit 2")
+  return { code: 0, stdout: "", stderr: "" }
+}
 afterEach(() => rmSync(home, { recursive: true, force: true }))
 
 const log = async (id: string) => {
@@ -124,7 +128,7 @@ const log = async (id: string) => {
   for await (const e of runs.stream(id, 0)) if (e.type === "provider.log") text += e.data
   return text
 }
-const restarts = () => calls.filter((c) => c.action === "restart").length
+const restarts = () => calls.filter((c) => c.action === "restart-idle").length
 
 test("one broken item does not stop the others, and Hermes restarts anyway", async () => {
   const run = await toolkit.apply(["mcp.docs", "cli.bad", "cli.jq", "mcp.needsbad"], [], "me")
@@ -193,15 +197,48 @@ test("cancel stops before the next item", async () => {
   expect(await log(run.id)).toContain("Stopped. 1 of 3 installed.")
 })
 
-test("the restart waits until the setup chat has answered", async () => {
-  busy = true
-  const run = await toolkit.apply(["mcp.docs"], [], "me")
-  await Bun.sleep(400)
-  expect(toolkit.get().installed.mcps).toContain("mcp.docs")
-  expect(restarts()).toBe(0)
-  busy = false
-  await runs.wait(run.id)
+test("the install ends while Ace is still busy; the restart it needs is not forgotten", async () => {
+  let finish = () => {}
+  idle = new Promise((resolve) => {
+    finish = resolve
+  })
+  expect(await runs.wait((await toolkit.apply(["mcp.docs"], [], "me")).id)).toBe("succeeded")
+  expect(toolkit.get().run).toBeNull()
   expect(restarts()).toBe(1)
+
+  // agentbox itself restarts now: the next process finds the restart that is still due.
+  const next = new HermesRestart(kv, host).whenIdle()
+  expect(restarts()).toBe(2)
+  finish()
+  await next
+  await new HermesRestart(kv, host).whenIdle()
+  expect(restarts()).toBe(2)
+})
+
+test("a restart that failed is tried again, and only when one is due", async () => {
+  onHost = (a) => {
+    if (a.action === "restart-idle") throw new Error("no sudo")
+  }
+  const restart = new HermesRestart(kv, host)
+  await restart.whenIdle()
+  expect(restarts()).toBe(0)
+  restart.needed()
+  await restart.whenIdle()
+  onHost = () => {}
+  await restart.whenIdle()
+  await restart.whenIdle()
+  expect(restarts()).toBe(2)
+})
+
+test("a tool unticked during the install is not installed", async () => {
+  onHost = async (a) => {
+    if (a.action === "cli") await toolkit.apply([], ["mcp.docs"], "me")
+  }
+  await runs.wait((await toolkit.apply(["cli.jq", "mcp.docs", "mcp.wiki"], [], "me")).id)
+  const { mcps, clis } = toolkit.get().installed
+  expect(clis).toContain("cli.jq")
+  expect(mcps).toContain("mcp.wiki")
+  expect(mcps).not.toContain("mcp.docs")
 })
 
 test("a connector counts as connected only with a stored token", () => {

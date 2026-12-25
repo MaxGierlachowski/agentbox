@@ -15,14 +15,14 @@ import { exec, execOk } from "../exec"
 import type { FlowRegistry } from "../flows/flows"
 import type { HermesFiles } from "../hermes/config"
 import type { Hermes } from "../hermes/hermes"
+import type { HermesRestart } from "../hermes/restart"
 import { hostApply } from "../host/helper"
 import type { Kv } from "../kv"
 import type { JobContext, RunService } from "../runs/service"
 
 const INSTALLED = "toolkit.installed"
 const ISSUES = "toolkit.issues"
-/** Longest wait for the setup chat before a restart cuts it off. */
-const CHAT_WAIT_MS = 60_000
+const DOCKER = "cli.docker"
 
 /** Items agentbox manages itself during `agentbox up`; the toolkit never touches them. */
 const CORE = new Set(["mcp.paseo", "cli.git"])
@@ -43,8 +43,8 @@ export interface ToolkitDeps {
   selection: () => Selection
   /** Called after changes so SOUL box facts stay current. */
   afterChange: () => Promise<void>
-  /** Hermes is answering in the setup chat; restarts wait for it. */
-  isChatBusy?: () => boolean
+  /** Makes Hermes load new connectors without interrupting its work. */
+  restart: Pick<HermesRestart, "needed" | "whenIdle">
   /** Root actions; replaced in tests. */
   host?: typeof hostApply
 }
@@ -213,25 +213,21 @@ export class ToolkitService {
 
   private async work(job: Job, ctx: JobContext) {
     const more = () => !ctx.signal.aborted && job.queue.length + job.remove.length > 0
-    let restart = false
     try {
       await this.prepareClis(job, ctx)
       do {
         while (more()) {
           const gone = job.remove.shift()
           const changed = gone ? await this.removeItem(gone, ctx) : await this.installNext(job, ctx)
-          restart ||= changed
+          if (changed) this.d.restart.needed()
         }
         await this.d.afterChange().catch(() => undefined)
-        if (!restart) continue
-        await this.chatIdle(more)
-        if (more()) continue
-        restart = false
-        await ctx.step("Restart Ace", () => this.restartHermes(ctx))
       } while (more())
     } finally {
       // Right after the last look at the queue, so nothing can join a run that is over.
       this.job = null
+      // The run does not wait for it: Ace may be busy with the owner's work for a while.
+      void this.d.restart.whenIdle()
     }
   }
 
@@ -255,7 +251,7 @@ export class ToolkitService {
       this.setIssue(id, null)
       job.results.set(id, "installed")
       // Docker adds a group, which only a restarted service gets.
-      return item.kind === "mcp" || id === "cli.docker"
+      return item.kind === "mcp" || id === DOCKER
     } catch (err) {
       if (ctx.signal.aborted) {
         job.queue.unshift(id)
@@ -308,16 +304,6 @@ export class ToolkitService {
     if (ctx.signal.aborted) throw new Error(`Stopped. ${done}`)
     if (failed.length) throw new Error(`${done} Not installed: ${failed.join(", ")}.`)
     if (total) ctx.log(`${done}\n`)
-  }
-
-  /** Waits until Hermes has finished its answer in the setup chat, or `stop` says to go on. */
-  private async chatIdle(stop: () => boolean = () => false) {
-    const until = Date.now() + CHAT_WAIT_MS
-    while (this.d.isChatBusy?.() && !stop() && Date.now() < until) await Bun.sleep(250)
-  }
-
-  private async restartHermes(ctx?: JobContext) {
-    await this.host({ action: "restart", unit: "hermes" }, (l) => ctx?.log(`${l}\n`))
   }
 
   // ---- CLIs ----------------------------------------------------------------------------------
@@ -509,9 +495,9 @@ export class ToolkitService {
           BROWSER: "/usr/local/lib/agentbox/open-url",
           DISPLAY: ":1",
         },
-        onDone: async () => {
-          await this.chatIdle()
-          await this.restartHermes().catch(() => undefined)
+        onDone: () => {
+          this.d.restart.needed()
+          void this.d.restart.whenIdle()
         },
       },
     )
