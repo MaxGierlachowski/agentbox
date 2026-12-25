@@ -259,7 +259,7 @@ export async function createCheckout(
     // Offers the card of the last box. Stripe marks cards of subscriptions as "limited" and hides them.
     saved_payment_method_options: { allow_redisplay_filters: ["always", "limited"] },
     // Stripe fills in the id; as an encoded parameter it would not recognize the placeholder.
-    success_url: `${returnUrl(ctx, { box: box.id })}&session_id={CHECKOUT_SESSION_ID}`,
+    success_url: `${returnUrl(ctx, { team: customer.id, box: box.id })}&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: isNew ? `${app}/new?box=${box.id}` : `${app}/boxes`,
     metadata: { box_id: box.id, customer_id: customer.id },
     subscription_data: {
@@ -312,7 +312,11 @@ export async function createPortal(ctx: Ctx, customer: CustomerRow, input: Porta
   // In the whole portal the card can change too. It has no "done", so compare on the way back.
   const back = flow
     ? `${ctx.cfg.appUrl}/billing`
-    : returnUrl(ctx, { flow: "portal", card: (await defaultCard(ctx, customer)) ?? "" })
+    : returnUrl(ctx, {
+        team: customer.id,
+        flow: "portal",
+        card: (await defaultCard(ctx, customer)) ?? "",
+      })
   const session = await stripe<{ url: string }>(ctx, "POST", "/billing_portal/sessions", {
     customer: customer.stripeCustomerId,
     return_url: back,
@@ -324,7 +328,7 @@ export async function createPortal(ctx: Ctx, customer: CustomerRow, input: Porta
 async function portalFlow(ctx: Ctx, customer: CustomerRow, { boxId, flow }: PortalInput) {
   const box = boxId ? await ownedBox(ctx, customer.id, boxId) : null
   if (!flow) return undefined
-  const params: Record<string, string> = { flow }
+  const params: Record<string, string> = { team: customer.id, flow }
   if (box) params.box = box.id
   const done = {
     after_completion: { type: "redirect", redirect: { return_url: returnUrl(ctx, params) } },

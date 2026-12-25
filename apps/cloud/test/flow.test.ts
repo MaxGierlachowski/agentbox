@@ -15,8 +15,9 @@ describe("signup to ready box (fake provider)", () => {
       host: "flow-box.box.test.example",
       openable: false,
     })
-    expect((await b.rpc<Me>("me")).next).toBe("checkout")
-    expect((await b.rpc<Me>("me")).boxId).toBe(box.id)
+    const { next, boxId, team } = await b.rpc<Me>("me")
+    expect(next).toBe("checkout")
+    expect(boxId).toBe(box.id)
     expect((await b.rpc<Me>("me")).billing).toMatchObject({ status: "none", configured: true })
 
     const checkout = await b.rpc<{ url: string }>("billing/checkout", { boxId: box.id })
@@ -33,7 +34,7 @@ describe("signup to ready box (fake provider)", () => {
     expect(form.get("client_reference_id")).toBe(box.id)
     expect(form.get("customer")).toBe("cus_test_1")
     expect(form.get("success_url")).toBe(
-      `https://app.test.example/api/billing/return?box=${box.id}&session_id={CHECKOUT_SESSION_ID}`,
+      `https://app.test.example/api/billing/return?team=${team.id}&box=${box.id}&session_id={CHECKOUT_SESSION_ID}`,
     )
     expect(form.get("cancel_url")).toBe(`https://app.test.example/new?box=${box.id}`)
 

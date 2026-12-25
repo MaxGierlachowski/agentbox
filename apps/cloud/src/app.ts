@@ -28,7 +28,7 @@ import {
   setBaseHeaders,
 } from "./lib/http"
 import { router } from "./rpc/router"
-import { mayOpen } from "./team/service"
+import { mayOpen, switchTeam } from "./team/service"
 
 export const VERSION = "0.1.0"
 
@@ -117,7 +117,14 @@ export function createApp(opts: AppOptions = {}) {
   // Checkout and the customer portal send the customer here, then on to the panel.
   app.get("/api/billing/return", async (c) => {
     const ctx = c.get("ctx")
-    const session = await readSession(ctx, sessionToken(c, ctx))
+    const token = sessionToken(c, ctx)
+    let session = await readSession(ctx, token)
+    // They may have switched the team in another tab while they were at Stripe.
+    const team = c.req.query("team")
+    if (session && team && team !== session.customer.id) {
+      await switchTeam(ctx, session, team).catch(() => {})
+      session = await readSession(ctx, token)
+    }
     if (!session || session.role === "member") return c.redirect("/boxes", 303)
     // Not their box: just show what they have.
     const page = await returnFromStripe(ctx, session.customer, c.req.query()).catch(() => "/boxes")

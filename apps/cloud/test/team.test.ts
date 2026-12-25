@@ -251,6 +251,17 @@ describe("leaving", () => {
     expect(await checkout(team.id)).toBe(200)
   })
 
+  test("the way back from Stripe leads to the team that was billed", async () => {
+    const { bob } = await withMember("admin")
+    const { team, teams } = await bob.rpc<Me>("me")
+    const own = teams.find((x) => x.id !== team.id)
+    await bob.rpc("team/switch", { id: own?.id })
+    await bob.request(`/api/billing/return?team=${team.id}`)
+    expect((await bob.rpc<Me>("me")).team.id).toBe(team.id)
+    await bob.request("/api/billing/return?team=cus_stranger")
+    expect((await bob.rpc<Me>("me")).team.id).toBe(team.id)
+  })
+
   test("a member cannot change billing through the way back from Stripe", async () => {
     const { t, bob } = await withMember("member")
     const calls = t.outbound.length
