@@ -59,6 +59,8 @@ const HERMES_SETTINGS: [string, string | number | boolean][] = [
   ["telemetry.shared_metrics.send", false],
 ]
 
+const PASEO_MCP_BRIDGE_TOKEN = `${ETC}/secrets/paseo-mcp-bridge`
+
 /** Standard Webhooks secret shared by paseo-mcp and the bridge (whsec_ + base64). */
 async function bridgeWebhookSecret() {
   const raw = await persistentSecret(`${ETC}/secrets/bridge-webhook`, 32)
@@ -663,9 +665,14 @@ async function start(ctx: Ctx) {
     return changed ? "changed" : "noop"
   })
 
+  // Made before the lanes that read them side by side.
+  await persistentSecret(PASEO_MCP_BRIDGE_TOKEN)
+  await bridgeWebhookSecret()
+  await agentboxUiNotifyToken()
+
   await parallel([
-    async () => {
-      await step(ctx, "Coding agents (service and plugins)", async () => {
+    () =>
+      step(ctx, "Coding agents (service and plugins)", async () => {
         let changed = false
         // Plugins must be enabled before the daemon starts (a running daemon needs a restart).
         const p = await asUser([
@@ -722,22 +729,11 @@ async function start(ctx: Ctx) {
         }
         if (paseoMcp) changed = (await configurePaseoMcp(ctx, paseoMcp)) || changed
         return changed ? "changed" : "noop"
-      })
-
-      await step(ctx, "Ace (settings, connectors, skills)", async () => {
-        let changed = false
-        // Hermes reads config.yaml and .env at start: a change needs a restart on an existing box too.
-        if (paseoMcp && (await configureHermes(ctx, bridge))) {
-          ctx.state["unit.agentbox-hermes.service"] = "restart"
-          changed = true
-        }
-        changed = (await restartIfChanged(ctx, "agentbox-hermes.service")) || changed
-        // Any answer means the API server listens (the setup guide chats through it).
-        if (paseoMcp)
-          await waitFor("Ace", httpOk(`http://127.0.0.1:${HERMES_API_PORT}/health`, true), 120_000)
-        return changed ? "changed" : "noop"
-      })
-    },
+      }),
+    () =>
+      step(ctx, "Ace (settings, connectors, skills)", async () =>
+        paseoMcp && (await configureHermes(ctx, bridge)) ? "changed" : "noop",
+      ),
     () =>
       step(ctx, "Browser (KasmVNC + Chrome)", async () => {
         let changed = false
@@ -747,6 +743,16 @@ async function start(ctx: Ctx) {
         return changed ? "changed" : "noop"
       }),
   ])
+
+  // After the coding agents, so that Ace finds their tools when it starts.
+  await step(ctx, "Ace", async () => {
+    await execOk(["chown", "-R", "agentbox:agentbox", `${SVC_HOME}/.claude`, `${SVC_HOME}/.config`])
+    const changed = await restartIfChanged(ctx, "agentbox-hermes.service")
+    // Any answer means the API server listens (the setup guide chats through it).
+    if (paseoMcp)
+      await waitFor("Ace", httpOk(`http://127.0.0.1:${HERMES_API_PORT}/health`, true), 120_000)
+    return changed ? "changed" : "noop"
+  })
 
   await step(ctx, "agentbox, agentbox-ui and iroh gateway", async () => {
     let changed = false
@@ -806,7 +812,7 @@ async function configurePaseoMcp(ctx: Ctx, a: Artifact) {
       stdin: token,
     })
   ).stdout.trim()
-  const bridgeToken = await persistentSecret(`${ETC}/secrets/paseo-mcp-bridge`)
+  const bridgeToken = await persistentSecret(PASEO_MCP_BRIDGE_TOKEN)
   const bridgeHash = (
     await asUserOk(["/usr/local/bin/node", `${artifactDir(a)}/dist/admin.js`, "hash"], {
       stdin: bridgeToken,
@@ -941,10 +947,7 @@ async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
     }
     const env: Record<string, string> = {
       HERMES_PASEO_BRIDGE_SECRET: await bridgeWebhookSecret(),
-      HERMES_PASEO_BRIDGE_PASEO_MCP_TOKEN: readFileSync(
-        `${ETC}/secrets/paseo-mcp-bridge`,
-        "utf8",
-      ).trim(),
+      HERMES_PASEO_BRIDGE_PASEO_MCP_TOKEN: await persistentSecret(PASEO_MCP_BRIDGE_TOKEN),
     }
     const current = existsSync(files.envPath) ? readFileSync(files.envPath, "utf8") : ""
     // agentbox-ui notify for scripts Hermes runs (cron jobs): only added when missing, an existing
@@ -989,14 +992,8 @@ async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
           (await writeIfChanged(join(root, rel), content, { mode: 0o644, owner: "agentbox" })) ||
           changed
   }
-  await execOk([
-    "chown",
-    "-R",
-    "agentbox:agentbox",
-    HERMES_HOME,
-    `${SVC_HOME}/.claude`,
-    `${SVC_HOME}/.config`,
-  ])
+  await execOk(["chown", "-R", "agentbox:agentbox", HERMES_HOME])
+  // Hermes reads config.yaml and .env at start: a change needs a restart on an existing box too.
   if (changed) ctx.state["unit.agentbox-hermes.service"] = "restart"
   return changed
 }
