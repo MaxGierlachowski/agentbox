@@ -1,6 +1,6 @@
 "use client"
 
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { Box, BoxSubscription } from "@workspace/cloud-contract"
 import { toast } from "@workspace/ui/components/sonner"
 import type { SignalTone } from "@workspace/ui/composites/stage/signal-pill"
@@ -17,6 +17,9 @@ export const needsCard = (sub: BoxSubscription) => ["past_due", "unpaid"].includ
 
 /** The subscription runs and nobody canceled it yet. */
 export const canCancel = (sub: BoxSubscription) => isPaid(sub) && !sub.cancelAtPeriodEnd
+
+/** Canceled, but it still runs: the owner can change their mind. */
+export const canKeep = (sub: BoxSubscription) => isPaid(sub) && sub.cancelAtPeriodEnd
 
 export const isDeleting = (box: Box) =>
   box.desiredState === "deleted" || ["destroying", "deleted"].includes(box.state)
@@ -69,6 +72,8 @@ export function boxStatus(box: Box): { label: string; tone: SignalTone } {
   }
 }
 
+const afterEnd = "The box is powered off then. Its files are deleted 30 days later."
+
 /** What the subscription of a box means for its owner. */
 export function subscriptionInfo({ subscription: sub, size }: Pick<Box, "subscription" | "size">): {
   label: string
@@ -87,7 +92,7 @@ export function subscriptionInfo({ subscription: sub, size }: Pick<Box, "subscri
         text: !sub.trialEndsAt
           ? "Your trial is running."
           : sub.cancelAtPeriodEnd
-            ? `Canceled. The trial ends on ${longDate(sub.trialEndsAt)} and you are not charged. The box is powered off then.`
+            ? `Canceled. The trial ends on ${longDate(sub.trialEndsAt)} and you are not charged. ${afterEnd}`
             : `The trial ends on ${longDate(sub.trialEndsAt)}. Then ${price} per month.`,
       }
     case "active":
@@ -97,7 +102,7 @@ export function subscriptionInfo({ subscription: sub, size }: Pick<Box, "subscri
         text: !sub.currentPeriodEnd
           ? `${price} per month.`
           : sub.cancelAtPeriodEnd
-            ? `Canceled. Paid until ${longDate(sub.currentPeriodEnd)}. The box is powered off then.`
+            ? `Canceled. Paid until ${longDate(sub.currentPeriodEnd)}. ${afterEnd}`
             : `Next charge: ${price} on ${longDate(sub.currentPeriodEnd)}.`,
       }
     case "past_due":
@@ -184,6 +189,19 @@ export const usePortal = () =>
     onSuccess: ({ url }) => window.location.assign(url),
     onError: (err) => toast.error(errorMessage(err)),
   })
+
+/** Takes back the cancellation of a box's subscription. */
+export function useKeepSubscription(box: Box) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => client.billing.keep({ boxId: box.id }),
+    onSuccess: () => {
+      toast.success(`The subscription of ${box.name} continues.`)
+      return queryClient.invalidateQueries()
+    },
+    onError: (err) => toast.error(errorMessage(err)),
+  })
+}
 
 export const useCheckout = (boxId: string) =>
   useMutation({

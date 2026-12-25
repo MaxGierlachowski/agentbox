@@ -175,3 +175,34 @@ describe("the customer portal", () => {
     expect(await b.rpcStatus("billing/portal", { boxId: box.id, flow: "cancel" })).toBe(404)
   })
 })
+
+describe("keeping a canceled subscription", () => {
+  // Classic subscriptions have the first form, the portal sets only the date on newer ones.
+  for (const canceled of [
+    { cancel_at_period_end: true, cancel_at: null },
+    { cancel_at_period_end: false, cancel_at: 1 },
+  ])
+    test(`works for ${JSON.stringify(canceled)}`, async () => {
+      const { t, b, box, getBox } = await paidBox()
+      const sub = t.stripe.subscriptions.get("sub_test_1") as Record<string, unknown>
+      Object.assign(sub, canceled)
+      await follow(b, `/api/billing/return?flow=cancel&box=${box.id}`)
+      expect((await getBox()).subscription.cancelAtPeriodEnd).toBe(true)
+      const kept = await b.rpc<Box>("billing/keep", { boxId: box.id })
+      expect(kept.subscription).toMatchObject({ status: "active", cancelAtPeriodEnd: false })
+      expect(sub).toMatchObject({ cancel_at_period_end: false, cancel_at: null })
+      const other = await t.signUp("other@example.com")
+      expect(await other.rpcStatus("billing/keep", { boxId: box.id })).toBe(404)
+    })
+
+  test("is too late once it ended, even when we have not heard of that yet", async () => {
+    const { t, b, box, getBox } = await paidBox()
+    Object.assign(t.stripe.subscriptions.get("sub_test_1") ?? {}, {
+      status: "canceled",
+      cancel_at_period_end: true,
+    })
+    expect(await b.rpcStatus("billing/keep", { boxId: box.id })).toBe(409)
+    expect((await getBox()).subscription.status).toBe("canceled")
+    expect(await b.rpcStatus("billing/keep", { boxId: box.id })).toBe(409)
+  })
+})

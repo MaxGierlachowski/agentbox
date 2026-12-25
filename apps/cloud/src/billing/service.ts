@@ -422,6 +422,34 @@ async function payOverdue(ctx: Ctx, id: string, card: string) {
   await syncSubscription(ctx, id)
 }
 
+/** Takes back a cancellation while the subscription still runs. */
+export async function keepSubscription(ctx: Ctx, customer: CustomerRow, boxId: string) {
+  if (!ctx.cfg.stripe)
+    throw new UserError("PRECONDITION_FAILED", "Billing is not configured yet. Try again later.")
+  const box = await ownedBox(ctx, customer.id, boxId)
+  const running = async () => {
+    const sub = await subscriptionForBox(ctx, box.id)
+    if (!sub || !LIVE_STATUSES.includes(sub.status))
+      throw new UserError("CONFLICT", "This box has no running subscription.")
+    return sub
+  }
+  const { id } = await running()
+  const sub = await readSubscription(ctx, id)
+  // Stripe takes only one of the two at a time.
+  const change = sub?.cancel_at_period_end
+    ? { cancel_at_period_end: false }
+    : sub?.cancel_at
+      ? { cancel_at: "" }
+      : null
+  if (change && sub?.status !== "canceled")
+    await stripe(ctx, "POST", `/subscriptions/${encodeURIComponent(id)}`, change)
+  await syncSubscription(ctx, id)
+  // It may have ended a moment ago.
+  await running()
+  await ctx.audit("billing.kept", customer.userId, id)
+  return box
+}
+
 /** Cancels in Stripe right away; one that is already gone counts as canceled. */
 async function cancelInStripe(ctx: Ctx, id: string) {
   if (!ctx.cfg.stripe) return
