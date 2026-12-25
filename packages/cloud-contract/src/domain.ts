@@ -117,6 +117,8 @@ export const Box = z.object({
   /** Since when the box runs without a break; null while it does not. */
   upSince: z.iso.datetime().nullable(),
   lastSeenAt: z.iso.datetime().nullable(),
+  /** It should run, but has not reported for a while. */
+  silent: z.boolean(),
   setup: SetupCheck,
   /**
    * What went wrong. In state failed the build stopped and needs `retry`; in any other state we
@@ -218,6 +220,7 @@ export const TeamAction = z.enum([
   "box.opened",
   "box.started",
   "box.stopped",
+  "box.restarted",
   "box.restored",
   "box.deleted",
   "box.access",

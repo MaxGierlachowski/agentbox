@@ -14,6 +14,7 @@ import {
 } from "../billing/service"
 import { StripeError } from "../billing/stripe"
 import { deleteBox } from "../boxes/delete"
+import { restartBox } from "../boxes/reconcile"
 import {
   boxProgress,
   checkName,
@@ -334,6 +335,14 @@ export const router = (() => {
           const box = await sessionBox(ctx, session, input.id)
           const next = await setDesired(ctx, box, "stopped")
           await ctx.teamAudit(session.customer.id, "box.stopped", session.user.id, box.id)
+          return toApiBox(ctx, next)
+        }),
+      ),
+      restart: a.boxes.restart.handler(({ input, context: { ctx, session } }) =>
+        guard(async () => {
+          const box = await sessionBox(ctx, session, input.id)
+          const next = await restartBox(ctx, box)
+          await ctx.teamAudit(session.customer.id, "box.restarted", session.user.id, box.id)
           return toApiBox(ctx, next)
         }),
       ),

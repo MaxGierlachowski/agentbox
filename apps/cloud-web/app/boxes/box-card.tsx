@@ -57,6 +57,7 @@ export function BoxCard({
   const queryClient = useQueryClient()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [confirmStop, setConfirmStop] = useState(false)
+  const [confirmRestart, setConfirmRestart] = useState(false)
   const [showBackups, setShowBackups] = useState(false)
   const [showAccess, setShowAccess] = useState(false)
   const refresh = () => queryClient.invalidateQueries({ queryKey: orpc.boxes.key() })
@@ -74,6 +75,7 @@ export function BoxCard({
   // Also a way out when a restarted box does not answer.
   const restarted = ["booting", "converging"].includes(box.state) && box.readyAt !== null
   const canStop = ready || (restarted && box.desiredState === "running")
+  const canRestart = ready && !box.error
   const setupDone = box.setup.onboardingComplete
   const deleting = isDeleting(box)
   const settingUp = ready && !setupDone
@@ -106,6 +108,18 @@ export function BoxCard({
 
         {!deleting && <Notes box={box} manage={manage} />}
 
+        {box.silent && (
+          <Notice
+            role="status"
+            tone="caution"
+            className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between"
+          >
+            {box.name} has not answered for {since(box.lastSeenAt ?? box.createdAt)}. Your files are
+            safe, a restart usually helps.
+            <ShimmerButton onClick={() => setConfirmRestart(true)}>Restart box</ShimmerButton>
+          </Notice>
+        )}
+
         {isBuilding(box) && <BuildStatus id={box.id} />}
 
         {settingUp && <SetupChecks box={box} />}
@@ -129,6 +143,9 @@ export function BoxCard({
                   Update to {box.update}
                 </TextButton>
               )}
+              {canRestart && !box.silent && (
+                <TextButton onClick={() => setConfirmRestart(true)}>Restart box</TextButton>
+              )}
               {canStop && <TextButton onClick={() => setConfirmStop(true)}>Stop box</TextButton>}
               {manage && box.backups && (
                 <TextButton onClick={() => setShowBackups(true)}>Backups</TextButton>
@@ -149,6 +166,17 @@ export function BoxCard({
       </article>
       {showAccess && <AccessDialog box={box} onClose={() => setShowAccess(false)} />}
       {showBackups && <RestoreDialog box={box} onClose={() => setShowBackups(false)} />}
+      <ConfirmDialog
+        open={confirmRestart}
+        onOpenChange={setConfirmRestart}
+        title={`Restart ${box.name}?`}
+        description="Whatever Ace and the agents are doing right now stops. Your files stay. The box is back in a few minutes."
+        confirmLabel="Restart box"
+        onConfirm={async () => {
+          await client.boxes.restart({ id: box.id })
+          await refresh()
+        }}
+      />
       <ConfirmDialog
         open={confirmStop}
         onOpenChange={setConfirmStop}
