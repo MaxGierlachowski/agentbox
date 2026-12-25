@@ -71,11 +71,12 @@ export class HetznerProvider implements BoxProvider {
     return res.status === 204 ? null : ((await res.json()) as T)
   }
 
-  async hasCapacity() {
+  async freePlaces() {
     // Only the box runner has a fixed number of places.
-    if (this.api === HETZNER_API) return true
-    const res = await this.call<{ available: boolean }>("GET", "/capacity")
-    return res?.available === true
+    if (this.api === HETZNER_API) return Number.POSITIVE_INFINITY
+    const res = await this.call<{ free?: number; available: boolean }>("GET", "/capacity")
+    // A runner from before `free` only says whether there is room.
+    return res?.free ?? (res?.available ? 1 : 0)
   }
 
   async create(input: CreateServerInput): Promise<Server> {

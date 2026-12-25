@@ -8,16 +8,19 @@ export interface Mail {
   text: string[]
 }
 
-/** Emails a customer through Resend. Best effort: an email never holds up a box or a payment. */
+/**
+ * Emails a customer through Resend. Best effort: an email never holds up a box or a payment.
+ * Returns whether it was sent.
+ */
 export async function sendMail(
   ctx: Ctx,
   customerId: string,
   /** The same key within a day sends nothing twice. */
   key: string,
   { subject, text }: Mail,
-) {
+): Promise<boolean> {
   const { mail } = ctx.cfg
-  if (!mail) return
+  if (!mail) return false
   try {
     const [user] = await ctx.db
       .select({ email: users.email })
@@ -25,7 +28,7 @@ export async function sendMail(
       .innerJoin(users, eq(users.id, customers.userId))
       .where(and(eq(customers.id, customerId), isNull(users.deletedAt)))
       .limit(1)
-    if (!user) return
+    if (!user) return false
     const res = await ctx.http("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -43,7 +46,9 @@ export async function sendMail(
       signal: AbortSignal.timeout(10_000),
     })
     if (!res.ok) console.warn("mail failed", res.status)
+    return res.ok
   } catch (err) {
     console.warn("mail failed", err instanceof Error ? err.name : "unknown")
+    return false
   }
 }

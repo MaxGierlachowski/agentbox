@@ -43,6 +43,8 @@ export interface Env {
   MAIL_FROM?: string
   /** Comma separated: only these addresses may sign in (staging). Empty: everybody. */
   ALLOWED_EMAILS?: string
+  /** "1" (staging): without ALLOWED_EMAILS nobody may sign in, instead of everybody. */
+  INVITE_ONLY?: string
   /**
    * "1": one Claude sign in on the box also runs Ace. Staging only: Anthropic does not allow it for
    * customers without a written agreement (code.claude.com/docs/en/legal-and-compliance).
@@ -67,6 +69,7 @@ export interface Config {
   hcloudToken: string | null
   hcloudApiUrl: string
   mail: { apiKey: string; from: string } | null
+  /** null: everybody. */
   allowedEmails: string[] | null
   planForAce: boolean
 }
@@ -171,7 +174,9 @@ export function loadConfig(env: Env): Config {
     hcloudToken: filled(env.HCLOUD_TOKEN),
     hcloudApiUrl: filled(env.HCLOUD_API_URL) ?? HETZNER_API,
     mail: mailKey && mailFrom ? { apiKey: mailKey, from: mailFrom } : null,
-    allowedEmails: filled(env.ALLOWED_EMAILS)?.split(",").map(normalizeEmail) ?? null,
+    allowedEmails:
+      filled(env.ALLOWED_EMAILS)?.split(",").map(normalizeEmail) ??
+      (env.INVITE_ONLY === "1" ? [] : null),
     planForAce: env.PLAN_FOR_ACE === "1",
   }
 }

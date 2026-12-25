@@ -143,11 +143,14 @@ describe("box runner behind the control plane's Hetzner client", () => {
   })
 
   test("says whether there is room, before a box is sold", async () => {
-    expect(await provider.hasCapacity()).toBe(true)
+    expect(await provider.freePlaces()).toBe(1)
     const server = await provider.create(input)
-    expect(await provider.hasCapacity()).toBe(false)
+    expect(await provider.freePlaces()).toBe(0)
+    const headers = { authorization: `Bearer ${token}` }
+    const answer = await app.request("/v1/capacity", { headers })
+    expect(await answer.json()).toEqual({ free: 0, available: false })
     await provider.destroy(server.id)
-    expect(await provider.hasCapacity()).toBe(true)
+    expect(await provider.freePlaces()).toBe(1)
   })
 
   test("a VM that disappears during a request fails nobody else", async () => {

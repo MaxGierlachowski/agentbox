@@ -201,7 +201,10 @@ const SCENARIOS: Scenario[] = [
   {
     id: "canceling",
     boxes: [box({ subscription: { ...ACTIVE, cancelAtPeriodEnd: true } })],
-    see: [/Paid until .* powered off then/, "Manage billing"],
+    see: [
+      /Paid until .* powered off then\. Its files are deleted 30 days later/,
+      "Keep subscription",
+    ],
   },
   { id: "stopping", boxes: [box({ desiredState: "stopped" })], see: ["Stopping"] },
   {
@@ -341,6 +344,13 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    id: "billing-canceling",
+    path: "/billing",
+    boxes: [box({ subscription: { ...ACTIVE, cancelAtPeriodEnd: true } })],
+    see: ["Canceled", "Keep subscription"],
+    not: ["Cancel subscription"],
+  },
+  {
     id: "billing-past-due",
     path: "/billing",
     boxes: [box({ subscription: PAST_DUE })],
@@ -445,6 +455,26 @@ test("billing opens the right task at Stripe", async ({ page }) => {
     const request = page.waitForRequest("**/api/rpc/billing/portal")
     await page.getByRole("main").getByRole("button", { name: button }).click()
     expect((await request).postDataJSON().json).toEqual({ boxId: "b1", flow })
+    await page.unrouteAll()
+  }
+})
+
+test("a canceled subscription can be kept", async ({ page }) => {
+  const canceled = box({ subscription: { ...ACTIVE, cancelAtPeriodEnd: true } })
+  for (const [path, button] of [
+    ["/billing", "Keep subscription of studio"],
+    ["/boxes", "Keep subscription"],
+  ] as const) {
+    await mockApi(page, { id: "keep", boxes: [canceled], see: [] })
+    await page.route("**/api/rpc/billing/keep", async (r) => {
+      expect(r.request().postDataJSON().json).toEqual({ boxId: "b1" })
+      await mockApi(page, { id: "kept", boxes: [box()], see: [] })
+      await r.fulfill({ json: { json: box(), meta: [] } })
+    })
+    await page.goto(path)
+    await page.getByRole("button", { name: button }).click()
+    await expect(page.getByText("The subscription of studio continues.")).toBeVisible()
+    await expect(page.getByRole("button", { name: button })).toHaveCount(0)
     await page.unrouteAll()
   }
 })

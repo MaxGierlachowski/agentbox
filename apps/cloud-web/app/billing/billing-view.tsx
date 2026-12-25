@@ -10,7 +10,15 @@ import { PageError, PageLoading } from "@/components/loading"
 import { PanelShell } from "@/components/panel-shell"
 import { Section } from "@/components/section"
 import { TextButton } from "@/components/text-button"
-import { canCancel, needsCard, subscriptionInfo, useBoxes, usePortal } from "@/lib/boxes"
+import {
+  canCancel,
+  canKeep,
+  needsCard,
+  subscriptionInfo,
+  useBoxes,
+  useKeepSubscription,
+  usePortal,
+} from "@/lib/boxes"
 import { errorMessage } from "@/lib/errors"
 import { eur } from "@/lib/format"
 import { orpc } from "@/lib/orpc"
@@ -94,6 +102,7 @@ function BillingDetails() {
 
 function Subscription({ box }: { box: Box }) {
   const portal = usePortal()
+  const keep = useKeepSubscription(box)
   const { label, tone, text } = subscriptionInfo(box)
   const busy = portal.isPending || portal.isSuccess
   return (
@@ -112,6 +121,16 @@ function Subscription({ box }: { box: Box }) {
           onClick={() => portal.mutate({ boxId: box.id, flow: "payment_method" })}
         >
           Update card
+        </TextButton>
+      )}
+      {canKeep(box.subscription) && (
+        <TextButton
+          className="self-start text-brand-ink underline"
+          disabled={keep.isPending}
+          aria-label={`Keep subscription of ${box.name}`}
+          onClick={() => keep.mutate()}
+        >
+          Keep subscription
         </TextButton>
       )}
       {canCancel(box.subscription) && (

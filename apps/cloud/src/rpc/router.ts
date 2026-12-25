@@ -5,7 +5,13 @@ import { and, desc, eq, ne } from "drizzle-orm"
 import { deleteLocalAccount, releaseAccount } from "../auth/account"
 import { deleteLogtoUser, OidcError, updateLogtoName } from "../auth/oidc"
 import type { SessionInfo } from "../auth/session"
-import { closeOpenOrder, createCheckout, createPortal, getBilling } from "../billing/service"
+import {
+  closeOpenOrder,
+  createCheckout,
+  createPortal,
+  getBilling,
+  keepSubscription,
+} from "../billing/service"
 import { StripeError } from "../billing/stripe"
 import { deleteBox } from "../boxes/delete"
 import {
@@ -237,6 +243,11 @@ export const router = (() => {
       ),
       portal: a.billing.portal.handler(({ input, context: { ctx, session } }) =>
         guard(() => createPortal(ctx, session.customer, input)),
+      ),
+      keep: a.billing.keep.handler(({ input, context: { ctx, session } }) =>
+        guard(async () =>
+          toApiBox(ctx, await keepSubscription(ctx, session.customer, input.boxId)),
+        ),
       ),
     },
   })

@@ -87,6 +87,8 @@ export const cloudContract = {
           .default({}),
       )
       .output(z.object({ url: z.string() })),
+    /** Takes back the cancellation of a box's subscription, as long as it still runs. */
+    keep: oc.input(z.object({ boxId: z.string() })).output(Box),
   },
 }
 

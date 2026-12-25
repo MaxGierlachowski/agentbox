@@ -18,6 +18,7 @@ import { TextButton } from "@/components/text-button"
 import {
   boxStatus,
   canCancel,
+  canKeep,
   isBuilding,
   isDeleting,
   isPaid,
@@ -26,6 +27,7 @@ import {
   timeLeft,
   useBuild,
   useCheckout,
+  useKeepSubscription,
   useOpenBox,
   usePortal,
 } from "@/lib/boxes"
@@ -230,6 +232,7 @@ const deleteText = ({ subscription: sub }: Box) =>
 function Notes({ box }: { box: Box }) {
   const portal = usePortal()
   const checkout = useCheckout(box.id)
+  const keep = useKeepSubscription(box)
   const sub = box.subscription
   const ended = sub.status === "canceled" && box.state !== "requested"
   return (
@@ -239,7 +242,7 @@ function Notes({ box }: { box: Box }) {
           {box.error}
         </Notice>
       )}
-      {(needsCard(sub) || ended || (isPaid(sub) && sub.cancelAtPeriodEnd)) && (
+      {(needsCard(sub) || ended || canKeep(sub)) && (
         <Notice
           role="status"
           tone="caution"
@@ -253,15 +256,16 @@ function Notes({ box }: { box: Box }) {
             >
               Reactivate for {eur(SIZES[box.size].priceEur)}/month
             </ShimmerButton>
-          ) : (
+          ) : needsCard(sub) ? (
             <ShimmerButton
-              tone={needsCard(sub) ? "brand" : "ghost"}
               loading={portal.isPending || portal.isSuccess}
-              onClick={() =>
-                portal.mutate(needsCard(sub) ? { boxId: box.id, flow: "payment_method" } : {})
-              }
+              onClick={() => portal.mutate({ boxId: box.id, flow: "payment_method" })}
             >
-              {needsCard(sub) ? "Update card" : "Manage billing"}
+              Update card
+            </ShimmerButton>
+          ) : (
+            <ShimmerButton tone="ghost" loading={keep.isPending} onClick={() => keep.mutate()}>
+              Keep subscription
             </ShimmerButton>
           )}
         </Notice>
