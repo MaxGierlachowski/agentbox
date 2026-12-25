@@ -81,15 +81,21 @@ export class Auth {
       if (!device) return null
       const owner = this.owner()
       if (!owner) return null
-      const { member } = device
+      const { member, memberName } = device
       if (device.kind !== "edge")
-        return { login: owner.email, name: owner.name, via: "device", member }
+        return { login: owner.email, name: owner.name, via: "device", member, memberName }
       // The edge serves many users: it counts only with a token that names this box's owner.
       const { cloud } = this.config
       if (!cloudMode(cloud)) return null
       const user = await verifyEdgeIdentity(headers.get(EDGE_IDENTITY_HEADER), cloud)
       if (owner.authProvider !== "cloud" || !user || owner.externalId !== user.sub) return null
-      return { login: owner.email, name: owner.name, via: "session", member: user.member }
+      return {
+        login: owner.email,
+        name: owner.name,
+        via: "session",
+        member: user.member,
+        memberName: user.memberName,
+      }
     }
     if (sessionToken) {
       const session = this.db

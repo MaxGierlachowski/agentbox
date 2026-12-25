@@ -25,6 +25,8 @@ export const OpenTicket = z.object({
   sub: z.string().min(1),
   /** Who opened the box, when that is a team member: the edge asks whether they still may. */
   member: z.string().min(1).optional(),
+  /** Their name, so that the assistant on the box knows whom it answers. */
+  memberName: z.string().optional(),
   boxId: z.string().min(1),
   /** The box's iroh endpoint id. */
   endpointId: EndpointId,

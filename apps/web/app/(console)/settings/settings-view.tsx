@@ -50,6 +50,7 @@ export function SettingsView() {
         </Section>
       </div>
       <TemplateSection />
+      <DownloadSection />
       <Section id="doctor" title="Doctor">
         <Doctor />
       </Section>
@@ -89,13 +90,36 @@ function TemplateSection() {
         <CardHeader>
           <CardTitle>Save this box as a template</CardTitle>
           <CardDescription>
-            Your team can start new boxes that do the same work. It takes over what this box is for
-            and its first task. Files, accounts and chats stay here.
+            Your team can start new boxes that do the same work. It takes over what this box is for,
+            its extra assistants, routines and first task. Files, accounts and chats stay here.
           </CardDescription>
           <CardAction>
             <Button asChild variant="outline">
               <a href={url} target="_blank" rel="noopener noreferrer">
                 Open the template
+              </a>
+            </Button>
+          </CardAction>
+        </CardHeader>
+      </Card>
+    </Section>
+  )
+}
+
+function DownloadSection() {
+  return (
+    <Section id="data" title="Your data">
+      <Card>
+        <CardHeader>
+          <CardTitle>Download your work</CardTitle>
+          <CardDescription>
+            One archive with your files, all chats, and the instructions, memory, skills and
+            routines of your assistants. Connected accounts and keys stay on this box.
+          </CardDescription>
+          <CardAction>
+            <Button asChild variant="outline">
+              <a href="/api/download" download>
+                Download
               </a>
             </Button>
           </CardAction>

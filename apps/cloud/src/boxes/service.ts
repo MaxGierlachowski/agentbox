@@ -520,7 +520,7 @@ export async function openUrl(
   ctx: Ctx,
   box: BoxRow,
   customer: CustomerRow,
-  userId: string,
+  user: { id: string; name: string },
   update = false,
 ) {
   const { openable, host } = await toApiBox(ctx, box)
@@ -534,8 +534,8 @@ export async function openUrl(
   const path = box.onboardingComplete ? start : "/onboarding"
   const { id: boxId, endpointId } = box
   const sub = customer.userId
-  const member = userId === sub ? undefined : userId
-  return { url: await openLink(ctx, key, host, { sub, member, boxId, endpointId, path }) }
+  const who = user.id === sub ? {} : { member: user.id, memberName: user.name }
+  return { url: await openLink(ctx, key, host, { sub, ...who, boxId, endpointId, path }) }
 }
 
 const BUILDING: BoxState[] = ["provisioning", "booting", "converging"]

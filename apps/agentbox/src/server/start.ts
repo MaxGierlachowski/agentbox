@@ -23,7 +23,7 @@ import { HermesFiles } from "../hermes/config"
 import { Hermes } from "../hermes/hermes"
 import { boxWiring, wireProfile } from "../hermes/profiles"
 import { HermesRestart } from "../hermes/restart"
-import { createRoutines } from "../hermes/routines"
+import { createRoutines, readRoutines } from "../hermes/routines"
 import { Kv } from "../kv"
 import { log } from "../log"
 import { localeOf, OnboardingService } from "../onboarding/service"
@@ -233,7 +233,8 @@ export async function startServer(config: Config, webRoot: string | null) {
         .filter((p) => !p.isDefault)
         .slice(0, 3)
         .map(({ name, purpose }) => ({ name, purpose }))
-      const draft = { roles, instructions, assistants, firstTask }
+      const routines = await readRoutines(hermes.home)
+      const draft = { roles, instructions, assistants, routines, firstTask }
       return templateLink(config.cloud.controlPlane, draft)
     },
     git,
@@ -301,6 +302,9 @@ export async function startServer(config: Config, webRoot: string | null) {
         })
       : null
   callback?.start()
+  void toolkit
+    .refreshOwnSkills(pkg.version)
+    .catch((err) => log.warn({ err: (err as Error).message }, "could not refresh the box skills"))
   // A restart that was due when this process last stopped.
   void restart.whenIdle()
 

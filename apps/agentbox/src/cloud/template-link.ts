@@ -1,4 +1,5 @@
 import type { RoleId } from "@workspace/contract"
+import type { Routine } from "../hermes/routines"
 
 const PURPOSE = "# Your purpose\n"
 
@@ -21,6 +22,7 @@ export function templateLink(
     roles: RoleId[]
     instructions: string
     assistants: { name: string; purpose: string }[]
+    routines: Routine[]
     firstTask: string
   },
 ) {

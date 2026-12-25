@@ -19,6 +19,7 @@ skills:
   - skill.agentbox-repo-setup
   - skill.agentbox-make-agent
   - skill.agentbox-doctor
+  - skill.agentbox-help
   - skill.agentbox-browser
 mcps:
   - mcp.paseo

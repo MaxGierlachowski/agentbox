@@ -451,6 +451,7 @@ export function createRouter(getState: () => MockState) {
     },
     ai: {
       status: a.ai.status.handler(() => s().ai),
+      connected: a.ai.connected.handler(() => ({ connected: s().ai.hermes.source !== "none" })),
       accountLoginStart: a.ai.accountLoginStart.handler(({ input }) => {
         const st = s()
         let slug =

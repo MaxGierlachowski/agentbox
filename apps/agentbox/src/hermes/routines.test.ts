@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test"
-import { createRoutines, type Routine, schedule } from "./routines"
+import { mkdtemp } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { createRoutines, type Routine, readRoutines, schedule } from "./routines"
 
 test("a routine becomes a schedule", () => {
   expect(schedule({ repeat: "daily", time: "08:05" })).toBe("5 8 * * *")
@@ -34,5 +37,34 @@ test("one that fails does not stop the others, and text never becomes an option"
     "--timezone=Europe/Vienna",
     "0 8 * * 1",
     'Routine "--paused": --help',
+  ])
+})
+
+test("reads the routines a template can hold", async () => {
+  const home = await mkdtemp(join(tmpdir(), "routines-"))
+  expect(await readRoutines(home)).toEqual([])
+  const job = {
+    name: "Report",
+    prompt: 'Routine "Report": Send the numbers.',
+    enabled: true,
+    schedule: { kind: "cron", expr: "5 8 * * 1-5" },
+    timezone: "Europe/Vienna",
+  }
+  const jobs = [
+    { ...job, enabled: false },
+    { ...job, schedule: { kind: "interval", minutes: 30 } },
+    { ...job, schedule: { kind: "cron", expr: "*/5 * * * *" } },
+    { ...job, prompt: "x".repeat(501) },
+    job,
+  ]
+  await Bun.write(join(home, "cron", "jobs.json"), JSON.stringify({ jobs }))
+  expect(await readRoutines(home)).toEqual([
+    {
+      name: "Report",
+      prompt: "Send the numbers.",
+      repeat: "weekdays",
+      time: "08:05",
+      timezone: "Europe/Vienna",
+    },
   ])
 })

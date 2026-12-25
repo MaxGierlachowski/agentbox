@@ -68,6 +68,7 @@ export const Identity = z.object({
   via: z.enum(["session", "device", "cli"]),
   /** Hosted box: the team member who is asking; missing for the owner. */
   member: z.string().nullish(),
+  memberName: z.string().nullish(),
 })
 export type Identity = z.infer<typeof Identity>
 

@@ -171,6 +171,18 @@ test("replacing a key removes the old one, removing it leaves nothing behind", a
   expect(agentsEnv()).toEqual({})
 })
 
+test("connected: chosen in the setup or on the command line, and gone with its last key", async () => {
+  expect(ai.connected()).toBe(false)
+  hermes.home = dir
+  await Bun.write(join(dir, "config.yaml"), "model:\n  default: some-model\n")
+  expect(ai.connected()).toBe(true)
+  await ai.setApiKey({ provider: "anthropic", key: "sk-ant-first" })
+  await ai.probe()
+  expect(ai.connected()).toBe(true)
+  await ai.removeApiKey("anthropic")
+  expect(ai.connected()).toBe(false)
+})
+
 test("OpenAI keys go to the provider id Hermes knows", async () => {
   answer = () =>
     Response.json({

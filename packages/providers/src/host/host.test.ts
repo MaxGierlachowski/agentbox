@@ -23,7 +23,8 @@ test("the edge config binds loopback except the LAN block and strips spoofable h
     "bind 127.0.0.1",
   ])
   expect(CADDYFILE).toContain("request_header -X-Agentbox-User")
-  expect(CADDYFILE).toContain("copy_headers X-Agentbox-User")
+  expect(CADDYFILE).toContain("copy_headers X-Agentbox-User X-Agentbox-Member")
+  expect(CADDYFILE).toContain("request_header -X-Agentbox-Member")
   expect(CADDYFILE).toContain("protocols h1 h2")
 })
 

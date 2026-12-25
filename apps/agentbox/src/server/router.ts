@@ -136,6 +136,7 @@ export function createRouter(s: Services) {
     },
     ai: {
       status: a.ai.status.handler(() => guard(() => s.ai.status())),
+      connected: a.ai.connected.handler(() => ({ connected: s.ai.connected() })),
       accountLoginStart: a.ai.accountLoginStart.handler(({ input }) =>
         guard(() => s.ai.accountLoginStart(input.label)),
       ),
@@ -223,7 +224,7 @@ export function createRouter(s: Services) {
     devices: {
       list: a.devices.list.handler(() => s.devices.list()),
       pairStart: a.devices.pairStart.handler(({ input, context }) =>
-        guard(() => s.devices.pairStart(input.kind, context.identity.member)),
+        guard(() => s.devices.pairStart(input.kind, context.identity)),
       ),
       revoke: a.devices.revoke.handler(({ input }) =>
         guard(async () => ({ ok: await s.devices.revoke(input.id) })),

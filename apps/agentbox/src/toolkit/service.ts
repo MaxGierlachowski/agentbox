@@ -21,6 +21,8 @@ import type { Kv } from "../kv"
 import type { JobContext, RunService } from "../runs/service"
 
 const INSTALLED = "toolkit.installed"
+/** Version whose own skills are on the box. */
+const SKILLS_VERSION = "toolkit.skillsVersion"
 const ISSUES = "toolkit.issues"
 const DOCKER = "cli.docker"
 
@@ -327,20 +329,47 @@ export class ToolkitService {
     return dirs
   }
 
+  /** The files of a skill that comes with agentbox. */
+  private async writeOwnSkill(item: CatalogItem) {
+    if (!("skill" in item.install)) return
+    const { path, category = "agentbox" } = item.install.skill
+    const files = this.d.catalog.data.skills[path]
+    if (!files) throw new Error(`Skill files for ${item.id} are missing from this build`)
+    for (const dir of this.skillTargets(item, basename(path), category)) {
+      for (const [rel, content] of Object.entries(files)) {
+        await mkdir(dirname(join(dir, rel)), { recursive: true })
+        await writeFile(join(dir, rel), content, { mode: 0o644 })
+      }
+    }
+  }
+
+  /**
+   * After an update: the skills about the box itself describe the version that runs now, and new ones
+   * arrive on a box that was set up before they existed. Once per version, so that what Ace or the
+   * owner changes in between stays until the next update.
+   */
+  async refreshOwnSkills(version: string) {
+    if (this.d.kv.get<string>(SKILLS_VERSION) === version) return
+    const own = (this.d.catalog.bundle("base")?.skills ?? [])
+      .map((id) => this.d.catalog.item(id) as CatalogItem)
+      .filter((item) => "skill" in item.install && item.install.skill.source === "agentbox")
+    const installed = this.installed()
+    // Not set up yet: the first install brings them.
+    if (!own.some((item) => installed.has(item.id))) return
+    for (const item of own) {
+      await this.writeOwnSkill(item)
+      this.markInstalled(item.id, true)
+    }
+    this.d.kv.set(SKILLS_VERSION, version)
+  }
+
   private async installSkill(item: CatalogItem, ctx: JobContext) {
     if (!("skill" in item.install)) return
     const s = item.install.skill
     const name = basename(s.path)
     const category = s.category ?? (s.source === "agentbox" ? "agentbox" : "imported")
     if (s.source === "agentbox") {
-      const files = this.d.catalog.data.skills[s.path]
-      if (!files) throw new Error(`Skill files for ${item.id} are missing from this build`)
-      for (const dir of this.skillTargets(item, name, category)) {
-        for (const [rel, content] of Object.entries(files)) {
-          await mkdir(dirname(join(dir, rel)), { recursive: true })
-          await writeFile(join(dir, rel), content, { mode: 0o644 })
-        }
-      }
+      await this.writeOwnSkill(item)
       ctx.log(`installed ${name}\n`)
       return
     }

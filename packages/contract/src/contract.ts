@@ -110,6 +110,8 @@ export const contract = {
   },
   ai: {
     status: get().output(AiStatus),
+    /** Whether Ace has any AI to answer with (agentbox-ui asks). */
+    connected: get().output(z.object({ connected: z.boolean() })),
     /** Starts `claude auth login --claudeai` for a new account in a PTY. */
     accountLoginStart: oc.input(z.object({ label: z.string().min(1).max(40) })).output(LoginFlow),
     /** Writes the code the user copied from the Claude page into the waiting login. */
