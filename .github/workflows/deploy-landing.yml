@@ -6,7 +6,7 @@ name: Deploy landing
 on:
   push:
     branches: [main]
-    paths: ['apps/landing/**', 'scripts/install*', '.github/workflows/deploy-landing.yml']
+    paths: ['apps/landing/**', 'apps/agentbox/src/host/artifacts.json', 'scripts/install*', '.github/workflows/deploy-landing.yml']
   # A new release changes the version in install.sh.
   workflow_run:
     workflows: [Release]
