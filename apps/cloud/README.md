@@ -64,7 +64,7 @@ Secrets (`wrangler secret put`, all optional):
 | `LOGTO_WEBHOOK_SECRET` | `/api/logto/webhook` answers 503 (email changes then reach us at the next sign in) |
 | `CLAIM_SIGNING_KEY` (Ed25519 private JWK JSON) | fake mode uses an ephemeral key; `hetzner` refuses to provision |
 | `HCLOUD_TOKEN` | `hetzner` jobs fail |
-| `ALLOWED_EMAILS` (staging: comma separated addresses; ends open sessions of all others) | everybody can sign up |
+| `ALLOWED_EMAILS` (staging: comma separated addresses; ends open sessions of all others) | everybody can sign up; with the var `INVITE_ONLY=1` (staging) nobody |
 | `RESEND_API_KEY` (with the var `MAIL_FROM`, e.g. `Agentbox <no-reply@example.com>`, its domain verified in Resend) | no emails (box ready, build failed, trial ends in 2 days, payment failed); `/api/config` says `emailConfigured: false` |
 
 `HCLOUD_API_URL` (var) points the Hetzner client at another server with the same API: staging uses
