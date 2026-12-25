@@ -82,6 +82,18 @@ export function createEdge(
     return headers
   }
 
+  /** Ends a long answer (a chat that streams) once the member lost access. */
+  function untilRemoved(body: ReadableStream<Uint8Array>, user: Session, gone: AbortSignal) {
+    const removed = new AbortController()
+    const timer = setInterval(async () => {
+      if (!(await mayOpen(user))) removed.abort()
+    }, ACCESS_CHECK_MS)
+    const stop = () => clearInterval(timer)
+    const signal = AbortSignal.any([gone, removed.signal])
+    signal.addEventListener("abort", stop)
+    return body.pipeThrough(new TransformStream({ flush: stop }), { signal })
+  }
+
   async function forward(req: Request, path: string, user: Session) {
     const send = async () => {
       const box = await connect(user)
@@ -95,7 +107,8 @@ export function createEdge(
       if (canRepeat && !req.signal.aborted) return send()
       throw err
     })
-    return new Response(res.body, { status: res.status, headers: responseHeaders(res.headers) })
+    const body = user.member && res.body ? untilRemoved(res.body, user, req.signal) : res.body
+    return new Response(body, { status: res.status, headers: responseHeaders(res.headers) })
   }
 
   async function upgrade(req: Request, path: string, user: Session, server: Server<SocketData>) {

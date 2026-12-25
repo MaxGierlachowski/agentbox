@@ -48,10 +48,14 @@ test("customize a ready made template and order a box with it", async ({ page, c
 })
 
 test("a box opens the editor with what it does", async ({ page }) => {
-  await signUp(page)
   const box = { roles: ["data", "unknown"], instructions: "Prüfe jede Summe.", firstTask: "Start" }
   const draft = Buffer.from(JSON.stringify(box)).toString("base64url")
+  // Signed out first: the draft waits in the tab, never in an address the server sees.
   await page.goto(`/templates#draft=${draft}`)
+  await expect(page).toHaveURL(/\/login/)
+  expect(page.url()).not.toContain(draft)
+  await signUp(page)
+  await page.goto("/templates")
   await expect(page.getByLabel("How should Ace work on this box?")).toHaveValue("Prüfe jede Summe.")
   await expect(page.getByRole("button", { name: "Data", exact: true })).toHaveAttribute(
     "aria-pressed",

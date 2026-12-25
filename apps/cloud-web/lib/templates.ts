@@ -24,6 +24,18 @@ export function messageForAce(t: TemplateText) {
     .join("\n\n")
 }
 
+const DRAFT_KEY = "template-draft"
+
+/** Keeps the draft of the address in this tab, also while somebody signs in first. */
+export function keepDraft() {
+  if (!location.hash.startsWith("#draft=")) return
+  sessionStorage.setItem(DRAFT_KEY, location.hash)
+  history.replaceState(null, "", location.pathname)
+}
+
+export const keptDraft = () => readDraft(sessionStorage.getItem(DRAFT_KEY) ?? "")
+export const dropDraft = () => sessionStorage.removeItem(DRAFT_KEY)
+
 /** A box's "Save as a template" link: `#draft=<base64url JSON>`. Null without one or when broken. */
 export function readDraft(hash: string): TemplateText | null {
   const encoded = hash.match(/^#draft=([\w-]+)$/)?.[1]

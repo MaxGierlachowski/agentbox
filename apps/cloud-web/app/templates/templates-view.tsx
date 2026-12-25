@@ -6,20 +6,30 @@ import { toast } from "@workspace/ui/components/sonner"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { LayoutTemplate } from "lucide-react"
 import Link from "next/link"
-import { useEffect, useState } from "react"
+import { useEffect, useLayoutEffect, useState } from "react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
+import { Notice } from "@/components/field"
 import { List, Row } from "@/components/list"
 import { PanelShell } from "@/components/panel-shell"
 import { Section } from "@/components/section"
 import { TextButton } from "@/components/text-button"
 import { client, orpc } from "@/lib/orpc"
 import { canManage } from "@/lib/session"
-import { messageForAce, READY_TEMPLATES, readDraft, type TemplateText } from "@/lib/templates"
+import {
+  dropDraft,
+  keepDraft,
+  keptDraft,
+  messageForAce,
+  READY_TEMPLATES,
+  type TemplateText,
+} from "@/lib/templates"
 import { type Draft, TemplateEditor } from "./template-editor"
 
 const BLANK: Draft = { name: "", description: "", roles: [], instructions: "", firstTask: "" }
 
 export function TemplatesView() {
+  // Before the first request: signed out people go to the sign in and come back without the hash.
+  useLayoutEffect(keepDraft, [])
   return (
     <PanelShell
       crumb="Templates"
@@ -35,11 +45,17 @@ export function TemplatesView() {
 function Templates({ me }: { me: Me }) {
   const manage = canManage(me)
   // A box opens this page with what it does ("Save this box as a template").
-  const [draft, setDraft] = useState<Draft | null>(() => (manage ? readDraft(location.hash) : null))
-  useEffect(() => history.replaceState(null, "", location.pathname), [])
+  const [fromBox] = useState(keptDraft)
+  const [draft, setDraft] = useState<Draft | null>(manage ? fromBox : null)
+  useEffect(dropDraft, [])
   if (draft) return <TemplateEditor draft={draft} onClose={() => setDraft(null)} />
   return (
     <div className="flex flex-col gap-[18px]">
+      {fromBox && !manage && (
+        <Notice>
+          Only admins of {me.team.name} can save a box as a template. Ask one of them.
+        </Notice>
+      )}
       <Own me={me} manage={manage} onEdit={setDraft} />
       <Section title="Ready made" description="Use one as it is, or make it fit your company.">
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

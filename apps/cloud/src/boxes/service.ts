@@ -438,11 +438,21 @@ export async function restoreBox(
   if (!backup || !box.providerServerId)
     throw new UserError("NOT_FOUND", "This backup is gone. Choose another one.")
   await cancelOpenJob(ctx, box.id, ["start", "stop"])
-  // The state first: when the provider refuses, the next report of the running box sets it right.
   const patch = { desiredState: "running", healthy: false, stateChangedAt: ctx.now(), error: null }
   if (!(await setBoxState(ctx, box, "booting", patch)))
     throw new UserError("CONFLICT", "This box changed meanwhile. Look at it again in a minute.")
-  await ctx.provider().restore(box.providerServerId, backup.id)
+  try {
+    await ctx.provider().restore(box.providerServerId, backup.id)
+  } catch (err) {
+    console.error("restore failed", (err as Error).message.slice(0, 200))
+    const { state, desiredState, healthy, stateChangedAt } = box
+    const before = { desiredState, healthy, stateChangedAt }
+    await setBoxState(ctx, { ...box, state: "booting" }, state as BoxState, before)
+    throw new UserError(
+      "CONFLICT",
+      "The backup could not be restored right now. Try again in a few minutes.",
+    )
+  }
   await ctx.boxEvent(box.id, "restore", new Date(backup.createdAt).toISOString())
   return { ...box, ...patch, state: "booting" }
 }

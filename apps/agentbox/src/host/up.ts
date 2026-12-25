@@ -29,6 +29,7 @@ import {
   asUserOk,
   debArch,
   HOST_LOCK,
+  lockUp,
   networkFacts,
   osRelease,
   persistentSecret,
@@ -69,6 +70,7 @@ type Outcome = "noop" | "changed"
 interface Ctx {
   arch: Arch
   work: string
+  unlock: () => void
   state: Record<string, string>
   changed: string[]
   verbose: boolean
@@ -126,8 +128,10 @@ async function step(ctx: Ctx, label: string, fn: () => Promise<Outcome>) {
 /** Runs independent install lanes side by side; a failure surfaces once the others have ended. */
 async function parallel(lanes: (() => Promise<void>)[]) {
   const results = await Promise.allSettled(lanes.map((lane) => lane()))
-  const failed = results.find((r) => r.status === "rejected")
-  if (failed) throw failed.reason
+  const errors = results.flatMap((r) =>
+    r.status === "rejected" ? [(r.reason as Error).message] : [],
+  )
+  if (errors.length) throw new Error(errors.join("\n"))
 }
 
 /** Runs an embedded install script once per input set (stamp), unless its check fails. */
@@ -191,7 +195,9 @@ export interface UpOptions {
 }
 
 async function newCtx(cloud: CloudConfig | null): Promise<Ctx> {
+  const unlock = await lockUp()
   return {
+    unlock,
     arch: debArch(),
     work: await mkdtemp(join(tmpdir(), "agentbox-up-")),
     state: loadState(),
@@ -230,12 +236,21 @@ export async function prepareImage() {
       await saveState(ctx.state)
       const keep = ["config.json"]
       const paseo = (await readdir(PASEO_HOME)).filter((f) => !keep.includes(f))
+      const homes = ["/root", ...(await readdir("/home")).map((name) => join("/home", name))]
       const own = [
+        // Whoever built the image must not have a way into the boxes made from it.
+        ...homes.flatMap((home) =>
+          [".ssh/authorized_keys", ".bash_history"].map((f) => join(home, f)),
+        ),
+        // Made again by the KasmVNC script.
+        "/etc/ssl/private/ssl-cert-snakeoil.key",
+        "/etc/ssl/certs/ssl-cert-snakeoil.pem",
         ...paseo.map((f) => join(PASEO_HOME, f)),
         ...["install_id", "log_hash_salt"].map((f) => join(HERMES_HOME, f)),
         ...[".vnc", ".kasmpasswd"].map((f) => join(SVC_HOME, f)),
       ]
       for (const path of own) await rm(path, { recursive: true, force: true })
+      await execOk(["passwd", "-l", "root"])
       await execOk(["apt-get", "clean"])
       // The next boot is a first boot: new host keys, new machine id, its own user data.
       await execOk(["cloud-init", "clean", "--logs", "--machine-id"])
@@ -243,6 +258,7 @@ export async function prepareImage() {
     })
   } finally {
     await rm(ctx.work, { recursive: true, force: true })
+    ctx.unlock()
   }
 }
 
@@ -263,6 +279,7 @@ export async function up(opts: UpOptions) {
     else await finish(ctx, net)
   } finally {
     await rm(ctx.work, { recursive: true, force: true })
+    ctx.unlock()
   }
 }
 
@@ -877,6 +894,8 @@ async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
   }
   // Written directly: every CLI call starts Python and costs seconds on a new box.
   if (await files.setValues(HERMES_SETTINGS)) changed = true
+  // Once for everything: a `sudo hermes` may have left files that the service user cannot write.
+  await execOk(["chown", "-R", "agentbox:agentbox", HERMES_HOME])
   if (bridge) {
     const dest = `${HERMES_HOME}/plugins/hermes-paseo-bridge`
     if (ctx.state["bridge"] !== bridge.sha256) {

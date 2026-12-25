@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation"
 import { useEffect } from "react"
 import { loginHere } from "./auth"
 import { isUnauthorized } from "./errors"
-import { orpc } from "./orpc"
+import { orpc, setShownTeam } from "./orpc"
 
 /** Where `me.next` sends a signed-in user (cloud-saas.md §5.7). */
 export function nextPath(me: Pick<Me, "next" | "boxId">) {
@@ -37,5 +37,9 @@ export function useMe() {
   useEffect(() => {
     if (signedOut) router.replace(loginHere())
   }, [signedOut, router])
+  const team = me.data?.team.id
+  useEffect(() => {
+    if (team) setShownTeam(team)
+  }, [team])
   return me
 }

@@ -1,4 +1,4 @@
-import type { Session } from "./session"
+import { SESSION_TTL_SECONDS, type Session } from "./session"
 
 export const ACCESS_CHECK_MS = 60_000
 
@@ -22,7 +22,9 @@ export function accessCheck(appUrl: string, http: (url: string) => Promise<Respo
         throw new Error(`access check answered ${res.status}`)
       })
       .catch(() => last?.allowed ?? true)
-    for (const [k, { until }] of answers) if (until <= now) answers.delete(k)
+    // Kept as long as a session can last, so a refusal is not forgotten during an outage.
+    for (const [k, { until }] of answers)
+      if (until + SESSION_TTL_SECONDS * 1000 <= now) answers.delete(k)
     answers.set(key, { until: now + ACCESS_CHECK_MS, allowed })
     return allowed
   }

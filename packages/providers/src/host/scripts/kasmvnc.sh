@@ -47,6 +47,9 @@ else
   { dpkg -s openbox && dpkg -s xauth && dpkg -s openssl; } >/dev/null 2>&1 || { apt-get -o DPkg::Lock::Timeout=600 update -qq; apt-get -o DPkg::Lock::Timeout=600 install -y -qq --no-install-recommends openbox xauth openssl >/dev/null; }
 fi
 
+# A box from a prepared image has the package, but not the machine's default certificate.
+[ -s /etc/ssl/private/ssl-cert-snakeoil.key ] || make-ssl-cert generate-default-snakeoil --force-overwrite
+
 # 3. pre-seed the wrapper's first-run state (as the service user, files owned by it)
 install -d -o "$AB_USER" -g "$AB_USER" -m 0700 "$AB_HOME/.vnc"
 

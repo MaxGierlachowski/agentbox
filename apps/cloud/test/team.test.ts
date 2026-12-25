@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { Box, Me, TeamPeople } from "@workspace/cloud-contract"
 import { MAX_TEAM_MEMBERS } from "@workspace/cloud-contract"
+import { TEAM_HEADER } from "@workspace/cloud-contract/constants"
 import { boxes, users } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
 import { decodeJwt } from "jose"
@@ -167,6 +168,51 @@ describe("leaving", () => {
     expect(await bob.rpc<Box[]>("boxes/list")).toEqual([])
     expect(await bob.rpcStatus("boxes/get", { id: box.id })).toBe(404)
     expect((await bob.rpc<Me>("me")).team.role).toBe("owner")
+  })
+
+  test("an admin who is removed cannot come back through their own invitation", async () => {
+    const { t, alice, bob, bobId } = await withMember("admin")
+    const second = await t.signUp("bob2@example.com")
+    const invites = async () => (await second.rpc<Me>("me")).invites
+    await bob.rpc("team/invite", { email: "bob2@example.com", role: "admin" })
+    expect(await invites()).toHaveLength(1)
+    await alice.rpc("team/setRole", { userId: bobId, role: "member" })
+    expect(await invites()).toEqual([])
+    await alice.rpc("team/setRole", { userId: bobId, role: "admin" })
+    await bob.rpc("team/invite", { email: "bob2@example.com", role: "admin" })
+    await alice.rpc("team/remove", { userId: bobId })
+    expect(await invites()).toEqual([])
+  })
+
+  test("nothing is ordered for a team the page does not show", async () => {
+    const { bob, box } = await withMember("admin")
+    const { team, teams } = await bob.rpc<Me>("me")
+    const own = teams.find((x) => x.id !== team.id)
+    const checkout = async (shown?: string) =>
+      (
+        await bob.request("/api/rpc/billing/checkout", {
+          json: { json: { boxId: box.id } },
+          headers: { [TEAM_HEADER]: shown ?? "" },
+        })
+      ).status
+    expect(await checkout(own?.id)).toBe(409)
+    expect(await checkout(team.id)).toBe(200)
+  })
+
+  test("a member cannot change billing through the way back from Stripe", async () => {
+    const { t, bob } = await withMember("member")
+    const calls = t.outbound.length
+    const res = await bob.request("/api/billing/return?flow=portal&card=x")
+    expect(res.headers.get("location")).toBe("/boxes")
+    expect(t.outbound).toHaveLength(calls)
+  })
+
+  test("a personal name cannot carry a link into the email", async () => {
+    const { t, b: alice } = await customerWithBox("a@example.com", "a-box", { env: mailEnv })
+    await alice.rpc("account/update", { name: "Refund https://evil.example" })
+    await alice.rpc("team/invite", { email: "bob@example.com", role: "member" })
+    const mail = t.outbound.find((c) => c.url.includes("resend"))
+    expect(mail?.body).not.toContain("https://evil")
   })
 
   test("switching goes only to teams of the user, and a member can leave", async () => {

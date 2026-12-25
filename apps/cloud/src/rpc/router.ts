@@ -49,6 +49,8 @@ export interface RpcContext {
   ctx: Ctx
   session: SessionInfo | null
   ip: string
+  /** The team the page was showing (`TEAM_HEADER`). */
+  team?: string
 }
 
 const os = implement(cloudContract).$context<RpcContext>()
@@ -63,6 +65,11 @@ const authed = os.middleware(({ context, next }) => {
 const adminOnly = authed.concat(({ context, next }) => {
   if (context.session.role === "member")
     throw new ORPCError("FORBIDDEN", { message: "Ask an admin of the team to do this." })
+  // Switched in another tab: never order or change billing for a team the page does not show.
+  if (context.team && context.team !== context.session.customer.id)
+    throw new ORPCError("CONFLICT", {
+      message: "You switched to another team in this browser. Reload this page first.",
+    })
   return next()
 })
 
@@ -328,7 +335,9 @@ export const router = (() => {
       restore: admin.boxes.restore.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
           const box = await ownedBox(ctx, session.customer.id, input.id)
-          return toApiBox(ctx, await restoreBox(ctx, box, input))
+          const restored = await restoreBox(ctx, box, input)
+          await ctx.audit("box.restored", session.user.id, box.id)
+          return toApiBox(ctx, restored)
         }),
       ),
       retry: admin.boxes.retry.handler(({ input, context: { ctx, session } }) =>

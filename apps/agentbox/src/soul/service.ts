@@ -32,7 +32,8 @@ export function compose(
     templates["box-facts"],
     templates[`role-${role}`] ?? templates["role-orchestrator"],
   ]
-  if (purpose) parts.push(`# Your purpose\n${purpose.trim()}`)
+  // Its own headings go one level down, so the section ends where the purpose ends.
+  if (purpose) parts.push(`# Your purpose\n${purpose.trim().replace(/^# /gm, "## ")}`)
   return `${SOUL_MARKER}\n${parts
     .filter(Boolean)
     .map((p) => render(p as string, values).trim())

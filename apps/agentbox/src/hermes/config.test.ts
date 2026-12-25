@@ -54,3 +54,21 @@ test("setValues writes only what differs and keeps the rest", async () => {
   })
   expect(await f.setValues([["updates.check", false]])).toBe(false)
 })
+
+test("setValues replaces a section that is empty or not a map", async () => {
+  const f = new HermesFiles(dir)
+  await Bun.write(
+    f.configPath,
+    "base: &off { on: false }\ntelemetry:\nupdates: false\nplugins: *off\n",
+  )
+  await f.setValues([
+    ["telemetry.metrics.enabled", false],
+    ["updates.check", false],
+    ["plugins.auto_apply", false],
+  ])
+  expect(f.readConfig()).toMatchObject({
+    telemetry: { metrics: { enabled: false } },
+    updates: { check: false },
+    plugins: { auto_apply: false },
+  })
+})

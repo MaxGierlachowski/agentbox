@@ -33,3 +33,6 @@ export const MAX_TEMPLATES = 30
 
 /** Box names become `<slug>.box.<domain>`: lowercase, 3 to 32 chars, no leading or trailing dash. */
 export const BOX_SLUG = /^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$/
+
+/** Header with the id of the team a panel page shows; orders for another one are refused. */
+export const TEAM_HEADER = "x-agentbox-team"

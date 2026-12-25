@@ -199,10 +199,12 @@ test("the purpose of the box is written once and then belongs to the owner", asy
     templates: CATALOG.soul,
     values: async () => values,
     role: () => "orchestrator",
-    purpose: "- Never pay.",
+    purpose: "# Rules\n- Never pay.",
   })
   const { markdown } = await soul.ensure()
-  expect(markdown).toContain("# Your purpose\n- Never pay.")
+  expect(markdown).toContain("# Your purpose\n## Rules\n- Never pay.")
   await soul.save(markdown.replace("- Never pay.", "- Ask before you pay."))
-  expect((await soul.ensure()).markdown).toContain("# Your purpose\n- Ask before you pay.")
+  expect((await soul.ensure()).markdown).toContain(
+    "# Your purpose\n## Rules\n- Ask before you pay.",
+  )
 })

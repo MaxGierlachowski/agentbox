@@ -22,8 +22,10 @@ export type BoxReport = Omit<BoxCallback, "box_id" | "version">
 export const REPORT_EVERY_MS = 5 * 60_000
 /** How often the state is sampled to report changes early. */
 export const CHECK_EVERY_MS = 60_000
-/** Until the box is healthy: the customer watches the panel and waits for "Ready". */
+/** While the box starts: the customer watches the panel and waits for "Open". */
 export const CHECK_STARTING_MS = 5_000
+/** A box that cannot start, or is refused by the control plane, goes back to the slow pace. */
+export const STARTING_FOR_MS = 15 * 60_000
 const TIMEOUT_MS = 10_000
 const ATTEMPTS = 3
 
@@ -41,15 +43,23 @@ export interface CallbackDeps {
 
 /** Reports the box's state to the control plane every 5 minutes and when it changes. */
 export class CloudCallback {
-  private last: { body: string; healthy: boolean; at: number } | null = null
+  private last: { body: string; open: boolean; at: number } | null = null
+  private startedAt: number
   private busy = false
   private stopped = false
   private timer: ReturnType<typeof setTimeout> | null = null
 
-  constructor(private readonly deps: CallbackDeps) {}
+  constructor(private readonly deps: CallbackDeps) {
+    this.startedAt = this.now()
+  }
+
+  private now() {
+    return (this.deps.now ?? Date.now)()
+  }
 
   start() {
     this.stopped = false
+    this.startedAt = this.now()
     void this.loop()
   }
 
@@ -60,7 +70,8 @@ export class CloudCallback {
 
   /** How long until the next look: short while the box still starts. */
   nextCheckMs() {
-    return this.last?.healthy ? CHECK_EVERY_MS : CHECK_STARTING_MS
+    const starting = !this.last?.open && this.now() - this.startedAt < STARTING_FOR_MS
+    return starting ? CHECK_STARTING_MS : CHECK_EVERY_MS
   }
 
   private async loop() {
@@ -75,16 +86,16 @@ export class CloudCallback {
     if (this.busy) return false
     this.busy = true
     try {
-      const now = this.deps.now ?? Date.now
       const body: BoxCallback = {
         box_id: this.deps.boxId,
         version: this.deps.version,
         ...(await this.deps.report()),
       }
       const json = JSON.stringify(body)
-      if (this.last?.body === json && now() - this.last.at < REPORT_EVERY_MS) return false
+      if (this.last?.body === json && this.now() - this.last.at < REPORT_EVERY_MS) return false
       const sent = await this.send(json)
-      if (sent) this.last = { body: json, healthy: body.healthy, at: now() }
+      // Healthy comes before the claim, which lets the edge in.
+      if (sent) this.last = { body: json, open: body.healthy && body.edge_trusted, at: this.now() }
       return sent
     } catch (err) {
       log.warn({ err: (err as Error).message }, "cloud callback skipped")

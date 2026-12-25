@@ -588,11 +588,13 @@ describe("backups", () => {
     const [backup] = await b.rpc<Backup[]>("boxes/backups", { id: box.id })
     const input = { id: box.id, backupId: backup?.id, confirmName: box.name }
     t.provider.failNext.restore = 1
-    expect(await b.rpcStatus("boxes/restore", input)).toBe(500)
-    await t.advance(60)
+    expect(await b.rpcStatus("boxes/restore", input)).toBe(409)
     expect((await getBox()).state).toBe("ready")
     await b.rpc("boxes/stop", { id: box.id })
     await t.advance(20)
+    t.provider.failNext.restore = 1
+    expect(await b.rpcStatus("boxes/restore", input)).toBe(409)
+    expect(await getBox()).toMatchObject({ state: "stopped", desiredState: "stopped" })
     await b.rpc("boxes/restore", input)
     await t.advance(60)
     expect(await getBox()).toMatchObject({ state: "ready", desiredState: "running" })

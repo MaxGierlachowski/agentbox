@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { writeFileAtomic } from "@workspace/infra/fs"
-import { parseDocument } from "yaml"
+import { isMap, parseDocument } from "yaml"
 
 /**
  * Direct edits of Hermes' config.yaml and .env for things the CLI can't express without
@@ -46,7 +46,14 @@ export class HermesFiles {
     const wrong = settings.filter(([key, value]) => current(key) !== value)
     if (!wrong.length) return false
     await this.updateConfig((doc) => {
-      for (const [key, value] of wrong) doc.setIn(key.split("."), value)
+      for (const [key, value] of wrong) {
+        const path = key.split(".")
+        // An empty or scalar section ("telemetry:", "updates: false") becomes a map.
+        for (let i = 1; i < path.length; i++)
+          if (!isMap(doc.getIn(path.slice(0, i), true)))
+            doc.setIn(path.slice(0, i), doc.createNode({}))
+        doc.setIn(path, value)
+      }
     })
     return true
   }

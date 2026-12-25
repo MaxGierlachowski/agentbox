@@ -25,6 +25,19 @@ test("the owner needs no check, a member is asked for once a minute", async () =
   expect(calls).toHaveLength(2)
 })
 
+test("a refusal is remembered while others ask", async () => {
+  let online = true
+  const mayOpen = accessCheck(APP, async (url) => {
+    if (!online) throw new Error("offline")
+    return new Response(null, { status: url.endsWith("usr_2") ? 403 : 200 })
+  })
+  expect(await mayOpen(member)).toBe(false)
+  setSystemTime(Date.now() + 2 * ACCESS_CHECK_MS)
+  expect(await mayOpen({ ...owner, member: "usr_3" })).toBe(true)
+  online = false
+  expect(await mayOpen(member)).toBe(false)
+})
+
 test("an outage of the control plane keeps the last answer", async () => {
   const answers = [403, 500, 200]
   const mayOpen = accessCheck(APP, async () => {

@@ -77,6 +77,9 @@ export const TRYING_MESSAGES = {
     "Your box started but does not answer yet. Your data is safe. Stop and start it, or contact support.",
 } as const
 
+/** Longer than a server takes to switch itself on after an image was written to it. */
+const OFF_FOR_MS = 3 * 60_000
+
 const TRANSIENT: BoxState[] = ["provisioning", "booting", "converging"]
 const HAS_SERVER: BoxState[] = [
   "provisioning",
@@ -131,6 +134,8 @@ export function planBox({ box, entitlement: ent, server, now }: PlanInput): Plan
 
   if (TRANSIENT.includes(state)) {
     if (box.desiredState === "stopped") return { job: { kind: "stop", target: "stopped" } }
+    // Off although it should run, for example after a restore: switch it on.
+    if (server?.status === "off" && age > OFF_FOR_MS) return { job: { kind: "start" } }
     if (age <= SETUP_TIMEOUT_MS) return {}
     if (!box.readyAt) return fail(FAILED_MESSAGES.setupTimeout)
     // It worked before, so its disk holds data: never offer a rebuild, only say what is going on.

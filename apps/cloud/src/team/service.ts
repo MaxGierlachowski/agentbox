@@ -16,8 +16,15 @@ import { sendMailTo } from "../lib/mail"
 
 const INVITE_TTL_MS = 14 * 24 * 60 * 60_000
 
+/** Goes into emails to strangers, so a personal name follows the rules of `TeamName` too. */
 const teamName = (customer: CustomerRow, owner: UserRow) =>
-  customer.teamName ?? `${owner.name || "My"} team`
+  customer.teamName ??
+  `${
+    owner.name
+      .replace(/[/\\<>@:]/g, "")
+      .trim()
+      .slice(0, 35) || "My"
+  } team`
 
 /** An invitation counts only for an address the user proved to own. */
 const invitesFor = (ctx: Ctx, user: UserRow) =>
@@ -163,8 +170,15 @@ export async function setRole(
     .where(membership(customer.id, input.userId))
     .run()
   if (res.meta.changes === 0) throw new UserError("NOT_FOUND", "Person not found")
+  if (input.role === "member") await endInvitesBy(ctx, customer.id, input.userId)
   await ctx.audit("team.role", user.id, input.userId, input.role)
 }
+
+/** Without the rights of an admin, their open invitations end too: one could be their own way back. */
+const endInvitesBy = (ctx: Ctx, customerId: string, userId: string) =>
+  ctx.db
+    .delete(teamInvites)
+    .where(and(eq(teamInvites.customerId, customerId), eq(teamInvites.invitedBy, userId)))
 
 /** Everybody may leave; removing others takes an admin. The owner is not in the table. */
 export async function removeMember(
@@ -176,6 +190,7 @@ export async function removeMember(
     throw new UserError("FORBIDDEN", "Ask an admin of the team to do this.")
   const res = await ctx.db.delete(teamMembers).where(membership(customer.id, userId)).run()
   if (res.meta.changes === 0) throw new UserError("NOT_FOUND", "Person not found")
+  await endInvitesBy(ctx, customer.id, userId)
   await ctx.audit("team.removed", user.id, userId, customer.id)
 }
 
@@ -188,30 +203,33 @@ export async function switchTeam(ctx: Ctx, session: SessionInfo, id: string) {
   await useTeam(ctx, session.id, id)
 }
 
-/** Takes an invitation of this user out of the table, so it works once. */
-async function takeInvite(ctx: Ctx, user: UserRow, id: string) {
-  const [row] = user.emailVerified
-    ? await ctx.db
-        .delete(teamInvites)
-        .where(and(eq(teamInvites.id, id), invitesFor(ctx, user)))
-        .returning()
-    : []
+async function myInvite(ctx: Ctx, user: UserRow, id: string) {
+  const row = user.emailVerified
+    ? await ctx.db.query.teamInvites.findFirst({
+        where: and(eq(teamInvites.id, id), invitesFor(ctx, user)),
+      })
+    : undefined
   if (!row) throw new UserError("NOT_FOUND", "This invitation is no longer valid.")
   return row
 }
 
+const endInvite = (ctx: Ctx, id: string) => ctx.db.delete(teamInvites).where(eq(teamInvites.id, id))
+
 export async function acceptInvite(ctx: Ctx, { id: sessionId, user }: SessionInfo, id: string) {
-  const { customerId, role } = await takeInvite(ctx, user, id)
-  await ctx.db
-    .insert(teamMembers)
-    .values({ customerId, userId: user.id, role, createdAt: ctx.now() })
-    .onConflictDoNothing()
+  const { customerId, role } = await myInvite(ctx, user, id)
+  await ctx.db.batch([
+    ctx.db
+      .insert(teamMembers)
+      .values({ customerId, userId: user.id, role, createdAt: ctx.now() })
+      .onConflictDoNothing(),
+    endInvite(ctx, id),
+  ])
   await useTeam(ctx, sessionId, customerId)
   await ctx.audit("team.joined", user.id, customerId, role)
 }
 
 export async function declineInvite(ctx: Ctx, user: UserRow, id: string) {
-  await takeInvite(ctx, user, id)
+  await endInvite(ctx, (await myInvite(ctx, user, id)).id)
 }
 
 /** Whether somebody may open a box: its owner, or a member of the owner's team. */

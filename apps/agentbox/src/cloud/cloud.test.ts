@@ -17,6 +17,7 @@ import {
   CHECK_STARTING_MS,
   CloudCallback,
   REPORT_EVERY_MS,
+  STARTING_FOR_MS,
 } from "./callback"
 import { ClaimError, verifyClaimToken } from "./claim"
 import { type CloudConfig, readCloudConfig } from "./config"
@@ -436,14 +437,23 @@ test("the callback reports on change and every 5 minutes, not in between", async
   expect(r.calls).toHaveLength(3)
 })
 
-test("the callback looks every 5 seconds until the box is healthy", async () => {
+test("the callback looks every 5 seconds until the box can be opened, but not forever", async () => {
   const r = reporter([])
-  r.set({ healthy: false })
+  r.set({ healthy: false, edge_trusted: false })
   await r.cb.tick()
   expect(r.cb.nextCheckMs()).toBe(CHECK_STARTING_MS)
   r.set({ healthy: true })
-  expect(await r.cb.tick()).toBe(true)
+  await r.cb.tick()
+  expect(r.cb.nextCheckMs()).toBe(CHECK_STARTING_MS)
+  r.set({ edge_trusted: true })
+  await r.cb.tick()
   expect(r.cb.nextCheckMs()).toBe(CHECK_EVERY_MS)
+
+  const refused = reporter([401])
+  await refused.cb.tick()
+  expect(refused.cb.nextCheckMs()).toBe(CHECK_STARTING_MS)
+  refused.advance(STARTING_FOR_MS)
+  expect(refused.cb.nextCheckMs()).toBe(CHECK_EVERY_MS)
 })
 
 test("the callback retries server errors with jitter and gives up on client errors", async () => {

@@ -1,5 +1,6 @@
 import { RPCHandler } from "@orpc/server/fetch"
 import { BoxReport, DevStartTrialRequest, type PublicConfig } from "@workspace/cloud-contract"
+import { TEAM_HEADER } from "@workspace/cloud-contract/constants"
 import { boxes } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
 import { type Context, Hono } from "hono"
@@ -117,7 +118,7 @@ export function createApp(opts: AppOptions = {}) {
   app.get("/api/billing/return", async (c) => {
     const ctx = c.get("ctx")
     const session = await readSession(ctx, sessionToken(c, ctx))
-    if (!session) return c.redirect("/boxes", 303)
+    if (!session || session.role === "member") return c.redirect("/boxes", 303)
     // Not their box: just show what they have.
     const page = await returnFromStripe(ctx, session.customer, c.req.query()).catch(() => "/boxes")
     await kickReconcile(c)
@@ -193,7 +194,7 @@ export function createApp(opts: AppOptions = {}) {
     if (session?.refreshed && token) setSessionCookie(c, ctx, token)
     const { matched, response } = await rpc.handle(c.req.raw, {
       prefix: "/api/rpc",
-      context: { ctx, session, ip: clientIp(c) },
+      context: { ctx, session, ip: clientIp(c), team: c.req.header(TEAM_HEADER) },
     })
     if (!matched) return next()
     if (response.ok && BOX_ACTION.test(c.req.path)) await kickReconcile(c)

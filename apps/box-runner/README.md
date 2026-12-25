@@ -23,7 +23,7 @@ Worker (staging) ──HTTPS──► box-runner (Dokploy) ──LAN──► Pr
 With a plain template every box installs everything itself. A prepared image already has it, so a new
 box only configures and starts. For every agentbox release:
 
-1. Clone template 9000 (into the pool, at least 40 GB of disk) and point its serial number at the seed
+1. Clone template 9000 (into the pool, exactly 40 GB of disk, boxes cannot get less than their image) and point its serial number at the seed
    in `image/`: `ds=nocloud;s=https://raw.githubusercontent.com/MaxGierlachowski/agentbox/main/apps/box-runner/image/`
 2. Start it. It installs the latest release, runs `agentbox prepare-image` and powers itself off. If it
    stays on, something failed: read `/var/log/cloud-init-output.log`.
