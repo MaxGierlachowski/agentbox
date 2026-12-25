@@ -48,7 +48,7 @@ const logtoEndpoint = process.env.LOGTO_ENDPOINT ?? "mock"
 const useMock = logtoEndpoint === "mock"
 
 const env: Env = {
-  DB: openSqliteD1(join(dataDir, "dev.sqlite")) as never,
+  DB: openSqliteD1(join(dataDir, process.env.DEV_DB ?? "dev.sqlite")) as never,
   ASSETS: assets,
   APP_URL: appUrl,
   BOX_DOMAIN: process.env.BOX_DOMAIN ?? "box.localhost",

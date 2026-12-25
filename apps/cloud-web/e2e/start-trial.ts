@@ -10,7 +10,9 @@ import { join } from "node:path"
 
 const boxId = process.argv[2]
 if (!boxId) throw new Error("usage: start-trial.ts <boxId>")
-const db = new Database(join(import.meta.dir, "..", "..", "cloud", ".data", "dev.sqlite"))
+const db = new Database(
+  join(import.meta.dir, "..", "..", "cloud", ".data", process.env.DEV_DB ?? "dev.sqlite"),
+)
 db.exec("PRAGMA busy_timeout = 5000")
 const box = db.query("select customer_id from boxes where id = ?").get(boxId) as {
   customer_id: string

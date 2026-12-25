@@ -35,8 +35,6 @@ test("customize a ready made template and order a box with it", async ({ page, c
 
   await page.getByRole("link", { name: "Use for a new box: Monthly close" }).click()
   await expect(page).toHaveURL(/\/new\?template=/)
-  await expect(page.getByText("Monthly close")).toBeVisible()
-  await page.getByRole("button", { name: "Choose a template" }).click()
   await expect(page.getByRole("radio", { name: /Monthly close/ })).toBeChecked()
   await expectNoAxeViolations(page)
   await shot(page, "template-order.png", true)

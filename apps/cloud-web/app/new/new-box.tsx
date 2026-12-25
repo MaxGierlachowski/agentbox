@@ -386,50 +386,39 @@ function Configure({
   )
 }
 
-/** What the box is set up for. One quiet line until somebody wants to choose. */
+/** What the box is set up for: visible at a glance, so nobody has to know templates exist. */
 function TemplateChoice({ value, onChange }: { value: string; onChange: (id: string) => void }) {
-  const [choosing, setChoosing] = useState(false)
   const own = useQuery(orpc.templates.list.queryOptions())
   const templates = [
-    { id: EMPTY, name: "Empty box", description: "Ace asks what you work on." },
+    { id: EMPTY, name: "Not sure yet", description: "Ace asks what you work on." },
     ...(own.data ?? []),
     ...READY_TEMPLATES,
   ]
   const chosen = templates.find((t) => t.id === value)
-  if (!choosing)
-    return (
-      <p className="flex items-center justify-between gap-3 text-[13.5px]">
-        <span>
-          <span className="font-medium">Set up for</span>
-          <span className="ml-3 text-ink-muted">
-            {chosen?.name ?? (own.isPending ? "Loading…" : "A deleted template")}
-          </span>
-        </span>
-        <TextButton
-          className="text-brand-ink"
-          aria-label="Choose a template"
-          onClick={() => setChoosing(true)}
-        >
-          Choose a template
-        </TextButton>
-      </p>
-    )
   return (
     <fieldset>
-      <legend className="mb-2.5 font-medium text-[13.5px]">Set up for</legend>
-      <div className="grid gap-2.5 sm:grid-cols-2">
+      <legend className="mb-2.5 font-medium text-[13.5px]">What is it for?</legend>
+      {/* One row to swipe on a phone, so the order button stays on the first screen. */}
+      <div className="-mx-1 flex gap-2 overflow-x-auto p-1 sm:flex-wrap">
         {templates.map((t) => (
-          <Option
+          <label
             key={t.id}
-            name="template"
-            checked={t.id === value}
-            onChange={() => onChange(t.id)}
+            className="flex min-h-11 max-w-64 shrink-0 cursor-pointer items-center rounded-full border border-hairline-strong px-3.5 text-[13.5px] text-ink-muted transition-colors hover:text-ink has-checked:border-brand has-checked:bg-brand-soft has-checked:text-ink has-focus-visible:shadow-[0_0_0_4px_rgba(124,122,255,.12)] sm:min-h-9"
           >
-            <b className="wrap-anywhere font-[550] text-sm">{t.name}</b>
-            <small className="wrap-anywhere text-[12.5px] text-ink-muted">{t.description}</small>
-          </Option>
+            <input
+              type="radio"
+              name="template"
+              checked={t.id === value}
+              onChange={() => onChange(t.id)}
+              className="sr-only"
+            />
+            <span className="truncate">{t.name}</span>
+          </label>
         ))}
       </div>
+      <p aria-live="polite" className="mt-1.5 truncate text-[13px] text-ink-muted">
+        {chosen?.description || (chosen || own.isPending ? "" : "This template was deleted.")}
+      </p>
     </fieldset>
   )
 }

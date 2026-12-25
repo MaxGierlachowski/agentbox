@@ -18,6 +18,10 @@ function browserPath(): string | undefined {
 }
 const executablePath = browserPath()
 
+// Its own database, so parts of the suite can run next to each other on other ports. Read by the
+// server below and by e2e/start-trial.ts.
+process.env.DEV_DB = `e2e-${PORT}.sqlite`
+
 export default defineConfig({
   testDir: "e2e",
   timeout: 150_000,
@@ -36,7 +40,11 @@ export default defineConfig({
   },
   webServer: {
     command: "bun ../cloud/src/dev.ts",
-    env: { PORT: String(PORT), APP_URL: `http://localhost:${PORT}` },
+    env: {
+      PORT: String(PORT),
+      APP_URL: `http://localhost:${PORT}`,
+      DEV_DB: process.env.DEV_DB,
+    },
     url: `http://localhost:${PORT}/api/healthz`,
     reuseExistingServer: false,
     timeout: 60_000,
