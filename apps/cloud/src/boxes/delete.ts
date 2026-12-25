@@ -7,7 +7,7 @@ import type { BoxRow } from "./state"
 
 /** Ends billing first (a failure there keeps the box), then lets the reconciler destroy the box. */
 export async function releaseBox(ctx: Ctx, box: BoxRow) {
-  await closeCheckout(ctx, box)
+  await closeCheckout(ctx, box, { refund: true })
   await cancelSubscriptions(ctx, { boxId: box.id })
   await ctx.db
     .update(boxes)

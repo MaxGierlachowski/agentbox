@@ -83,9 +83,10 @@ async function ensureStripeCustomer(ctx: Ctx, user: UserRow, customer: CustomerR
 
 /**
  * Closes the open checkout of a box, so it cannot be paid any more. When it was paid a moment ago,
- * its subscription is applied right away instead of waiting for the webhook.
+ * its subscription is applied right away instead of waiting for the webhook. With `refund` (the box
+ * is being deleted) that subscription is paid back and ended instead.
  */
-export async function closeCheckout(ctx: Ctx, box: BoxRow) {
+export async function closeCheckout(ctx: Ctx, box: BoxRow, { refund = false } = {}) {
   if (!box.checkoutSessionId || !ctx.cfg.stripe) return
   const path = `/checkout/sessions/${encodeURIComponent(box.checkoutSessionId)}`
   try {
@@ -93,7 +94,7 @@ export async function closeCheckout(ctx: Ctx, box: BoxRow) {
   } catch (err) {
     // 400: no longer open. 404: made with other keys.
     if (!(err instanceof StripeError) || ![400, 404].includes(err.status)) throw err
-    if (err.status === 400) await settleCheckout(ctx, box)
+    if (err.status === 400) await settleCheckout(ctx, box, { refund })
   }
   await forgetCheckout(ctx, box)
 }
@@ -105,7 +106,7 @@ const forgetCheckout = (ctx: Ctx, box: BoxRow) =>
     .where(and(eq(boxes.id, box.id), eq(boxes.checkoutSessionId, box.checkoutSessionId ?? "")))
 
 /** Asks Stripe how the checkout of a box went and applies its subscription. No webhook needed. */
-export async function settleCheckout(ctx: Ctx, box: BoxRow) {
+export async function settleCheckout(ctx: Ctx, box: BoxRow, { refund = false } = {}) {
   if (!box.checkoutSessionId || !ctx.cfg.stripe) return
   let session: { status?: string; subscription?: string | null }
   try {
@@ -118,8 +119,21 @@ export async function settleCheckout(ctx: Ctx, box: BoxRow) {
     if (!isGone(err)) throw err
     session = { status: "expired" }
   }
-  if (session.subscription) await syncSubscription(ctx, session.subscription)
+  if (session.subscription) {
+    if (refund) await refundIfNew(ctx, session.subscription)
+    await syncSubscription(ctx, session.subscription)
+  }
   if (session.subscription || session.status === "expired") await forgetCheckout(ctx, box)
+}
+
+/** Pays back and ends a subscription we had not heard of yet: nobody got anything for it. */
+async function refundIfNew(ctx: Ctx, id: string) {
+  const known = await ctx.db.query.subscriptions.findFirst({ where: eq(subscriptions.id, id) })
+  if (known) return
+  const sub = await readSubscription(ctx, id)
+  if (!sub) return
+  await refundPayments(ctx, sub)
+  await cancelInStripe(ctx, id)
 }
 
 const SETTLE_AFTER_MS = 2 * 60_000
@@ -446,14 +460,19 @@ async function customerByStripeId(ctx: Ctx, stripeId: unknown) {
  * come late, twice and in any order, so their content is never used.
  */
 export async function syncSubscription(ctx: Ctx, id: string) {
-  let sub: StripeSubscription
+  const sub = await readSubscription(ctx, id)
+  if (sub) await applySubscription(ctx, sub)
+  else await markCanceled(ctx, id)
+}
+
+/** null when Stripe does not have it (any more). */
+async function readSubscription(ctx: Ctx, id: string): Promise<StripeSubscription | null> {
   try {
-    sub = await stripe(ctx, "GET", `/subscriptions/${encodeURIComponent(id)}`)
+    return await stripe(ctx, "GET", `/subscriptions/${encodeURIComponent(id)}`)
   } catch (err) {
     if (!isGone(err)) throw err
-    return markCanceled(ctx, id)
+    return null
   }
-  await applySubscription(ctx, sub)
 }
 
 async function applySubscription(ctx: Ctx, sub: StripeSubscription) {

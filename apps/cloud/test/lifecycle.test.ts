@@ -25,6 +25,30 @@ describe("deleting", () => {
     expect(row).toMatchObject({ state: "deleted", checkoutSessionId: null })
   })
 
+  test("a box that was paid a moment ago gives the money back", async () => {
+    const { t, b, box, payWithoutWebhook } = await customerWithBox()
+    await b.rpc("billing/checkout", { boxId: box.id })
+    await payWithoutWebhook()
+    t.stripe.payments.set("in_test_1", ["pi_1"])
+    await b.rpc("boxes/delete", { id: box.id, confirmName: box.name })
+    expect(t.stripe.refunded).toEqual(["pi_1"])
+    expect(t.stripe.subscriptions.get("sub_test_1")?.status).toBe("canceled")
+  })
+
+  test("a box in use does not", async () => {
+    const { t, b, box, makeReady } = await customerWithBox()
+    await b.rpc("billing/checkout", { boxId: box.id })
+    await makeReady()
+    Object.assign(t.stripe.sessions.get("cs_test_1") ?? {}, {
+      status: "complete",
+      subscription: "sub_test_1",
+    })
+    t.stripe.payments.set("in_test_1", ["pi_1"])
+    await b.rpc("boxes/delete", { id: box.id, confirmName: box.name })
+    expect(t.stripe.refunded).toEqual([])
+    expect(t.stripe.subscriptions.get("sub_test_1")?.status).toBe("canceled")
+  })
+
   test("a box stays when Stripe cannot cancel", async () => {
     const { t, b, box, makeReady, getBox } = await customerWithBox("a@example.com", "stays", {
       respond: (c) =>
