@@ -283,3 +283,15 @@ test.describe("home hero orb", () => {
     await expect(state).toHaveText("Planning")
   })
 })
+
+test("the live demo opens from the home page without an account", async ({ page }) => {
+  const seen = watch(page)
+  await page.goto("/")
+  await page.getByRole("link", { name: "Try the live demo" }).click()
+  await expect(page.getByText("New chat").first()).toBeVisible()
+  await expect(page.getByText("Demo").first()).toBeVisible()
+  expect(seen.foreign, "requests to other origins").toEqual([])
+  // A reload starts the demo again instead of asking for a box.
+  await page.reload()
+  await expect(page.getByText("New chat").first()).toBeVisible()
+})

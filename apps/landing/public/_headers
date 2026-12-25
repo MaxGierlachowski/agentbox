@@ -15,3 +15,9 @@
 /install.sh
   Content-Type: text/x-shellscript; charset=utf-8
   Cache-Control: public, max-age=300
+
+/app/*
+  X-Robots-Tag: noindex
+
+/app/_expo/static/*
+  Cache-Control: public, max-age=31536000, immutable
