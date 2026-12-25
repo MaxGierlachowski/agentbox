@@ -43,6 +43,26 @@ test("invite a colleague, who joins, sees the boxes and is removed again", async
   await expect(phone.getByRole("link", { name: "Billing" })).toHaveCount(0)
   await shot(phone, "team-member-phone.png")
 
+  // A box can be kept from a member and opened to them again.
+  await page.goto("/boxes")
+  await page.getByRole("button", { name: "Access" }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByLabel("Only admins and the people I choose").check()
+  await expect(dialog.getByLabel("Grace Hopper")).not.toBeChecked()
+  await expectNoAxeViolations(page)
+  await shot(page, "box-access.png")
+  await dialog.getByRole("button", { name: "Save" }).click()
+  await expect(dialog).toBeHidden()
+  await phone.reload()
+  await expect(phone.getByText(/has no box for you yet/)).toBeVisible()
+  await page.getByRole("button", { name: "Limited access" }).click()
+  await dialog.getByLabel("Grace Hopper").check()
+  await dialog.getByRole("button", { name: "Save" }).click()
+  await expect(dialog).toBeHidden()
+  await phone.reload()
+  await expect(phone.getByRole("heading", { name })).toBeVisible()
+  await page.goto("/team")
+
   // Their own team is one choice away.
   await phone.getByLabel("Team", { exact: true }).selectOption({ label: "Grace Hopper team" })
   await expect(phone.getByRole("heading", { name: "No box yet" })).toBeVisible()

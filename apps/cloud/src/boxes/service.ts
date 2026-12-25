@@ -10,11 +10,12 @@ import {
   type Me,
   SIZES,
   type SubscriptionStatus,
+  type TeamRole,
   type Template,
 } from "@workspace/cloud-contract"
 import { boxEvents, boxes, jobs, subscriptions } from "@workspace/cloud-db"
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
-import type { CustomerRow } from "../auth/session"
+import type { CustomerRow, SessionInfo } from "../auth/session"
 import type { Ctx } from "../ctx"
 import { openLink } from "../edge"
 import { newId } from "../lib/crypto"
@@ -92,7 +93,16 @@ export async function toApiBox(ctx: Ctx, row: BoxRow): Promise<Box> {
     backups: ctx.provider().hasBackups && row.readyAt !== null && row.providerServerId !== null,
     subscription: toApiSubscription(row, await subscriptionForBox(ctx, row.id)),
     template: template && { id: template.id, name: template.name },
+    access: boxAccess(row),
   }
+}
+
+const boxAccess = ({ access }: Pick<BoxRow, "access">): string[] | null =>
+  access === null ? null : JSON.parse(access)
+
+/** Admins use every box of the team, a member may be left out of one. */
+export function mayUse(box: Pick<BoxRow, "access">, role: TeamRole, userId: string) {
+  return role !== "member" || (boxAccess(box)?.includes(userId) ?? true)
 }
 
 /** Whether a box that can be opened lives at `<name>.<boxDomain>`. */
@@ -118,7 +128,7 @@ export function listBoxes(ctx: Ctx, customerId: string) {
     .orderBy(asc(boxes.createdAt))
 }
 
-/** The only way to load a box for a user: always filtered by the session's customer. */
+/** A box of the customer. For a request use `sessionBox`, which knows who asks. */
 export async function ownedBox(ctx: Ctx, customerId: string, boxId: string): Promise<BoxRow> {
   const [row] = await ctx.db
     .select()
@@ -127,6 +137,13 @@ export async function ownedBox(ctx: Ctx, customerId: string, boxId: string): Pro
     .limit(1)
   if (!row) throw new UserError("NOT_FOUND", "Box not found")
   return row
+}
+
+/** The only way to load a box for a user: in the team they work in, and open to them. */
+export async function sessionBox(ctx: Ctx, { customer, role, user }: SessionInfo, boxId: string) {
+  const box = await ownedBox(ctx, customer.id, boxId)
+  if (!mayUse(box, role, user.id)) throw new UserError("NOT_FOUND", "Box not found")
+  return box
 }
 
 export const LIVE_STATUSES = ["trialing", "active", "past_due"]

@@ -35,6 +35,7 @@ import { errorMessage } from "@/lib/errors"
 import { eur, locationLabel, since, sizeLabel } from "@/lib/format"
 import { client, orpc } from "@/lib/orpc"
 import { SIZES } from "@/lib/plans"
+import { AccessDialog } from "./access-dialog"
 import { RestoreDialog } from "./restore-dialog"
 
 const CHECKS = [
@@ -57,6 +58,7 @@ export function BoxCard({
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [confirmStop, setConfirmStop] = useState(false)
   const [showBackups, setShowBackups] = useState(false)
+  const [showAccess, setShowAccess] = useState(false)
   const refresh = () => queryClient.invalidateQueries({ queryKey: orpc.boxes.key() })
 
   const open = useOpenBox(box.id)
@@ -132,6 +134,11 @@ export function BoxCard({
                 <TextButton onClick={() => setShowBackups(true)}>Backups</TextButton>
               )}
               {manage && (
+                <TextButton onClick={() => setShowAccess(true)}>
+                  {box.access ? "Limited access" : "Access"}
+                </TextButton>
+              )}
+              {manage && (
                 <TextButton danger onClick={() => setConfirmDelete(true)}>
                   Delete box
                 </TextButton>
@@ -140,6 +147,7 @@ export function BoxCard({
           )}
         </div>
       </article>
+      {showAccess && <AccessDialog box={box} onClose={() => setShowAccess(false)} />}
       {showBackups && <RestoreDialog box={box} onClose={() => setShowBackups(false)} />}
       <ConfirmDialog
         open={confirmStop}

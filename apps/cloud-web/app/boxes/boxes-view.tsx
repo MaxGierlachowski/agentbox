@@ -96,7 +96,9 @@ function Boxes({ me }: { me: Me }) {
 function EmptyState({ me }: { me: Me }) {
   const { billing, team } = me
   if (!canManage(me))
-    return <Notice>{team.name} has no box yet. An admin of the team can create one.</Notice>
+    return (
+      <Notice>{team.name} has no box for you yet. An admin of the team can give you access.</Notice>
+    )
   return (
     <div className="flex flex-col items-start gap-4 rounded-3xl border border-hairline bg-surface-raised p-8">
       <h2 className="font-[650] text-xl tracking-[-0.02em]">No box yet</h2>

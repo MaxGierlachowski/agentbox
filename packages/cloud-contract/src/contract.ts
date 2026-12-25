@@ -117,8 +117,12 @@ export const cloudContract = {
     restore: oc.input(Id.extend({ backupId: z.string(), confirmName: z.string() })).output(Box),
     /** Also ends the subscription of the box right away. */
     delete: oc.input(Id.extend({ confirmName: z.string() })).output(Ok),
-    /** URL of the box onboarding ("Finish setup") or the box itself ("Open"). */
-    /** With `update` the box opens where its owner starts the update. */
+    /** Limits the box to some members, or opens it to the whole team again (null). Admins only. */
+    setAccess: oc.input(Id.extend({ members: z.array(z.string()).max(50).nullable() })).output(Box),
+    /**
+     * URL of the box onboarding ("Finish setup") or the box itself ("Open"), with `update` where the
+     * update starts.
+     */
     openUrl: get()
       .input(Id.extend({ update: z.boolean().optional() }))
       .output(z.object({ url: z.string() })),
