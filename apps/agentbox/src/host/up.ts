@@ -75,8 +75,13 @@ function loadState(): Record<string, string> {
   }
 }
 
-async function saveState(state: Record<string, string>) {
-  await writeIfChanged(STATE_FILE, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 })
+let saving = Promise.resolve()
+/** One write after the other: steps that run side by side save the same file. */
+function saveState(state: Record<string, string>) {
+  saving = saving.then(async () => {
+    await writeIfChanged(STATE_FILE, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 })
+  })
+  return saving
 }
 
 /** Steps under way: several during a parallel install. */
@@ -586,85 +591,90 @@ async function start(ctx: Ctx) {
     return changed ? "changed" : "noop"
   })
 
-  await step(ctx, "Coding agents (service and plugins)", async () => {
-    let changed = false
-    // Plugins must be enabled before the daemon starts (a running daemon needs a restart).
-    const p = await asUser([
-      "/usr/local/bin/paseo",
-      "daemon",
-      "config",
-      "get",
-      "pluginsEnabled",
-      "--home",
-      PASEO_HOME,
-    ])
-    if (!/true/.test(p.stdout)) {
-      await asUserOk([
-        "/usr/local/bin/paseo",
-        "daemon",
-        "config",
-        "set",
-        "pluginsEnabled",
-        "true",
-        "--home",
-        PASEO_HOME,
-        "-q",
-      ])
-      ctx.state["unit.agentbox-paseo.service"] = "restart"
-      changed = true
-    }
-    changed = (await restartIfChanged(ctx, "agentbox-paseo.service")) || changed
-    await waitFor("Coding agents", httpOk("http://127.0.0.1:6767/api/health"))
-    await waitFor("Coding agents service", async () =>
-      /running/.test(
-        (await asUser(["/usr/local/bin/paseo", "daemon", "status", "--home", PASEO_HOME])).stdout,
-      ),
-    )
-    for (const [a, id] of [
-      [paseoMcp, "paseo-mcp"],
-      [accounts, "claude-accounts-usage"],
-    ] as const) {
-      if (!a) continue
-      const key = `plugin.${id}`
-      if (ctx.state[key] === a.sha256) continue
-      await asUser(["/usr/local/bin/paseo", "plugin", "remove", id, "--home", PASEO_HOME])
-      await asUserOk([
-        "/usr/local/bin/paseo",
-        "plugin",
-        "install",
-        artifactDir(a),
-        "--home",
-        PASEO_HOME,
-      ])
-      ctx.state[key] = a.sha256
-      await saveState(ctx.state)
-      changed = true
-    }
-    if (paseoMcp) changed = (await configurePaseoMcp(ctx, paseoMcp)) || changed
-    return changed ? "changed" : "noop"
-  })
+  await parallel([
+    async () => {
+      await step(ctx, "Coding agents (service and plugins)", async () => {
+        let changed = false
+        // Plugins must be enabled before the daemon starts (a running daemon needs a restart).
+        const p = await asUser([
+          "/usr/local/bin/paseo",
+          "daemon",
+          "config",
+          "get",
+          "pluginsEnabled",
+          "--home",
+          PASEO_HOME,
+        ])
+        if (!/true/.test(p.stdout)) {
+          await asUserOk([
+            "/usr/local/bin/paseo",
+            "daemon",
+            "config",
+            "set",
+            "pluginsEnabled",
+            "true",
+            "--home",
+            PASEO_HOME,
+            "-q",
+          ])
+          ctx.state["unit.agentbox-paseo.service"] = "restart"
+          changed = true
+        }
+        changed = (await restartIfChanged(ctx, "agentbox-paseo.service")) || changed
+        await waitFor("Coding agents", httpOk("http://127.0.0.1:6767/api/health"))
+        await waitFor("Coding agents service", async () =>
+          /running/.test(
+            (await asUser(["/usr/local/bin/paseo", "daemon", "status", "--home", PASEO_HOME]))
+              .stdout,
+          ),
+        )
+        for (const [a, id] of [
+          [paseoMcp, "paseo-mcp"],
+          [accounts, "claude-accounts-usage"],
+        ] as const) {
+          if (!a) continue
+          const key = `plugin.${id}`
+          if (ctx.state[key] === a.sha256) continue
+          await asUser(["/usr/local/bin/paseo", "plugin", "remove", id, "--home", PASEO_HOME])
+          await asUserOk([
+            "/usr/local/bin/paseo",
+            "plugin",
+            "install",
+            artifactDir(a),
+            "--home",
+            PASEO_HOME,
+          ])
+          ctx.state[key] = a.sha256
+          await saveState(ctx.state)
+          changed = true
+        }
+        if (paseoMcp) changed = (await configurePaseoMcp(ctx, paseoMcp)) || changed
+        return changed ? "changed" : "noop"
+      })
 
-  await step(ctx, "Ace (settings, connectors, skills)", async () => {
-    let changed = false
-    // Hermes reads config.yaml and .env at start: a change needs a restart on an existing box too.
-    if (paseoMcp && (await configureHermes(ctx, bridge))) {
-      ctx.state["unit.agentbox-hermes.service"] = "restart"
-      changed = true
-    }
-    changed = (await restartIfChanged(ctx, "agentbox-hermes.service")) || changed
-    // Any answer means the API server listens (the setup guide chats through it).
-    if (paseoMcp)
-      await waitFor("Ace", httpOk(`http://127.0.0.1:${HERMES_API_PORT}/health`, true), 120_000)
-    return changed ? "changed" : "noop"
-  })
-
-  await step(ctx, "Browser (KasmVNC + Chrome)", async () => {
-    let changed = false
-    for (const u of ["agentbox-kasmvnc.service", "agentbox-chrome.service"])
-      changed = (await restartIfChanged(ctx, u)) || changed
-    await waitFor("Chrome CDP", httpOk("http://127.0.0.1:9333/json/version"), 120_000)
-    return changed ? "changed" : "noop"
-  })
+      await step(ctx, "Ace (settings, connectors, skills)", async () => {
+        let changed = false
+        // Hermes reads config.yaml and .env at start: a change needs a restart on an existing box too.
+        if (paseoMcp && (await configureHermes(ctx, bridge))) {
+          ctx.state["unit.agentbox-hermes.service"] = "restart"
+          changed = true
+        }
+        changed = (await restartIfChanged(ctx, "agentbox-hermes.service")) || changed
+        // Any answer means the API server listens (the setup guide chats through it).
+        if (paseoMcp)
+          await waitFor("Ace", httpOk(`http://127.0.0.1:${HERMES_API_PORT}/health`, true), 120_000)
+        return changed ? "changed" : "noop"
+      })
+    },
+    () =>
+      step(ctx, "Browser (KasmVNC + Chrome)", async () => {
+        let changed = false
+        for (const u of ["agentbox-kasmvnc.service", "agentbox-chrome.service"])
+          changed = (await restartIfChanged(ctx, u)) || changed
+        await waitFor("Chrome CDP", httpOk("http://127.0.0.1:9333/json/version"), 120_000)
+        return changed ? "changed" : "noop"
+      }),
+  ])
 
   await step(ctx, "agentbox, agentbox-ui and iroh gateway", async () => {
     let changed = false
