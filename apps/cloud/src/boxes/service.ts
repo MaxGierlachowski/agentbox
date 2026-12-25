@@ -443,7 +443,8 @@ export async function boxProgress(ctx: Ctx, box: BoxRow): Promise<BoxProgress> {
   }
 }
 
-export async function openUrl(ctx: Ctx, box: BoxRow, userId: string) {
+/** A box knows only its owner, so everybody in the team opens it as the owner. */
+export async function openUrl(ctx: Ctx, box: BoxRow, customer: CustomerRow, userId: string) {
   const { openable, host } = await toApiBox(ctx, box)
   const key = await ctx.claimKey()
   if (!openable || !box.endpointId || !key)
@@ -453,7 +454,9 @@ export async function openUrl(ctx: Ctx, box: BoxRow, userId: string) {
     )
   const path = box.onboardingComplete ? "/hermes/" : "/onboarding"
   const { id: boxId, endpointId } = box
-  return { url: await openLink(ctx, key, host, { sub: userId, boxId, endpointId, path }) }
+  const sub = customer.userId
+  const member = userId === sub ? undefined : userId
+  return { url: await openLink(ctx, key, host, { sub, member, boxId, endpointId, path }) }
 }
 
 const BUILDING: BoxState[] = ["provisioning", "booting", "converging"]

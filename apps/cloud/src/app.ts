@@ -27,6 +27,7 @@ import {
   setBaseHeaders,
 } from "./lib/http"
 import { router } from "./rpc/router"
+import { mayOpen } from "./team/service"
 
 export const VERSION = "0.1.0"
 
@@ -174,6 +175,12 @@ export function createApp(opts: AppOptions = {}) {
     const domain = c.req.query("domain") ?? ""
     const exists = domain === ctx.cfg.boxDomain || (await isBoxHost(ctx, domain))
     return exists ? c.body(null, 200) : c.json({ error: "Not found." }, 404)
+  })
+
+  // Asked by the edge while a team member uses a box: 200 until they are removed.
+  app.get("/api/edge/access", async (c) => {
+    const allowed = await mayOpen(c.get("ctx"), c.req.query("box") ?? "", c.req.query("user") ?? "")
+    return allowed ? c.body(null, 200) : c.json({ error: "No access." }, 403)
   })
 
   app.use("/api/rpc/*", bodyLimit({ maxSize: 64 * 1024 }), async (c, next) => {

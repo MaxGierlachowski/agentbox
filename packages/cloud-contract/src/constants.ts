@@ -26,6 +26,8 @@ export const SIZES: Record<
 export const TRIAL_DAYS = 7
 export const MAX_BOXES = 3
 export const MAX_TRIAL_BOXES = 1
+/** People besides the owner, open invitations included. */
+export const MAX_TEAM_MEMBERS = 10
 
 /** Box names become `<slug>.box.<domain>`: lowercase, 3 to 32 chars, no leading or trailing dash. */
 export const BOX_SLUG = /^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$/

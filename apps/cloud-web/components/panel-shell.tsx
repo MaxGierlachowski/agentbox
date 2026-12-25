@@ -12,14 +12,17 @@ import { SUPPORT_URL, WEBSITE_URL } from "@/lib/constants"
 import { errorMessage, isUnauthorized } from "@/lib/errors"
 import { daysUntil, eur, plural, shortDate } from "@/lib/format"
 import { SIZES } from "@/lib/plans"
-import { useMe } from "@/lib/session"
+import { canManage, useMe } from "@/lib/session"
 import { useLogout } from "@/lib/use-logout"
 import { TopBar } from "./brand-link"
+import { Invitations } from "./invitations"
 import { LegalFooter } from "./legal"
 import { PageError, PageLoading } from "./loading"
+import { TeamSwitch } from "./team-switch"
 
 const TABS = [
   { href: "/boxes", label: "Boxes" },
+  { href: "/team", label: "Team" },
   { href: "/billing", label: "Billing" },
   { href: "/account", label: "Account" },
 ]
@@ -60,12 +63,13 @@ export function PanelShell({
   return (
     <div className="flex min-h-dvh flex-col">
       <section aria-label="Billing status" className="banner-slot">
-        {me.data && <BillingBanner me={me.data} />}
+        {me.data && canManage(me.data) && <BillingBanner me={me.data} />}
       </section>
       <TopBar
         crumb={crumb}
         actions={
           <>
+            {me.data && <TeamSwitch me={me.data} />}
             <a href={WEBSITE_URL} className="hidden rounded hover:text-ink sm:inline">
               Website
             </a>
@@ -89,7 +93,7 @@ export function PanelShell({
         aria-label="Panel"
         className="flex gap-6 overflow-x-auto border-hairline border-b px-4 text-sm sm:px-7"
       >
-        {TABS.map((t) => {
+        {TABS.filter((t) => t.href !== "/billing" || canManage(me.data)).map((t) => {
           const active = path === t.href || path.startsWith(`${t.href}/`)
           return (
             <Link
@@ -116,6 +120,7 @@ export function PanelShell({
           </div>
           {action}
         </div>
+        {me.data && <Invitations me={me.data} />}
         {body}
       </main>
       <LegalFooter />

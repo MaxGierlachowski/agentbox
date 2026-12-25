@@ -1,0 +1,32 @@
+# 0020 – Teams share boxes in Agentbox Cloud
+
+- Status: accepted
+- Date: 2026-12-25
+
+## Context
+
+Companies want several people to manage and open the same boxes. A box itself knows exactly one
+owner (ADR 0016), and all access to a hosted box goes through the edge.
+
+## Decision
+
+- A `customers` row is a team. Its owner is `customers.user_id`; everybody else is in `team_members`
+  as `admin` (creates boxes, billing, invites) or `member` (opens, starts and stops boxes).
+- An invitation is bound to an email address and valid for 14 days. There is no secret link: only a
+  signed in user whose verified email matches can accept it.
+- The active team is stored in the session (`sessions.team_id`). A user can own one team and belong
+  to others.
+- The box keeps its single owner. An open ticket names the owner as `sub` and the person as `member`.
+  The edge asks `GET /api/edge/access` once a minute whether that person may still open the box; if
+  the control plane does not answer, the last answer counts.
+- People are free, up to 10 per team besides the owner. The box is what costs money.
+
+## Consequences
+
+- Everybody in a team has full access to a box, its files and the accounts connected on it. The panel
+  says so where people are invited; separate things belong on separate boxes.
+- A box cannot tell people apart, so its history shows only the owner. The audit log of the control
+  plane records who opened it.
+- Removing somebody ends their access through the edge within a minute. Devices they paired directly
+  with a box stay paired until removed on the box.
+- The Worker, its migration `0006_teams.sql` and the edge have to be deployed together.

@@ -21,8 +21,10 @@ export const OPEN_TICKET_TTL_SECONDS = 60
 /** Claims of the ticket besides `iss` (control plane), `aud` (box host), `iat` and `exp`. */
 export const OpenTicket = z.object({
   jti: z.string().min(1),
-  /** Control-plane user id. */
+  /** Control-plane user id of the owner: the only user a box knows. */
   sub: z.string().min(1),
+  /** Who opened the box, when that is a team member: the edge asks whether they still may. */
+  member: z.string().min(1).optional(),
   boxId: z.string().min(1),
   /** The box's iroh endpoint id. */
   endpointId: EndpointId,

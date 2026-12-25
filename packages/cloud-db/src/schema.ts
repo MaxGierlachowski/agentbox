@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm"
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
 
 /**
  * Agentbox Cloud schema (D1 / SQLite). Times are unix milliseconds. Tokens are stored only as
@@ -38,6 +38,8 @@ export const sessions = sqliteTable(
     createdAt: time("created_at").notNull(),
     lastSeenAt: time("last_seen_at").notNull(),
     expiresAt: time("expires_at").notNull(),
+    /** Customer id of the team this browser works in; null is the user's own. */
+    teamId: text("team_id"),
   },
   (t) => [index("sessions_user_idx").on(t.userId)],
 )
@@ -59,6 +61,7 @@ export const oidcFlows = sqliteTable("oidc_flows", {
   usedAt: time("used_at"),
 })
 
+/** Also a team: `userId` owns it, `teamMembers` holds everybody else. */
 export const customers = sqliteTable("customers", {
   id: text("id").primaryKey(),
   userId: text("user_id")
@@ -70,7 +73,48 @@ export const customers = sqliteTable("customers", {
   cardFingerprint: text("card_fingerprint"),
   abuseFlag: bool("abuse_flag"),
   createdAt: time("created_at").notNull(),
+  teamName: text("team_name"),
 })
+
+export const teamMembers = sqliteTable(
+  "team_members",
+  {
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    role: text("role", { enum: ["admin", "member"] }).notNull(),
+    createdAt: time("created_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.customerId, t.userId] }),
+    index("team_members_user_idx").on(t.userId),
+  ],
+)
+
+/** Open invitations. They belong to an email address, so there is no secret link. */
+export const teamInvites = sqliteTable(
+  "team_invites",
+  {
+    id: text("id").primaryKey(),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    email: text("email").notNull(),
+    role: text("role", { enum: ["admin", "member"] }).notNull(),
+    invitedBy: text("invited_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: time("created_at").notNull(),
+    expiresAt: time("expires_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("team_invites_email_idx").on(t.customerId, t.email),
+    index("team_invites_address_idx").on(t.email),
+  ],
+)
 
 /** One Stripe subscription per box (client_reference_id / metadata box_id). */
 export const subscriptions = sqliteTable(

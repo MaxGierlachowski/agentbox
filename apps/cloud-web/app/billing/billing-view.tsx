@@ -15,6 +15,7 @@ import { errorMessage } from "@/lib/errors"
 import { eur } from "@/lib/format"
 import { orpc } from "@/lib/orpc"
 import { SIZES, TRIAL_DAYS } from "@/lib/plans"
+import { canManage } from "@/lib/session"
 
 export function BillingView() {
   return (
@@ -23,7 +24,13 @@ export function BillingView() {
       title="Billing"
       description={`${eur(SIZES.standard.priceEur)} per box and month. The first box starts with a ${TRIAL_DAYS} day trial. Stripe handles cards and invoices.`}
     >
-      {() => <BillingDetails />}
+      {(me) =>
+        canManage(me) ? (
+          <BillingDetails />
+        ) : (
+          <Notice>The admins of {me.team.name} take care of billing.</Notice>
+        )
+      }
     </PanelShell>
   )
 }

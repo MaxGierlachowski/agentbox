@@ -22,7 +22,7 @@ import { eur, locationLabel, nextMonth, shortDate, trialDates } from "@/lib/form
 import { randomBoxName } from "@/lib/names"
 import { client, orpc } from "@/lib/orpc"
 import { BOX_SLUG, SIZES } from "@/lib/plans"
-import { useMe } from "@/lib/session"
+import { canManage, useMe } from "@/lib/session"
 import { useConfig } from "@/lib/use-config"
 
 /** One size for now, and one data center per country. */
@@ -98,7 +98,12 @@ export function NewBox() {
         <PageLoading label="Loading your box" />
       </div>
     )
-  const reason = boxId ? null : blockedReason(boxes.data)
+  const member = !canManage(me.data)
+  const reason = member
+    ? `Only admins of ${me.data.team.name} can order boxes.`
+    : boxId
+      ? null
+      : blockedReason(boxes.data)
   if (reason) return <Blocked reason={reason} />
   return (
     <Configure

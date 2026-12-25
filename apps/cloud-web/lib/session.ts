@@ -17,12 +17,17 @@ export function nextPath(me: Pick<Me, "next" | "boxId">) {
       return me.boxId ? `/new?box=${encodeURIComponent(me.boxId)}` : "/new"
     case "provisioning":
       return me.boxId ? `/boxes/provisioning?id=${encodeURIComponent(me.boxId)}` : "/boxes"
+    case "team":
+      return "/team"
     case "verify-email":
       return "/account"
     default:
       return "/boxes"
   }
 }
+
+/** Ordering, deleting, billing and people: everybody in the team but plain members. */
+export const canManage = (me: Pick<Me, "team"> | undefined) => me?.team.role !== "member"
 
 /** The signed-in user; sends signed-out visitors to /login. */
 export function useMe() {

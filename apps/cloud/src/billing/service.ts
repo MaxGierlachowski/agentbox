@@ -65,13 +65,16 @@ export async function getBilling(ctx: Ctx, customer: CustomerRow): Promise<Billi
   }
 }
 
-async function ensureStripeCustomer(ctx: Ctx, user: UserRow, customer: CustomerRow) {
+/** Invoices go to the owner of the team, whoever orders. */
+async function ensureStripeCustomer(ctx: Ctx, customer: CustomerRow) {
   if (customer.stripeCustomerId) return customer.stripeCustomerId
+  const owner = await ctx.db.query.users.findFirst({ where: eq(users.id, customer.userId) })
+  if (!owner) throw new Error("owner row missing")
   const created = await stripe<{ id: string }>(
     ctx,
     "POST",
     "/customers",
-    { email: user.email, name: user.name, metadata: { customer_id: customer.id } },
+    { email: owner.email, name: owner.name, metadata: { customer_id: customer.id } },
     `customer-${customer.id}`,
   )
   await ctx.db
@@ -202,7 +205,7 @@ export async function createCheckout(
       )
   }
 
-  const stripeCustomer = await ensureStripeCustomer(ctx, user, customer)
+  const stripeCustomer = await ensureStripeCustomer(ctx, customer)
   const app = ctx.cfg.appUrl
   const isNew = box.state === "requested"
   const session = await stripe<{ id: string; url: string }>(ctx, "POST", "/checkout/sessions", {

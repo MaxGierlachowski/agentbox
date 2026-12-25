@@ -9,6 +9,7 @@ export const LIMITS = {
   checkName: { limit: 60, windowMs: 60_000 },
   createBox: { limit: 20, windowMs: 60 * 60_000 },
   checkout: { limit: 20, windowMs: 60 * 60_000 },
+  invite: { limit: 20, windowMs: 60 * 60_000 },
 } as const
 
 export type LimitName = keyof typeof LIMITS

@@ -1,6 +1,18 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
-import { Billing, Box, BoxProgress, BoxSize, BoxSlug, Location, Me, Session } from "./domain"
+import {
+  Billing,
+  Box,
+  BoxProgress,
+  BoxSize,
+  BoxSlug,
+  Location,
+  Me,
+  MemberRole,
+  Session,
+  TeamName,
+  TeamPeople,
+} from "./domain"
 
 const Ok = z.object({ ok: z.boolean() })
 const Id = z.object({ id: z.string() })
@@ -19,6 +31,7 @@ const get = () => oc.route({ method: "GET" })
  * - `POST /api/stripe/webhook`                        Stripe signature
  * - `GET  /api/billing/return?box=&session_id=&flow=`  back from Stripe, applies it, redirects to the panel
  * - `POST /api/box/callback`                          per box bearer token
+ * - `GET  /api/edge/access?box=&user=`               asked by the edge: may this user still open the box
  * - `GET  /api/healthz`
  * - `GET  /api/config`                                public settings (PublicConfig)
  *
@@ -36,6 +49,23 @@ export const cloudContract = {
      * Needs the typed email.
      */
     delete: oc.input(z.object({ confirmEmail: z.string() })).output(Ok),
+  },
+  team: {
+    people: get().output(TeamPeople),
+    rename: oc.input(z.object({ name: TeamName })).output(Ok),
+    /** Inviting an address again renews the invitation. `emailed` is false when we sent nothing. */
+    invite: oc
+      .input(z.object({ email: z.email("Enter a valid email address."), role: MemberRole }))
+      .output(z.object({ emailed: z.boolean() })),
+    revokeInvite: oc.input(Id).output(Ok),
+    setRole: oc.input(z.object({ userId: z.string(), role: MemberRole })).output(Ok),
+    /** Removes somebody, or yourself to leave the team. */
+    remove: oc.input(z.object({ userId: z.string() })).output(Ok),
+    /** Works in another team of the user from now on, in this browser. */
+    switch: oc.input(Id).output(Ok),
+    /** Joins the team and switches to it. */
+    accept: oc.input(Id).output(Ok),
+    decline: oc.input(Id).output(Ok),
   },
   boxes: {
     list: get().output(z.array(Box)),

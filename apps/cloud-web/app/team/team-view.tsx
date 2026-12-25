@@ -1,0 +1,307 @@
+"use client"
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import type { Me, MemberRole, TeamPeople } from "@workspace/cloud-contract"
+import { toast } from "@workspace/ui/components/sonner"
+import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
+import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
+import { Mail, UserRound } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { type FormEvent, useState } from "react"
+import { ConfirmDialog } from "@/components/confirm-dialog"
+import { Field, Notice } from "@/components/field"
+import { List, Row } from "@/components/list"
+import { PanelShell } from "@/components/panel-shell"
+import { Section } from "@/components/section"
+import { TextButton } from "@/components/text-button"
+import { errorMessage } from "@/lib/errors"
+import { longDate } from "@/lib/format"
+import { client, orpc } from "@/lib/orpc"
+import { canManage } from "@/lib/session"
+
+type Member = TeamPeople["members"][number]
+
+const ROLES: Record<MemberRole, string> = {
+  member: "Member: opens, starts and stops boxes",
+  admin: "Admin: also orders boxes, pays and invites",
+}
+
+export function TeamView() {
+  return (
+    <PanelShell
+      crumb="Team"
+      title="Team"
+      description="Work on the same boxes with your colleagues. People are free, you pay per box."
+    >
+      {(me) => (
+        // Another team starts with fresh forms.
+        <div key={me.team.id} className="flex flex-col gap-[18px]">
+          {canManage(me) && <Invite />}
+          <People me={me} />
+          {canManage(me) && <Name me={me} />}
+        </div>
+      )}
+    </PanelShell>
+  )
+}
+
+const usePeopleRefresh = () => {
+  const queryClient = useQueryClient()
+  return () => queryClient.invalidateQueries({ queryKey: orpc.team.key() })
+}
+
+function RoleSelect({
+  value,
+  label,
+  disabled,
+  onChange,
+  className = "",
+}: {
+  value: MemberRole
+  label: string
+  disabled?: boolean
+  onChange: (role: MemberRole) => void
+  className?: string
+}) {
+  return (
+    <select
+      aria-label={label}
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value as MemberRole)}
+      className={`cursor-pointer rounded-xl border border-hairline-strong bg-surface-sunken px-3 text-ink ${className}`}
+    >
+      <option value="member">Member</option>
+      <option value="admin">Admin</option>
+    </select>
+  )
+}
+
+function Invite() {
+  const refresh = usePeopleRefresh()
+  const [email, setEmail] = useState("")
+  const [role, setRole] = useState<MemberRole>("member")
+  const [error, setError] = useState<string | null>(null)
+  /** Invited without an email from us: the admin has to tell them. */
+  const [tell, setTell] = useState<string | null>(null)
+  const invite = useMutation({
+    mutationFn: (to: string) => client.team.invite({ email: to, role }),
+    onSuccess: ({ emailed }, to) => {
+      setEmail("")
+      setTell(emailed ? null : to)
+      if (emailed) toast.success(`We emailed ${to}.`)
+      return refresh()
+    },
+    onError: (err) => setError(errorMessage(err)),
+  })
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    const to = email.trim().toLowerCase()
+    if (!/^\S+@\S+\.\S+$/.test(to)) return setError("Enter a valid email address.")
+    setError(null)
+    invite.mutate(to)
+  }
+  async function copy() {
+    const text = `Join my team on Agentbox: ${window.location.origin}/team (use ${tell} to sign in)`
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success("Copied.")
+    } catch {
+      toast.error("Copying did not work. Send them the address of this page.")
+    }
+  }
+  return (
+    <Section
+      title="Invite somebody"
+      description="Everybody in the team works on a box with full access: its files, its browser and every account connected on it. Use a separate box for things not everybody should see."
+    >
+      <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+          <Field
+            className="flex-1"
+            label="Email address"
+            type="email"
+            autoComplete="off"
+            placeholder="colleague@company.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            error={error}
+          />
+          <RoleSelect
+            label="Role"
+            value={role}
+            onChange={setRole}
+            className="h-12 text-[15px] sm:mt-[29px]"
+          />
+          <ShimmerButton type="submit" loading={invite.isPending} className="h-12 sm:mt-[29px]">
+            Invite
+          </ShimmerButton>
+        </div>
+        <p className="text-[13px] text-ink-muted">{ROLES[role]}.</p>
+      </form>
+      {tell && (
+        <Notice
+          role="status"
+          tone="live"
+          className="mt-4 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <span className="wrap-anywhere">
+            {tell} is invited. Send them the link, they join after signing in with that address.
+          </span>
+          <ShimmerButton tone="ghost" onClick={copy}>
+            Copy invitation
+          </ShimmerButton>
+        </Notice>
+      )}
+    </Section>
+  )
+}
+
+function People({ me }: { me: Me }) {
+  const refresh = usePeopleRefresh()
+  const people = useQuery(orpc.team.people.queryOptions())
+  const [removing, setRemoving] = useState<Member | null>(null)
+  const onError = (err: Error) => toast.error(errorMessage(err))
+  const setRole = useMutation({
+    mutationFn: (input: { userId: string; role: MemberRole }) => client.team.setRole(input),
+    onSuccess: refresh,
+    onError,
+  })
+  const revoke = useMutation({
+    mutationFn: (id: string) => client.team.revokeInvite({ id }),
+    onSuccess: refresh,
+    onError,
+  })
+  const manage = canManage(me)
+  return (
+    <Section title="People" description={`Who works in ${me.team.name}.`}>
+      <List loading={people.isPending} error={people.error}>
+        {people.data?.members.map((m) => (
+          <Row
+            key={m.userId}
+            icon={<UserRound aria-hidden className="size-4" />}
+            title={
+              <span className="flex items-center gap-2">
+                <span className="wrap-anywhere">{m.name || m.email}</span>
+                {m.you && <SignalPill tone="live">You</SignalPill>}
+              </span>
+            }
+            meta={m.email}
+            action={
+              <span className="flex items-center gap-4 text-[13px] text-ink-muted">
+                {m.role === "owner" ? (
+                  "Owner"
+                ) : manage && !m.you ? (
+                  <RoleSelect
+                    label={`Role of ${m.email}`}
+                    value={m.role}
+                    disabled={setRole.isPending}
+                    onChange={(role) => setRole.mutate({ userId: m.userId, role })}
+                    className="h-9"
+                  />
+                ) : m.role === "admin" ? (
+                  "Admin"
+                ) : (
+                  "Member"
+                )}
+                {m.role !== "owner" && (manage || m.you) && (
+                  <TextButton
+                    danger
+                    aria-label={m.you ? "Leave team" : `Remove ${m.email}`}
+                    onClick={() => setRemoving(m)}
+                  >
+                    {m.you ? "Leave" : "Remove"}
+                  </TextButton>
+                )}
+              </span>
+            }
+          />
+        ))}
+        {people.data?.invites.map((i) => (
+          <Row
+            key={i.id}
+            icon={<Mail aria-hidden className="size-4" />}
+            title={<span className="wrap-anywhere">{i.email}</span>}
+            meta={`Invited as ${i.role} · valid until ${longDate(i.expiresAt)}`}
+            action={
+              <TextButton
+                danger
+                disabled={revoke.isPending}
+                aria-label={`Revoke the invitation of ${i.email}`}
+                onClick={() => revoke.mutate(i.id)}
+              >
+                Revoke
+              </TextButton>
+            }
+          />
+        ))}
+      </List>
+      {removing && <Remove member={removing} me={me} onClose={() => setRemoving(null)} />}
+    </Section>
+  )
+}
+
+function Remove({ member, me, onClose }: { member: Member; me: Me; onClose: () => void }) {
+  const queryClient = useQueryClient()
+  const router = useRouter()
+  const refresh = usePeopleRefresh()
+  const { you, email, userId } = member
+  return (
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={you ? `Leave ${me.team.name}?` : `Remove ${email}?`}
+      description={
+        you
+          ? "You can no longer open the boxes of this team. An admin can invite you again."
+          : "They can no longer open your boxes, within a minute. Phones and computers they paired stay connected until you remove them on the box under Devices."
+      }
+      confirmLabel={you ? "Leave team" : "Remove"}
+      onConfirm={async () => {
+        await client.team.remove({ userId })
+        if (!you) return refresh()
+        await queryClient.resetQueries()
+        router.push("/boxes")
+      }}
+    />
+  )
+}
+
+function Name({ me }: { me: Me }) {
+  const queryClient = useQueryClient()
+  const [name, setName] = useState(me.team.name)
+  const save = useMutation({
+    mutationFn: () => client.team.rename({ name: name.trim() }),
+    onSuccess: () => {
+      toast.success("Name saved.")
+      return queryClient.invalidateQueries({ queryKey: orpc.me.key() })
+    },
+  })
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    save.mutate()
+  }
+  return (
+    <Section title="Team name" description="Your colleagues see it in the invitation.">
+      <form noValidate onSubmit={submit} className="flex flex-col gap-4 sm:flex-row sm:items-end">
+        <Field
+          className="flex-1"
+          label="Name"
+          value={name}
+          maxLength={40}
+          onChange={(e) => setName(e.target.value)}
+          error={save.error ? "Use letters, numbers and spaces, up to 40 characters." : null}
+        />
+        <ShimmerButton
+          type="submit"
+          tone="ghost"
+          loading={save.isPending}
+          disabled={!name.trim() || name.trim() === me.team.name}
+          className="sm:mb-1"
+        >
+          Save
+        </ShimmerButton>
+      </form>
+    </Section>
+  )
+}
