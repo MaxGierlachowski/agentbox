@@ -5,10 +5,14 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ['landing/**', 'docs/**', 'scripts/build-pages.ts', '.github/workflows/pages.yml']
+    paths: ['landing/**', 'docs/**', 'scripts/build-pages.ts', 'scripts/install*', '.github/workflows/pages.yml']
   # Pull requests build the site (the check), only pushes to main deploy it.
   pull_request:
-    paths: ['landing/**', 'docs/**', 'scripts/build-pages.ts', '.github/workflows/pages.yml']
+    paths: ['landing/**', 'docs/**', 'scripts/build-pages.ts', 'scripts/install*', '.github/workflows/pages.yml']
+  # A new release changes the version in install.sh.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -30,6 +34,8 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun scripts/build-pages.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - name: Check the site layout
         run: |
           test -f _site/index.html && test -f _site/docs/index.html && test -f _site/docs/plan/index.html
