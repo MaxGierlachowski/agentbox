@@ -14,7 +14,7 @@ Source of truth: `packages/providers/src/host/components.ts` and `apps/agentbox/
 | paseo-mcp | 0.9.1 (release tarball) |
 | paseo-multi-account | 1.1.2 (release tarball) |
 | hermes-paseo-bridge | 0.3.3 (release tarball; one per Hermes profile) |
-| agentbox-ui (component id `hermes-ui`, repo `agentbox-ui`; formerly Hermes UI) | 0.22.0 (release tarball) |
+| agentbox-ui (component id `hermes-ui`, repo `agentbox-ui`; formerly Hermes UI) | 0.23.0 (release tarball) |
 | Node.js | 24.22.3 |
 | iroh-gateway / iroh-fetch | 0.6.4 |
 | Caddy | 2.11.9 |
