@@ -165,7 +165,16 @@ async function app(cloudConfig: CloudConfig | null) {
   const auth = new Auth(db, cfg, CLI)
   const devices = new DeviceService(db, cfg)
   const router = createRouter({ auth, devices } as unknown as Services)
-  const a = createApp({ config: cfg, auth, router, devices, proxySecret: () => "p", webRoot })
+  const archive = { download: async () => new ReadableStream(), restore: async () => {} }
+  const a = createApp({
+    config: cfg,
+    auth,
+    router,
+    devices,
+    archive,
+    proxySecret: () => "p",
+    webRoot,
+  })
   const call = (path: string, body?: unknown, headers: Record<string, string> = {}) =>
     a.fetch(
       new Request(`http://127.0.0.1:7777${path}`, {

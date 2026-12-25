@@ -122,6 +122,10 @@ const server = Bun.serve({
       state.owner = { name, email, password }
       return json({ ok: true }, 200, { "set-cookie": newSession(Boolean(b.remember)) })
     }
+    if (path === "/api/restore" && req.method === "POST")
+      return (await req.text()) === "download"
+        ? json({ ok: true })
+        : json({ error: "This file is not a complete download from an Agentbox" }, 400)
     if (path === "/api/auth/login" && req.method === "POST") {
       const b = await body(req)
       if (!state.owner)

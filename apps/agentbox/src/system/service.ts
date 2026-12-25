@@ -83,7 +83,7 @@ export class SystemService {
   /** GitHub allows 60 anonymous requests an hour: ask at most every 10 minutes. */
   private newest: { at: number; version: string } | null = null
 
-  async update(): Promise<BoxUpdate> {
+  async update(): Promise<Omit<BoxUpdate, "auto">> {
     if (!this.newest || Date.now() - this.newest.at > 10 * 60_000) {
       const version = await fetchNewestRelease()
       if (version) this.newest = { at: Date.now(), version }

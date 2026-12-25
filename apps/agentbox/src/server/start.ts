@@ -24,6 +24,7 @@ import { Hermes } from "../hermes/hermes"
 import { boxWiring, wireProfile } from "../hermes/profiles"
 import { HermesRestart } from "../hermes/restart"
 import { createRoutines, readRoutines } from "../hermes/routines"
+import { hostApply } from "../host/helper"
 import { Kv } from "../kv"
 import { log } from "../log"
 import { localeOf, OnboardingService } from "../onboarding/service"
@@ -32,6 +33,9 @@ import { ProfileService } from "../profiles/service"
 import { RunService } from "../runs/service"
 import type { Services } from "../services"
 import { boxHostname, SoulService, type SoulValues } from "../soul/service"
+import { AutoUpdate, boxIsBusy } from "../system/auto-update"
+import { downloadStream } from "../system/download"
+import { restore } from "../system/restore"
 import { SystemService } from "../system/service"
 import { mcpName, ToolkitService } from "../toolkit/service"
 import { createApp } from "./app"
@@ -211,6 +215,13 @@ export async function startServer(config: Config, webRoot: string | null) {
     restart,
   })
 
+  const system = new SystemService(config, new Date())
+  const autoUpdate = new AutoUpdate({
+    kv,
+    system,
+    timezone: () => localeOf(onboarding.get()).timezone,
+    busy: () => boxIsBusy(config),
+  })
   const services: Services = {
     auth,
     secrets,
@@ -239,7 +250,8 @@ export async function startServer(config: Config, webRoot: string | null) {
     },
     git,
     profiles,
-    system: new SystemService(config, new Date()),
+    system,
+    autoUpdate,
     ai: new AiService({
       flows,
       paseo,
@@ -270,11 +282,25 @@ export async function startServer(config: Config, webRoot: string | null) {
     }
   }
   const router = createRouter(services)
-  const app = createApp({ config, auth, router, devices, proxySecret, webRoot })
+  const archive = {
+    download: (signal: AbortSignal) => downloadStream(config, profiles.list(), signal),
+    restore: (stream: ReadableStream, signal: AbortSignal) =>
+      restore(config, stream, signal, {
+        addAssistants: (list) => profiles.restore(list),
+        reload: async () => {
+          await soul.refreshAll(profiles.slugs())
+          await restart.now()
+          await hostApply({ action: "restart", unit: "hermes-ui" })
+        },
+      }),
+  }
+  const app = createApp({ config, auth, router, devices, archive, proxySecret, webRoot })
 
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: config.port,
+    // Large enough for a download that is brought back; every other route sets its own limit.
+    maxRequestBodySize: 50 * 1024 ** 3,
     idleTimeout: 0, // long-lived SSE streams
     // The server is the env so rate limiting can read the socket address (hono/bun getConnInfo).
     fetch: (req, server) => app.fetch(req, { server }),
@@ -302,6 +328,7 @@ export async function startServer(config: Config, webRoot: string | null) {
         })
       : null
   callback?.start()
+  autoUpdate.start()
   void toolkit
     .refreshOwnSkills(pkg.version)
     .catch((err) => log.warn({ err: (err as Error).message }, "could not refresh the box skills"))
@@ -310,6 +337,7 @@ export async function startServer(config: Config, webRoot: string | null) {
 
   const stop = async () => {
     callback?.stop()
+    autoUpdate.stop()
     flows.stop()
     devices.stop()
     server.stop()

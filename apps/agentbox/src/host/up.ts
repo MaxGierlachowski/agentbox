@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs"
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs"
 import {
   copyFile,
   mkdir,
@@ -631,6 +631,15 @@ async function restartIfChanged(ctx: Ctx, unit: string) {
   return false
 }
 
+/** Caddy reads its config, secret and certificate only at its start. */
+async function edgeConfigIsNewer() {
+  const show = ["show", "-p", "ActiveEnterTimestamp", "--timestamp=unix", "--value"]
+  const started = (await systemctl(...show, "agentbox-caddy.service")).stdout.trim().slice(1)
+  const files = ["Caddyfile", "env/caddy.env", "tls/cert.pem"].map((name) => `${ETC}/${name}`)
+  const written = files.filter(existsSync).map((file) => statSync(file).mtimeMs / 1000)
+  return Math.max(...written) > Number(started) + 1
+}
+
 /** The service keeps running the old binary after an update, also when install.sh replaced it. */
 async function runsOldBinary(unit: string) {
   const pid = (await systemctl("show", "-p", "MainPID", "--value", unit)).stdout.trim()
@@ -664,6 +673,7 @@ async function start(ctx: Ctx) {
 
   await step(ctx, "Firewall and edge", async () => {
     let changed = false
+    if (await edgeConfigIsNewer()) ctx.state["unit.agentbox-caddy.service"] = "restart"
     for (const u of ["agentbox-firewall.service", "agentbox-caddy.service"])
       changed = (await restartIfChanged(ctx, u)) || changed
     await waitFor("Caddy", httpOk("http://127.0.0.1:8080/healthz"))

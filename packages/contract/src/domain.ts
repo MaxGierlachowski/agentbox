@@ -59,6 +59,8 @@ export const BoxUpdate = z.object({
   running: z.boolean(),
   /** The last update run failed (`journalctl -u agentbox-update` on the box). */
   failed: z.boolean(),
+  /** New releases install themselves at night. */
+  auto: z.boolean(),
 })
 export type BoxUpdate = z.infer<typeof BoxUpdate>
 

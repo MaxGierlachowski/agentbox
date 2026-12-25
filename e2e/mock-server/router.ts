@@ -349,7 +349,9 @@ export function createRouter(getState: () => MockState) {
         available: true,
         running: false,
         failed: false,
+        auto: false,
       })),
+      updateAuto: a.system.updateAuto.handler(() => ({ ok: true })),
       updateStart: a.system.updateStart.handler(() => ({ ok: true })),
       services: a.system.services.handler(() =>
         [

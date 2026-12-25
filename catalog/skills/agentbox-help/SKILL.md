@@ -44,6 +44,7 @@ On a self-hosted box, leave out everything about the panel.
 | Sign in to a website for the agents | Browser |
 | Remove a paired device | Devices |
 | Take the work along | Settings → Your data: one archive with files, chats and assistants, without keys |
+| Bring a download back, move to another box | Settings → Your data on the new box. It replaces the chats there, and accounts are connected again |
 | Something is broken | Settings → Doctor, or check it yourself: `agentbox-doctor` |
 
 ## The cloud panel (hosted boxes)

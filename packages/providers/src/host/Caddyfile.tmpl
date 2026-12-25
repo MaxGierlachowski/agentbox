@@ -75,6 +75,10 @@
 		rewrite * /api/rpc/system/updateStart
 		reverse_proxy 127.0.0.1:7777
 	}
+	handle /hermes/api/box/update/auto {
+		rewrite * /api/rpc/system/updateAuto
+		reverse_proxy 127.0.0.1:7777
+	}
 	handle /hermes/api/box/ideas {
 		rewrite * /api/rpc/onboarding/ideas
 		reverse_proxy 127.0.0.1:7777

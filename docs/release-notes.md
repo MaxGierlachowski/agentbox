@@ -1,5 +1,12 @@
-Release candidate 12 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
+Release candidate 13 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
+
+Changes since rc.12:
+- **Bring your work back:** Settings takes a download from this or another Agentbox, for example after moving from the
+  hosted offer to your own server. Files, chats and assistants return, accounts are connected again.
+- **The download is complete now:** the chats, projects and tasks of extra assistants were missing.
+- **Updates take full effect right away:** until now some new functions only worked after the box restarted.
+- **Agentbox 0.27.0:** starts faster, above all on a phone, and shows in a team who wrote a message. Ace knows it as well.
 
 Changes since rc.11:
 - **Agentbox 0.26.0:** Settings → Usage shows this month's cost, and you can set an amount at which you get a notice.

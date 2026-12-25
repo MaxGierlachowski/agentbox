@@ -29,6 +29,8 @@ test("a named profile gets the paseo MCP server and an enabled bridge, once", as
     return { code: 0, stdout, stderr: "" }
   }
 
+  await mkdir(join(home, "profiles", "old"), { recursive: true })
+  await mkdir(join(home, "profiles", ".deleted", "old"), { recursive: true })
   expect(namedProfiles(home)).toEqual(["reviewer"])
   expect(await wireProfile(home, "reviewer", wiring, run)).toBe(true)
 

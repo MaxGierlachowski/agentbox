@@ -4,7 +4,7 @@ Everything needed to pick up Agentbox on any machine, by a human or by an AI age
 then `AGENTS.md` (code rules), [docs/plan/cloud.md](plan/cloud.md) (the plan to the hosted MVP) and the
 pinned [Roadmap issue #28](https://github.com/MaxGierlachowski/agentbox/issues/28).
 
-Last updated: 2026-12-25 · Current release: **v0.1.0-rc.12** (pre-release) · Cloud plan: [docs/plan/cloud.md](plan/cloud.md)
+Last updated: 2026-12-25 · Current release: **v0.1.0-rc.13** (pre-release) · Cloud plan: [docs/plan/cloud.md](plan/cloud.md)
 
 ---
 
@@ -39,7 +39,7 @@ Last updated: 2026-12-25 · Current release: **v0.1.0-rc.12** (pre-release) · C
 
 | Repo | Role | Release |
 |---|---|---|
-| [agentbox](https://github.com/MaxGierlachowski/agentbox) | Installer, config UI, onboarding, catalog, iroh gateway, `agentbox connect`, and (planned) the cloud control plane and `infra/` | v0.1.0-rc.12 |
+| [agentbox](https://github.com/MaxGierlachowski/agentbox) | Installer, config UI, onboarding, catalog, iroh gateway, `agentbox connect`, and (planned) the cloud control plane and `infra/` | v0.1.0-rc.13 |
 | [agentbox-ui](https://github.com/MaxGierlachowski/agentbox-ui) | The Agentbox app, formerly Hermes UI (repo renamed from `hermes-ui`): workspace UI (Kanban, chat, inbox + automations, PWA, desktop and phone app, iroh pairing). The box pins a `main` release; component id on the box stays `hermes-ui` (§9) | v0.26.0 |
 | [paseo-mcp](https://github.com/MaxGierlachowski/paseo-mcp) | MCP server: orchestrator agents start/steer Paseo agents | v0.9.1 |
 | [paseo-multi-account](https://github.com/MaxGierlachowski/paseo-multi-account) | Paseo plugin: several Claude accounts | v1.1.2 |

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import {
   type Profile,
@@ -9,6 +9,7 @@ import {
 import { z } from "zod"
 import type { BoxTemplate } from "../cloud/config"
 import type { Hermes } from "../hermes/hermes"
+import { namedProfiles } from "../hermes/profiles"
 import type { Kv } from "../kv"
 import { log } from "../log"
 import type { SoulService } from "../soul/service"
@@ -81,6 +82,8 @@ const toSlug = (name: string) =>
 
 const EMPTY = { skills: [], mcps: [], crons: [], soul: "" }
 
+const Saved = ProfileDraftSchema.pick({ slug: true, name: true, role: true, purpose: true })
+
 const LlmDrafts = z.object({
   profiles: z
     .array(
@@ -121,11 +124,7 @@ export class ProfileService {
 
   list(): Profile[] {
     const dir = join(this.d.hermes.home, "profiles")
-    const slugs = existsSync(dir)
-      ? readdirSync(dir, { withFileTypes: true })
-          .filter((e) => e.isDirectory())
-          .map((e) => e.name)
-      : []
+    const slugs = namedProfiles(this.d.hermes.home)
     const meta = this.meta()
     return [
       {
@@ -244,6 +243,13 @@ export class ProfileService {
         log.warn({ name, err: (err as Error).message.slice(0, 200) }, "template assistant failed"),
       )
     }
+  }
+
+  /** The assistants of a restored download; the ones that are here already stay. */
+  async restore(list: unknown) {
+    const taken = this.slugs()
+    for (const p of z.array(Saved).parse(list))
+      if (p.slug !== "default" && !taken.includes(p.slug)) await this.create({ ...EMPTY, ...p })
   }
 
   async remove(slug: string) {
