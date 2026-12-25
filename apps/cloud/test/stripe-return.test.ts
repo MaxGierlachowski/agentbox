@@ -95,8 +95,22 @@ describe("the customer portal", () => {
     const { t, b } = await paidBox()
     await b.rpc("billing/portal")
     const form = lastPortal(t.outbound)
-    expect(form.get("return_url")).toBe(`${ORIGIN}/billing`)
     expect(form.has("flow_data[type]")).toBe(false)
+    expect(await follow(b, form.get("return_url"))).toBe("/billing")
+  })
+
+  test("a card changed in the whole portal counts for every box, an unchanged one for none", async () => {
+    const { t, b } = await paidBox()
+    const sub = t.stripe.subscriptions.get("sub_test_1") as Record<string, unknown>
+    t.stripe.customer.invoice_settings = { default_payment_method: "pm_old" }
+    await b.rpc("billing/portal")
+    const back = lastPortal(t.outbound).get("return_url")
+    await follow(b, back)
+    // Checkout stored this one, and the customer changed nothing.
+    expect(sub.default_payment_method).toBe("pm_test_card")
+    t.stripe.customer.invoice_settings = { default_payment_method: "pm_new" }
+    await follow(b, back)
+    expect(sub.default_payment_method).toBe("pm_new")
   })
 
   test("cancels one box, and the panel knows at once", async () => {
@@ -132,6 +146,23 @@ describe("the customer portal", () => {
     expect(t.stripe.subscriptions.get("sub_test_1")?.default_payment_method).toBe("pm_new")
     expect(await t.db.select().from(subscriptions)).toHaveLength(1)
   })
+
+  for (const status of ["past_due", "unpaid"])
+    test(`a new card pays the open invoice of a box that is ${status}`, async () => {
+      const { t, b, box, subscription, getBox } = await paidBox()
+      await subscription("updated", { status })
+      t.stripe.openInvoices.set("sub_test_1", "in_open")
+      const url = `/api/billing/return?flow=payment_method&box=${box.id}`
+      t.stripe.customer.invoice_settings = { default_payment_method: "pm_bad" }
+      t.stripe.declined.add("pm_bad")
+      expect(await follow(b, url)).toBe("/billing")
+      expect((await getBox()).subscription.status).toBe(status as "unpaid")
+      t.stripe.customer.invoice_settings = { default_payment_method: "pm_new" }
+      expect(await follow(b, url)).toBe("/billing")
+      expect(t.stripe.openInvoices.size).toBe(0)
+      await t.advance(60)
+      expect(await getBox()).toMatchObject({ state: "ready", subscription: { status: "active" } })
+    })
 
   test("another customer's box stays out of reach", async () => {
     const { t, b } = await paidBox()

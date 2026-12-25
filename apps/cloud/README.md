@@ -27,7 +27,7 @@ and tests; the Worker treats `mock` as "not configured".
 | `POST /api/auth/logout` | | ends the session, answers `{ ok, endSessionUrl }` (Logto sign out back to `/login`) |
 | `POST /api/logto/webhook` | `logto-signature-sha-256` | `User.Deleted` deletes the local account, `User.Data.Updated` copies email and name; 503 without `LOGTO_WEBHOOK_SECRET` |
 | `GET /api/auth/session` | | `{ signedIn }`, always 200 |
-| `GET /api/billing/return?box=&session_id=&flow=` | session cookie | where Checkout and the portal send the customer: reads the result from Stripe (no webhook needed), copies a new default card to the subscription, redirects to the panel |
+| `GET /api/billing/return?box=&session_id=&flow=` | session cookie | where Checkout and the portal send the customer: reads the result from Stripe (no webhook needed), copies a new default card to the subscriptions and pays their overdue invoices with it, redirects to the panel |
 | `POST /api/stripe/webhook` | Stripe-Signature | an event only says which subscription changed: its state is read from Stripe, so order and repeats do not matter; the event id is recorded after processing. A live subscription without a box to pay for (deleted box, second checkout) is refunded and canceled |
 | `POST /api/box/callback` | per-box bearer | ADR 0016 callback |
 | `GET /api/healthz`, `GET /api/config` | public | version and last cron run; public settings |

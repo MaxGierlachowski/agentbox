@@ -303,10 +303,15 @@ export async function createPortal(ctx: Ctx, customer: CustomerRow, input: Porta
       "PRECONDITION_FAILED",
       "You have no billing account yet. Start a box first.",
     )
+  const flow = await portalFlow(ctx, customer, input)
+  // In the whole portal the card can change too. It has no "done", so compare on the way back.
+  const back = flow
+    ? `${ctx.cfg.appUrl}/billing`
+    : returnUrl(ctx, { flow: "portal", card: (await defaultCard(ctx, customer)) ?? "" })
   const session = await stripe<{ url: string }>(ctx, "POST", "/billing_portal/sessions", {
     customer: customer.stripeCustomerId,
-    return_url: `${ctx.cfg.appUrl}/billing`,
-    flow_data: await portalFlow(ctx, customer, input),
+    return_url: back,
+    flow_data: flow,
   })
   return { url: session.url }
 }
@@ -325,7 +330,7 @@ async function portalFlow(ctx: Ctx, customer: CustomerRow, { boxId, flow }: Port
   const sub = await subscriptionForBox(ctx, box.id)
   if (!sub || !LIVE_STATUSES.includes(sub.status))
     throw new UserError("CONFLICT", "This box has no running subscription.")
-  // Already canceled: the portal itself offers to keep it.
+  // Already canceled: Stripe refuses to do it twice, so show the whole portal.
   if (sub.cancelAtPeriodEnd) return undefined
   return { type: "subscription_cancel", subscription_cancel: { subscription: sub.id }, ...done }
 }
@@ -337,11 +342,12 @@ async function portalFlow(ctx: Ctx, customer: CustomerRow, { boxId, flow }: Port
 export async function returnFromStripe(
   ctx: Ctx,
   customer: CustomerRow,
-  { box: boxId, session_id: sessionId, flow }: Record<string, string>,
+  { box: boxId, session_id: sessionId, flow, card: cardBefore }: Record<string, string>,
 ) {
   const box = boxId ? await ownedBox(ctx, customer.id, boxId) : null
   const catchUp = async () => {
-    if (flow === "payment_method") await applyNewCard(ctx, customer, box?.id)
+    if (flow === "payment_method") await applyNewCard(ctx, customer, { boxId: box?.id })
+    if (flow === "portal") await applyNewCard(ctx, customer, { cardBefore })
     if (flow === "cancel" && box) {
       const sub = await subscriptionForBox(ctx, box.id)
       if (sub) await syncSubscription(ctx, sub.id)
@@ -355,24 +361,33 @@ export async function returnFromStripe(
   return `/boxes/provisioning?${new URLSearchParams({ id: box.id, session_id: sessionId })}`
 }
 
-/**
- * The portal only sets the customer's default card, but Checkout stored a card on the subscription
- * and that one wins: without this the old card would be charged again.
- */
-async function applyNewCard(ctx: Ctx, customer: CustomerRow, boxId?: string) {
-  if (!customer.stripeCustomerId) return
+/** The card the customer chose in the portal. */
+async function defaultCard(ctx: Ctx, customer: CustomerRow) {
+  if (!customer.stripeCustomerId) return null
   const { invoice_settings } = await stripe<{
     invoice_settings?: { default_payment_method?: string | null }
   }>(ctx, "GET", `/customers/${encodeURIComponent(customer.stripeCustomerId)}`)
-  const card = invoice_settings?.default_payment_method
-  if (!card) return
+  return invoice_settings?.default_payment_method ?? null
+}
+
+/**
+ * The portal only sets the customer's default card, but Checkout stored a card on the subscription
+ * and that one wins: without this the old card would be charged again. Then pays what is overdue.
+ */
+async function applyNewCard(
+  ctx: Ctx,
+  customer: CustomerRow,
+  { boxId, cardBefore }: { boxId?: string; cardBefore?: string },
+) {
+  const card = await defaultCard(ctx, customer)
+  if (!card || card === cardBefore) return
   const live = await ctx.db
     .select({ id: subscriptions.id })
     .from(subscriptions)
     .where(
       and(
         eq(subscriptions.customerId, customer.id),
-        inArray(subscriptions.status, LIVE_STATUSES),
+        inArray(subscriptions.status, [...LIVE_STATUSES, "unpaid"]),
         boxId ? eq(subscriptions.boxId, boxId) : undefined,
       ),
     )
@@ -381,7 +396,30 @@ async function applyNewCard(ctx: Ctx, customer: CustomerRow, boxId?: string) {
       default_payment_method: card,
     })
     await syncSubscription(ctx, id)
+    await payOverdue(ctx, id, card)
   }
+}
+
+/** Stripe may try the new card days later, or never (unpaid): charge it now. */
+async function payOverdue(ctx: Ctx, id: string, card: string) {
+  const sub = await ctx.db.query.subscriptions.findFirst({ where: eq(subscriptions.id, id) })
+  if (!sub || !["past_due", "unpaid"].includes(sub.status)) return
+  try {
+    const { data } = await stripe<{ data: { id: string }[] }>(
+      ctx,
+      "GET",
+      `/invoices?subscription=${encodeURIComponent(id)}&status=open&limit=1`,
+    )
+    const [invoice] = data
+    if (!invoice) return
+    await stripe(ctx, "POST", `/invoices/${encodeURIComponent(invoice.id)}/pay`, {
+      payment_method: card,
+    })
+  } catch (err) {
+    // Declined: the box still says that the payment failed. The other boxes get their turn.
+    console.warn("overdue invoice not paid", id, String(err).slice(0, 200))
+  }
+  await syncSubscription(ctx, id)
 }
 
 /** Cancels in Stripe right away; one that is already gone counts as canceled. */
