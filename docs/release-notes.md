@@ -1,5 +1,18 @@
-Release candidate 9 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
+Release candidate 10 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
+
+Changes since rc.9:
+- **Faster:** Ace, the tools and the coding agents install side by side, and settings are written directly. A server
+  prepared with `agentbox prepare-image` only has to configure itself.
+- **Templates:** a hosted box can be ordered with a job (finance, software, marketing, support, assistant, research or
+  your own). Tools, working rules, extra assistants, routines and a first task are then in place. Settings on a hosted box can save
+  the box as a template, a link shares it with anybody, and Ace can apply it to a box that already runs.
+- **Teams in Agentbox Cloud:** invite colleagues who open, start and stop the same boxes, with roles.
+- **Daily backups in Agentbox Cloud**, with restore from the panel (where the server provider offers them).
+- **Agentbox 0.24.0:** chats say in plain words what happened, steps keep their details after a reload, and Settings →
+  About shows what is new.
+- **Updates are safer:** two updates at the same time wait for each other, and hand edited settings with an empty
+  section no longer stop one.
 
 Changes since rc.8:
 - **A much shorter setup:** three steps instead of nine. Connect your AI with one key, tell Ace in one sentence what
