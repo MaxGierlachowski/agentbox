@@ -27,6 +27,9 @@ export function parseRepoUrl(url: string) {
 
 const HOST_CLI = { "github.com": "gh", "gitlab.com": "glab" } as const
 
+/** `https://token@host/…`: git would show the token in its process arguments. */
+export const hasLogin = (url: string) => /^\s*https?:\/\/[^/?#]*@/i.test(url)
+
 /** Where to clone from: HTTPS with the CLI's login when there is one, otherwise the URL as given. */
 export function cloneUrl(
   url: string,
@@ -223,6 +226,8 @@ export class GitService {
   }
 
   clone(urls: string[], actor: string) {
+    if (urls.some(hasLogin))
+      throw new Error("Sign in to GitHub or GitLab instead of putting a token into the address.")
     const parsed = urls.map((u) => ({ url: u, target: parseRepoUrl(u) }))
     const bad = parsed.find((p) => !p.target)
     if (bad) throw new Error(`Not a repository URL: ${bad.url}`)

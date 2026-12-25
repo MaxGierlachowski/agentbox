@@ -21,7 +21,7 @@ import { describeState } from "../guide/state"
 import { HermesFiles } from "../hermes/config"
 import { Hermes } from "../hermes/hermes"
 import { boxWiring, wireProfile } from "../hermes/profiles"
-import { hostApply } from "../host/helper"
+import { HermesRestart } from "../hermes/restart"
 import { Kv } from "../kv"
 import { log } from "../log"
 import { localeOf, OnboardingService } from "../onboarding/service"
@@ -64,6 +64,7 @@ export async function startServer(config: Config, webRoot: string | null) {
   auth.prune(before)
   const flows = new FlowRegistry()
   const hermes = new Hermes(p.hermesHome)
+  const restart = new HermesRestart(kv)
   const paseo = new PaseoConfig(p.paseoHome, p.claudeAccounts)
   const devices = new DeviceService(db, config)
   await devices
@@ -148,8 +149,9 @@ export async function startServer(config: Config, webRoot: string | null) {
       const wiring = boxWiring()
       if (!wiring || !hermes.installed()) return
       const run = (args: string[]) => hermes.run(args, { timeoutMs: 120_000 })
-      if (await wireProfile(hermes.home, slug, wiring, run))
-        await hostApply({ action: "restart", unit: "hermes" })
+      if (!(await wireProfile(hermes.home, slug, wiring, run))) return
+      restart.needed()
+      void restart.whenIdle()
     },
   })
   const guide = new GuideService({
@@ -201,7 +203,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     cacheDir: join(config.dataDir, "cache"),
     selection: () => onboarding.get().selection,
     afterChange: () => soul.refreshAll(profiles.slugs()),
-    isChatBusy: () => guide.get().busy,
+    restart,
   })
 
   const services: Services = {
@@ -231,9 +233,11 @@ export async function startServer(config: Config, webRoot: string | null) {
         : config.cloud.planForAce
           ? "shared"
           : "never",
-      shareLogin: async (dir) => {
+      shareLogin: async (dir, wait) => {
         await files.setEnv({ CLAUDE_CONFIG_DIR: dir ?? "" })
-        await hostApply({ action: "restart", unit: "hermes" })
+        if (!wait) return restart.now()
+        restart.needed()
+        void restart.whenIdle()
       },
     }),
     browser: new BrowserService(p.browserLock),
@@ -277,6 +281,8 @@ export async function startServer(config: Config, webRoot: string | null) {
         })
       : null
   callback?.start()
+  // A restart that was due when this process last stopped.
+  void restart.whenIdle()
 
   const stop = async () => {
     callback?.stop()

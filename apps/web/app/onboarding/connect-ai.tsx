@@ -39,17 +39,25 @@ export function ConnectAi() {
   const status = useQuery(orpc.ai.status.queryOptions())
   const check = useAceCheck()
   const [replacing, setReplacing] = useState(false)
+  const onSignedIn = () => {
+    check.reset()
+    void queryClient.invalidateQueries({ queryKey: orpc.ai.key() })
+  }
   const plan = useClaudeSignIn(
     "coding",
     () => client.ai.accountLoginStart({ label: "Personal" }),
-    () => void queryClient.invalidateQueries({ queryKey: orpc.ai.key() }),
+    onSignedIn,
   )
+  const separate = useClaudeSignIn("ace", () => client.ai.hermesLoginStart({}), onSignedIn)
   const ace = status.data?.hermes
   // One Claude sign in for everything, where the box may do that.
-  const planFirst = status.data?.planForAce === "shared" && ace?.source === "none"
+  const shared = status.data?.planForAce === "shared"
+  const planFirst = shared && ace?.source === "none"
+  // Where Ace runs on a login of its own, that is the one to renew.
+  const again = shared ? plan : separate
 
   // Go on as soon as Ace answered, but never away from a sign in that is still open.
-  const goOn = check.passed && !replacing && !plan.active
+  const goOn = check.passed && !replacing && !plan.active && !separate.active
   const left = useRef(false)
   const { advance } = w
   const next = useRef(advance)
@@ -95,7 +103,13 @@ export function ConnectAi() {
             )}
           </div>
         ) : ace.source === "none" || replacing ? (
-          <KeyForm onSaved={onSaved} onCancel={replacing ? () => setReplacing(false) : undefined} />
+          <KeyForm
+            onSaved={onSaved}
+            cancel={check.problem ? "Back" : "Keep the current one"}
+            onCancel={replacing ? () => setReplacing(false) : undefined}
+          />
+        ) : ace.source === "claude-account" && again.active ? (
+          <ClaudePasteForm id="plan-code" signIn={again} />
         ) : check.checking ? (
           <p role="status" className="flex items-center gap-3 py-2 text-ob-ink">
             <Spinner className="size-5 text-ob-brand-ink" />
@@ -105,6 +119,7 @@ export function ConnectAi() {
           <NoAnswer
             status={status.data}
             problem={check.problem}
+            signIn={ace.source === "claude-account" ? again : undefined}
             onRetry={check.run}
             onSaved={onSaved}
             onReplace={() => setReplacing(true)}
@@ -174,9 +189,11 @@ function PlanFirst({ signIn }: { signIn: ReturnType<typeof useClaudeSignIn> }) {
 
 function KeyForm({
   onSaved,
+  cancel,
   onCancel,
 }: {
   onSaved: (status: AiStatus) => void
+  cancel?: string
   onCancel?: () => void
 }) {
   const save = useMutation(orpc.ai.setApiKey.mutationOptions({ onSuccess: onSaved }))
@@ -211,7 +228,7 @@ function KeyForm({
         }}
       />
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-ob-ink-muted text-sm">
-        No key yet? Get one from
+        No key yet? Create one (billed by the provider per use):
         {providers.map((p) => (
           <a
             key={p.id}
@@ -227,7 +244,7 @@ function KeyForm({
       </p>
       {onCancel ? (
         <Button variant="ghost" size="sm" onClick={onCancel}>
-          Keep the current one
+          {cancel}
         </Button>
       ) : null}
     </div>
@@ -248,16 +265,19 @@ function Problem({ text, onRetry }: { text: string; onRetry: () => void }) {
   )
 }
 
-/** The key is saved, but the test message failed: try again, another model, or another key. */
+/** Ace is connected, but the test message failed: sign in or try again, another model, or a key. */
 function NoAnswer({
   status,
   problem,
+  signIn,
   onRetry,
   onSaved,
   onReplace,
 }: {
   status: AiStatus
   problem: string
+  /** Ace runs on a Claude login: signing in again is the most likely fix. */
+  signIn?: ReturnType<typeof useClaudeSignIn>
   onRetry: () => void
   onSaved: (status: AiStatus) => void
   onReplace: () => void
@@ -267,6 +287,17 @@ function NoAnswer({
   return (
     <div className="space-y-4">
       <Problem text={apply.isError ? errorMessage(apply.error) : problem} onRetry={onRetry} />
+      {signIn ? (
+        <ShimmerButton className="w-full" onClick={() => signIn.begin()}>
+          Sign in with Claude again
+          <ExternalLinkIcon />
+        </ShimmerButton>
+      ) : null}
+      {signIn?.startError ? (
+        <p className="text-destructive text-sm" role="alert">
+          {errorMessage(signIn.startError)}
+        </p>
+      ) : null}
       <div className="grid gap-1.5">
         <label htmlFor="ai-model" className="font-medium text-ob-ink text-sm">
           Model
@@ -281,7 +312,7 @@ function NoAnswer({
         />
       </div>
       <button type="button" className={`${linkClass} text-sm`} onClick={onReplace}>
-        Use another key
+        {signIn ? "Use an API key instead" : "Use another key"}
       </button>
     </div>
   )

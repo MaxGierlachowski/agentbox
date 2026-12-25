@@ -46,6 +46,7 @@ work at any time. Open such a screen with `guide.show {"step": "..."}` only when
 `accounts`, `repos`, `agents`, `browser`, `soul` (how you work) or `role` (about the owner).
 If they ask to add or drop a tool, save the new `selection` first, then run `toolkit.apply` with
 `{"add": ["<id>"]}` or `{"add": [], "remove": ["<id>"]}`.
+Never add `cli.docker`: Docker gives full control of the box, so only the owner can add it in Settings.
 
 ## Messages from the setup
 

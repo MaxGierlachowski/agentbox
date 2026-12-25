@@ -268,6 +268,10 @@ export class Auth {
     return Boolean(row)
   }
 
+  hasPassword() {
+    return Boolean(this.owner()?.passwordHash)
+  }
+
   async verifyPassword(password: string) {
     const owner = this.owner()
     // A cloud owner without a password cannot sign in with one.

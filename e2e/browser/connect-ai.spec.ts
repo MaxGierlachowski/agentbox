@@ -11,8 +11,13 @@ const shot = async (page: Page, name: string) => {
   await page.screenshot({ path: join(SHOTS, `${test.info().project.name}-ai-${name}.png`) })
 }
 
-async function open(page: Page, preset: "claimed" | "onboarded", next: string) {
-  await page.request.post(`${MOCK}/__mock/reset`, { data: { preset } })
+async function open(
+  page: Page,
+  preset: "claimed" | "onboarded",
+  next: string,
+  options: object = {},
+) {
+  await page.request.post(`${MOCK}/__mock/reset`, { data: { preset, ...options } })
   // The provider's page, opened in a second tab.
   await page
     .context()
@@ -30,6 +35,7 @@ test("one key: detected, checked, tested, and the setup goes on by itself", asyn
   await open(page, "claimed", "/onboarding/")
   await expect(keyField(page)).toBeInViewport()
   await expect(connect(page)).toBeInViewport()
+  await expect(page.getByText("Create one (billed by the provider per use)")).toBeVisible()
   await shot(page, "01-key")
 
   await keyField(page).fill("hello-not-a-key")
@@ -57,6 +63,8 @@ test("a test that fails says why; a reload tests again", async ({ page }) => {
   await page.reload()
   await expect(page.getByText("Checking that Ace answers…")).toBeVisible()
   await expect(page.getByText(/no credit left/)).toBeVisible()
+  await page.getByRole("button", { name: "Use another key" }).click()
+  await page.getByRole("button", { name: "Back" }).click()
   await page.getByRole("button", { name: "Use another key" }).click()
   await keyField(page).fill("sk-or-v1-good-key-1234")
   await connect(page).click()
@@ -121,13 +129,7 @@ test("Settings: another model is used and tested right away", async ({ page }) =
 })
 
 test("one Claude sign in for everything, on boxes that allow it", async ({ page }) => {
-  await open(page, "claimed", "/onboarding/")
-  await page.request.post(`${MOCK}/__mock/reset`, {
-    data: { preset: "claimed", planForAce: "shared" },
-  })
-  await page.goto("/login/?next=/onboarding/")
-  await page.getByLabel("Password", { exact: true }).fill("correct-horse-battery-staple")
-  await page.getByRole("button", { name: "Sign in" }).click()
+  await open(page, "claimed", "/onboarding/", { planForAce: "shared" })
   await expect(page.getByText("One sign in for Ace and your coding agents.")).toBeInViewport()
   await expect(keyField(page)).toBeVisible()
   await shot(page, "09-plan-first")
@@ -136,4 +138,42 @@ test("one Claude sign in for everything, on boxes that allow it", async ({ page 
   await page.getByRole("button", { name: "Finish sign in" }).click()
   await expect.poll(async () => (await box(page)).onboarding.completed).toContain("ai")
   expect((await box(page)).ai.hermes).toMatchObject({ source: "claude-account", ready: true })
+})
+
+test("a Claude login that stopped working is renewed first", async ({ page }) => {
+  await open(page, "claimed", "/onboarding/", {
+    planForAce: "shared",
+    probeError: "Your AI provider rejected the login. Connect it again.",
+  })
+  const signIn = async (name: string) => {
+    await page.getByRole("button", { name }).click()
+    await page.getByLabel(/Paste the code/).fill("good-code-1234")
+    await page.getByRole("button", { name: "Finish sign in" }).click()
+  }
+  await signIn("Sign in with Claude")
+  await expect(page.getByText(/rejected the login/)).toBeVisible()
+  await shot(page, "10-sign-in-again")
+  await signIn("Sign in with Claude again")
+  await expect(page.getByText("Checking that Ace answers…")).toBeVisible()
+  await expect.poll(async () => (await box(page)).onboarding.completed).toContain("ai")
+})
+
+test("unticking a tool takes it off the box", async ({ page }) => {
+  await open(page, "onboarded", "/onboarding/?step=toolkit")
+  await page.getByTestId("continue").click()
+  await expect
+    .poll(async () => (await box(page)).installed.clis, { timeout: 60_000 })
+    .toContain("cli.gh")
+  await page.goto("/onboarding/?step=toolkit")
+  const github = page.locator("#pick-cli\\.gh")
+  await expect(github).toBeChecked()
+  await github.click()
+  await page.getByTestId("continue").click()
+  await expect.poll(async () => (await box(page)).installed.clis).not.toContain("cli.gh")
+})
+
+test("Settings: an owner without a password sees how they sign in", async ({ page }) => {
+  await open(page, "onboarded", "/settings/", { cloudOwner: true })
+  await expect(page.getByText("You sign in through your Agentbox account.")).toBeVisible()
+  await expect(page.getByLabel("Current password")).toHaveCount(0)
 })

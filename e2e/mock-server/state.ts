@@ -43,6 +43,8 @@ export interface MockState {
   runLineDelayMs: number
   claimed: boolean
   owner: { name: string; email: string; password: string } | null
+  /** The owner signs in through the control plane and has no password on the box. */
+  cloudOwner: boolean
   sessions: Set<string>
   onboarding: OnboardingState
   ai: AiStatus
@@ -64,7 +66,7 @@ export interface MockState {
   /** What the next test message ends with; null: the model answers. */
   probeError: string | null
   /** The toolkit install that is going on, and items that failed or wait for a key. */
-  install: { runId: string; ids: string[]; done: number } | null
+  install: { runId: string; ids: string[]; done: number; remove: string[] } | null
   /** Items the mock refuses to install (`/__mock/reset` with `failItems`). */
   failItems: string[]
   issues: Map<string, "failed" | "waiting">
@@ -100,6 +102,7 @@ export function createState(preset: Preset = "fresh"): MockState {
     owner: claimed
       ? { name: "Ada Example", email: "ada@example.org", password: DEMO_PASSWORD }
       : null,
+    cloudOwner: false,
     sessions: new Set(),
     onboarding: {
       step: onboarded ? "apply" : connected ? "role" : "ai",

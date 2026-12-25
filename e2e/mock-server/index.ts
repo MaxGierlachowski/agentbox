@@ -80,6 +80,8 @@ const server = Bun.serve({
       if (typeof b.runLineDelayMs === "number") state.runLineDelayMs = b.runLineDelayMs
       if (Array.isArray(b.failItems)) state.failItems = b.failItems.map(String)
       if (b.planForAce) state.ai.planForAce = b.planForAce as AiStatus["planForAce"]
+      if (b.cloudOwner) state.cloudOwner = true
+      if (b.probeError) state.probeError = str(b.probeError)
       return json({ ok: true })
     }
     if (path === "/__mock/state") return json({ ...state, sessions: state.sessions.size })
