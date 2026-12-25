@@ -7,14 +7,13 @@ import {
   SoulRole,
 } from "@workspace/contract"
 import { z } from "zod"
-import type { CatalogService } from "../catalog/service"
 import type { Hermes } from "../hermes/hermes"
 import type { Kv } from "../kv"
 import { log } from "../log"
 import type { SoulService } from "../soul/service"
 
 const META = "profiles.meta"
-const RESERVED = new Set(["default", "hermes", "root", "admin", "agentbox"])
+const RESERVED = new Set(["default", "ace", "hermes", "root", "admin", "agentbox"])
 
 type Meta = Record<string, { name: string; role: string; purpose: string }>
 
@@ -27,7 +26,7 @@ const ROLE_PROFILE: Record<
     slug: "reviewer",
     name: "Reviewer",
     role: "developer",
-    purpose: "Reviews pull requests and diffs, runs the tests, and hands fixes to Paseo agents.",
+    purpose: "Reviews pull requests and diffs, runs the tests, and hands fixes to coding agents.",
   },
   manager: {
     slug: "inbox",
@@ -70,6 +69,8 @@ const ROLE_PROFILE: Record<
   },
 }
 
+const EMPTY = { skills: [], mcps: [], crons: [], soul: "" }
+
 const LlmDrafts = z.object({
   profiles: z
     .array(
@@ -78,8 +79,6 @@ const LlmDrafts = z.object({
         name: z.string(),
         role: SoulRole,
         purpose: z.string(),
-        skills: z.array(z.string()).default([]),
-        mcps: z.array(z.string()).default([]),
       }),
     )
     .min(1)
@@ -98,10 +97,9 @@ export class ProfileService {
     private readonly d: {
       hermes: Hermes
       kv: Kv
-      catalog: CatalogService
       soul: SoulService
-      /** Onboarding facts: roles, about, installed skills/MCPs, repos. */
-      context: () => { roles: string[]; about: string; installed: string[]; repos: string[] }
+      /** Onboarding facts: roles, about, repos. */
+      context: () => { roles: string[]; about: string; repos: string[] }
       /** Gives a new profile the box's wiring (paseo MCP server, bridge); `agentbox up` repairs it. */
       wire?: (slug: string) => Promise<void>
     },
@@ -122,9 +120,9 @@ export class ProfileService {
     return [
       {
         slug: "default",
-        name: "Hermes",
+        name: "Ace",
         role: "orchestrator",
-        purpose: "Your main assistant: plans, delegates to Paseo agents and reports.",
+        purpose: "Your main assistant: plans, hands coding to agents and reports.",
         isDefault: true,
       },
       ...slugs.map((slug) => ({
@@ -150,21 +148,25 @@ export class ProfileService {
         ).map((p) => [p.slug, p]),
       ).values(),
     ]
-    return unique.slice(0, 3).map((p) => ({ ...p, skills: [], mcps: [], crons: [], soul: "" }))
+    const taken = new Set(this.slugs())
+    return unique
+      .filter((p) => !taken.has(p.slug))
+      .slice(0, 3)
+      .map((p) => ({ ...p, ...EMPTY }))
   }
 
   async draft(): Promise<{ profiles: ProfileDraft[]; source: "ai" | "template" }> {
     const ctx = this.d.context()
-    const installed = new Set(ctx.installed)
+    const taken = new Set(this.slugs())
     const prompt = [
       "You design specialist assistant profiles for a personal agentbox.",
       `User roles: ${ctx.roles.join(", ") || "unknown"}. About the user: ${ctx.about || "n/a"}.`,
       `Repos: ${ctx.repos.join(", ") || "none yet"}.`,
-      `Installed skills and MCP servers (use only these ids): ${[...installed].join(", ") || "none"}.`,
+      `Assistants that exist already (do not repeat them): ${[...taken].join(", ") || "none"}.`,
       `Allowed roles: ${SoulRole.options.join(", ")}.`,
       "Propose 1 to 3 profiles that complement the main orchestrator. Keep every purpose under 200 characters.",
       "Reply in English with one line of compact JSON only, no prose, no code fence:",
-      '{"profiles":[{"slug":"lowercase-dashes","name":"Short name","role":"<allowed role>","purpose":"one or two sentences","skills":["skill.x"],"mcps":["mcp.y"]}]}',
+      '{"profiles":[{"slug":"lowercase-dashes","name":"Short name","role":"<allowed role>","purpose":"one or two sentences"}]}',
     ].join("\n")
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -177,17 +179,16 @@ export class ProfileService {
             .replace(/[^a-z0-9_-]+/g, "-")
             .replace(/^[^a-z0-9]+/, "")
             .slice(0, 64)
-          if (!slug || RESERVED.has(slug) || drafts.some((d) => d.slug === slug)) continue
+          if (!slug || RESERVED.has(slug) || taken.has(slug)) continue
+          taken.add(slug)
           drafts.push(
             ProfileDraftSchema.parse({
               slug,
               name: p.name.slice(0, 60),
               role: p.role,
               purpose: p.purpose.slice(0, 600),
-              skills: p.skills.filter((s) => installed.has(s)),
-              mcps: p.mcps.filter((m) => installed.has(m)),
-              crons: [],
-              soul: await this.d.soul.composeProfile(p.role, p.name, p.purpose),
+              // Written on create from the name and purpose, unless the owner writes their own.
+              ...EMPTY,
             }),
           )
         }
@@ -199,26 +200,17 @@ export class ProfileService {
         )
       }
     }
-    const drafts = await Promise.all(
-      this.template().map(async (t) => ({
-        ...t,
-        soul: await this.d.soul.composeProfile(t.role, t.name, t.purpose),
-      })),
-    )
-    return { profiles: drafts, source: "template" }
+    return { profiles: this.template(), source: "template" }
   }
 
   async create(d: ProfileDraft): Promise<Profile> {
     if (RESERVED.has(d.slug)) throw new Error(`"${d.slug}" is reserved`)
     const dir = join(this.d.hermes.home, "profiles", d.slug)
-    if (!existsSync(dir)) {
-      await this.d.hermes.runOk(
-        ["profile", "create", d.slug, "--no-alias", "--description", d.purpose.slice(0, 200)],
-        {
-          timeoutMs: 120_000,
-        },
-      )
-    }
+    if (existsSync(dir)) throw new Error(`An assistant called "${d.slug}" already exists`)
+    await this.d.hermes.runOk(
+      ["profile", "create", d.slug, "--no-alias", "--description", d.purpose.slice(0, 200)],
+      { timeoutMs: 120_000 },
+    )
     await this.d
       .wire?.(d.slug)
       .catch((err) =>
@@ -239,7 +231,7 @@ export class ProfileService {
   }
 
   async remove(slug: string) {
-    if (slug === "default") return { ok: false, message: "The default profile stays" }
+    if (slug === "default") return { ok: false, message: "Your main assistant stays" }
     const r = await this.d.hermes.run(["profile", "delete", slug, "--yes"], { timeoutMs: 60_000 })
     const meta = this.meta()
     delete meta[slug]

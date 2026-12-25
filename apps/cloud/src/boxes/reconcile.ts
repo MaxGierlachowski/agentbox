@@ -1,24 +1,38 @@
 import type { BoxCallback, BoxSize, BoxState, Location } from "@workspace/cloud-contract"
 import {
+  boxEvents,
   boxes,
   claimTokens,
   customers,
   jobs,
   oidcFlows,
   sessions,
-  subscriptions,
   systemState,
   users,
 } from "@workspace/cloud-db"
 import { and, eq, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm"
+import {
+  closeCheckout,
+  resyncSubscriptions,
+  sendTrialReminders,
+  settleCheckouts,
+  syncSubscription,
+} from "../billing/service"
 import { signClaimToken } from "../claim"
 import type { Ctx } from "../ctx"
 import { edgeFor } from "../edge"
 import { newId, randomToken, sha256Hex } from "../lib/crypto"
 import { pruneRateLimits } from "../lib/rate-limit"
 import { buildCloudInit } from "../provider/cloud-init"
-import { BOX_LABEL, boxLabels, ROLE_LABEL, type ServerStatus } from "../provider/types"
-import { setBoxState, subscriptionForBox } from "./service"
+import {
+  BOX_LABEL,
+  boxLabels,
+  NoCapacityError,
+  ROLE_LABEL,
+  type ServerStatus,
+} from "../provider/types"
+import { releaseBox } from "./delete"
+import { REBUILD, setBoxState, subscriptionForBox } from "./service"
 import {
   type BoxRow,
   CANCELED_RETENTION_MS,
@@ -27,10 +41,21 @@ import {
   FAILED_MESSAGES,
   type JobKind,
   planBox,
+  type SubscriptionRow,
+  TRYING_MESSAGES,
 } from "./state"
 
-export const MAX_ATTEMPTS = 3
+/** Only a build gives up (after about 35 minutes); start, stop and destroy retry until they work. */
+export const MAX_CREATE_ATTEMPTS = 8
 export const BACKOFF_BASE_MS = 30_000
+export const BACKOFF_MAX_MS = 10 * 60_000
+/** How often a paid box asks for a free server while there is none. */
+export const FULL_RETRY_MS = 60_000
+/** A system that ignores the shutdown request loses its power after this time. */
+export const POWER_OFF_AFTER_MS = 2 * 60_000
+export const STOP_POLL_MS = 5_000
+/** Requested boxes nobody paid for give their name back. */
+export const UNPAID_RETENTION_MS = 7 * 24 * 60 * 60_000
 export const JOB_LOCK_MS = 2 * 60_000
 export const JANITOR_EVERY_MS = 10 * 60_000
 /** Fake mode: seconds a box spends in booting and converging before the simulated callback. */
@@ -57,11 +82,17 @@ async function writeSystem(ctx: Ctx, key: string, value: string) {
 
 // ---- box callback --------------------------------------------------------------------------
 
+/** The box as it is now, unless its server was replaced since it reported. */
+async function sameServer(ctx: Ctx, box: BoxRow) {
+  const current = await loadBox(ctx, box.id)
+  return current?.callbackTokenHash === box.callbackTokenHash ? current : null
+}
+
 /** Applies a box callback (ADR 0016) or its fake-mode simulation. */
 export async function applyCallback(ctx: Ctx, box: BoxRow, cb: Omit<BoxCallback, "box_id">) {
   const now = ctx.now()
   const next = callbackState(box.state as BoxState, cb.healthy)
-  await setBoxState(ctx, box, next.state, {
+  const applied = await setBoxState(ctx, box, next, {
     version: cb.version,
     endpointId: cb.endpoint_id || box.endpointId,
     edgeTrusted: cb.edge_trusted ?? false,
@@ -71,12 +102,29 @@ export async function applyCallback(ctx: Ctx, box: BoxRow, cb: Omit<BoxCallback,
     setupClaimed: true,
     lastSeenAt: now,
   })
+  if (!applied) {
+    const moved = await sameServer(ctx, box)
+    if (moved) await applyCallback(ctx, moved, cb)
+    return
+  }
   if (!box.setupClaimed) {
     await ctx.db
       .update(claimTokens)
       .set({ usedAt: now })
       .where(and(eq(claimTokens.boxId, box.id), isNull(claimTokens.usedAt)))
   }
+}
+
+/** A new box tells what it installs, for the progress page. */
+export async function applyInstallStep(ctx: Ctx, box: BoxRow, step: string): Promise<void> {
+  if (!["provisioning", "booting", "converging"].includes(box.state) || box.readyAt) return
+  // The box can be faster than the provider's answer to our create call: that one has to come first.
+  if (box.providerServerId && !(await setBoxState(ctx, box, "converging"))) {
+    const moved = await sameServer(ctx, box)
+    if (moved) await applyInstallStep(ctx, moved, step)
+    return
+  }
+  await ctx.boxEvent(box.id, "install", step)
 }
 
 // ---- jobs ----------------------------------------------------------------------------------
@@ -109,6 +157,15 @@ async function loadBox(ctx: Ctx, id: string) {
   return (await ctx.db.query.boxes.findFirst({ where: eq(boxes.id, id) })) ?? null
 }
 
+/** From here the server has its full time to boot, however long it took to get one. */
+async function storeServer(ctx: Ctx, box: BoxRow, serverId: string) {
+  await ctx.db
+    .update(boxes)
+    .set({ providerServerId: serverId, stateChangedAt: ctx.now(), error: null })
+    .where(eq(boxes.id, box.id))
+  await ctx.boxEvent(box.id, "provider", "server created")
+}
+
 async function runCreate(ctx: Ctx, box: BoxRow) {
   if (box.state !== "provisioning" || box.desiredState === "deleted" || box.providerServerId) return
   const provider = ctx.provider()
@@ -117,7 +174,7 @@ async function runCreate(ctx: Ctx, box: BoxRow) {
     (s) => s.status !== "deleting",
   )
   if (existing) {
-    await ctx.db.update(boxes).set({ providerServerId: existing.id }).where(eq(boxes.id, box.id))
+    await storeServer(ctx, box, existing.id)
     return
   }
   const key = await ctx.claimKey()
@@ -152,12 +209,14 @@ async function runCreate(ctx: Ctx, box: BoxRow) {
     .where(eq(boxes.id, box.id))
   const userData = buildCloudInit({
     boxId: box.id,
+    name: box.name,
     appUrl: ctx.cfg.appUrl,
     claimToken: claim.token,
     claimPublicKey: key.publicKey,
     callbackToken,
     edgeEndpointId: edge.endpointId,
     edgePublicKey: edge.publicKey,
+    planForAce: ctx.cfg.planForAce,
   })
   const server = await provider.create({
     boxId: box.id,
@@ -166,38 +225,58 @@ async function runCreate(ctx: Ctx, box: BoxRow) {
     size: box.size as BoxSize,
     userData,
   })
-  await ctx.db.update(boxes).set({ providerServerId: server.id }).where(eq(boxes.id, box.id))
-  await ctx.boxEvent(box.id, "provider", "server created")
+  await storeServer(ctx, box, server.id)
 }
 
-async function runJob(ctx: Ctx, kind: JobKind, box: BoxRow, payload: { target?: BoxState }) {
+interface StopPayload {
+  target?: BoxState
+  /** When the system was asked to shut down. */
+  askedAt?: number
+}
+
+/** Shuts the server down. Returns the payload to continue with while it is not off yet. */
+async function runStop(ctx: Ctx, box: BoxRow, payload: StopPayload): Promise<StopPayload | null> {
   const provider = ctx.provider()
+  const id = box.providerServerId
+  const server = id ? await provider.get(id) : null
+  if (id && server && server.status !== "off") {
+    const { askedAt = ctx.now() } = payload
+    if (!payload.askedAt)
+      await provider.stop(id).catch(() => console.warn("shutdown request failed", box.id))
+    else if (ctx.now() - askedAt >= POWER_OFF_AFTER_MS) await provider.powerOff(id)
+    return { ...payload, askedAt }
+  }
+  await setBoxState(ctx, box, payload.target === "suspended" ? "suspended" : "stopped", {
+    healthy: false,
+  })
+  return null
+}
+
+/** Returns a payload when the job has to look again shortly, null when it is done. */
+async function runJob(ctx: Ctx, kind: JobKind, box: BoxRow, payload: StopPayload) {
   switch (kind) {
     case "create":
-      return runCreate(ctx, box)
+      await runCreate(ctx, box)
+      return null
     case "start":
-      if (!box.providerServerId) return
-      await provider.start(box.providerServerId)
+      if (!box.providerServerId) return null
+      await ctx.provider().start(box.providerServerId)
       await setBoxState(ctx, box, "booting", { healthy: false })
-      return
+      return null
     case "stop":
-      if (box.providerServerId) await provider.stop(box.providerServerId)
-      await setBoxState(ctx, box, payload.target === "suspended" ? "suspended" : "stopped", {
-        healthy: false,
-      })
-      return
+      return runStop(ctx, box, payload)
     case "destroy":
-      if (box.providerServerId) await provider.destroy(box.providerServerId)
+      if (box.providerServerId) await ctx.provider().destroy(box.providerServerId)
       await ctx.db
         .update(boxes)
-        .set({ providerServerId: null, callbackTokenHash: null })
+        .set({ providerServerId: null, callbackTokenHash: null, error: null })
         .where(eq(boxes.id, box.id))
       if (box.desiredState === "deleted") await setBoxState(ctx, box, "deleted")
-      return
+      return null
   }
 }
 
-/** Runs due jobs: lock, execute, retry with backoff, give up after MAX_ATTEMPTS. */
+/** Runs due jobs: lock, execute, retry with backoff. */
 export async function runJobs(ctx: Ctx, limit = 20) {
   const now = ctx.now()
   const due = await ctx.db
@@ -220,40 +299,34 @@ export async function runJobs(ctx: Ctx, limit = 20) {
       .returning({ id: jobs.id })
     if (!locked) continue
     const box = await loadBox(ctx, job.boxId)
-    try {
-      if (box) await runJob(ctx, job.kind as JobKind, box, JSON.parse(job.payload))
-      await ctx.db
+    const kind = job.kind as JobKind
+    const finish = (set: Partial<typeof jobs.$inferInsert>) =>
+      ctx.db
         .update(jobs)
-        .set({ doneAt: ctx.now(), outcome: "done", lockedUntil: null })
+        .set({ lockedUntil: null, ...set })
         .where(eq(jobs.id, job.id))
+    try {
+      const again = box && (await runJob(ctx, kind, box, JSON.parse(job.payload)))
+      if (again) await finish({ payload: JSON.stringify(again), runAt: ctx.now() + STOP_POLL_MS })
+      else await finish({ doneAt: ctx.now(), outcome: "done" })
     } catch (err) {
-      const attempts = job.attempts + 1
-      const permanent = err instanceof PermanentError
-      const message = (err instanceof Error ? err.message : String(err)).slice(0, 300)
-      console.warn("job failed", job.kind, job.boxId, attempts, message)
-      if (attempts >= MAX_ATTEMPTS || permanent) {
-        await ctx.db
-          .update(jobs)
-          .set({
-            attempts,
-            lastError: message,
-            doneAt: ctx.now(),
-            outcome: "failed",
-            lockedUntil: null,
-          })
-          .where(eq(jobs.id, job.id))
-        if (box)
-          await setBoxState(ctx, box, "failed", { error: FAILED_MESSAGES[job.kind as JobKind] })
+      // The customer paid: a full house is no failed attempt, we wait for a free server.
+      const full = err instanceof NoCapacityError
+      const attempts = job.attempts + (full ? 0 : 1)
+      const lastError = (err instanceof Error ? err.message : String(err)).slice(0, 300)
+      console.warn("job failed", kind, job.boxId, attempts, lastError)
+      const giveUp = attempts >= MAX_CREATE_ATTEMPTS || err instanceof PermanentError
+      if (kind === "create" && !full && giveUp) {
+        await finish({ attempts, lastError, doneAt: ctx.now(), outcome: "failed" })
+        if (box) await setBoxState(ctx, box, "failed", { error: FAILED_MESSAGES.create })
       } else {
+        const backoff = Math.min(BACKOFF_BASE_MS * 2 ** (attempts - 1), BACKOFF_MAX_MS)
+        const delay = full ? FULL_RETRY_MS : backoff
+        await finish({ attempts, lastError, runAt: ctx.now() + delay })
         await ctx.db
-          .update(jobs)
-          .set({
-            attempts,
-            lastError: message,
-            lockedUntil: null,
-            runAt: ctx.now() + BACKOFF_BASE_MS * 2 ** (attempts - 1),
-          })
-          .where(eq(jobs.id, job.id))
+          .update(boxes)
+          .set({ error: TRYING_MESSAGES[full ? "full" : kind] })
+          .where(eq(boxes.id, job.boxId))
       }
     }
   }
@@ -261,20 +334,24 @@ export async function runJobs(ctx: Ctx, limit = 20) {
 
 // ---- reconcile -----------------------------------------------------------------------------
 
+/** The first build of a box that was never ready gets a second try on a new server by itself. */
+async function rebuildOnce(ctx: Ctx, box: BoxRow) {
+  if (box.readyAt) return false
+  const before = await ctx.db.query.boxEvents.findFirst({
+    where: and(eq(boxEvents.boxId, box.id), eq(boxEvents.kind, "rebuild")),
+  })
+  if (before) return false
+  console.warn("first build failed, building again", box.id)
+  if (await setBoxState(ctx, box, "requested", REBUILD))
+    await ctx.boxEvent(box.id, "rebuild", "first build failed")
+  return true
+}
+
 /** Plans every live box and applies the plan (state changes now, provider work as jobs). */
 export async function reconcileBoxes(ctx: Ctx) {
-  const rows = await ctx.db
-    .select({ box: boxes, abuse: customers.abuseFlag })
-    .from(boxes)
-    .innerJoin(customers, eq(customers.id, boxes.customerId))
-    .where(
-      and(
-        ne(boxes.state, "deleted"),
-        or(ne(boxes.state, "failed"), eq(boxes.desiredState, "deleted")),
-      ),
-    )
+  const rows = await ctx.db.select().from(boxes).where(ne(boxes.state, "deleted"))
   const now = ctx.now()
-  for (const { box, abuse } of rows) {
+  for (const box of rows) {
     if (await hasOpenJob(ctx, box.id)) continue
     const sub = await subscriptionForBox(ctx, box.id)
     let server: { status: ServerStatus } | null | undefined
@@ -284,8 +361,15 @@ export async function reconcileBoxes(ctx: Ctx) {
         .get(box.providerServerId)
         .catch(() => undefined)
     }
-    const plan = planBox({ box, entitlement: entitlement(sub, now, abuse), server, now })
-    if (plan.state) await setBoxState(ctx, box, plan.state, plan.error ? { error: plan.error } : {})
+    const plan = planBox({ box, entitlement: entitlement(sub, now), server, now })
+    if (plan.state === "failed" && (await rebuildOnce(ctx, box))) continue
+    if (plan.state || plan.error)
+      await setBoxState(
+        ctx,
+        box,
+        plan.state ?? (box.state as BoxState),
+        plan.error ? { error: plan.error } : {},
+      )
     if (plan.job) await enqueueJob(ctx, box.id, plan.job.kind, { target: plan.job.target })
   }
 }
@@ -315,10 +399,23 @@ export async function simulateCallbacks(ctx: Ctx) {
 
 // ---- janitor -------------------------------------------------------------------------------
 
+/** Every chore runs, even when one before it fails. */
 export async function janitor(ctx: Ctx) {
-  const now = ctx.now()
+  const chores = {
+    deleteOrphanServers,
+    settleCheckouts,
+    resyncSubscriptions,
+    sendTrialReminders,
+    releaseEndedBoxes,
+    pruneOldRows,
+  }
+  for (const [name, chore] of Object.entries(chores))
+    await chore(ctx).catch((err) => console.warn("janitor:", name, String(err).slice(0, 200)))
+}
+
+/** Provider servers with our label but no matching registry row are deleted. */
+async function deleteOrphanServers(ctx: Ctx) {
   const provider = ctx.provider()
-  // Provider servers with our label but no matching registry row are deleted.
   const servers = await provider.listByLabel({ [ROLE_LABEL]: "box" })
   for (const server of servers) {
     const boxId = server.labels[BOX_LABEL]
@@ -332,30 +429,43 @@ export async function janitor(ctx: Ctx) {
       await ctx.audit("janitor.orphan_server_deleted", null, server.id)
     }
   }
-  // Canceled subscriptions keep the disk for 30 days, then the box is destroyed.
-  const expired = await ctx.db
-    .select({ boxId: subscriptions.boxId })
-    .from(subscriptions)
+}
+
+/** Deletes boxes 30 days after their subscription ended, and boxes nobody paid for in 7 days. */
+async function releaseEndedBoxes(ctx: Ctx) {
+  const now = ctx.now()
+  const rows = await ctx.db
+    .select()
+    .from(boxes)
     .where(
       and(
-        inArray(subscriptions.status, ["canceled", "unpaid"]),
-        lt(subscriptions.statusChangedAt, now - CANCELED_RETENTION_MS),
-        isNotNull(subscriptions.boxId),
+        ne(boxes.desiredState, "deleted"),
+        inArray(boxes.state, ["requested", "suspended", "stopped", "failed"]),
       ),
     )
-  // Only boxes whose governing subscription is still over (not a stray duplicate of a live one).
-  const ids: string[] = []
-  for (const { boxId } of expired) {
-    const sub = await subscriptionForBox(ctx, boxId as string)
-    if (sub && ["canceled", "unpaid"].includes(sub.status)) ids.push(boxId as string)
+  const isOver = (box: BoxRow, sub: SubscriptionRow | null) =>
+    box.state === "requested"
+      ? entitlement(sub, now) !== "run" && box.updatedAt < now - UNPAID_RETENTION_MS
+      : sub !== null &&
+        ["canceled", "unpaid"].includes(sub.status) &&
+        sub.statusChangedAt < now - CANCELED_RETENTION_MS
+  for (const box of rows) {
+    const sub = await subscriptionForBox(ctx, box.id)
+    if (!isOver(box, sub)) continue
+    try {
+      // The disk goes for good, so ask Stripe first: a payment may have arrived without a webhook.
+      await closeCheckout(ctx, box)
+      if (sub && ctx.cfg.stripe) await syncSubscription(ctx, sub.id)
+      if (isOver(box, await subscriptionForBox(ctx, box.id))) await releaseBox(ctx, box)
+    } catch (err) {
+      console.warn("release failed", box.id, String(err).slice(0, 200))
+    }
   }
-  if (ids.length) {
-    await ctx.db
-      .update(boxes)
-      .set({ desiredState: "deleted", updatedAt: now })
-      .where(and(inArray(boxes.id, ids), inArray(boxes.state, ["suspended", "stopped", "failed"])))
-  }
-  // Expired auth material and old jobs.
+}
+
+/** Expired auth material and old jobs. */
+async function pruneOldRows(ctx: Ctx) {
+  const now = ctx.now()
   await ctx.db.delete(oidcFlows).where(lt(oidcFlows.expiresAt, now - 60 * 60_000))
   await ctx.db.delete(sessions).where(lt(sessions.expiresAt, now))
   await ctx.db
@@ -399,7 +509,6 @@ export async function withReconcileLock<T>(ctx: Ctx, fn: () => Promise<T>): Prom
 /** One reconciler pass. Returns whether boxes are still moving (worth another tick soon). */
 export async function tick(ctx: Ctx): Promise<{ busy: boolean }> {
   const now = ctx.now()
-  await writeSystem(ctx, "last_cron_at", String(now))
   const ran = await withReconcileLock(ctx, async () => {
     await reconcileBoxes(ctx)
     await runJobs(ctx)
@@ -407,8 +516,10 @@ export async function tick(ctx: Ctx): Promise<{ busy: boolean }> {
     const lastJanitor = Number((await readSystem(ctx, "last_janitor_at")) ?? 0)
     if (now - lastJanitor >= JANITOR_EVERY_MS) {
       await writeSystem(ctx, "last_janitor_at", String(now))
-      await janitor(ctx).catch((err) => console.warn("janitor failed", String(err).slice(0, 200)))
+      await janitor(ctx)
     }
+    // Last, so the health check shows when passes stop succeeding.
+    await writeSystem(ctx, "last_cron_at", String(now))
     return true
   })
   // Another pass is running: report busy so the cron loop tries again shortly.

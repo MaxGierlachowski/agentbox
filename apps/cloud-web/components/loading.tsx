@@ -1,5 +1,7 @@
 import { HermesOrb } from "@workspace/ui/composites/stage/hermes-orb"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
+import Link from "next/link"
+import { Notice } from "./field"
 
 export function PageLoading({ label = "Loading" }: { label?: string }) {
   return (
@@ -10,7 +12,16 @@ export function PageLoading({ label = "Loading" }: { label?: string }) {
   )
 }
 
-export function PageError({ message, onRetry }: { message: string; onRetry: () => void }) {
+export function PageError({
+  message,
+  onRetry,
+  boxesLink = false,
+}: {
+  message: string
+  onRetry: () => void
+  /** Also offer the way back to the boxes (pages about one box). */
+  boxesLink?: boolean
+}) {
   return (
     <div
       role="alert"
@@ -20,6 +31,20 @@ export function PageError({ message, onRetry }: { message: string; onRetry: () =
       <ShimmerButton tone="ghost" onClick={onRetry}>
         Try again
       </ShimmerButton>
+      {boxesLink && (
+        <Link href="/boxes" className="text-[13.5px] text-brand-ink underline underline-offset-4">
+          Go to your boxes
+        </Link>
+      )}
     </div>
+  )
+}
+
+/** Shown above data we already have while the server does not answer. */
+export function ConnectionLost({ className }: { className?: string }) {
+  return (
+    <Notice tone="caution" role="status" className={className}>
+      The connection is lost. We keep trying, this page may be out of date.
+    </Notice>
   )
 }

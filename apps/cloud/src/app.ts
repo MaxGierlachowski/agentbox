@@ -1,16 +1,21 @@
 import { RPCHandler } from "@orpc/server/fetch"
-import { BoxCallback, DevStartTrialRequest, type PublicConfig } from "@workspace/cloud-contract"
+import { BoxReport, DevStartTrialRequest, type PublicConfig } from "@workspace/cloud-contract"
 import { boxes } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
 import { type Context, Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { applyLogtoEvent, type LogtoWebhookEvent } from "./auth/account"
 import { authRoutes } from "./auth/routes"
-import { readSession, sessionToken } from "./auth/session"
-import { handleStripeEvent, type StripeEvent, startDevTrial } from "./billing/service"
+import { readSession, sessionToken, setSessionCookie } from "./auth/session"
+import {
+  handleStripeEvent,
+  returnFromStripe,
+  type StripeEvent,
+  startDevTrial,
+} from "./billing/service"
 import { verifyStripeSignature } from "./billing/stripe"
-import { applyCallback, readSystem, reconcileNow } from "./boxes/reconcile"
-import { UserError } from "./boxes/service"
+import { applyCallback, applyInstallStep, readSystem, reconcileNow } from "./boxes/reconcile"
+import { isBoxHost, UserError } from "./boxes/service"
 import { type AppOptions, createCtx } from "./ctx"
 import { hmacSha256Hex, sha256Hex, timingSafeEqual } from "./lib/crypto"
 import {
@@ -56,6 +61,7 @@ export function createApp(opts: AppOptions = {}) {
       billingConfigured: cfg.stripe !== null,
       environment: cfg.dev ? "development" : "production",
       boxDomain: cfg.boxDomain,
+      emailConfigured: cfg.mail !== null,
     }
     return c.json(body)
   })
@@ -102,8 +108,19 @@ export function createApp(opts: AppOptions = {}) {
       return c.json({ error: "Invalid event." }, 400)
     }
     const processed = await handleStripeEvent(ctx, event)
-    if (processed && event.type.startsWith("customer.subscription.")) await kickReconcile(c)
+    if (processed) await kickReconcile(c)
     return c.json({ received: true, duplicate: !processed })
+  })
+
+  // Checkout and the customer portal send the customer here, then on to the panel.
+  app.get("/api/billing/return", async (c) => {
+    const ctx = c.get("ctx")
+    const session = await readSession(ctx, sessionToken(c, ctx))
+    if (!session) return c.redirect("/boxes", 303)
+    // Not their box: just show what they have.
+    const page = await returnFromStripe(ctx, session.customer, c.req.query()).catch(() => "/boxes")
+    await kickReconcile(c)
+    return c.redirect(page, 303)
   })
 
   // Development only: start a trial without Stripe (replaces the panel e2e's database edit).
@@ -128,7 +145,7 @@ export function createApp(opts: AppOptions = {}) {
     const ctx = c.get("ctx")
     const auth = c.req.header("authorization") ?? ""
     const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : ""
-    const parsed = BoxCallback.safeParse(await c.req.json().catch(() => null))
+    const parsed = BoxReport.safeParse(await c.req.json().catch(() => null))
     if (!token || !parsed.success) return c.json({ error: "Invalid request." }, 400)
     const box = await ctx.db.query.boxes.findFirst({ where: eq(boxes.id, parsed.data.box_id) })
     const ok =
@@ -136,9 +153,27 @@ export function createApp(opts: AppOptions = {}) {
       !["destroying", "deleted"].includes(box.state) &&
       timingSafeEqual(await sha256Hex(token), box.callbackTokenHash)
     if (!box || !ok) return c.json({ error: "Unauthorized." }, 401)
+    if ("step" in parsed.data) {
+      await applyInstallStep(ctx, box, parsed.data.step)
+      return c.json({ ok: true })
+    }
     const { box_id: _, ...callback } = parsed.data
     await applyCallback(ctx, box, callback)
+    // The first visit makes the edge get a certificate for this box: do that before the customer does.
+    if (callback.edge_trusted && !box.edgeTrusted)
+      inBackground(
+        c,
+        ctx.http(`https://${box.name}.${ctx.cfg.boxDomain}/`, { method: "HEAD" }).catch(() => {}),
+      )
     return c.json({ ok: true })
+  })
+
+  // Asked by the edge's Caddy before it requests a certificate: 200 only for hosts with a box.
+  app.get("/api/edge/host", async (c) => {
+    const ctx = c.get("ctx")
+    const domain = c.req.query("domain") ?? ""
+    const exists = domain === ctx.cfg.boxDomain || (await isBoxHost(ctx, domain))
+    return exists ? c.body(null, 200) : c.json({ error: "Not found." }, 404)
   })
 
   app.use("/api/rpc/*", bodyLimit({ maxSize: 64 * 1024 }), async (c, next) => {
@@ -146,13 +181,16 @@ export function createApp(opts: AppOptions = {}) {
     if (c.req.method !== "GET" && c.req.method !== "POST")
       return c.json({ error: "Method not allowed." }, 405)
     const ctx = c.get("ctx")
-    const session = await readSession(ctx, sessionToken(c, ctx))
+    const token = sessionToken(c, ctx)
+    const session = await readSession(ctx, token)
+    if (session?.refreshed && token) setSessionCookie(c, ctx, token)
     const { matched, response } = await rpc.handle(c.req.raw, {
       prefix: "/api/rpc",
       context: { ctx, session, ip: clientIp(c) },
     })
-    if (matched) return c.newResponse(response.body, response)
-    await next()
+    if (!matched) return next()
+    if (response.ok && BOX_ACTION.test(c.req.path)) await kickReconcile(c)
+    return c.newResponse(response.body, response)
   })
 
   app.all("/api/*", (c) => c.json({ error: "Not found." }, 404))
@@ -190,10 +228,13 @@ export async function servePanel(assets: Assets | undefined, request: Request) {
   return out
 }
 
+/** What a customer clicks and then watches: worth more than the next cron tick. */
+const BOX_ACTION = /^\/api\/rpc\/boxes\/(start|stop|retry|delete)$/
+
 /** Starts provisioning right away instead of waiting for the next cron tick. */
 async function kickReconcile(c: Context<HonoEnv>) {
   const work = reconcileNow(c.get("ctx")).catch(() =>
-    console.warn("reconcile after webhook failed"),
+    console.warn("reconcile after request failed"),
   )
   if (!inBackground(c, work)) await work
 }

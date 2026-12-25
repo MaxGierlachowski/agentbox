@@ -1,16 +1,17 @@
 "use client"
 
 import { useQuery } from "@tanstack/react-query"
-import type { GuideState, OnboardingState, OnboardingStep } from "@workspace/contract"
+import type { GuideState, OnboardingState } from "@workspace/contract"
 import { SetupRail, SetupRailItem } from "@workspace/ui/composites/onboarding/setup-rail"
 import { SignalPill } from "@workspace/ui/composites/onboarding/signal-pill"
 import { StageTopBar } from "@workspace/ui/composites/onboarding/stage-top-bar"
 import { cn } from "@workspace/ui/lib/utils"
 import { type ReactNode, useEffect } from "react"
+import { firstRun } from "@/lib/onboarding"
 import { orpc } from "@/lib/orpc"
 
 /**
- * The dark stage of the guided setup (claim, Connect AI, the Hermes chat, hand-off). While it
+ * The dark stage of the guided setup (claim, Connect AI, the chat with Ace, first task). While it
  * is shown the whole document is dark, so dialogs, menus and toasts in portals match it.
  */
 export function Stage({
@@ -48,120 +49,52 @@ export function useBoxCrumb(label: string) {
   return info.data ? `${info.data.hostname} · ${label}` : label
 }
 
-// ---------------------------------------------------------------------------------------------
-// Setup rail: the nine steps folded into the five stages the owner sees in the guided setup.
+type FirstRun = Pick<OnboardingState, "completed" | "skipped" | "about">
 
-interface Group {
-  title: string
-  hint: string
-  steps: OnboardingStep[]
-  doneHint: (s: OnboardingState) => string
-}
-
-const GROUPS: Group[] = [
-  {
-    title: "Connect AI",
-    hint: "Gives Hermes a brain",
-    steps: ["ai"],
-    doneHint: () => "Hermes has a model",
-  },
-  {
-    title: "About you",
-    hint: "One sentence is enough",
-    steps: ["role"],
-    doneHint: (s) => s.about || s.roles.join(", ") || "Done",
-  },
-  {
-    title: "Your toolkit",
-    hint: "Hermes proposes, you approve",
-    steps: ["toolkit"],
-    doneHint: (s) => `${count(s)} items picked`,
-  },
-  {
-    title: "Accounts and repos",
-    hint: "GitHub, SSH, browser logins",
-    steps: ["accounts"],
-    doneHint: () => "Signed in",
-  },
-  {
-    title: "Install and hand off",
-    hint: "First task in Agentbox",
-    steps: ["apply"],
-    doneHint: () => "Ready",
-  },
-]
-
-const count = (s: OnboardingState) =>
-  s.selection.skills.length + s.selection.mcps.length + s.selection.clis.length
-
-const LEFT = ["", "about 1 min left", "about 2 min left", "about 4 min left", "about 5 min left"]
-
-function groupStates(state: OnboardingState) {
-  const settled = new Set([...state.completed, ...state.skipped])
-  const done = GROUPS.map((g) => g.steps.every((s) => settled.has(s)))
-  const current = done.indexOf(false)
-  return { done, current }
-}
-
-export function StageRail({ state, note }: { state: OnboardingState; note?: ReactNode }) {
+/** The three screens of the first run, left of the content. */
+export function StageRail({ state, now }: { state: FirstRun; now: string }) {
   const ai = useQuery(orpc.ai.status.queryOptions())
-  const h = ai.data?.hermes
-  const hermesModel = h?.ready
-    ? `${h.source === "claude-account" ? "Claude subscription" : (h.provider ?? "API key")} · ${h.model}`
-    : null
-  const { done, current } = groupStates(state)
-  const remaining = done.filter((d) => !d).length
-  const heading =
-    remaining === GROUPS.length
-      ? "Your setup · about 6 min"
-      : `Your setup · ${LEFT[remaining] ?? "almost done"}`
+  const model = ai.data?.hermes.ready ? ai.data.hermes.model : null
+  const hints = {
+    ai: model ?? "One key or sign in",
+    role: state.about || "One sentence is enough",
+    apply: "Ace starts working",
+  }
   return (
-    <aside className="hidden h-full lg:block">
-      <div className="sticky top-24 space-y-6">
-        <SetupRail heading={remaining ? heading : "Your setup · done"}>
-          {GROUPS.map((g, i) => {
-            const hint =
-              done[i] && i === 0 && hermesModel
-                ? hermesModel
-                : done[i]
-                  ? g.doneHint(state)
-                  : i === 2 && i === current && count(state)
-                    ? `${count(state)} items proposed`
-                    : g.hint
-            return (
-              <SetupRailItem
-                key={g.title}
-                title={g.title}
-                hint={hint}
-                state={done[i] ? "done" : i === current ? "current" : "todo"}
-              />
-            )
-          })}
-        </SetupRail>
-        {note ? (
-          <p className="rounded-xl border border-ob-hairline-strong border-dashed p-3.5 text-[13px] text-ob-ink-muted leading-relaxed">
-            {note}
-          </p>
-        ) : null}
-      </div>
-    </aside>
+    <SetupRail heading="Your setup" className="sticky top-24">
+      {firstRun(state, now).map((s) => (
+        <SetupRailItem key={s.id} title={s.title} hint={hints[s.id]} state={s.state} />
+      ))}
+    </SetupRail>
   )
 }
 
-/** Mobile: the rail as one line above the chat. */
-export function StageProgress({ state }: { state: OnboardingState }) {
-  const { done, current } = groupStates(state)
-  const at = current === -1 ? GROUPS.length - 1 : current
+/** The rail as one line. */
+export function StageProgress({
+  state,
+  now,
+  className,
+}: {
+  state: FirstRun
+  now: string
+  className?: string
+}) {
+  const steps = firstRun(state, now)
+  const at = steps.findIndex((s) => s.state === "current")
   return (
-    <p className="font-medium text-[11px] text-ob-ink-muted uppercase tracking-[0.12em] lg:hidden">
-      Step {at + 1} of {GROUPS.length} · {GROUPS[at]?.title}
-      <span className="sr-only"> ({done.filter(Boolean).length} done)</span>
+    <p
+      className={cn(
+        "font-medium text-[11px] text-ob-ink-muted uppercase tracking-[0.12em]",
+        className,
+      )}
+    >
+      Step {at + 1} of {steps.length} · {steps[at]?.title}
     </p>
   )
 }
 
-/** Hermes' state, top right: waiting for a model, thinking, needs you, or ready on a model. */
-export function HermesPill({ chat }: { chat: boolean }) {
+/** Ace's state, top right: waiting for a model, thinking, needs you, or ready on a model. */
+export function AcePill({ chat }: { chat: boolean }) {
   const ai = useQuery(orpc.ai.status.queryOptions())
   const guide: GuideState | undefined = useQuery({
     ...orpc.guide.get.queryOptions(),
@@ -169,27 +102,27 @@ export function HermesPill({ chat }: { chat: boolean }) {
   }).data
   const hermes = ai.data?.hermes
   if (!hermes) return null
-  if (!hermes.ready) return <SignalPill tone="muted">Hermes is waiting for a model</SignalPill>
+  if (!hermes.ready) return <SignalPill tone="muted">Ace is waiting for a model</SignalPill>
   if (guide?.items.some((i) => i.kind === "approval" && !i.answer))
     return (
       <SignalPill tone="caution" pulse>
-        Hermes needs you
+        Ace needs you
       </SignalPill>
     )
   if (guide?.busy)
     return (
       <SignalPill tone="brand" pulse>
-        Hermes is thinking
+        {guide.restarting ? "Ace is restarting" : "Ace is thinking"}
       </SignalPill>
     )
   return (
     <SignalPill tone="live" className="max-w-[46vw]">
-      Hermes · {hermes.model}
+      Ace · {hermes.model}
     </SignalPill>
   )
 }
 
-/** "9 of 9 services running" on the hand-off. */
+/** "9 of 9 services running" on the first task screen. */
 export function ServicesPill() {
   const services = useQuery({ ...orpc.system.services.queryOptions(), refetchInterval: 15_000 })
   const list = services.data

@@ -1,7 +1,8 @@
 // Agentbox Cloud control plane (ADR 0018). Sign in through Logto (ADR 0019, docs/cloud-logto-setup.md).
 // Secrets are set with `wrangler secret put`: LOGTO_APP_SECRET, LOGTO_M2M_APP_ID,
 // LOGTO_M2M_APP_SECRET, LOGTO_MANAGEMENT_RESOURCE, LOGTO_WEBHOOK_SECRET, STRIPE_SECRET_KEY,
-// STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_STANDARD, CLAIM_SIGNING_KEY, HCLOUD_TOKEN.
+// STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_STANDARD, CLAIM_SIGNING_KEY, HCLOUD_TOKEN, RESEND_API_KEY
+// (emails, together with the var MAIL_FROM), ALLOWED_EMAILS (staging: only these may sign in).
 // All optional: features degrade safely (without Logto the panel says sign in is being set up).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
@@ -59,10 +60,18 @@
       "routes": [{ "pattern": "staging.agentbox.mxgi.io", "custom_domain": true }],
       "vars": {
         "APP_URL": "https://staging.agentbox.mxgi.io",
-        "BOX_DOMAIN": "box.staging.agentbox.mxgi.io",
+        "BOX_DOMAIN": "box.agentbox.hosting.home.mxgi.io",
+        // Printed by the staging edge (Dokploy, apps/cloud-edge/compose.yml) when it starts.
+        "EDGE_PUBLIC_KEY": "QlAcyQE0jZxNlSsvOCRmcfU_qWJzpBh3PV3Vml_Wez0",
         "PROVIDER": "hetzner",
+        // Without the secret ALLOWED_EMAILS nobody gets in.
+        "INVITE_ONLY": "1",
+        // Not for production before Anthropic agrees in writing, see src/env.ts.
+        "PLAN_FOR_ACE": "1",
         "HCLOUD_API_URL": "https://boxes.agentbox.hosting.home.mxgi.io/v1",
         "ENVIRONMENT": "production",
+        // Stripe sandbox "Agentbox Staging"; the price id is not a secret.
+        "STRIPE_PRICE_STANDARD": "price_1UqClXC33RT2pPSeGF5ZuB1J",
         "LOGTO_ENDPOINT": "https://auth.agentbox.hosting.home.mxgi.io",
         "LOGTO_APP_ID": "f0j57ki0n8o8iqiksxwty",
         "LOGTO_ACCOUNT_URL": ""

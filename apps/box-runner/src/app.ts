@@ -26,6 +26,7 @@ export function createApp(cfg: Config, http: Fetch) {
   const app = new Hono()
   const proxmox = new Proxmox(cfg, http)
   const seeds = new Seeds()
+  let creating: Promise<unknown> = Promise.resolve()
 
   app.onError((err, c) => {
     if (err instanceof HTTPException) return err.getResponse()
@@ -63,15 +64,28 @@ export function createApp(cfg: Config, http: Fetch) {
     return c.json({ servers: matching.map(toServer), meta: { pagination: { next_page: null } } })
   })
 
+  /** Not in Hetzner's API: the control plane asks before it sells a box. */
+  app.get("/v1/capacity", async (c) => {
+    const free = Math.max(0, cfg.MAX_BOXES - (await proxmox.list()).length)
+    // Control planes from before `free` read `available`.
+    return c.json({ free, available: free > 0 })
+  })
+
   app.post("/v1/servers", async (c) => {
     const input = CreateServer.safeParse(await c.req.json().catch(() => null))
     if (!input.success) return c.json({ error: { code: "invalid_input" } }, 422)
-    if ((await proxmox.list()).length >= cfg.MAX_BOXES)
-      return c.json({ error: { code: "resource_limit_exceeded" } }, 403)
     const { name, server_type, user_data, labels } = input.data
     const size = SIZES[server_type] as (typeof SIZES)[string]
-    const seedUrl = `${cfg.PUBLIC_URL.replace(/\/$/, "")}/seed/${seeds.add(user_data)}/`
-    const vm = await proxmox.create({ name, labels, seedUrl, ...size })
+    const create = async () => {
+      if ((await proxmox.list()).length >= cfg.MAX_BOXES) return null
+      const seedUrl = `${cfg.PUBLIC_URL.replace(/\/$/, "")}/seed/${seeds.add(user_data)}/`
+      return proxmox.create({ name, labels, seedUrl, ...size })
+    }
+    // One at a time, or two requests would both see room for one more box.
+    const turn = creating.then(create)
+    creating = turn.catch(() => {})
+    const vm = await turn
+    if (!vm) return c.json({ error: { code: "resource_limit_exceeded" } }, 403)
     return c.json({ server: toServer(vm) }, 201)
   })
 
@@ -83,9 +97,10 @@ export function createApp(cfg: Config, http: Fetch) {
   app.post("/v1/servers/:id/actions/:action", async (c) => {
     const vm = await proxmox.get(Number(c.req.param("id")))
     const action = c.req.param("action")
-    if (!vm || !["poweron", "shutdown"].includes(action)) return c.json(notFound, 404)
+    if (!vm || !["poweron", "shutdown", "poweroff"].includes(action)) return c.json(notFound, 404)
     if (action === "poweron" && vm.status === "off") await proxmox.start(vm.id)
     if (action === "shutdown" && vm.status === "running") await proxmox.shutdown(vm.id)
+    if (action === "poweroff" && vm.status === "running") await proxmox.stop(vm.id)
     return c.json({ action: { status: "success" } }, 201)
   })
 

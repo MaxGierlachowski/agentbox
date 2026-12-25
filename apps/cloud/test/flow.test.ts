@@ -3,41 +3,12 @@ import { type Box, type BoxProgress, type Me, OpenTicket } from "@workspace/clou
 import { boxes, claimTokens, customers, jobs, sessions, subscriptions } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
 import { importJWK, jwtVerify } from "jose"
-import { FAILED_MESSAGES } from "../src/boxes/state"
-import { fixture, ORIGIN, setup, stripeEnv, TEST_CLAIM_PUBLIC } from "./helpers"
-
-const stripeResponses = (call: { url: string; method: string }) => {
-  if (!call.url.startsWith("https://api.stripe.com")) return undefined
-  if (call.url.endsWith("/v1/customers")) return Response.json({ id: "cus_test_1" })
-  if (call.url.endsWith("/v1/checkout/sessions"))
-    return Response.json({ id: "cs_test_1", url: "https://checkout.stripe.com/c/pay/cs_test_1" })
-  if (call.url.endsWith("/v1/billing_portal/sessions"))
-    return Response.json({ url: "https://billing.stripe.com/p/session/test" })
-  if (call.url.includes("/v1/payment_methods/"))
-    return Response.json({ card: { fingerprint: "fp_card_1" } })
-  return Response.json({})
-}
-
-async function paidBox(email = "flow@example.com", name = "flow-box") {
-  const t = await setup({ env: stripeEnv, respond: stripeResponses })
-  const b = await t.signUp(email)
-  const box = await b.rpc<Box>("boxes/create", { name, location: "fsn1", size: "standard" })
-  const customer = await t.db.query.customers.findFirst()
-  const vars = {
-    customer: "cus_test_1",
-    subscription: "sub_test_1",
-    box_id: box.id,
-    customer_id: customer?.id ?? "",
-    status: "trialing",
-    trial_end: Math.floor(t.clock.now / 1000) + 7 * 86400,
-    period_end: Math.floor(t.clock.now / 1000) + 7 * 86400,
-  }
-  return { t, b, box, vars }
-}
+import { FAILED_MESSAGES, TRYING_MESSAGES } from "../src/boxes/state"
+import { customerWithBox, fixture, ORIGIN, setup, stripeEnv, TEST_CLAIM_PUBLIC } from "./helpers"
 
 describe("signup to ready box (fake provider)", () => {
   test("the full happy path", async () => {
-    const { t, b, box, vars } = await paidBox()
+    const { t, b, box, vars } = await customerWithBox()
     expect(box).toMatchObject({
       name: "flow-box",
       state: "requested",
@@ -57,9 +28,13 @@ describe("signup to ready box (fake provider)", () => {
     expect(form.get("line_items[0][quantity]")).toBe("1")
     expect(form.get("subscription_data[trial_period_days]")).toBe("7")
     expect(form.get("payment_method_collection")).toBe("always")
+    expect(form.get("payment_method_types[0]")).toBe("card")
+    expect(form.get("saved_payment_method_options[allow_redisplay_filters][1]")).toBe("limited")
     expect(form.get("client_reference_id")).toBe(box.id)
     expect(form.get("customer")).toBe("cus_test_1")
-    expect(form.get("success_url")).toBe(`https://app.test.example/boxes/provisioning?id=${box.id}`)
+    expect(form.get("success_url")).toBe(
+      `https://app.test.example/api/billing/return?box=${box.id}&session_id={CHECKOUT_SESSION_ID}`,
+    )
     expect(form.get("cancel_url")).toBe(`https://app.test.example/new?box=${box.id}`)
 
     // Nothing is provisioned before the webhook, whatever the redirect says.
@@ -128,7 +103,7 @@ describe("signup to ready box (fake provider)", () => {
       respond: (call) =>
         call.url.startsWith("https://box.test.example/boxes/")
           ? Response.json({ endpointId })
-          : stripeResponses(call),
+          : undefined,
     })
     const b = await t.signUp("open@example.com")
     const box = await b.rpc<Box>("boxes/create", {
@@ -139,10 +114,18 @@ describe("signup to ready box (fake provider)", () => {
     const set = (values: Partial<typeof boxes.$inferInsert>) =>
       t.db.update(boxes).set(values).where(eq(boxes.id, box.id))
 
+    const certificateFor = async (domain: string) =>
+      (await b.request(`/api/edge/host?domain=${domain}`)).status
+
     // Before the box reported that it knows the edge, there is nothing to open.
     await set({ state: "ready", endpointId: "f".repeat(64) })
     expect(await b.rpcStatus("boxes/openUrl", { id: box.id })).toBe(412)
+    expect(await certificateFor("open.box.test.example")).toBe(404)
     await set({ edgeTrusted: true })
+    expect(await certificateFor("open.box.test.example")).toBe(200)
+    expect(await certificateFor("box.test.example")).toBe(200)
+    expect(await certificateFor("other.box.test.example")).toBe(404)
+    expect(await certificateFor("open.example.com")).toBe(404)
     expect((await b.rpc<Box>("boxes/get", { id: box.id })).openable).toBe(true)
 
     const url = new URL((await b.rpc<{ url: string }>("boxes/openUrl", { id: box.id })).url)
@@ -164,7 +147,7 @@ describe("signup to ready box (fake provider)", () => {
   })
 
   test("a webhook delivered twice changes nothing the second time", async () => {
-    const { t, vars } = await paidBox()
+    const { t, vars } = await customerWithBox()
     const event = await fixture("customer.subscription.created", { ...vars, event_id: "evt_dup" })
     expect(await (await t.webhook(event)).json()).toEqual({ received: true, duplicate: false })
     const before = await t.db.select().from(subscriptions)
@@ -174,14 +157,14 @@ describe("signup to ready box (fake provider)", () => {
   })
 
   test("webhooks with a bad signature are rejected", async () => {
-    const { t, vars } = await paidBox()
+    const { t, vars } = await customerWithBox()
     const event = await fixture("customer.subscription.created", { ...vars, event_id: "evt_bad" })
     expect((await t.webhook(event, "whsec_wrong")).status).toBe(400)
     expect(await t.db.select().from(subscriptions)).toHaveLength(0)
   })
 
   test("subscription deleted stops (suspends) running boxes; past_due shows in billing", async () => {
-    const { t, b, box, vars } = await paidBox()
+    const { t, b, box, vars } = await customerWithBox()
     await t.webhook(await fixture("customer.subscription.created", { ...vars, event_id: "evt_a" }))
     await t.advance(60)
     expect((await b.rpc<Box>("boxes/get", { id: box.id })).state).toBe("ready")
@@ -215,8 +198,8 @@ describe("signup to ready box (fake provider)", () => {
     expect((await b.rpc<Me>("me")).billing.status).toBe("canceled")
   })
 
-  test("a card that already had a trial flags the new customer", async () => {
-    const { t, vars } = await paidBox("first@example.com", "first-box")
+  test("a card that already had a trial gets no second one", async () => {
+    const { t, vars } = await customerWithBox("first@example.com", "first-box")
     await t.db.update(customers).set({ stripeCustomerId: "cus_test_1" })
     await t.webhook(await fixture("customer.subscription.created", { ...vars, event_id: "evt_1" }))
     const second = await t.signUp("second@example.com")
@@ -242,20 +225,34 @@ describe("signup to ready box (fake provider)", () => {
     )
     const flagged = await t.db.query.customers.findFirst({ where: eq(customers.id, c2?.id ?? "") })
     expect(flagged).toMatchObject({ abuseFlag: true, cardFingerprint: "fp_card_1" })
+    // The trial is canceled before it can charge the card, and nothing is built.
+    expect(t.stripe.subscriptions.get("sub_test_2")?.status).toBe("canceled")
     await t.advance(30)
-    expect((await second.rpc<Box>("boxes/get", { id: box2.id })).state).not.toBe("ready")
+    expect((await second.rpc<Box>("boxes/get", { id: box2.id })).state).toBe("requested")
+    const me = await second.rpc<Me>("me")
+    expect(me.billing).toMatchObject({ trialRefused: true, trialAvailable: false })
+    expect(me.next).toBe("checkout")
+    // They can still subscribe, without a trial.
+    await second.rpc("billing/checkout", { boxId: box2.id })
+    const call = t.outbound.findLast((c) => c.url.endsWith("/v1/checkout/sessions"))
+    expect(call?.body).not.toContain("trial_period_days")
+    // The first customer keeps the trial, also when it is read again.
+    await t.webhook(await fixture("customer.subscription.updated", { ...vars, event_id: "evt_3" }))
+    expect(t.stripe.subscriptions.get("sub_test_1")?.status).toBe("trialing")
   })
 
-  test("provider failures retry three times, then fail with a readable error; retry recovers", async () => {
-    const { t, b, box, vars } = await paidBox()
-    t.provider.failNext.create = 3
+  test("a build retries eight times, then fails with a readable error; retry recovers", async () => {
+    const { t, b, box, vars } = await customerWithBox()
+    t.provider.failNext.create = 8
     await t.webhook(await fixture("customer.subscription.created", { ...vars, event_id: "evt_f" }))
-    await t.advance(300, 10)
+    const trying = await b.rpc<Box>("boxes/get", { id: box.id })
+    expect(trying).toMatchObject({ state: "provisioning", error: TRYING_MESSAGES.create })
+    await t.advance(40 * 60, 30)
     const failed = await b.rpc<Box>("boxes/get", { id: box.id })
     expect(failed.state).toBe("failed")
     expect(failed.error).toBe(FAILED_MESSAGES.create)
     const job = await t.db.query.jobs.findFirst({ where: eq(jobs.boxId, box.id) })
-    expect(job).toMatchObject({ attempts: 3, outcome: "failed" })
+    expect(job).toMatchObject({ attempts: 8, outcome: "failed" })
     expect(job?.lastError).toContain("injected")
 
     const retried = await b.rpc<Box>("boxes/retry", { id: box.id })
@@ -265,7 +262,7 @@ describe("signup to ready box (fake provider)", () => {
   })
 
   test("deleting a box destroys the server and frees the name", async () => {
-    const { t, b, box, vars } = await paidBox()
+    const { t, b, box, vars } = await customerWithBox()
     await t.webhook(await fixture("customer.subscription.created", { ...vars, event_id: "evt_x" }))
     await t.advance(60)
     expect(await b.rpcStatus("boxes/delete", { id: box.id, confirmName: "wrong" })).toBe(400)
@@ -294,19 +291,25 @@ describe("signup to ready box (fake provider)", () => {
 
 describe("boxes", () => {
   test("checkName validates, reports conflicts and suggests a free name", async () => {
-    const { t, b } = await paidBox()
-    expect(await b.rpc("boxes/checkName", { name: "flow-box" })).toEqual({
+    const { t, b } = await customerWithBox()
+    // The name of the own unpaid box can be used again.
+    expect(await b.rpc("boxes/checkName", { name: "flow-box" })).toMatchObject({ available: true })
+    const other = await t.signUp("other@example.com")
+    expect(await other.rpc("boxes/checkName", { name: "flow-box" })).toEqual({
       available: false,
       reason: "This name is taken.",
       suggestion: "flow-box-2",
     })
-    expect(await b.rpc("boxes/checkName", { name: "www" })).toMatchObject({ available: false })
+    for (const name of ["www", "login", "auth", "account", "xn--bcher-kva"])
+      expect(await b.rpc("boxes/checkName", { name })).toMatchObject({
+        available: false,
+        reason: "This name is reserved.",
+      })
     expect(await b.rpc("boxes/checkName", { name: "-bad" })).toMatchObject({
       available: false,
       suggestion: null,
     })
     expect(await b.rpc("boxes/checkName", { name: "free-name" })).toMatchObject({ available: true })
-    const other = await t.signUp("other@example.com")
     expect(
       await other.rpcStatus("boxes/create", {
         name: "flow-box",
@@ -317,7 +320,7 @@ describe("boxes", () => {
   })
 
   test("creating again before checkout updates the unpaid box", async () => {
-    const { b, box } = await paidBox()
+    const { b, box } = await customerWithBox()
     const again = await b.rpc<Box>("boxes/create", {
       name: "renamed",
       location: "hel1",
@@ -347,7 +350,7 @@ describe("boxes", () => {
   })
 
   test("one box during the trial; the next checkout after it has no trial", async () => {
-    const { t, b, vars } = await paidBox()
+    const { t, b, vars } = await customerWithBox()
     await t.webhook(await fixture("customer.subscription.created", { ...vars, event_id: "evt_t" }))
     const input = { name: "second", location: "fsn1", size: "standard" }
     expect(await b.rpcStatus("boxes/create", input)).toBe(412)
@@ -365,7 +368,7 @@ describe("boxes", () => {
 
 describe("box callback", () => {
   test("needs the per-box bearer token and the documented fields", async () => {
-    const { t, box, vars } = await paidBox()
+    const { t, b, box, vars } = await customerWithBox()
     await t.webhook(await fixture("customer.subscription.created", { ...vars, event_id: "evt_cb" }))
     const token = "known-callback-token"
     const { sha256Hex } = await import("../src/lib/crypto")
@@ -393,7 +396,16 @@ describe("box callback", () => {
     expect((await send("Bearer wrong", body)).status).toBe(401)
     expect((await send(`Bearer ${token}`, { ...body, box_id: "box_other" })).status).toBe(401)
     expect((await send(`Bearer ${token}`, { ...body, healthy: "yes" })).status).toBe(400)
+    const step = { box_id: box.id, step: "Hermes v0.23.4 (takes a few minutes)" }
+    expect((await send("Bearer wrong", step)).status).toBe(401)
+    expect((await send(`Bearer ${token}`, { ...step, step: "<b>" })).status).toBe(400)
+    expect((await send(`Bearer ${token}`, step)).status).toBe(200)
+    const progress = await b.rpc<BoxProgress>("boxes/progress", { id: box.id })
+    expect(progress.installing).toBe("Ace, your assistant")
+    expect(progress.steps.find((s) => s.id === "install")?.status).toBe("running")
     expect((await send(`Bearer ${token}`, body)).status).toBe(200)
+    // A late step does not take the box back into the build.
+    expect((await send(`Bearer ${token}`, step)).status).toBe(200)
     const row = await t.db.query.boxes.findFirst({ where: eq(boxes.id, box.id) })
     expect(row).toMatchObject({
       state: "ready",
@@ -424,7 +436,7 @@ describe("account", () => {
   })
 
   test("deleting the account cancels billing, schedules box deletion and removes personal data", async () => {
-    const { t, b, box, vars } = await paidBox("gone@example.com")
+    const { t, b, box, vars } = await customerWithBox("gone@example.com")
     await t.webhook(
       await fixture("customer.subscription.created", { ...vars, event_id: "evt_del" }),
     )

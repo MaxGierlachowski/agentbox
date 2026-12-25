@@ -18,6 +18,8 @@ export function SecretField({
   minLength = 8,
   pending = false,
   error,
+  action = "Save",
+  onValueChange,
   onSave,
 }: {
   id: string
@@ -28,6 +30,9 @@ export function SecretField({
   minLength?: number
   pending?: boolean
   error?: ReactNode
+  /** Label of the submit button. */
+  action?: string
+  onValueChange?: (value: string) => void
   onSave: (value: string) => unknown
 }) {
   const [value, setValue] = useState("")
@@ -60,20 +65,23 @@ export function SecretField({
           id={id}
           type="password"
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => {
+            setValue(e.target.value)
+            onValueChange?.(e.target.value)
+          }}
           placeholder={placeholder}
           autoComplete="off"
           spellCheck={false}
           aria-invalid={error ? true : undefined}
           aria-describedby={error || hint ? `${id}-note` : undefined}
-          className="h-9 min-w-0 flex-1 bg-transparent font-mono text-ob-ink text-sm outline-none placeholder:text-ob-ink-muted"
+          className="h-9 min-w-0 flex-1 bg-transparent font-mono text-base text-ob-ink outline-none placeholder:text-ob-ink-muted sm:text-sm"
         />
         <button
           type="submit"
           disabled={!ok}
           className="h-8 shrink-0 rounded-lg bg-ob-ink px-3 font-medium text-ob-stage text-sm outline-none focus-visible:ring-3 focus-visible:ring-ob-brand/60 disabled:opacity-40"
         >
-          {pending ? "Checking…" : "Save"}
+          {pending ? "Checking…" : action}
         </button>
       </div>
       {error ? (

@@ -56,7 +56,18 @@ export function toStripeForm(data: FormObject): URLSearchParams {
   return out
 }
 
-export class StripeError extends Error {}
+export class StripeError extends Error {
+  constructor(
+    message: string,
+    readonly status = 0,
+    readonly code = "",
+  ) {
+    super(message)
+  }
+}
+
+/** The version the code was written against; without it the account default decides. */
+const STRIPE_VERSION = "2025-09-30.clover"
 
 /** Minimal Stripe REST client over fetch. Never logs request bodies or keys. */
 export async function stripe<T>(
@@ -71,12 +82,15 @@ export async function stripe<T>(
     method,
     headers: {
       authorization: `Bearer ${ctx.cfg.stripe.secretKey}`,
+      "stripe-version": STRIPE_VERSION,
       ...(data ? { "content-type": "application/x-www-form-urlencoded" } : {}),
       ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}),
     },
     body: data ? toStripeForm(data) : undefined,
   })
-  const json = (await res.json().catch(() => ({}))) as T & { error?: { type?: string } }
+  const json = (await res.json().catch(() => ({}))) as T & {
+    error?: { type?: string; code?: string }
+  }
   if (!res.ok) {
     console.warn(
       "stripe:",
@@ -85,7 +99,7 @@ export async function stripe<T>(
       res.status,
       json.error?.type,
     )
-    throw new StripeError(`Stripe request failed (${res.status})`)
+    throw new StripeError(`Stripe request failed (${res.status})`, res.status, json.error?.code)
   }
   return json
 }

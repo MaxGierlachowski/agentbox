@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { saveBox, signUp } from "./helpers"
+import { holdForward, saveBox, signUp } from "./helpers"
 
 test.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true })
 
@@ -17,10 +17,12 @@ test("every page fits 360 px without horizontal scrolling", async ({ page }) => 
     )
     expect(overflow, `${page.url()} ${wide.join(" | ")}`).toBeLessThanOrEqual(0)
   }
+  await holdForward(page)
   for (const path of ["/login", "/signup", "/does-not-exist"]) {
     await page.goto(path)
     await fits()
   }
+  await page.unroute("**/api/auth/session")
   await signUp(page)
   await fits()
   const { boxId } = await saveBox(page)

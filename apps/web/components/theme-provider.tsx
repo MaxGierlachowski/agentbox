@@ -48,6 +48,11 @@ function ThemeHotkey() {
         return
       }
 
+      // The setup stage is always dark.
+      if (document.querySelector(".ob-stage")) {
+        return
+      }
+
       if (isTypingTarget(event.target)) {
         return
       }

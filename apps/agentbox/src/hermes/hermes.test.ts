@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { readyReply } from "../ai/service"
-import { chatArgs } from "./hermes"
+import { chatArgs, parseCredentials } from "./hermes"
 
 // agentbox #34: box-internal prompts run without the user's persona, memory, skills and tool loop.
 test("isolated one-shot chat: no rules, one turn, quiet, hidden from the board", () => {
@@ -27,4 +27,16 @@ test("READY check works in any language and case", () => {
   expect(readyReply("ready", "a1b2c3d4")).toBe(true)
   expect(readyReply("Bereit.", "a1b2c3d4")).toBe(false)
   expect(readyReply("already done", "a1b2c3d4")).toBe(false)
+})
+
+test("parseCredentials reads `hermes auth list` (v0.23.4 output)", () => {
+  const out = `anthropic (2 credentials):
+  #1  api-key-1            api_key id=b918df priority=0 manual ←
+  #2  me@example.org       oauth   id=b185b7 priority=1 hermes_pkce rate-limited (3m left)
+`
+  expect(parseCredentials(out)).toEqual([
+    { id: "b918df", type: "api_key" },
+    { id: "b185b7", type: "oauth" },
+  ])
+  expect(parseCredentials("")).toEqual([])
 })

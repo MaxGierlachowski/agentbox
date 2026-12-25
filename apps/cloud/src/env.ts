@@ -1,4 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types"
+import { normalizeEmail } from "./lib/disposable"
 import { HETZNER_API } from "./provider/hetzner"
 
 /** Worker bindings, vars (wrangler.jsonc) and secrets (`wrangler secret put`). Secrets are optional. */
@@ -36,6 +37,19 @@ export interface Env {
   HCLOUD_TOKEN?: string
   /** Another server with the Hetzner API, e.g. apps/box-runner on staging. */
   HCLOUD_API_URL?: string
+  /** Emails to customers go through Resend; without the key and the sender none are sent. */
+  RESEND_API_KEY?: string
+  /** Sender, e.g. `Agentbox <no-reply@example.com>` (its domain verified in Resend). */
+  MAIL_FROM?: string
+  /** Comma separated: only these addresses may sign in (staging). Empty: everybody. */
+  ALLOWED_EMAILS?: string
+  /** "1" (staging): without ALLOWED_EMAILS nobody may sign in, instead of everybody. */
+  INVITE_ONLY?: string
+  /**
+   * "1": one Claude sign in on the box also runs Ace. Staging only: Anthropic does not allow it for
+   * customers without a written agreement (code.claude.com/docs/en/legal-and-compliance).
+   */
+  PLAN_FOR_ACE?: string
 }
 
 export interface Config {
@@ -54,6 +68,10 @@ export interface Config {
   edgePublicKey: string | null
   hcloudToken: string | null
   hcloudApiUrl: string
+  mail: { apiKey: string; from: string } | null
+  /** null: everybody. */
+  allowedEmails: string[] | null
+  planForAce: boolean
 }
 
 export interface LogtoConfig {
@@ -138,6 +156,8 @@ export function loadConfig(env: Env): Config {
   const stripeKey = filled(env.STRIPE_SECRET_KEY)
   const webhookSecret = filled(env.STRIPE_WEBHOOK_SECRET)
   const price = filled(env.STRIPE_PRICE_STANDARD)
+  const mailKey = filled(env.RESEND_API_KEY)
+  const mailFrom = filled(env.MAIL_FROM)
   return {
     appUrl: url.origin,
     origin: url.origin,
@@ -153,5 +173,10 @@ export function loadConfig(env: Env): Config {
     edgePublicKey: filled(env.EDGE_PUBLIC_KEY),
     hcloudToken: filled(env.HCLOUD_TOKEN),
     hcloudApiUrl: filled(env.HCLOUD_API_URL) ?? HETZNER_API,
+    mail: mailKey && mailFrom ? { apiKey: mailKey, from: mailFrom } : null,
+    allowedEmails:
+      filled(env.ALLOWED_EMAILS)?.split(",").map(normalizeEmail) ??
+      (env.INVITE_ONLY === "1" ? [] : null),
+    planForAce: env.PLAN_FOR_ACE === "1",
   }
 }

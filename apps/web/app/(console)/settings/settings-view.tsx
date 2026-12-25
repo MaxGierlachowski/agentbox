@@ -46,7 +46,7 @@ export function SettingsView() {
           <OnboardingSteps />
         </Section>
         <Section id="account" title="Account">
-          <ChangePassword />
+          <Account />
         </Section>
       </div>
       <Section id="doctor" title="Doctor">
@@ -109,6 +109,19 @@ function OnboardingSteps() {
           })}
         </ul>
       </CardContent>
+    </Card>
+  )
+}
+
+/** Hosted owners sign in through their Agentbox account and never set a password on the box. */
+function Account() {
+  const me = useQuery(orpc.auth.me.queryOptions())
+  if (me.isError && !me.data) return <QueryError query={me} title="Could not load your account" />
+  if (!me.data) return <Skeleton className="h-32" />
+  if (me.data.hasPassword) return <ChangePassword />
+  return (
+    <Card>
+      <CardContent className="text-sm">You sign in through your Agentbox account.</CardContent>
     </Card>
   )
 }
@@ -206,7 +219,6 @@ function Doctor() {
               <li key={c.id} className="flex items-start gap-3 py-2.5">
                 <StatusBadge status={c.level} />
                 <div className="min-w-0">
-                  <p className="font-mono text-muted-foreground text-xs">{c.id}</p>
                   <p className="text-sm">{c.message}</p>
                 </div>
               </li>

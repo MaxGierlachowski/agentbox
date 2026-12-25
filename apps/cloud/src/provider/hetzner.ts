@@ -5,6 +5,8 @@ import {
   type BoxProvider,
   boxLabels,
   type CreateServerInput,
+  ENV_LABEL,
+  NoCapacityError,
   SERVER_TYPES,
   type Server,
   type ServerStatus,
@@ -37,11 +39,17 @@ const toServer = (s: HcloudServer): Server => ({
 export class HetznerProvider implements BoxProvider {
   readonly kind = "hetzner" as const
 
+  /** Set on every server and in every search, so environments never touch each other's servers. */
+  private readonly own: Record<string, string>
+
   constructor(
     private readonly token: string,
     private readonly http: Fetch = (input, init) => fetch(input, init),
     private readonly api: string = HETZNER_API,
-  ) {}
+    environment?: string,
+  ) {
+    this.own = environment ? { [ENV_LABEL]: environment } : {}
+  }
 
   private async call<T>(method: string, path: string, body?: unknown): Promise<T | null> {
     const res = await this.http(`${this.api}${path}`, {
@@ -52,14 +60,23 @@ export class HetznerProvider implements BoxProvider {
       },
       body: body ? JSON.stringify(body) : undefined,
     })
-    if (res.status === 404) return null
     if (!res.ok) {
       const err = (await res.json().catch(() => null)) as { error?: { code?: string } } | null
-      throw new Error(
-        `hetzner ${method} ${path.split("?")[0]}: ${res.status} ${err?.error?.code ?? ""}`,
-      )
+      // Only the API's own answer means "gone": a proxy in between can answer 404 as well.
+      if (res.status === 404 && err?.error?.code === "not_found") return null
+      const message = `hetzner ${method} ${path.split("?")[0]}: ${res.status} ${err?.error?.code ?? ""}`
+      if (err?.error?.code === "resource_limit_exceeded") throw new NoCapacityError(message)
+      throw new Error(message)
     }
     return res.status === 204 ? null : ((await res.json()) as T)
+  }
+
+  async freePlaces() {
+    // Only the box runner has a fixed number of places.
+    if (this.api === HETZNER_API) return Number.POSITIVE_INFINITY
+    const res = await this.call<{ free?: number; available: boolean }>("GET", "/capacity")
+    // A runner from before `free` only says whether there is room.
+    return res?.free ?? (res?.available ? 1 : 0)
   }
 
   async create(input: CreateServerInput): Promise<Server> {
@@ -70,7 +87,7 @@ export class HetznerProvider implements BoxProvider {
       location: input.location,
       image: BASE_IMAGE,
       user_data: input.userData,
-      labels: boxLabels(input.boxId),
+      labels: { ...boxLabels(input.boxId), ...this.own },
       start_after_create: true,
       public_net: { enable_ipv4: true, enable_ipv6: true },
     })
@@ -94,12 +111,16 @@ export class HetznerProvider implements BoxProvider {
     await this.call("POST", `/servers/${encodeURIComponent(id)}/actions/shutdown`)
   }
 
+  async powerOff(id: string) {
+    await this.call("POST", `/servers/${encodeURIComponent(id)}/actions/poweroff`)
+  }
+
   async destroy(id: string) {
     await this.call("DELETE", `/servers/${encodeURIComponent(id)}`)
   }
 
   async listByLabel(labels: Record<string, string>) {
-    const selector = Object.entries(labels)
+    const selector = Object.entries({ ...labels, ...this.own })
       .map(([k, v]) => `${k}=${v}`)
       .join(",")
     const out: Server[] = []

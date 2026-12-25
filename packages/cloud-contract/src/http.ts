@@ -39,6 +39,7 @@ export const AuthErrorCode = z.enum([
   "failed",
   "email",
   "disposable",
+  "not_invited",
   "conflict",
   "rate",
 ])
@@ -65,6 +66,8 @@ export const PublicConfig = z.object({
   environment: z.enum(["production", "development"]),
   /** Boxes live at `<name>.<boxDomain>`. */
   boxDomain: z.string(),
+  /** We send emails (box ready, trial reminder, failed payment). */
+  emailConfigured: z.boolean(),
 })
 export type PublicConfig = z.infer<typeof PublicConfig>
 

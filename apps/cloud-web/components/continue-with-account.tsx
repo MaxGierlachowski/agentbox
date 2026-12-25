@@ -1,12 +1,15 @@
 "use client"
 
+import { useQuery } from "@tanstack/react-query"
 import type { SignInMode } from "@workspace/cloud-contract"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { ArrowRight } from "lucide-react"
 import { useQueryState } from "nuqs"
-import { Suspense } from "react"
+import { Suspense, useEffect } from "react"
 import { Notice } from "@/components/field"
-import { authErrorMessage, signInHref } from "@/lib/auth"
+import { api } from "@/lib/api"
+import { authErrorMessage, safeNext, signInHref } from "@/lib/auth"
+import { LEGAL_URL } from "@/lib/constants"
 import { useConfig } from "@/lib/use-config"
 
 /**
@@ -21,6 +24,7 @@ export function ContinueWithAccount({ mode, label }: { mode: SignInMode; label: 
     <div className="flex flex-col gap-[18px]">
       <Suspense>
         <AuthNotices unavailable={unavailable} />
+        <Forward mode={mode} available={config?.authConfigured ?? false} />
       </Suspense>
       {unavailable ? (
         <ShimmerButton size="lg" disabled className="w-full">
@@ -33,6 +37,32 @@ export function ContinueWithAccount({ mode, label }: { mode: SignInMode; label: 
       )}
     </div>
   )
+}
+
+/**
+ * Skips this page when there is nothing to do on it: signed in visitors go on, and the sign up
+ * page leads straight to the form unless there are terms to agree to first.
+ */
+function Forward({ mode, available }: { mode: SignInMode; available: boolean }) {
+  const [next] = useQueryState("next")
+  const [error] = useQueryState("error")
+  const session = useQuery({
+    queryKey: ["session"],
+    queryFn: api.session,
+    staleTime: 0,
+    retry: false,
+  })
+  const signedIn = session.data?.signedIn
+  const target = signedIn
+    ? (safeNext(next) ?? "/")
+    : signedIn === false && mode === "signUp" && available && !LEGAL_URL
+      ? signInHref(mode, next)
+      : null
+  useEffect(() => {
+    // Replaces this page, so Back does not lead into the forward again.
+    if (target && !error) window.location.replace(target)
+  }, [target, error])
+  return null
 }
 
 function ContinueWithNext({ mode, label }: { mode: SignInMode; label: string }) {
@@ -77,7 +107,7 @@ function AuthNotices({ unavailable }: { unavailable: boolean }) {
   if (expired)
     return (
       <Notice tone="caution" role="status">
-        Your session ended. Sign in again to continue.
+        You are signed out. Sign in to continue where you left off.
       </Notice>
     )
   return null

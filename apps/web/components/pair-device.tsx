@@ -15,12 +15,13 @@ import { Skeleton } from "@workspace/ui/components/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs"
 import { CopyField } from "@workspace/ui/composites/copy-field"
 import { QrCode } from "@workspace/ui/composites/qr-code"
+import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import {
   AppWindowIcon,
   CircleCheckIcon,
-  LaptopIcon,
   RefreshCwIcon,
   SmartphoneIcon,
+  TerminalIcon,
 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { errorMessage } from "@/lib/errors"
@@ -43,8 +44,26 @@ function useCountdown(expiresAt: string | undefined) {
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
 
+function PhoneQr({ link }: { link: string }) {
+  return (
+    <>
+      <div className="flex justify-center">
+        <QrCode
+          value={link}
+          label="QR code that opens Agentbox on your phone and pairs it with this box"
+          className="w-56 border p-1"
+        />
+      </div>
+      <ol className="list-decimal space-y-1 pl-5 text-muted-foreground text-sm">
+        <li>Scan the code with your phone's camera.</li>
+        <li>Agentbox opens and pairs with this box. Add it to your home screen.</li>
+      </ol>
+    </>
+  )
+}
+
 /**
- * Opens a pairing window and shows the phone link as a QR code and the laptop command, with a
+ * Opens a pairing window and shows the phone link as a QR code and the command for a computer, with a
  * countdown. Watches the device list and reports the new device once it pairs.
  */
 export function PairPanel({ initialKind = "phone" }: { initialKind?: Kind }) {
@@ -60,6 +79,8 @@ export function PairPanel({ initialKind = "phone" }: { initialKind?: Kind }) {
   })
   const remaining = useCountdown(window_?.expiresAt)
   const expired = remaining === 0
+  // A phone cannot scan its own screen.
+  const onPhone = useIsMobile()
 
   // One window serves both kinds; open it once when the panel mounts.
   const { mutate } = start
@@ -108,8 +129,8 @@ export function PairPanel({ initialKind = "phone" }: { initialKind?: Kind }) {
           App
         </TabsTrigger>
         <TabsTrigger value="laptop">
-          <LaptopIcon />
-          Laptop
+          <TerminalIcon />
+          Command line
         </TabsTrigger>
       </TabsList>
       {!window_ ? (
@@ -130,17 +151,16 @@ export function PairPanel({ initialKind = "phone" }: { initialKind?: Kind }) {
       ) : (
         <>
           <TabsContent value="phone" className="space-y-4">
-            <div className="flex justify-center">
-              <QrCode
-                value={window_.pwaLink}
-                label="QR code that opens Agentbox on your phone and pairs it with this box"
-                className="w-56 border p-1"
-              />
-            </div>
-            <ol className="list-decimal space-y-1 pl-5 text-muted-foreground text-sm">
-              <li>Scan the code with your phone's camera.</li>
-              <li>Agentbox opens and pairs with this box. Add it to your home screen.</li>
-            </ol>
+            {onPhone ? (
+              <Button className="w-full" asChild>
+                <a href={window_.pwaLink}>
+                  <SmartphoneIcon />
+                  Open on this phone
+                </a>
+              </Button>
+            ) : (
+              <PhoneQr link={window_.pwaLink} />
+            )}
             <CopyField value={window_.pwaLink} />
           </TabsContent>
           <TabsContent value="app" className="space-y-3">
@@ -163,7 +183,7 @@ export function PairPanel({ initialKind = "phone" }: { initialKind?: Kind }) {
           </TabsContent>
           <TabsContent value="laptop" className="space-y-3">
             <p className="text-muted-foreground text-sm">
-              Install agentbox on the laptop, then run this. It serves the box on{" "}
+              Install agentbox on the other computer, then run this there. It serves the box on{" "}
               <code className="font-mono text-xs">http://localhost:8080</code>.
             </p>
             <CopyField value={window_.connectCommand} />
@@ -194,9 +214,7 @@ export function PairDialog({
       <DialogContent className="max-h-[calc(100svh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Pair a device</DialogTitle>
-          <DialogDescription>
-            Paired devices reach this box from anywhere, without opening a port.
-          </DialogDescription>
+          <DialogDescription>Use this box from your phone or another computer.</DialogDescription>
         </DialogHeader>
         {open ? <PairPanel /> : null}
       </DialogContent>

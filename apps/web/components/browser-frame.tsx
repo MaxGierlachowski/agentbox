@@ -5,11 +5,15 @@ import { Button } from "@workspace/ui/components/button"
 import { Label } from "@workspace/ui/components/label"
 import { toast } from "@workspace/ui/components/sonner"
 import { Switch } from "@workspace/ui/components/switch"
+import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import { cn } from "@workspace/ui/lib/utils"
-import { ExternalLinkIcon, HandIcon, MonitorOffIcon } from "lucide-react"
+import { ExternalLinkIcon, HandIcon, LaptopIcon, MonitorOffIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { errorMessage } from "@/lib/errors"
-import { orpc } from "@/lib/orpc"
+import { client, orpc } from "@/lib/orpc"
+
+/** The box drops a lock nobody renews after 15 minutes. */
+const RENEW_MS = 5 * 60_000
 
 /** "Take control": agents pause while the lock exists (best effort, see the browser skill). */
 export function TakeControlToggle({ className }: { className?: string }) {
@@ -22,6 +26,18 @@ export function TakeControlToggle({ className }: { className?: string }) {
     }),
   )
   const locked = status.data?.locked ?? false
+  // Control lasts while the page is open and is handed back on leaving.
+  useEffect(() => {
+    if (!locked) return
+    const renew = setInterval(() => void client.browser.setLock({ locked: true }), RENEW_MS)
+    return () => {
+      clearInterval(renew)
+      void client.browser
+        .setLock({ locked: false })
+        .then((s) => queryClient.setQueryData(orpc.browser.status.queryKey(), s))
+        .catch(() => {})
+    }
+  }, [locked, queryClient])
   return (
     <div className={cn("flex items-center gap-2", className)}>
       <Switch
@@ -45,6 +61,24 @@ export function BrowserFrame({ className }: { className?: string }) {
   const status = useQuery(orpc.browser.status.queryOptions())
   const path = status.data?.path ?? "/browser/"
   const locked = status.data?.locked ?? false
+  const phone = useIsMobile()
+  if (phone)
+    return (
+      <div className="flex items-start gap-3 rounded-xl border bg-card p-4 text-sm">
+        <LaptopIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+        <div className="space-y-2">
+          <p>Signing in works best on a computer. Open this page there.</p>
+          <a
+            href={path}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-block py-1 text-muted-foreground underline underline-offset-4 hover:text-foreground"
+          >
+            Open anyway
+          </a>
+        </div>
+      </div>
+    )
   return (
     <div
       className={cn(

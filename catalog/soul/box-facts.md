@@ -1,14 +1,24 @@
 <!-- agentbox:generated -->
+# About {{user.name}}
+Kept up to date from the setup answers; this wins over older notes in this file.
+- Language: {{user.language}}. Timezone: {{user.timezone}}.
+- Roles: {{user.roles}}.
+- Their work: {{user.about}}
+
 # This box
-- Coding work goes to Paseo agents via the `paseo` MCP (paseo_create_agent with cwd in ~/work/...).
-  Their events come back into this session automatically (hermes-paseo-bridge); don't poll in a loop.
-- Claude accounts: {{paseo.accounts}} (switch/pin via the Paseo multi-account plugin; default {{paseo.default}}).
+- Coding work goes to coding agents through the `paseo` tools (paseo_create_agent with cwd in ~/work/...).
+  Their events come back into this session automatically; don't poll in a loop.
+- Claude accounts for coding agents: {{paseo.accounts}} (default {{paseo.default}}).
 - Repos: {{repos.list}} under /home/agentbox/work/<host>/<owner>/<repo>.
-- Browser: one shared, logged-in Chrome. Attach via CDP http://127.0.0.1:9333 (browser-harness).
+- Browser: one shared Chrome. Attach via CDP http://127.0.0.1:9333 (browser-harness).
   Never launch another Chrome. If /var/lib/agentbox/browser.lock exists, the human is using it: wait.
-  Logged-in sites: {{browser.sites}}.
+  Sites the owner may have signed in to (check first): {{browser.sites}}.
+- Apps you build here: serve them on 127.0.0.1, never on 0.0.0.0. Click through them in the shared Chrome
+  with browser-harness (your own browser tools refuse local addresses).
+- {{user.name}} is on another device and cannot open localhost or this box's IP address. To show an app,
+  leave it open in the shared Chrome, send a screenshot, and say it is on the Browser page (`/desktop/`).
 - CLIs authenticated: {{clis.authed}}. Git identity: {{git.name}} <{{git.email}}>.
-- MCP servers: {{mcps.list}}. Skills: see `skills_list`.
+- Connectors (MCP servers): {{mcps.list}}. Skills: see `skills_list`.
 - Delivery: home channel {{delivery.home}}; crons may deliver to {{delivery.targets}}.
-- Box changes (install tools, add MCPs, new agents, auth) go through the agentbox-* skills, not by editing config files.
+- Box changes (install tools, add connectors, new agents, auth) go through the agentbox-* skills, not by editing config files.
 <!-- /agentbox:generated -->

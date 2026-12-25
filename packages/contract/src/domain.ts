@@ -85,6 +85,8 @@ export const OnboardingStep = z.enum([
 ])
 export type OnboardingStep = z.infer<typeof OnboardingStep>
 export const ONBOARDING_STEPS = OnboardingStep.options
+/** The first run is three screens; every other step is an optional form (Settings, `?step=`). */
+export const FIRST_RUN_STEPS = ["ai", "role", "apply"] as const satisfies readonly OnboardingStep[]
 
 export const Selection = z.object({
   skills: z.array(z.string()),
@@ -109,9 +111,9 @@ export const OnboardingState = z.object({
   firstTask: z.string(),
   firstTaskAlternatives: z.array(z.string()),
   suggestedSites: z.array(z.string()),
-  /** Last toolkit install started from the hand-off step, so a reload reattaches to its log. */
+  /** Toolkit install started during setup, so a reload reattaches to it. */
   applyRunId: z.string().nullable(),
-  /** "guide": after Connect AI, a chat with Hermes leads through the rest; "steps": the forms. */
+  /** Older boxes may have "steps" stored; the setup no longer has two modes. */
   mode: z.enum(["guide", "steps"]),
   finishedAt: z.iso.datetime().nullable(),
 })
@@ -137,6 +139,14 @@ export type ClaudeAccount = z.infer<typeof ClaudeAccount>
 export const ApiKeyProvider = z.enum(["anthropic", "openai", "openrouter"])
 export type ApiKeyProvider = z.infer<typeof ApiKeyProvider>
 
+/** Every provider has its own key prefix, so nobody has to say whose key it is. */
+export function detectKeyProvider(key: string): ApiKeyProvider | null {
+  const k = key.trim()
+  if (k.startsWith("sk-ant-")) return "anthropic"
+  if (k.startsWith("sk-or-")) return "openrouter"
+  return k.startsWith("sk-") ? "openai" : null
+}
+
 export const ApiKeyStatus = z.object({
   provider: ApiKeyProvider,
   set: z.boolean(),
@@ -148,7 +158,9 @@ export const HermesModel = z.object({
   source: z.enum(["claude-account", "api-key", "none"]),
   provider: z.string().nullable(),
   model: z.string().nullable(),
+  /** The model answered a test message since it was chosen. */
   ready: z.boolean(),
+  /** Why the last test message failed. */
   message: z.string().nullable(),
 })
 
@@ -156,8 +168,15 @@ export const AiStatus = z.object({
   accounts: z.array(ClaudeAccount),
   apiKeys: z.array(ApiKeyStatus),
   hermes: HermesModel,
-  /** Models offered in the picker, per provider. */
+  /** Models offered in the picker per provider: live from the provider, newest first. */
   models: z.record(z.string(), z.array(z.string())),
+  /** The model picked for a provider when the user does not choose one. */
+  defaultModels: z.record(z.string(), z.string()),
+  /**
+   * Whether Ace may run on a Claude plan: "shared" with the coding agents' sign in, with its own
+   * sign in under "settings", or "never".
+   */
+  planForAce: z.enum(["shared", "settings", "never"]),
 })
 export type AiStatus = z.infer<typeof AiStatus>
 
@@ -199,6 +218,28 @@ export const CatalogHit = z.object({
 })
 export type CatalogHit = z.infer<typeof CatalogHit>
 
+/** A picked item that is not on the box: its install failed, or it waits for a sign-in or key. */
+export const ToolkitIssue = z.object({
+  id: z.string(),
+  name: z.string(),
+  state: z.enum(["failed", "waiting"]),
+  message: z.string(),
+})
+export type ToolkitIssue = z.infer<typeof ToolkitIssue>
+
+export const ToolkitState = z.object({
+  selection: Selection,
+  installed: Selection,
+  /** Connectors with a finished sign-in (OAuth). */
+  connected: z.array(z.string()),
+  issues: z.array(ToolkitIssue),
+  /** The install that is going on right now. */
+  run: z
+    .object({ id: z.string(), done: z.number(), total: z.number(), current: z.string().nullable() })
+    .nullable(),
+})
+export type ToolkitState = z.infer<typeof ToolkitState>
+
 export const Suggestion = z.object({
   selection: Selection,
   reasons: z.record(z.string(), z.string()),
@@ -221,6 +262,8 @@ export const CliStatus = z.object({
   authed: z.boolean(),
   user: z.string().nullable(),
   host: z.string(),
+  /** A sign-in that still waits for the user, so a reload can show its code again. */
+  flow: LoginFlow.nullable().optional(),
 })
 export type CliStatus = z.infer<typeof CliStatus>
 
@@ -340,8 +383,10 @@ export const GuideItem = z.discriminatedUnion("kind", [
     kind: z.literal("approval"),
     command: z.string(),
     choices: z.array(z.string()),
+    /** The chosen answer, or "expired" when the run that asked is gone. */
     answer: z.string().nullable(),
   }),
+  /** The last turn failed; `guide.retry` runs it again and removes this line. */
   GuideBase.extend({ kind: z.literal("error"), text: z.string() }),
 ])
 export type GuideItem = z.infer<typeof GuideItem>
@@ -350,5 +395,7 @@ export const GuideState = z.object({
   items: z.array(GuideItem),
   /** Hermes is working on a turn. */
   busy: z.boolean(),
+  /** Hermes is restarting (new tools); the turn goes on by itself once it is back. */
+  restarting: z.boolean(),
 })
 export type GuideState = z.infer<typeof GuideState>

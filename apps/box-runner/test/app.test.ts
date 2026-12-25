@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test"
 import { HetznerProvider } from "../../cloud/src/provider/hetzner"
+import { NoCapacityError } from "../../cloud/src/provider/types"
 import { createApp } from "../src/app"
 import { loadConfig } from "../src/config"
 
@@ -10,6 +11,7 @@ const cfg = loadConfig({
   PROXMOX_URL: "https://pve.test:8006",
   PROXMOX_TOKEN: "agentbox@pve!runner=secret",
   SSH_PUBLIC_KEY: "ssh-ed25519 AAAA max@laptop",
+  MAX_BOXES: "1",
 })
 
 interface FakeVm {
@@ -21,6 +23,9 @@ interface FakeVm {
 /** Just enough Proxmox: VM 100 is somebody else's, 9001 is taken outside the pool. */
 let vms: Map<number, FakeVm>
 let failStart = false
+/** Destroyed between the list and the read. */
+let vanished: number | null = null
+let brokenConfig = false
 
 const proxmox = async (url: string, init?: RequestInit) => {
   const { pathname, searchParams } = new URL(url)
@@ -33,9 +38,16 @@ const proxmox = async (url: string, init?: RequestInit) => {
     const id = Number(searchParams.get("vmid"))
     return vms.has(id) ? new Response("", { status: 400 }) : ok(String(id))
   }
+  if (path.includes("UPID%3Ashutdown")) return ok({ status: "running" })
   if (path.includes("/tasks/")) return ok({ status: "stopped", exitstatus: "OK" })
   const [, id = "", action = ""] = path.match(/^\/nodes\/proxmox\/qemu\/(\d+)\/?(.*)$/) ?? []
   const vm = vms.get(Number(id)) as FakeVm
+  if (Number(id) === vanished)
+    return new Response("", {
+      status: 500,
+      statusText: `Configuration file 'nodes/proxmox/qemu-server/${id}.conf' does not exist`,
+    })
+  if (brokenConfig && action === "config") return new Response("", { status: 500 })
   if (action === "clone")
     vms.set(Number(params.newid), {
       pool: params.pool as string,
@@ -50,6 +62,7 @@ const proxmox = async (url: string, init?: RequestInit) => {
     vm.status = "running"
   }
   if (action === "status/stop" || action === "status/shutdown") vm.status = "stopped"
+  if (action === "status/shutdown") return ok("UPID:shutdown")
   if (init?.method === "DELETE") vms.delete(Number(id))
   return ok("UPID:task")
 }
@@ -59,6 +72,8 @@ let provider: HetznerProvider
 
 beforeEach(() => {
   failStart = false
+  vanished = null
+  brokenConfig = false
   vms = new Map([
     [100, { pool: "", status: "running", config: {} }],
     [9000, { pool: cfg.PROXMOX_POOL, status: "stopped", config: {} }],
@@ -97,6 +112,8 @@ describe("box runner behind the control plane's Hetzner client", () => {
     expect((await provider.get(server.id))?.status).toBe("off")
     await provider.start(server.id)
     expect((await provider.get(server.id))?.status).toBe("running")
+    await provider.powerOff(server.id)
+    expect((await provider.get(server.id))?.status).toBe("off")
 
     await provider.destroy(server.id)
     expect(await provider.get(server.id)).toBeNull()
@@ -121,7 +138,40 @@ describe("box runner behind the control plane's Hetzner client", () => {
 
   test("refuses more boxes than MAX_BOXES", async () => {
     await provider.create(input)
-    expect(provider.create({ ...input, boxId: "box_y" })).rejects.toThrow("resource_limit_exceeded")
+    const second = provider.create({ ...input, boxId: "box_y" })
+    expect(second).rejects.toBeInstanceOf(NoCapacityError)
+  })
+
+  test("says whether there is room, before a box is sold", async () => {
+    expect(await provider.freePlaces()).toBe(1)
+    const server = await provider.create(input)
+    expect(await provider.freePlaces()).toBe(0)
+    const headers = { authorization: `Bearer ${token}` }
+    const answer = await app.request("/v1/capacity", { headers })
+    expect(await answer.json()).toEqual({ free: 0, available: false })
+    await provider.destroy(server.id)
+    expect(await provider.freePlaces()).toBe(1)
+  })
+
+  test("a VM that disappears during a request fails nobody else", async () => {
+    vms.set(9005, { pool: cfg.PROXMOX_POOL, status: "running", config: {} })
+    vanished = 9005
+    const server = await provider.create({ ...input, boxId: "box_y" }).catch(() => null)
+    expect(await provider.get(server?.id ?? "")).toMatchObject({ status: "running" })
+    expect(await provider.listByLabel({})).toHaveLength(1)
+    expect(await provider.get("9005")).toBeNull()
+    // Anything else must not look like a box that is gone.
+    brokenConfig = true
+    expect(provider.get(server?.id ?? "")).rejects.toThrow("500")
+  })
+
+  test("parallel creates do not get past MAX_BOXES", async () => {
+    const results = await Promise.allSettled([
+      provider.create(input),
+      provider.create({ ...input, boxId: "box_y" }),
+    ])
+    expect(results.map((r) => r.status)).toEqual(["fulfilled", "rejected"])
+    expect(vms.size).toBe(4)
   })
 
   test("removes a half-built VM when the start fails", async () => {

@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test"
-import { completeMockLogto, saveBox, shot, signUp, startTrial, uniqueName } from "./helpers"
+import {
+  completeMockLogto,
+  holdForward,
+  saveBox,
+  shot,
+  signUp,
+  startTrial,
+  uniqueName,
+} from "./helpers"
 
 test.describe.configure({ mode: "serial" })
 
@@ -11,20 +19,22 @@ test("signed out visitors land on /login", async ({ page }) => {
 
 test("signup through Logto, box, trial, build, panel, account", async ({ page }) => {
   // Cloud 2: create account
+  await holdForward(page)
   await page.goto("/signup")
   await shot(page, "cloud-2-signup.png")
+  await page.unroute("**/api/auth/session")
   const { email } = await signUp(page)
 
   // Cloud 3: configure; billing is not configured in dev, so checkout is disabled with a notice
   await expect(page.getByRole("heading", { name: "Configure your box" })).toBeVisible()
   await expect(page.getByText("Billing is not set up on this server yet")).toBeVisible()
   await expect(page.getByRole("button", { name: "Continue to secure checkout" })).toBeDisabled()
-  const reminder = new Date(Date.now() + 5 * 86_400_000).toLocaleDateString("en-US", {
+  const trialEnd = new Date(Date.now() + 7 * 86_400_000).toLocaleDateString("en-US", {
     weekday: "short",
     month: "short",
     day: "numeric",
   })
-  await expect(page.getByText(reminder)).toBeVisible()
+  await expect(page.getByText(trialEnd)).toBeVisible()
 
   // Invalid and reserved names
   const name = page.getByLabel("Name", { exact: true })
@@ -32,7 +42,7 @@ test("signup through Logto, box, trial, build, panel, account", async ({ page })
   await expect(page.getByText("Use 3 to 32 characters")).toBeVisible()
   await expect(name).toHaveAttribute("aria-invalid", "true")
   await name.fill("admin")
-  await expect(page.getByText("Taken", { exact: true })).toBeVisible()
+  await expect(page.getByText("Not available", { exact: true })).toBeVisible()
 
   await name.fill("studio")
   await expect(page.getByText("Available", { exact: true })).toBeVisible()
@@ -47,34 +57,43 @@ test("signup through Logto, box, trial, build, panel, account", async ({ page })
   // The panel shows the box waiting for its trial
   await page.goto("/boxes")
   await expect(page.getByRole("heading", { name: box.name })).toBeVisible()
-  await expect(page.getByText("Trial not started")).toBeVisible()
+  await expect(page.getByText("Not started")).toBeVisible()
 
   // Stand in for Stripe: the subscription becomes trialing, the reconciler builds the box
   startTrial(box.boxId)
   await page.goto("/")
   await expect(page).toHaveURL(/\/boxes\/provisioning\?id=/)
-  await expect(page.getByRole("heading", { name: /Building/ })).toBeVisible()
+  await expect(page.getByRole("heading", { level: 1, name: /Building/ })).toBeVisible()
   await expect(page.getByText("Creating your server")).toBeVisible()
   await page.waitForTimeout(4_000)
   await shot(page, "cloud-4-provisioning.png")
 
-  // Cloud 5: redirected to the panel once ready
-  await expect(page).toHaveURL(/\/boxes$/, { timeout: 120_000 })
+  // Ready: the setup starts right here (off in development, where a box cannot be opened)
+  await expect(page.getByRole("heading", { name: /^Ready/ })).toBeVisible({ timeout: 120_000 })
+  await expect(page).toHaveTitle(`Ready · ${box.name}`)
+  await expect(page.getByRole("button", { name: "Start setup" })).toBeVisible()
+
+  // Cloud 5: the panel
+  await page.getByRole("link", { name: "Go to your boxes" }).click()
+  await expect(page).toHaveTitle(/^Boxes|^Your boxes/)
   const card = page.getByRole("article", { name: box.name })
   await expect(card.getByText("Running")).toBeVisible()
   await expect(page.getByText(/days? left/)).toBeVisible()
-  await expect(card.getByText("Box claimed in your name")).toBeVisible()
+  await expect(card.getByText("Box linked to your account")).toBeVisible()
   await shot(page, "cloud-5-boxes.png")
 
-  // "Finish setup": not openable yet, the API's message shows inline
-  await card.getByRole("button", { name: "Finish setup" }).click()
-  await expect(card.getByText("Opening boxes from the panel is not available yet")).toBeVisible()
+  // "Finish setup" is the main action, off while the box cannot be opened yet
+  await expect(card.getByRole("button", { name: "Finish setup" })).toBeVisible()
 
-  // Stop, then delete with the typed name
+  // Stop (says what it means first), then delete with the typed name
   await card.getByRole("button", { name: "Stop box" }).click()
+  const stop = page.getByRole("dialog")
+  await expect(stop).toContainText("so does the subscription")
+  await stop.getByRole("button", { name: "Stop box" }).click()
   await expect(card.getByText(/Stopping|Stopped/)).toBeVisible()
   await card.getByRole("button", { name: "Delete box" }).click()
   const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("Your trial ends now and you are not charged.")
   const confirm = dialog.getByRole("button", { name: "Delete box" })
   await expect(confirm).toBeDisabled()
   await dialog.getByLabel("Type the box name to confirm").fill(box.name)
@@ -87,7 +106,7 @@ test("signup through Logto, box, trial, build, panel, account", async ({ page })
   // Billing and account
   await page.getByRole("link", { name: "Billing", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Billing", level: 1 })).toBeVisible()
-  await expect(page.getByText("Trial ends")).toBeVisible()
+  await expect(page.getByText("No active subscription")).toBeVisible()
   await page.getByRole("link", { name: "Account", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Security" })).toBeVisible()
   await expect(page.getByRole("link", { name: "Manage sign in" })).toHaveAttribute(

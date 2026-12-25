@@ -17,7 +17,7 @@ items:
   - id: skill.agentbox-add-tool
     kind: skill
     name: "Agentbox: add a tool"
-    summary: "Find, install or remove catalog skills, MCP servers and CLIs."
+    summary: "Find, install or remove catalog skills, connectors and CLIs."
     source: [curated]
     tier: T0
     licence: MIT
@@ -69,7 +69,7 @@ items:
   - id: skill.agentbox-make-agent
     kind: skill
     name: "Agentbox: make an agent"
-    summary: "Create a Hermes agent profile with a SOUL and a scoped toolset."
+    summary: "Create an extra assistant with its own instructions and tools."
     source: [curated]
     tier: T0
     licence: MIT

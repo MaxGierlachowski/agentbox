@@ -49,7 +49,12 @@ export function createCtx(env: Env, opts: AppOptions = {}): Ctx {
       if (opts.provider) provider = opts.provider(ctx)
       else if (cfg.provider === "hetzner") {
         if (!cfg.hcloudToken) throw new Error("HCLOUD_TOKEN is not set")
-        provider = new HetznerProvider(cfg.hcloudToken, http, cfg.hcloudApiUrl)
+        provider = new HetznerProvider(
+          cfg.hcloudToken,
+          http,
+          cfg.hcloudApiUrl,
+          new URL(cfg.appUrl).hostname,
+        )
       } else provider = new FakeProvider(db, now)
       return provider
     },

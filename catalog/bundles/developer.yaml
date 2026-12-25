@@ -1,6 +1,6 @@
 id: developer
 name: Developer
-description: Code review, debugging, TDD and GitHub/GitLab work, with coding delegated to Paseo agents.
+description: Code review, debugging, TDD and GitHub/GitLab work, with the coding done by coding agents.
 roles: [developer]
 skills:
   - skill.github
@@ -38,11 +38,11 @@ opt_in:
   - cli.docker
 soul_role: developer
 first_task: >-
-  Clone one of my repos and have a Paseo agent summarize its architecture and open TODOs.
+  Build a small web app for an idea I describe, run it on this box and show me how it works.
 first_task_alternatives:
-  - Review my open pull requests on GitHub and summarize the risks and missing tests of each.
-  - Set up one of my repos on this box - install dependencies, run the tests and write an AGENTS.md if it has none.
-  - List the GitHub issues assigned to me and suggest which three to tackle first, with reasons.
+  - Review the code or diff I paste next and list the bugs and missing tests.
+  - Clone a public GitHub repo I name and explain its architecture in one page.
+  - Set up a new project with tests and an AGENTS.md. Ask me for the language first.
 suggested_sites:
   - { name: GitHub, url: "https://github.com/login" }
   - { name: GitLab, url: "https://gitlab.com/users/sign_in" }

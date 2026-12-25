@@ -27,12 +27,14 @@ function RunList() {
     <>
       <PageHeader
         title="Runs"
-        description="Installs, clones and checks, from the UI, the CLI and Hermes."
+        description="Installs, clones and checks, from the UI, the command line and Ace."
       />
       <Card>
         <CardContent>
-          {runs.data ? (
+          {runs.data?.length ? (
             <RunsTable runs={runs.data} />
+          ) : runs.data ? (
+            <p className="py-6 text-center text-muted-foreground text-sm">No runs yet.</p>
           ) : runs.isError ? (
             <QueryError query={runs} title="Could not load the runs" />
           ) : (

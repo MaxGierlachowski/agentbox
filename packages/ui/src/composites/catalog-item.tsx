@@ -19,7 +19,6 @@ export interface CatalogEntry {
 }
 
 const tiers = {
-  T0: { label: "Curated", hint: "Curated by agentbox and tested in CI", className: "" },
   T1: { label: "Official", hint: "Official vendor or upstream project", className: "" },
   T2: {
     label: "Community",
@@ -27,19 +26,21 @@ const tiers = {
     className: "",
   },
   T3: {
-    label: "Unverified",
-    hint: "Not reviewed. Check the source before you add it.",
+    label: "Not checked",
+    hint: "We have not checked this one. Look at its source before you add it.",
     className: "border-amber-500/40 text-amber-700 dark:text-amber-400",
   },
 } as const
 
+/** Where an entry comes from. Our own picks (T0) are the normal case and carry no badge. */
 export function TierBadge({ tier, className }: { tier: CatalogEntry["tier"]; className?: string }) {
+  if (tier === "T0") return null
   const t = tiers[tier]
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Badge
-          variant={tier === "T0" ? "secondary" : "outline"}
+          variant="outline"
           className={cn(
             "h-5 cursor-default px-1.5 font-normal text-[0.7rem]",
             t.className,
@@ -55,9 +56,9 @@ export function TierBadge({ tier, className }: { tier: CatalogEntry["tier"]; cla
   )
 }
 
-export const kindLabel = { skill: "Skill", mcp: "Connector", cli: "CLI" } as const
+export const kindLabel = { skill: "Skill", mcp: "Connector", cli: "Command line tool" } as const
 
-/** One catalog row: name, tier, licence, auth hint, summary and why it was suggested. */
+/** One catalog row: name, tier, auth hint, summary and why it was suggested. */
 export function CatalogItemRow({
   item,
   action,
@@ -96,10 +97,9 @@ export function CatalogItemRow({
           ) : null}
         </div>
         <p className="text-muted-foreground text-xs leading-snug">{item.summary}</p>
-        <p className="text-[0.7rem] text-muted-foreground/80">
-          {item.licence ?? "No licence"} · {item.source.join(", ")}
-          {item.reason ? <> · {item.reason}</> : null}
-        </p>
+        {item.reason ? (
+          <p className="text-[0.7rem] text-muted-foreground/80">{item.reason}</p>
+        ) : null}
       </div>
     </div>
   )

@@ -6,35 +6,30 @@ import { orpc } from "@/lib/orpc"
 import { useWizard } from "../context"
 import { StepLayout } from "../step-layout"
 
+/** All AI settings as a step: opened from Settings, or in the step by step setup. */
 export function AiStep() {
   const w = useWizard()
-  const ai = useQuery(orpc.ai.status.queryOptions())
-  const ready = ai.data?.hermes.ready === true
-  // Guided setup: Hermes needs a model to lead the chat that follows.
-  const guided = w.state.mode === "guide" && !w.embedded
+  const ready = useQuery(orpc.ai.status.queryOptions()).data?.hermes.ready === true
+  // Guided setup: the assistant needs a model to lead the chat that follows.
+  const required = w.state.mode === "guide" && !w.embedded && !w.rerun
   return (
     <StepLayout
       title="Connect your AI"
-      description={
-        guided
-          ? "Sign in with your Claude subscription or add an API key, and pick a model for Hermes. Then Hermes walks you through the rest of the setup in a chat."
-          : "Sign in with your Claude subscription, add API keys, or both. Hermes needs one working model; everything else is optional."
-      }
+      description="Add one API key. It runs Ace, and with an Anthropic or OpenRouter key your coding agents too."
       hint={
         ready
-          ? "Hermes has a model."
-          : guided
-            ? "Pick a model for Hermes below to continue."
-            : "Pick a model for Hermes below, or come back to it later."
+          ? "Ace is ready."
+          : required
+            ? "Add an API key to continue."
+            : "Add an API key, or come back to it later."
       }
-      continueLabel={guided ? "Continue with Hermes" : undefined}
-      continueDisabled={guided && !ready}
+      continueDisabled={required && !ready}
     >
       <div className="grid gap-4 xl:grid-cols-2">
-        <ClaudeAccountsCard />
         <ApiKeysCard />
+        <ClaudeAccountsCard />
       </div>
-      <HermesModelCard />
+      <HermesModelCard plan={w.rerun} />
     </StepLayout>
   )
 }

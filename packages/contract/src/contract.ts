@@ -25,12 +25,12 @@ import {
   ProfileDraft,
   RemoteRepo,
   RoleId,
-  Selection,
   ServiceStatus,
   Soul,
   SshStatus,
   Suggestion,
   SystemInfo,
+  ToolkitState,
 } from "./domain"
 import { RunEvent, RunStatus } from "./events"
 
@@ -65,7 +65,8 @@ export const contract = {
     updateStart: oc.input(z.object({ version: z.string() })).output(Ok),
   },
   auth: {
-    me: get().output(Identity),
+    /** `hasPassword` is false for owners who sign in through their Agentbox account only. */
+    me: get().output(Identity.extend({ hasPassword: z.boolean() })),
     changePassword: oc
       .input(z.object({ current: z.string(), next: z.string().min(12) }))
       .output(Ok),
@@ -88,7 +89,7 @@ export const contract = {
    */
   guide: {
     get: get().output(GuideState),
-    /** Says hello and starts the conversation; does nothing once it has started. */
+    /** Says hello (a fixed text, no model call); does nothing once the chat has started. */
     start: oc.output(GuideState),
     /** A message from the owner, or with `note` a result from a step screen. Queued while busy. */
     send: oc
@@ -100,6 +101,8 @@ export const contract = {
       .input(z.object({ id: z.string(), note: z.string().min(1).max(2000) }))
       .output(GuideState),
     approve: oc.input(z.object({ id: z.string(), choice: z.string() })).output(GuideState),
+    /** Runs the turn that failed once more. */
+    retry: oc.output(GuideState),
     /** Starts over with a new conversation. */
     reset: oc.output(GuideState),
   },
@@ -115,12 +118,22 @@ export const contract = {
      * Signs Hermes itself in with a Claude subscription (Hermes keeps its own Anthropic OAuth,
      * separate from the Paseo accounts). Same paste-code flow; finish with `accountLoginFinish`.
      */
-    hermesLoginStart: oc
-      .input(z.object({ model: z.string().default("claude-sonnet-5-5") }))
-      .output(LoginFlow),
+    hermesLoginStart: oc.input(z.object({ model: z.string().optional() })).output(LoginFlow),
     accountRemove: oc.input(z.object({ slug: z.string() })).output(Ok),
     accountSetDefault: oc.input(z.object({ slug: z.string() })).output(Ok),
-    setApiKey: oc.input(z.object({ provider: ApiKeyProvider, key: z.string().min(8) })).output(Ok),
+    /**
+     * Checks a key with its provider and saves it; a key that could not be checked is an error.
+     * `use` makes it the assistant's source too, on the provider's default model.
+     */
+    setApiKey: oc
+      .input(
+        z.object({
+          provider: ApiKeyProvider,
+          key: z.string().min(8),
+          use: z.boolean().default(false),
+        }),
+      )
+      .output(AiStatus),
     removeApiKey: oc.input(z.object({ provider: ApiKeyProvider })).output(Ok),
     /** Chooses Hermes' model. `source=claude-account` reuses a Claude account's login. */
     setHermesModel: oc
@@ -133,7 +146,7 @@ export const contract = {
         }),
       )
       .output(AiStatus),
-    /** Sends a tiny prompt through Hermes; ok when it answers. */
+    /** Sends a tiny prompt through Hermes; ok when it answers. Joins a test that is already running. */
     probe: oc.output(
       z.object({ ok: z.boolean(), reply: z.string().nullable(), message: z.string().nullable() }),
     ),
@@ -171,12 +184,16 @@ export const contract = {
       .output(Suggestion),
   },
   toolkit: {
-    get: get().output(z.object({ selection: Selection, installed: Selection })),
-    /** Installs/removes skills, MCP servers and CLIs; returns the run to follow. */
+    get: get().output(ToolkitState),
+    /**
+     * Installs/removes skills, MCP servers and CLIs; returns the run to follow. While an install is
+     * going on, new items join it and the same run is returned.
+     */
     apply: oc
       .input(
         z.object({
-          add: z.array(z.string()),
+          /** Item ids; omitted: everything in the saved selection. */
+          add: z.array(z.string()).optional(),
           remove: z.array(z.string()).default([]),
           /** Values for items' `env` (API keys etc.), keyed by item id then variable name. Write-only. */
           env: z.record(z.string(), z.record(z.string(), z.string())).optional(),
@@ -192,8 +209,8 @@ export const contract = {
   soul: {
     get: get().output(Soul),
     save: oc.input(z.object({ markdown: z.string().max(100_000) })).output(Soul),
-    /** Re-renders from templates; `ai` lets the user's model polish the user sections. */
-    regenerate: oc.input(z.object({ ai: z.boolean().default(false) })).output(Soul),
+    /** Reset: keeps the current file as a backup and composes a new one from the templates. */
+    regenerate: oc.output(Soul),
   },
   clis: {
     status: get().output(z.array(CliStatus)),

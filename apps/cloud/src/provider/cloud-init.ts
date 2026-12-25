@@ -7,6 +7,8 @@ const SVC_UID = 10001
 
 export interface CloudInitInput {
   boxId: string
+  /** Box name, also its host name: the box shows it in its own console. */
+  name: string
   appUrl: string
   /** Signed claim token (JWT). */
   claimToken: string
@@ -16,6 +18,7 @@ export interface CloudInitInput {
   /** The edge's iroh endpoint id and public key; empty until the edge exists. */
   edgeEndpointId: string
   edgePublicKey: string
+  planForAce: boolean
   installUrl?: string
 }
 
@@ -40,6 +43,7 @@ const indent = (text: string, spaces: number) =>
  */
 export function buildCloudInit(input: CloudInitInput): string {
   const boxId = safe("boxId", input.boxId)
+  const name = safe("name", input.name)
   const appUrl = safe("appUrl", input.appUrl)
   const claim = safe("claimToken", input.claimToken)
   const publicKey = safe("claimPublicKey", input.claimPublicKey)
@@ -54,6 +58,8 @@ export function buildCloudInit(input: CloudInitInput): string {
     `box_id = "${boxId}"`,
     `control_plane = "${appUrl}"`,
     `public_key = "${publicKey}"`,
+    // Only when on: releases before rc.9 do not need to know the key.
+    ...(input.planForAce ? ["plan_for_ace = true"] : []),
     "",
     "[edge]",
     `public_key = "${edgeKey}"`,
@@ -65,11 +71,33 @@ export function buildCloudInit(input: CloudInitInput): string {
     "",
   ].join("\n")
 
+  // Best effort: `agentbox up` prints "  … <step>" when a step starts, the panel shows the latest one.
+  const progress = [
+    "#!/bin/sh",
+    `url="${appUrl}/api/box/callback"`,
+    'last=""',
+    'while [ -e "$0" ]; do',
+    "  step=$(tr '\\r' '\\n' </var/log/cloud-init-output.log |",
+    "    sed -n 's/^  … \\([A-Za-z0-9 .,()+-]*\\).*/\\1/p' | tail -n 1 | cut -c1-80)",
+    // Before `agentbox up` runs, the installer still downloads.
+    '  [ -n "$step" ] || step="Downloading Agentbox"',
+    '  if [ "$step" != "$last" ]; then',
+    `    printf '{"box_id":"${boxId}","step":"%s"}' "$step" |`,
+    '      curl -fsS -m 10 -H @/run/agentbox/progress.header -d @- "$url" && last=$step',
+    "  fi",
+    "  sleep 3",
+    "done",
+    "",
+  ].join("\n")
+  const header = `Authorization: Bearer ${callbackToken}\nContent-Type: application/json\n`
+
   const up = ["agentbox", "up", "--claim-token", "/run/agentbox/claim.jwt"]
   if (edgeId) up.push("--trusted-device", edgeId)
 
   return [
     "#cloud-config",
+    `hostname: "${name}"`,
+    "manage_etc_hosts: true",
     // write_files runs before cloud-init's users module: create the service user (same uid and
     // flags as the install scripts, which then find it) so cloud.toml can belong to its group.
     "bootcmd:",
@@ -85,10 +113,19 @@ export function buildCloudInit(input: CloudInitInput): string {
     "    owner: root:root",
     '    permissions: "0600"',
     `    content: "${claim}"`,
+    "  - path: /run/agentbox/progress.sh",
+    '    permissions: "0700"',
+    "    content: |",
+    indent(progress, 6),
+    "  - path: /run/agentbox/progress.header",
+    '    permissions: "0600"',
+    "    content: |",
+    indent(header, 6),
     "runcmd:",
-    `  - [sh, -c, "curl -fsSL ${installUrl} | sh"]`,
+    '  - [sh, -c, "nohup sh /run/agentbox/progress.sh >/dev/null 2>&1 &"]',
+    `  - [sh, -c, "curl -fsSL --retry 5 --retry-all-errors -o /run/agentbox/install.sh ${installUrl} && sh /run/agentbox/install.sh"]`,
     `  - [${up.join(", ")}]`,
-    '  - [sh, -c, "rm -f /run/agentbox/claim.jwt /var/lib/cloud/instance/user-data.txt*"]',
+    '  - [sh, -c, "rm -f /run/agentbox/claim.jwt /run/agentbox/install.sh /run/agentbox/progress.* /var/lib/cloud/instance/user-data.txt*"]',
     "",
   ].join("\n")
 }

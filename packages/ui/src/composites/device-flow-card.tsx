@@ -36,13 +36,14 @@ export interface DeviceFlowCardProps {
   onStart?: () => void
   onCancel?: () => void
   startLabel?: string
+  retryLabel?: string
   /** Shown below the card body (PAT fallback, host field …). */
   footer?: ReactNode
   className?: string
 }
 
 /**
- * A CLI device-flow login (gh, glab …) as a card: big code, Copy, Open link, a spinner while
+ * A CLI device-flow login (gh, glab …) as a card: big code, one button that copies it and opens the page, a spinner while
  * the CLI waits, and the signed-in user once it exits.
  */
 export function DeviceFlowCard({
@@ -57,11 +58,21 @@ export function DeviceFlowCard({
   onStart,
   onCancel,
   startLabel = "Sign in",
+  retryLabel = "Try again",
   footer,
   className,
 }: DeviceFlowCardProps) {
   const [copied, setCopied] = useState(false)
   const host = url ? safeHost(url) : null
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code ?? "")
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      // No clipboard on plain http: the code stays readable above.
+    }
+  }
 
   return (
     <section
@@ -94,7 +105,7 @@ export function DeviceFlowCard({
       {state === "waiting" && code ? (
         <div className="space-y-3" aria-live="polite">
           <p className="text-muted-foreground text-sm">
-            Open {host ?? "the sign-in page"} and enter this code:
+            Enter this code on {host ?? "the sign-in page"}:
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <output
@@ -103,26 +114,18 @@ export function DeviceFlowCard({
             >
               {code}
             </output>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={async () => {
-                await navigator.clipboard.writeText(code)
-                setCopied(true)
-                setTimeout(() => setCopied(false), 1500)
-              }}
-            >
-              {copied ? <CheckIcon /> : <CopyIcon />}
-              {copied ? "Copied" : "Copy"}
-            </Button>
             {url ? (
               <Button asChild>
-                <a href={url} target="_blank" rel="noopener noreferrer">
-                  Open {host ?? "link"}
+                <a href={url} target="_blank" rel="noopener noreferrer" onClick={() => void copy()}>
+                  Copy code and open {host ?? "the page"}
                   <ExternalLinkIcon />
                 </a>
               </Button>
             ) : null}
+            <Button type="button" variant="ghost" onClick={() => void copy()}>
+              {copied ? <CheckIcon /> : <CopyIcon />}
+              {copied ? "Copied" : "Copy"}
+            </Button>
           </div>
           <div className="flex items-center gap-2 text-muted-foreground text-sm">
             <Spinner className="size-4" />
@@ -168,7 +171,7 @@ export function DeviceFlowCard({
           {onStart ? (
             <Button type="button" variant="outline" size="sm" onClick={onStart}>
               <RotateCcwIcon />
-              Try again
+              {retryLabel}
             </Button>
           ) : null}
         </div>

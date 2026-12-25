@@ -124,7 +124,14 @@ export async function codeChallenge(verifier: string) {
 export async function authorizeUrl(
   ctx: Ctx,
   logto: LogtoConfig,
-  input: { state: string; nonce: string; verifier: string; mode: "signIn" | "signUp" },
+  input: {
+    state: string
+    nonce: string
+    verifier: string
+    mode: "signIn" | "signUp"
+    /** Ask who signs in, also when Logto still knows somebody. */
+    otherAccount: boolean
+  },
 ) {
   const { authorization_endpoint } = await discover(ctx, logto)
   const url = new URL(authorization_endpoint)
@@ -137,6 +144,7 @@ export async function authorizeUrl(
   p.set("nonce", input.nonce)
   p.set("code_challenge", await codeChallenge(input.verifier))
   p.set("code_challenge_method", "S256")
+  if (input.otherAccount) p.set("prompt", "login")
   if (input.mode === "signUp") {
     p.set("first_screen", "register")
     // Older Logto versions read the legacy parameter instead.

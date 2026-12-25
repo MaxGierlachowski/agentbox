@@ -23,12 +23,10 @@ export type Entitlement = "run" | "suspend" | "none"
 export function entitlement(
   sub: Pick<SubscriptionRow, "status" | "statusChangedAt"> | null | undefined,
   now: number,
-  abuse = false,
 ): Entitlement {
   if (!sub) return "none"
   switch (sub.status as SubscriptionStatus) {
     case "trialing":
-      return abuse ? "suspend" : "run"
     case "active":
       return "run"
     case "past_due":
@@ -49,21 +47,34 @@ export interface Plan {
 }
 
 export interface PlanInput {
-  box: Pick<BoxRow, "state" | "desiredState" | "providerServerId" | "stateChangedAt">
+  box: Pick<
+    BoxRow,
+    "state" | "desiredState" | "providerServerId" | "stateChangedAt" | "readyAt" | "error"
+  >
   entitlement: Entitlement
   /** Observed provider server, undefined when not looked up, null when it does not exist. */
   server: { status: ServerStatus } | null | undefined
   now: number
 }
 
+/** The build stopped: the box is failed until the user retries. */
 export const FAILED_MESSAGES = {
-  create: "We could not create your server. Press Retry, or contact support if it keeps failing.",
-  start: "We could not start your box. Press Retry, or contact support if it keeps failing.",
-  stop: "We could not stop your box. Press Retry, or contact support if it keeps failing.",
-  destroy: "We could not remove the old server. Contact support.",
-  vanished: "The server of this box disappeared. Press Retry to build it again.",
-  provisionTimeout: "Creating the server took too long. Press Retry to try again.",
-  setupTimeout: "The box did not finish setting up in time. Press Retry to build it again.",
+  create:
+    "We could not create your server. Build it again, or contact support if it keeps failing.",
+  vanished: "The server of this box disappeared. Build it again.",
+  provisionTimeout: "Creating the server took too long. Build it again.",
+  setupTimeout: "The box did not finish setting up in time. Build it again.",
+} as const
+
+/** Something is slow or failing, but the box keeps its state and we keep trying. */
+export const TRYING_MESSAGES = {
+  create: "Creating your server takes longer than usual. We keep trying.",
+  full: "We have no free servers right now. We build your box as soon as one is free.",
+  start: "Starting your box takes longer than usual. We keep trying.",
+  stop: "Stopping your box takes longer than usual. We keep trying.",
+  destroy: "Removing the old server takes longer than usual. We keep trying.",
+  noAnswer:
+    "Your box started but does not answer yet. Your data is safe. Stop and start it, or contact support.",
 } as const
 
 const TRANSIENT: BoxState[] = ["provisioning", "booting", "converging"]
@@ -89,7 +100,11 @@ export function planBox({ box, entitlement: ent, server, now }: PlanInput): Plan
         : { state: "destroying", job: { kind: "destroy" } }
     return { state: "deleted" }
   }
-  if (state === "failed" || state === "deleted" || state === "destroying") return {}
+  if (state === "failed")
+    return ent === "suspend" && box.providerServerId
+      ? { job: { kind: "stop", target: "suspended" } }
+      : {}
+  if (state === "deleted" || state === "destroying") return {}
 
   if (state === "requested") {
     if (box.providerServerId) return { job: { kind: "destroy" } }
@@ -102,13 +117,11 @@ export function planBox({ box, entitlement: ent, server, now }: PlanInput): Plan
   if (ent !== "run" && state !== "suspended") {
     if (state === "stopped" || server?.status === "off") return { state: "suspended" }
     if (box.providerServerId) return { job: { kind: "stop", target: "suspended" } }
-    return { state: "suspended" }
+    return { state: "requested" } // nothing was built yet
   }
 
   if (state === "provisioning") {
-    if (!box.providerServerId) {
-      return age > PROVISION_TIMEOUT_MS ? fail(FAILED_MESSAGES.provisionTimeout) : {}
-    }
+    if (!box.providerServerId) return { job: { kind: "create" } }
     if (server === null) return fail(FAILED_MESSAGES.vanished)
     if (server?.status === "running") return { state: "booting" }
     return age > PROVISION_TIMEOUT_MS ? fail(FAILED_MESSAGES.provisionTimeout) : {}
@@ -118,7 +131,10 @@ export function planBox({ box, entitlement: ent, server, now }: PlanInput): Plan
 
   if (TRANSIENT.includes(state)) {
     if (box.desiredState === "stopped") return { job: { kind: "stop", target: "stopped" } }
-    return age > SETUP_TIMEOUT_MS ? fail(FAILED_MESSAGES.setupTimeout) : {}
+    if (age <= SETUP_TIMEOUT_MS) return {}
+    if (!box.readyAt) return fail(FAILED_MESSAGES.setupTimeout)
+    // It worked before, so its disk holds data: never offer a rebuild, only say what is going on.
+    return box.error ? {} : { error: TRYING_MESSAGES.noAnswer }
   }
 
   if (state === "ready") {
@@ -128,39 +144,41 @@ export function planBox({ box, entitlement: ent, server, now }: PlanInput): Plan
   }
 
   // stopped or suspended
-  if (box.desiredState === "running" && ent === "run") return { job: { kind: "start" } }
-  return {}
+  if (ent !== "run") return {}
+  if (box.desiredState === "running") return { job: { kind: "start" } }
+  return state === "suspended" ? { state: "stopped" } : {}
 }
 
 const fail = (error: string): Plan => ({ state: "failed", error })
 
-/** Applies a box callback (or the fake simulation of one) to the box state. */
-export function callbackState(
-  state: BoxState,
-  healthy: boolean,
-): { state: BoxState; becameReady: boolean } {
-  if (state === "booting" || state === "converging")
-    return healthy
-      ? { state: "ready", becameReady: true }
-      : { state: "converging", becameReady: false }
-  return { state, becameReady: false }
+/** The box state after a callback (or the fake simulation of one). */
+export function callbackState(state: BoxState, healthy: boolean): BoxState {
+  if (state === "booting" || state === "converging") return healthy ? "ready" : "converging"
+  // It came up after we gave up on it.
+  if (state === "failed" && healthy) return "ready"
+  return state
 }
 
 type Step = BoxProgress["steps"][number]
 
 const STEP_ORDER: BoxState[] = ["requested", "provisioning", "booting", "converging", "ready"]
-const ETA_SECONDS: Partial<Record<BoxState, number>> = {
-  requested: 120,
-  provisioning: 100,
-  booting: 70,
-  converging: 40,
+/** A whole build, from the order to ready: usually 8 to 10 minutes. */
+export const BUILD_SECONDS = 9 * 60
+
+/** What a box installs, in the customer's words: they never meet the parts behind Ace. */
+export function installLabel(step: string) {
+  if (/hermes|^ace\b/i.test(step)) return "Ace, your assistant"
+  if (/paseo|^coding agents/i.test(step)) return "Coding agents"
+  if (/kasmvnc/i.test(step)) return "Browser"
+  return step
 }
 
 /** The provisioning timeline (frame Cloud 4) derived from the box state and events. */
 export function progressSteps(
-  box: Pick<BoxRow, "state" | "setupClaimed" | "readyAt" | "createdAt">,
+  box: Pick<BoxRow, "state" | "setupClaimed" | "error">,
   reached: Partial<Record<BoxState, number>>,
   lastActiveState: BoxState | null,
+  now: number,
 ): { steps: Step[]; etaSeconds: number | null } {
   const failed = box.state === "failed"
   const current = (failed ? lastActiveState : (box.state as BoxState)) ?? "requested"
@@ -172,8 +190,7 @@ export function progressSteps(
     if (pos >= from) return failed ? "failed" : "running"
     return "pending"
   }
-  const claimStatus: Step["status"] =
-    box.setupClaimed || pos >= 4 || pos < 0 ? "done" : status(3, 4)
+  const claimStatus: Step["status"] = box.setupClaimed || pos >= 4 || pos < 0 ? "done" : "pending"
   const steps: Step[] = [
     { id: "server", label: "Creating your server", status: status(0, 2), at: at("provisioning") },
     { id: "boot", label: "Starting the system", status: status(2, 3), at: at("booting") },
@@ -191,6 +208,9 @@ export function progressSteps(
       at: at("ready"),
     },
   ]
-  const eta = failed ? undefined : ETA_SECONDS[current]
-  return { steps, etaSeconds: eta ?? null }
+  // With an error we are trying again, and nobody knows how long that takes.
+  const building = !failed && !box.error && pos >= 0 && pos < 4
+  const elapsed = Math.floor((now - (reached.provisioning ?? now)) / 1000)
+  const left = BUILD_SECONDS - elapsed
+  return { steps, etaSeconds: building && left > 0 ? left : null }
 }

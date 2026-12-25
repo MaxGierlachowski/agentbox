@@ -1,0 +1,27 @@
+# Certificates for the edge without a wildcard: Caddy gets one per box on its first visit. The control
+# plane says which hosts exist, so nobody can make us request certificates for made up names.
+{
+	admin off
+	on_demand_tls {
+		ask {$APP_URL}/api/edge/host
+	}
+	cert_issuer acme {
+		# Only 443 reaches this container.
+		disable_http_challenge
+	}
+	servers {
+		protocols h1 h2
+	}
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	# Scripts and styles only: streams must never be held back.
+	@assets path *.js *.css *.svg
+	encode @assets zstd gzip
+	reverse_proxy edge:8791 {
+		flush_interval -1
+	}
+}

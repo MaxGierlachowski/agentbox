@@ -23,6 +23,9 @@ mcps:
 clis: []
 opt_in:
   - skill.live-dashboard
+  - mcp.gmail
+  - mcp.google-calendar
+  - mcp.slack
   - mcp.google-drive
   - mcp.linear
   - mcp.notion
@@ -31,11 +34,10 @@ opt_in:
   - mcp.asana
 soul_role: manager
 first_task: >-
-  Give me a brief for this week: the meetings in my calendar, the emails that wait for my answer,
-  and what I should prepare first. Don't send anything.
+  Turn the notes I paste next into decisions, owners and due dates.
 first_task_alternatives:
-  - Turn the meeting notes I paste next into decisions, owners and due dates.
-  - Draft (don't send) replies to the emails from the last two days that are waiting for me.
+  - Write a short status update for my team from the bullet points I paste next.
+  - Help me decide something - ask me three questions, then give me a one-page recommendation.
   - Run a weekly review with me - what I committed to, what is stalled, and what comes next week.
 suggested_sites:
   - { name: Google, url: "https://accounts.google.com/" }

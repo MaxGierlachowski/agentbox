@@ -11,7 +11,7 @@ metadata:
 # Add or remove a tool
 
 Tools are installed only through the agentbox API, which pins versions, stores secrets
-encrypted and registers the tool with Hermes and Paseo. Never run `npm install -g`,
+encrypted and registers the tool with Ace and the coding agents. Never run `npm install -g`,
 `hermes mcp add`, `apt install` or edit `config.yaml` yourself for this.
 
 Call the API with `agentbox api <procedure> --json '<json input>'`; it prints JSON and exits
@@ -41,7 +41,7 @@ non-zero on errors.
    - `api_key` or `oauth`: send the user to the config UI page "Connect accounts". **Never ask
      for keys, tokens or client secrets in chat.**
 6. **Verify.** Call `system.doctor` and report the line for the new tool. New MCP servers are
-   available in the next Hermes session.
+   available in the next chat with Ace.
 
 ## Remove
 

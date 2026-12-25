@@ -14,16 +14,16 @@ import { errorMessage } from "@/lib/errors"
 import { Field, Notice } from "./field"
 
 /**
- * Confirms a destructive action by typing a word (a box name, an email). The action button stays
- * disabled until the text matches; errors from the action show inside the dialog.
+ * Confirms an action. Destructive ones pass `typed`: the button stays disabled until the word (a
+ * box name, an email) is typed. Errors from the action show inside the dialog.
  */
-export function TypedConfirm({
+export function ConfirmDialog({
   open,
   onOpenChange,
   title,
   description,
-  expected,
-  fieldLabel,
+  alternative,
+  typed: check,
   confirmLabel,
   onConfirm,
 }: {
@@ -31,15 +31,16 @@ export function TypedConfirm({
   onOpenChange: (open: boolean) => void
   title: string
   description: ReactNode
-  expected: string
-  fieldLabel: string
+  /** A milder way to get what the person may want. */
+  alternative?: ReactNode
+  typed?: { expected: string; label: string }
   confirmLabel: string
   onConfirm: (typed: string) => Promise<unknown>
 }) {
   const [typed, setTyped] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const matches = typed.trim().toLowerCase() === expected.toLowerCase()
+  const matches = !check || typed.trim().toLowerCase() === check.expected.toLowerCase()
 
   function change(next: boolean) {
     if (busy) return
@@ -56,7 +57,7 @@ export function TypedConfirm({
     setBusy(true)
     setError(null)
     try {
-      await onConfirm(typed.trim())
+      await onConfirm(check?.expected ?? "")
       setBusy(false)
       setTyped("")
       onOpenChange(false)
@@ -74,15 +75,18 @@ export function TypedConfirm({
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription className="text-ink-muted">{description}</DialogDescription>
           </DialogHeader>
-          <Field
-            label={fieldLabel}
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-            autoCapitalize="none"
-            placeholder={expected}
-          />
+          {alternative}
+          {check && (
+            <Field
+              label={check.label}
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              autoCapitalize="none"
+              placeholder={check.expected}
+            />
+          )}
           {error && (
             <Notice tone="danger" role="alert">
               {error}
@@ -90,14 +94,14 @@ export function TypedConfirm({
           )}
           <DialogFooter className="gap-2">
             <ShimmerButton type="button" tone="ghost" onClick={() => change(false)}>
-              Cancel
+              Go back
             </ShimmerButton>
             <ShimmerButton
               type="submit"
               tone="light"
               loading={busy}
               disabled={!matches}
-              className="bg-danger text-stage"
+              className={check && "bg-danger text-stage"}
             >
               {confirmLabel}
             </ShimmerButton>

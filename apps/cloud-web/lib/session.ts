@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query"
 import type { Me } from "@workspace/cloud-contract"
 import { useRouter } from "next/navigation"
 import { useEffect } from "react"
+import { loginHere } from "./auth"
 import { isUnauthorized } from "./errors"
 import { orpc } from "./orpc"
 
@@ -29,7 +30,7 @@ export function useMe() {
   const me = useQuery(orpc.me.queryOptions())
   const signedOut = me.isError && isUnauthorized(me.error)
   useEffect(() => {
-    if (signedOut) router.replace("/login")
+    if (signedOut) router.replace(loginHere())
   }, [signedOut, router])
   return me
 }

@@ -182,6 +182,11 @@ export class RunService {
     return this.get(id).status
   }
 
+  /** Cancelled, but its job has not returned yet. */
+  isStopping(id: string) {
+    return this.active.get(id)?.signal.aborted ?? false
+  }
+
   create(kind: RunSummary["kind"], actor: string, title = ""): RunSummary {
     const run = {
       id: crypto.randomUUID(),

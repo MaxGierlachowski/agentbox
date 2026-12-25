@@ -1,18 +1,21 @@
 "use client"
 
-import type { Me } from "@workspace/cloud-contract"
+import type { Box, Me } from "@workspace/cloud-contract"
 import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
 import { cn } from "@workspace/ui/lib/utils"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { type ReactNode, useEffect } from "react"
 import { BANNER_KEY } from "@/lib/banner"
-import { DOCS_URL, SUPPORT_URL } from "@/lib/constants"
+import { needsCard, useBoxes, usePortal } from "@/lib/boxes"
+import { SUPPORT_URL, WEBSITE_URL } from "@/lib/constants"
 import { errorMessage, isUnauthorized } from "@/lib/errors"
 import { daysUntil, eur, plural, shortDate } from "@/lib/format"
 import { SIZES } from "@/lib/plans"
 import { useMe } from "@/lib/session"
+import { useLogout } from "@/lib/use-logout"
 import { TopBar } from "./brand-link"
+import { LegalFooter } from "./legal"
 import { PageError, PageLoading } from "./loading"
 
 const TABS = [
@@ -56,17 +59,20 @@ export function PanelShell({
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <div className="banner-slot">{me.data && <BillingBanner me={me.data} />}</div>
+      <section aria-label="Billing status" className="banner-slot">
+        {me.data && <BillingBanner me={me.data} />}
+      </section>
       <TopBar
         crumb={crumb}
         actions={
           <>
-            <a href={DOCS_URL} className="hidden rounded hover:text-ink sm:inline">
-              Docs
+            <a href={WEBSITE_URL} className="hidden rounded hover:text-ink sm:inline">
+              Website
             </a>
             <a href={SUPPORT_URL} className="rounded hover:text-ink">
               Support
             </a>
+            {me.data && <SignOut className="hidden sm:inline" />}
             {me.data && (
               <Link
                 href="/account"
@@ -99,6 +105,8 @@ export function PanelShell({
             </Link>
           )
         })}
+        {/* The top bar is too narrow for it on a phone. */}
+        {me.data && <SignOut className="ml-auto text-ink-muted sm:hidden" />}
       </nav>
       <main className="mx-auto w-full max-w-[1140px] flex-1 px-4 pt-10 pb-20 sm:px-8 lg:pt-[50px] xl:px-0">
         <div className="mb-[26px] flex flex-wrap items-end justify-between gap-4">
@@ -110,69 +118,132 @@ export function PanelShell({
         </div>
         {body}
       </main>
+      <LegalFooter />
     </div>
   )
 }
 
+function SignOut({ className }: { className: string }) {
+  const logout = useLogout()
+  return (
+    <button
+      type="button"
+      disabled={logout.isPending}
+      onClick={() => logout.mutate()}
+      className={cn(
+        "cursor-pointer whitespace-nowrap rounded hover:text-ink disabled:opacity-50",
+        className,
+      )}
+    >
+      Sign out
+    </button>
+  )
+}
+
+const earliest = (dates: (string | null)[]) => dates.filter((d) => d !== null).sort()[0]
+
+/** Failed payments and ended subscriptions, over all boxes. The box cards have the details. */
+function paymentProblem(boxes: Box[]) {
+  const overdue = boxes.filter((b) => b.subscription.status === "past_due")
+  if (overdue.length > 0) {
+    const date = earliest(overdue.map((b) => b.subscription.powerOffAt))
+    const deadline = date && new Date(date).getTime() > Date.now()
+    return {
+      pill: "Payment failed",
+      text: deadline
+        ? `Update your card by ${shortDate(date)} or ${boxWord(overdue)} powered off.`
+        : `Update your card to start ${overdue.length > 1 ? "your boxes" : "your box"} again.`,
+      card: true,
+      boxId: overdue[0]?.id,
+    }
+  }
+  const ended = boxes.filter((b) => b.subscription.deletesAt)
+  const date = earliest(ended.map((b) => b.subscription.deletesAt))
+  if (!date) return null
+  const card = ended.every((b) => needsCard(b.subscription))
+  const names = ended.length > 1 ? "Boxes are" : `${ended[0]?.name} is`
+  return {
+    pill: card ? "Payment failed" : "Subscription ended",
+    text: card
+      ? `${names} powered off. Update your card by ${shortDate(date)} or ${ended.length > 1 ? "they are" : "it is"} deleted.`
+      : `${names} powered off and will be deleted on ${shortDate(date)}.`,
+    card,
+    boxId: ended[0]?.id,
+  }
+}
+const boxWord = (boxes: Box[]) => (boxes.length > 1 ? "your boxes are" : "your box is")
+
 function BillingBanner({ me }: { me: Me }) {
   const { billing } = me
-  const price = eur(SIZES.standard.priceEur)
-  let tone: "brand" | "caution" = "brand"
-  let pill = ""
-  let text: ReactNode = null
-  if (billing.status === "trialing" && billing.trialEndsAt) {
-    const days = daysUntil(billing.trialEndsAt)
-    pill = "Trial"
-    text = billing.cancelAtPeriodEnd ? (
-      <>
-        <b className="font-[550] text-ink">{plural(days, "day")} left</b>
-        <span className="hidden sm:inline">
-          {" "}
-          in your trial. It ends on {shortDate(billing.trialEndsAt)} and you will not be charged.
-        </span>
-      </>
-    ) : (
-      <>
-        <b className="font-[550] text-ink">{plural(days, "day")} left</b>
-        <span className="hidden sm:inline">
-          {" "}
-          in your trial. Your card is charged {price} on {shortDate(billing.trialEndsAt)} unless you
-          cancel.
-        </span>
-      </>
-    )
-  } else if (billing.status === "past_due") {
-    tone = "caution"
-    pill = "Payment failed"
-    text = "Your last payment failed. Update your card so your box keeps running."
-  } else if (billing.status === "canceled" || billing.status === "unpaid") {
-    tone = "caution"
-    pill = "Ended"
-    text = "Your subscription ended. Your boxes are powered off, their disks are kept for 30 days."
-  }
-  useBannerHint(Boolean(text))
-  if (!text) return null
+  const boxes = useBoxes(billing.status !== "none")
+  const portal = usePortal()
+  const problem = paymentProblem(boxes.data ?? [])
+  const trialEnd = billing.status === "trialing" ? billing.trialEndsAt : null
+  const shown = Boolean(problem || trialEnd)
+  useBannerHint(shown || billing.status === "none" || !boxes.isPending ? shown : undefined)
+  if (!shown) return null
   return (
     <div
       className={cn(
         "flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-hairline border-b px-4 py-2.5 text-[13.5px] text-ink-muted sm:px-7",
-        tone === "brand"
-          ? "bg-[linear-gradient(90deg,var(--brand-soft),transparent)]"
-          : "bg-[linear-gradient(90deg,var(--caution-soft),transparent)]",
+        problem
+          ? "bg-[linear-gradient(90deg,var(--caution-soft),transparent)]"
+          : "bg-[linear-gradient(90deg,var(--brand-soft),transparent)]",
       )}
     >
-      <SignalPill tone={tone}>{pill}</SignalPill>
-      <span className="min-w-0 flex-1">{text}</span>
-      <Link href="/billing" className="text-brand-ink underline-offset-4 hover:underline">
-        Manage billing
-      </Link>
+      <SignalPill tone={problem ? "caution" : "brand"}>{problem?.pill ?? "Trial"}</SignalPill>
+      <span
+        className={cn(
+          "min-w-0 flex-1 break-words",
+          problem && "max-sm:order-last max-sm:basis-full",
+        )}
+      >
+        {problem?.text ??
+          (trialEnd && <TrialText end={trialEnd} canceled={billing.cancelAtPeriodEnd} />)}
+      </span>
+      {problem?.card ? (
+        <button
+          type="button"
+          disabled={portal.isPending}
+          onClick={() => portal.mutate({ boxId: problem.boxId, flow: "payment_method" })}
+          className="ml-auto cursor-pointer text-brand-ink underline-offset-4 hover:underline"
+        >
+          Update card
+        </button>
+      ) : (
+        <Link
+          href={problem ? "/boxes" : "/billing"}
+          className="ml-auto text-brand-ink underline-offset-4 hover:underline"
+        >
+          {problem ? "Your boxes" : "Manage billing"}
+        </Link>
+      )}
     </div>
   )
 }
 
+function TrialText({ end, canceled }: { end: string; canceled: boolean }) {
+  const price = eur(SIZES.standard.priceEur)
+  const date = shortDate(end)
+  return (
+    <>
+      <b className="font-[550] text-ink">{plural(daysUntil(end), "day")} left</b>
+      <span className="sm:hidden">
+        {canceled ? `, ends ${date}, no charge` : `, then ${price} on ${date}`}
+      </span>
+      <span className="hidden sm:inline">
+        {canceled
+          ? ` in your trial. It ends on ${date} and you will not be charged.`
+          : ` in your trial. Your card is charged ${price} on ${date} unless you cancel.`}
+      </span>
+    </>
+  )
+}
+
 /** Remembers whether a banner showed, so the next first paint reserves its slot (layout.tsx). */
-function useBannerHint(shown: boolean) {
+function useBannerHint(shown: boolean | undefined) {
   useEffect(() => {
+    if (shown === undefined) return
     try {
       if (shown) localStorage.setItem(BANNER_KEY, "1")
       else localStorage.removeItem(BANNER_KEY)

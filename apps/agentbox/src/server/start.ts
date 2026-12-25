@@ -17,10 +17,11 @@ import { writeFileAtomic } from "../fs"
 import { CliService } from "../git/clis"
 import { GitService } from "../git/git"
 import { GuideService } from "../guide/service"
+import { describeState } from "../guide/state"
 import { HermesFiles } from "../hermes/config"
 import { Hermes } from "../hermes/hermes"
 import { boxWiring, wireProfile } from "../hermes/profiles"
-import { hostApply } from "../host/helper"
+import { HermesRestart } from "../hermes/restart"
 import { Kv } from "../kv"
 import { log } from "../log"
 import { localeOf, OnboardingService } from "../onboarding/service"
@@ -30,7 +31,7 @@ import { RunService } from "../runs/service"
 import type { Services } from "../services"
 import { boxHostname, SoulService, type SoulValues } from "../soul/service"
 import { SystemService } from "../system/service"
-import { ToolkitService } from "../toolkit/service"
+import { mcpName, ToolkitService } from "../toolkit/service"
 import { createApp } from "./app"
 import { createRouter } from "./router"
 
@@ -63,12 +64,22 @@ export async function startServer(config: Config, webRoot: string | null) {
   auth.prune(before)
   const flows = new FlowRegistry()
   const hermes = new Hermes(p.hermesHome)
+  const restart = new HermesRestart(kv)
   const paseo = new PaseoConfig(p.paseoHome, p.claudeAccounts)
   const devices = new DeviceService(db, config)
   await devices
     .trustEdge()
     .catch((err) => log.warn({ err: (err as Error).message }, "could not render iroh access"))
-  const clis = new CliService({ flows, runs, home: config.home })
+  const clis = new CliService({
+    flows,
+    runs,
+    home: config.home,
+    // The GitHub sign-in also names the commits and finishes the connectors that wait for it.
+    onSignedIn: async (cli, host) => {
+      if (cli === "gh" && host === "github.com") await git.adoptGithubIdentity()
+      await toolkit?.signedIn(cli)
+    },
+  })
 
   const onboarding = new OnboardingService(kv)
   const files = new HermesFiles(p.hermesHome)
@@ -89,7 +100,7 @@ export async function startServer(config: Config, webRoot: string | null) {
       .filter((i) => i.startsWith("mcp."))
       .map((i) => catalog.item(i)?.name ?? i)
     return {
-      "agent.name": "Hermes",
+      "agent.name": "Ace",
       "user.name": owner?.name ?? "the owner",
       "user.language": locale.language,
       "user.timezone": locale.timezone,
@@ -103,14 +114,14 @@ export async function startServer(config: Config, webRoot: string | null) {
         .listLocal()
         .map((r) => r.fullName)
         .join(", "),
-      "browser.sites": state.suggestedSites.map((u) => new URL(u).hostname).join(", "),
+      "browser.sites": state.suggestedSites.map(siteHost).join(", "),
       "clis.authed": cliStatus
         .filter((c) => c.authed)
         .map((c) => `${c.id} (${c.user})`)
         .join(", "),
       "git.name": identity?.name ?? "",
       "git.email": identity?.email ?? "",
-      "mcps.list": ["Paseo", ...mcps].join(", "),
+      "mcps.list": ["paseo", ...mcps].join(", "),
       "delivery.home": kv.get<string>("delivery.home") ?? "none yet (connect Slack to get one)",
       "delivery.targets": "local files, this chat",
     }
@@ -125,14 +136,12 @@ export async function startServer(config: Config, webRoot: string | null) {
   const profiles = new ProfileService({
     hermes,
     kv,
-    catalog,
     soul,
     context: () => {
       const state = onboarding.get()
       return {
         roles: state.roles,
         about: state.about,
-        installed: [...installed()],
         repos: git.listLocal().map((r) => r.fullName),
       }
     },
@@ -140,9 +149,46 @@ export async function startServer(config: Config, webRoot: string | null) {
       const wiring = boxWiring()
       if (!wiring || !hermes.installed()) return
       const run = (args: string[]) => hermes.run(args, { timeoutMs: 120_000 })
-      if (await wireProfile(hermes.home, slug, wiring, run))
-        await hostApply({ action: "restart", unit: "hermes" })
+      if (!(await wireProfile(hermes.home, slug, wiring, run))) return
+      restart.needed()
+      void restart.whenIdle()
     },
+  })
+  const guide = new GuideService({
+    kv,
+    apiKey: () => files.env("API_SERVER_KEY"),
+    owner: () => ({
+      name: realName(auth.owner()),
+      language: localeOf(onboarding.get()).language,
+    }),
+    describe: async (greeting) => {
+      const state = onboarding.get()
+      const have = installed()
+      const signedIn = (await clis.status().catch(() => [])).filter((c) => c.authed)
+      const waits = (id: string) => {
+        const item = catalog.item(id)
+        if (!item) return false
+        if (item.auth.type === "none") return !have.has(id) && item.env.some((e) => e.required)
+        if (item.kind === "cli") return !signedIn.some((c) => `cli.${c.id}` === id)
+        if (item.auth.type === "derived")
+          return !signedIn.some((c) => `cli.${c.id}` === item.auth.from)
+        if (item.auth.type === "oauth")
+          return !existsSync(join(p.hermesHome, "mcp-tokens", `${mcpName(id)}.json`))
+        return !have.has(id)
+      }
+      const { skills, mcps, clis: tools } = state.selection
+      return describeState({
+        owner: auth.owner()?.name ?? "the owner",
+        onboarding: state,
+        installed: have,
+        run: runs.list(50).find((r) => r.id === state.applyRunId) ?? null,
+        needsSignIn: [...skills, ...mcps, ...tools]
+          .filter(waits)
+          .map((id) => ({ id, name: catalog.item(id)?.name ?? id })),
+        greeting,
+      })
+    },
+    redact: (text) => runs.redactText(text),
   })
   toolkit = new ToolkitService({
     catalog,
@@ -157,6 +203,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     cacheDir: join(config.dataDir, "cache"),
     selection: () => onboarding.get().selection,
     afterChange: () => soul.refreshAll(profiles.slugs()),
+    restart,
   })
 
   const services: Services = {
@@ -167,18 +214,32 @@ export async function startServer(config: Config, webRoot: string | null) {
     devices,
     clis,
     onboarding,
-    guide: new GuideService({
-      kv,
-      apiKey: () => files.env("API_SERVER_KEY"),
-      redact: (text) => runs.redactText(text),
-    }),
+    guide,
     catalog,
     toolkit,
     soul,
     git,
     profiles,
     system: new SystemService(config, new Date()),
-    ai: new AiService({ flows, paseo, hermes, secrets, runs, kv }),
+    ai: new AiService({
+      flows,
+      paseo,
+      hermes,
+      secrets,
+      runs,
+      kv,
+      planForAce: !cloudMode(config.cloud)
+        ? "settings"
+        : config.cloud.planForAce
+          ? "shared"
+          : "never",
+      shareLogin: async (dir, wait) => {
+        await files.setEnv({ CLAUDE_CONFIG_DIR: dir ?? "" })
+        if (!wait) return restart.now()
+        restart.needed()
+        void restart.whenIdle()
+      },
+    }),
     browser: new BrowserService(p.browserLock),
   }
 
@@ -220,6 +281,8 @@ export async function startServer(config: Config, webRoot: string | null) {
         })
       : null
   callback?.start()
+  // A restart that was due when this process last stopped.
+  void restart.whenIdle()
 
   const stop = async () => {
     callback?.stop()
@@ -231,4 +294,12 @@ export async function startServer(config: Config, webRoot: string | null) {
   return { stop, url: server.url.href, services }
 }
 
+/** Host name of a suggested site; the assistant may have saved a bare "github.com". */
+const siteHost = (site: string) =>
+  URL.parse(site.includes("://") ? site : `https://${site}`)?.hostname ?? site
+
 export const cliTokenPath = (config: Config) => join(config.runtimeDir, "cli.token")
+
+/** The name to greet with: an account without one carries the first part of its email address. */
+const realName = (owner: { name: string | null; email: string } | null) =>
+  owner?.name && owner.name !== owner.email.split("@")[0] ? owner.name : ""

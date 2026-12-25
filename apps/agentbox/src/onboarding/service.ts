@@ -1,5 +1,5 @@
 import {
-  ONBOARDING_STEPS,
+  FIRST_RUN_STEPS,
   type OnboardingPatch,
   type OnboardingState,
   type OnboardingStep,
@@ -9,7 +9,7 @@ import type { Kv } from "../kv"
 const KEY = "onboarding"
 
 /**
- * Timezone and language for the SOUL. The wizard suggests the browser's values and saves what
+ * Timezone and language for the SOUL. The setup suggests the browser's values and saves what
  * the owner picks; the box's own timezone and English only fill in when nothing was picked.
  */
 export function localeOf(state: Pick<OnboardingState, "timezone" | "language">) {
@@ -26,7 +26,7 @@ export function defaultOnboarding(): OnboardingState {
     skipped: [],
     roles: [],
     about: "",
-    // Empty until picked: the wizard fills in the browser's values (see localeOf).
+    // Empty until picked: the setup fills in the browser's values (see localeOf).
     timezone: "",
     language: "",
     selection: { skills: [], mcps: [], clis: [] },
@@ -39,30 +39,39 @@ export function defaultOnboarding(): OnboardingState {
   }
 }
 
-/** First step that is neither completed nor skipped, or the last step. */
+/** First of the three first run screens that is neither completed nor skipped, or the last one. */
 export function nextStep(completed: OnboardingStep[], skipped: OnboardingStep[]): OnboardingStep {
-  return (
-    ONBOARDING_STEPS.find((s) => !completed.includes(s) && !skipped.includes(s)) ??
-    (ONBOARDING_STEPS.at(-1) as OnboardingStep)
-  )
+  return FIRST_RUN_STEPS.find((s) => !completed.includes(s) && !skipped.includes(s)) ?? "apply"
 }
 
 export class OnboardingService {
   constructor(private readonly kv: Kv) {}
 
   get(): OnboardingState {
-    return { ...defaultOnboarding(), ...(this.kv.get<OnboardingState>(KEY) ?? {}) }
+    const state = { ...defaultOnboarding(), ...(this.kv.get<OnboardingState>(KEY) ?? {}) }
+    // A box left midway through the older nine step setup continues on one of the three screens.
+    const firstRun: readonly OnboardingStep[] = FIRST_RUN_STEPS
+    return firstRun.includes(state.step)
+      ? state
+      : { ...state, step: nextStep(state.completed, state.skipped) }
   }
 
+  /** Progress only grows: `completed` and `skipped` are added to what is there, never replaced. */
   save(patch: OnboardingPatch): OnboardingState {
     const current = this.get()
     const next: OnboardingState = { ...current, ...patch }
-    next.completed = [...new Set(next.completed)]
-    next.skipped = [...new Set(next.skipped)].filter((s) => !next.completed.includes(s))
-    // An explicit step wins (the user navigated back); otherwise follow progress.
+    next.completed = [...new Set([...current.completed, ...(patch.completed ?? [])])]
+    next.skipped = [...new Set([...current.skipped, ...(patch.skipped ?? [])])].filter(
+      (s) => !next.completed.includes(s),
+    )
     if (!patch.step) next.step = nextStep(next.completed, next.skipped)
     this.kv.set(KEY, next)
     return next
+  }
+
+  /** Remembers a toolkit install started during setup, whoever started it. */
+  installing(runId: string) {
+    if (!this.get().finishedAt) this.save({ applyRunId: runId })
   }
 
   complete() {

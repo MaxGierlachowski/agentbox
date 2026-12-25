@@ -1,137 +1,67 @@
 "use client"
 
-import { useMutation, useQuery } from "@tanstack/react-query"
-import type { RunStatus } from "@workspace/contract"
+import { useQuery } from "@tanstack/react-query"
 import { Button } from "@workspace/ui/components/button"
 import { Label } from "@workspace/ui/components/label"
-import { toast } from "@workspace/ui/components/sonner"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { Textarea } from "@workspace/ui/components/textarea"
-import { ConfirmDialog } from "@workspace/ui/composites/confirm-dialog"
 import { BeamCard } from "@workspace/ui/composites/onboarding/beam-card"
 import { OrbitHero } from "@workspace/ui/composites/onboarding/orbit-hero"
 import { ShimmerButton } from "@workspace/ui/composites/onboarding/shimmer-button"
-import { cn } from "@workspace/ui/lib/utils"
-import { ArrowRightIcon, RotateCwIcon, SmartphoneIcon } from "lucide-react"
-import { useEffect, useEffectEvent, useRef, useState } from "react"
-import { PairPanel } from "@/components/pair-device"
-import { InlineRunLog } from "@/components/run-log"
-import { errorMessage } from "@/lib/errors"
+import {
+  ArrowRightIcon,
+  BotIcon,
+  GitBranchIcon,
+  GlobeIcon,
+  KeyRoundIcon,
+  SmartphoneIcon,
+} from "lucide-react"
+import { useState } from "react"
+import { InstallStatus } from "@/components/install-status"
+import { PairDialog } from "@/components/pair-device"
 import { orpc } from "@/lib/orpc"
 import { useWizard } from "../context"
 import { StepLayout } from "../step-layout"
-import { items, usePendingToolkit } from "../use-pending-toolkit"
 
-const short = (id: string) => id.replace(/^(skill|mcp|cli)\./, "")
+/** Works on every box, without any account. */
+const ANY_TASK = "Give me a short tour of this box and three things you could do for me today."
 
+/** Last screen: the first task. Everything else on it is optional and never in the way. */
 export function ApplyStep() {
   const w = useWizard()
-  const { toolkit, installed, wanted, todo } = usePendingToolkit(w.state.selection)
-  const profiles = useQuery(orpc.profiles.list.queryOptions())
-  const repos = useQuery(orpc.repos.local.queryOptions())
-  // Stored server side, so a reload reattaches to the live (or finished) log.
-  const [runId, setRunId] = useState<string | null>(w.state.applyRunId)
-  const stored = useQuery({
-    ...orpc.runs.get.queryOptions({ input: { id: runId ?? "" } }),
-    enabled: runId !== null,
-    retry: false,
-  })
-  // A stored run that is gone (pruned, box reset) is forgotten.
-  const liveRunId = runId !== null && !stored.isError ? runId : null
-  const [result, setResult] = useState<RunStatus | null>(null)
-  const [task, setTask] = useState(w.state.firstTask)
+  const clis = useQuery(orpc.clis.status.queryOptions())
+  const [draft, setDraft] = useState<string | null>(null)
   const [pairing, setPairing] = useState(false)
-  const [confirming, setConfirming] = useState(false)
-  const apply = useMutation(
-    orpc.toolkit.apply.mutationOptions({
-      onSuccess: (r) => {
-        setRunId(r.id)
-        setResult(null)
-        void w.save({ applyRunId: r.id }).catch(() => {})
-      },
-      onError: (e) => toast.error("Could not start the install", { description: errorMessage(e) }),
-    }),
+  // Kept while the text is edited, so the original stays among the ideas.
+  const [suggested] = useState(w.state.firstTask || ANY_TASK)
+  const task = draft ?? (w.state.firstTask || suggested)
+  const ideas = [suggested, ...w.state.firstTaskAlternatives].filter(
+    (t, i, all) => t && t !== task && all.indexOf(t) === i,
   )
+  const save = (firstTask: string) => void w.save({ firstTask }).catch(() => {})
 
-  const alternatives = [w.state.firstTask, ...w.state.firstTaskAlternatives].filter(
-    (t, i, all) => t && all.indexOf(t) === i,
-  )
-  const running = apply.isPending || (liveRunId !== null && result === null)
-  const failed = result === "failed" || result === "cancelled"
-  const install = () => apply.mutate({ add: todo, remove: [] })
-
-  // Entering the step starts the install once, unless a run is already there to reattach to.
-  const autoStarted = useRef(false)
-  const reattaching = runId !== null && stored.isPending
-  const canAutoStart =
-    toolkit.isSuccess && todo.length > 0 && liveRunId === null && !reattaching && !apply.isPending
-  const autoStart = useEffectEvent(() => {
-    autoStarted.current = true
-    install()
-  })
-  useEffect(() => {
-    if (canAutoStart && !autoStarted.current) autoStart()
-  }, [canAutoStart])
-
-  async function openHermes() {
-    await w.save({
-      firstTask: task.trim(),
-      completed: w.state.completed.includes("apply")
-        ? w.state.completed
-        : [...w.state.completed, "apply"],
-    })
+  async function start() {
+    try {
+      const { completed } = w.state
+      await w.save({
+        firstTask: task.trim(),
+        completed: completed.includes("apply") ? completed : [...completed, "apply"],
+      })
+    } catch {
+      // Opening Agentbox matters more than the saved step; it reports its own errors.
+    }
     await w.openHermes()
   }
 
-  const unfinished = running || failed || todo.length > 0
-  const them = todo.length === 1 ? "it" : "them"
-  const missing = `${items(todo.length)} ${todo.length === 1 ? "is" : "are"} not installed`
-  const confirmText = running
-    ? "The install is still running. It finishes in the background, and Hermes restarts once when it is done."
-    : failed
-      ? `The install ${result === "cancelled" ? "was cancelled" : "failed"}: ${missing}. Hermes works without ${them}; retry here or add ${them} later under Toolkit.`
-      : `${missing} yet. Hermes works without ${them}; add ${them} later under Toolkit.`
-
-  const hint = running
-    ? "Installing… you can open Agentbox any time; the install keeps running."
-    : failed
-      ? "The install did not finish. Retry, or open Agentbox without the missing items."
-      : result === "succeeded"
-        ? todo.length
-          ? `Installed. ${todo.length} item${todo.length === 1 ? " waits" : "s wait"} for a sign-in or key; add ${todo.length === 1 ? "it" : "them"} again under Toolkit once connected.`
-          : "Everything is installed."
-        : undefined
-  const onContinue = () => (unfinished ? setConfirming(true) : openHermes())
-
-  const installArea = (
-    <>
-      {liveRunId ? (
-        <InlineRunLog
-          runId={liveRunId}
-          title="Installing your toolkit"
-          onFinished={(status) => {
-            setResult(status)
-            void toolkit.refetch()
-          }}
-        />
-      ) : apply.isPending ? (
-        <p className="flex items-center gap-2 text-ob-ink-muted text-sm">
-          <Spinner /> Starting the install…
-        </p>
-      ) : null}
-      {!running && toolkit.isSuccess && todo.length > 0 ? (
-        <Button
-          variant={liveRunId ? "outline" : "default"}
-          className="rounded-full"
-          onClick={install}
-          data-testid="install"
-        >
-          {liveRunId ? <RotateCwIcon /> : null}
-          {liveRunId ? `Retry ${items(todo.length)}` : `Install ${items(todo.length)}`}
-        </Button>
-      ) : null}
-    </>
+  const status = (
+    <InstallStatus
+      selection={w.state.selection}
+      lastRunId={w.state.applyRunId}
+      onRun={(id) => void w.save({ applyRunId: id }).catch(() => {})}
+      onConnect={() => w.goto("accounts")}
+    />
   )
+  const label = task.trim() ? "Start this task" : "Open Agentbox"
 
   const taskField = (
     <div className="space-y-3">
@@ -141,22 +71,25 @@ export function ApplyStep() {
       <Textarea
         id="first-task"
         value={task}
-        onChange={(e) => setTask(e.target.value)}
-        className="min-h-20 border-ob-hairline-strong bg-ob-surface-sunken text-[15px] text-ob-ink leading-relaxed dark:bg-ob-surface-sunken"
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          if (draft?.trim() && draft !== w.state.firstTask) save(draft)
+        }}
+        className="min-h-20 border-ob-hairline-strong bg-ob-surface-sunken text-ob-ink leading-relaxed md:text-[15px] dark:bg-ob-surface-sunken"
       />
-      {alternatives.length > 1 ? (
+      {ideas.length ? (
         <fieldset className="flex flex-wrap gap-2">
-          <legend className="sr-only">Suggested first tasks</legend>
-          {alternatives.map((t) => (
+          <legend className="sr-only">Other ideas</legend>
+          {ideas.map((t) => (
             <button
               key={t}
               type="button"
-              onClick={() => setTask(t)}
-              aria-pressed={t === task}
-              className={cn(
-                "rounded-full border border-ob-hairline-strong px-3 py-1 text-left text-ob-ink-muted text-xs outline-none transition-colors hover:text-ob-ink focus-visible:ring-2 focus-visible:ring-ob-brand",
-                t === task && "border-ob-brand/50 bg-ob-brand-soft text-ob-ink",
-              )}
+              onClick={(e) => {
+                setDraft(t)
+                // The chip goes away: a keyboard user goes on in the field.
+                if (e.detail === 0) document.getElementById("first-task")?.focus()
+              }}
+              className="rounded-2xl border border-ob-hairline-strong px-3 py-1.5 text-left text-ob-ink-muted text-xs outline-none transition-colors hover:text-ob-ink focus-visible:ring-2 focus-visible:ring-ob-brand"
             >
               {t}
             </button>
@@ -166,134 +99,91 @@ export function ApplyStep() {
     </div>
   )
 
-  const confirm = (
-    <ConfirmDialog
-      open={confirming}
-      onOpenChange={setConfirming}
-      title="Open Agentbox now?"
-      description={confirmText}
-      cancelLabel="Stay here"
-      confirmLabel="Open Agentbox anyway"
-      onConfirm={() => void openHermes()}
-    />
-  )
-
-  // Inside the setup chat: install status and the first task, with the full hand-off one click away.
+  // Inside the setup chat: the same task and status, without the page around it.
   if (w.embedded) {
     return (
       <StepLayout
-        title="Install and hand off"
-        description="One run installs your toolkit and restarts Hermes. Then Agentbox opens with your first task ready to send."
-        onContinue={onContinue}
-        continueLabel="Start it in Agentbox"
-        hint={hint}
-        secondary={
-          <Button
-            variant="outline"
-            className="h-10 rounded-full px-4"
-            onClick={() => w.goto("apply")}
-          >
-            See your box
-          </Button>
-        }
+        title="Your first task"
+        description="Change it if you like. Agentbox opens with it, and nothing is sent until you press Send."
+        onContinue={start}
+        continueLabel={label}
+        hideSkip
       >
-        <div className="space-y-4">{installArea}</div>
         {taskField}
-        {confirm}
+        {status}
       </StepLayout>
     )
   }
 
-  const profileCount = profiles.data?.length ?? 0
-  const repoCount = repos.data?.length ?? 0
-  const orbit = wanted.slice(0, 9).map((id) => monogram(short(id)))
-  const stats = [
-    { value: installed.size, label: installed.size === 1 ? "tool installed" : "tools installed" },
-    { value: profileCount, label: profileCount === 1 ? "agent profile" : "agent profiles" },
-    { value: repoCount, label: repoCount === 1 ? "repo cloned" : "repos cloned" },
+  const github = clis.data?.find((c) => c.id === "gh")
+  const later = [
+    ...(github?.authed
+      ? []
+      : [{ label: "Connect GitHub", icon: GitBranchIcon, open: () => w.goto("accounts") }]),
+    { label: "Pair your phone", icon: SmartphoneIcon, open: () => setPairing(true) },
+    { label: "Extra assistants", icon: BotIcon, open: () => w.goto("agents") },
+    { label: "Browser logins", icon: GlobeIcon, open: () => w.goto("browser") },
+    { label: "AI accounts", icon: KeyRoundIcon, open: () => w.goto("ai") },
   ]
 
   return (
     <section
       aria-labelledby="handoff-title"
-      className="mx-auto flex w-full max-w-[1060px] flex-col items-center px-4 pb-16"
+      className="mx-auto flex w-full max-w-[720px] flex-col items-center px-4 pt-8 pb-16 sm:pt-0"
     >
-      <OrbitHero items={orbit} className="-mb-4 sm:-mb-6" />
+      <OrbitHero className="hidden sm:mb-4 sm:block sm:size-[220px]" />
       <h1
         id="handoff-title"
-        className="ob-display text-center font-semibold text-[44px] leading-[1.05] sm:text-6xl"
+        className="ob-display text-center font-semibold text-4xl leading-[1.05] sm:text-5xl"
       >
-        {running ? "Your box is getting ready." : failed ? "Almost ready." : "Your box is ready."}
+        Your box is ready.
       </h1>
-      <p className="mt-4 max-w-xl text-balance text-center text-lg text-ob-ink-muted leading-relaxed">
-        {running
-          ? "Hermes is installing your toolkit. You can give it the first job already; the install keeps running."
-          : "Hermes knows your stack, your agents have their tools, and the shared browser is ready. Give it the first job."}
+      <p className="mt-3 text-balance text-center text-ob-ink-muted leading-relaxed sm:text-lg">
+        Give Ace a first task. You can change the text.
       </p>
-      <dl className="mt-7 flex divide-x divide-ob-hairline-strong border-ob-hairline-strong border-x">
-        {stats.map((s) => (
-          <div key={s.label} className="flex flex-col-reverse items-center px-5 sm:px-8">
-            <dt className="text-ob-ink-muted text-xs sm:text-sm">{s.label}</dt>
-            <dd className="font-semibold text-2xl text-ob-ink tabular-nums sm:text-[28px]">
-              {s.value}
-            </dd>
-          </div>
-        ))}
-      </dl>
 
-      <div className="mt-8 grid w-full grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_340px]">
-        <BeamCard className="space-y-4">
-          <h2 className="font-medium text-[11px] text-ob-ink-muted uppercase tracking-[0.12em]">
-            First task, written by Hermes
-          </h2>
-          {taskField}
-          <p className="text-ob-ink-muted text-xs">
-            Agentbox opens with this in the composer. Nothing is sent until you press Send.
+      <BeamCard className="mt-6 w-full space-y-4">
+        {taskField}
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <p className="min-w-48 flex-1 text-ob-ink-muted text-xs">
+            Agentbox opens with this text. Nothing is sent until you press Send.
           </p>
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <span className="min-w-0 flex-1 text-ob-ink-muted text-sm">{hint}</span>
-            <ShimmerButton onClick={onContinue} disabled={w.busy} data-testid="continue">
-              {w.busy ? <Spinner /> : null}
-              Start it in Agentbox
-              <ArrowRightIcon />
-            </ShimmerButton>
-          </div>
-        </BeamCard>
-        <BeamCard beam={false} className="min-w-0 space-y-4">
-          <div className="flex items-start gap-3">
-            <SmartphoneIcon className="mt-0.5 size-5 shrink-0 text-ob-brand-ink" aria-hidden />
-            <div className="space-y-1">
-              <h2 className="font-semibold text-ob-ink text-sm">Take it with you</h2>
-              <p className="text-ob-ink-muted text-sm leading-relaxed">
-                Scan with the Agentbox app. End to end encrypted over iroh, no open ports.
-              </p>
-            </div>
-          </div>
-          {pairing ? (
-            <PairPanel />
-          ) : (
-            <Button
-              variant="outline"
-              className="w-full rounded-full"
-              onClick={() => setPairing(true)}
-            >
-              Show pairing code
-            </Button>
-          )}
-        </BeamCard>
-      </div>
-
-      {liveRunId || todo.length ? (
-        <div className="mt-4 w-full space-y-3 rounded-[22px] border border-ob-hairline bg-ob-surface-raised p-5">
-          {installArea}
+          <ShimmerButton
+            className="w-full sm:w-auto"
+            onClick={() => void start()}
+            disabled={w.busy}
+            data-testid="continue"
+          >
+            {w.busy ? <Spinner /> : null}
+            {label}
+            <ArrowRightIcon />
+          </ShimmerButton>
         </div>
-      ) : null}
-      {confirm}
+      </BeamCard>
+
+      <div className="mt-4 w-full px-1">{status}</div>
+
+      <nav aria-labelledby="later-title" className="mt-8 w-full">
+        <h2 id="later-title" className="text-center text-ob-ink-muted text-sm">
+          Optional, now or any time later
+        </h2>
+        <ul className="mt-3 flex flex-wrap justify-center gap-2">
+          {later.map((l) => (
+            <li key={l.label}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 rounded-full px-3"
+                onClick={l.open}
+              >
+                <l.icon />
+                {l.label}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <PairDialog open={pairing} onOpenChange={setPairing} />
     </section>
   )
-}
-
-const monogram = (name: string) => {
-  const clean = name.replace(/[^a-z0-9]/gi, "")
-  return clean.slice(0, 1).toUpperCase() + clean.slice(1, 2)
 }

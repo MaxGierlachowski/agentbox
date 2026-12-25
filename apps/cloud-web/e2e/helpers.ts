@@ -27,12 +27,15 @@ export async function completeMockLogto(page: Page, email: string, name?: string
   await page.getByRole("button", { name: "Continue as this user" }).click()
 }
 
+/** /signup forwards to the sign up form once it knows that nobody is signed in: hold it there. */
+export const holdForward = (page: Page) => page.route("**/api/auth/session", (r) => r.abort())
+
 /** Signs up a new account through the mock Logto; ends on /new. */
 export async function signUp(page: Page, name = "Ada Lovelace") {
   await freshContext(page.context())
   const email = `${uniqueName("ada")}@example.com`
+  // Leads straight to the sign up form.
   await page.goto("/signup")
-  await page.getByRole("link", { name: "Create account" }).click()
   await completeMockLogto(page, email, name)
   await expect(page).toHaveURL(/\/new$/)
   return { email }
@@ -65,9 +68,9 @@ export async function expectNoAxeViolations(page: Page) {
   expect(summary, `axe on ${page.url()}`).toEqual([])
 }
 
-export async function shot(page: Page, file: string) {
+export async function shot(page: Page, file: string, fullPage = false) {
   const dir = process.env.SHOTS_DIR
   if (!dir) return
   await page.waitForTimeout(300)
-  await page.screenshot({ path: join(dir, file) })
+  await page.screenshot({ path: join(dir, file), fullPage })
 }

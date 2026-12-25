@@ -1,12 +1,14 @@
 import type { AuthErrorCode } from "@workspace/cloud-contract"
-import { boxes, customers, sessions, users } from "@workspace/cloud-db"
-import { and, eq, isNull } from "drizzle-orm"
-import { cancelSubscriptions } from "../billing/service"
+import { customers, sessions, users } from "@workspace/cloud-db"
+import { eq } from "drizzle-orm"
+import { cancelSubscriptions, deleteStripeCustomer } from "../billing/service"
+import { releaseBox } from "../boxes/delete"
+import { listBoxes } from "../boxes/service"
 import type { Ctx } from "../ctx"
 import { newId } from "../lib/crypto"
 import { isDisposableEmail, normalizeEmail } from "../lib/disposable"
 import type { IdClaims } from "./oidc"
-import type { CustomerRow, UserRow } from "./session"
+import { type CustomerRow, isInvited, type UserRow } from "./session"
 
 export class SignInRefused extends Error {
   constructor(readonly code: AuthErrorCode) {
@@ -26,6 +28,7 @@ const emailTaken = async (ctx: Ctx, email: string, exceptUserId: string) => {
  */
 export async function upsertLogtoUser(ctx: Ctx, claims: IdClaims): Promise<UserRow> {
   const email = claims.email ? normalizeEmail(claims.email) : null
+  if (!isInvited(ctx, email, claims.emailVerified)) throw new SignInRefused("not_invited")
   const known = await ctx.db.query.users.findFirst({ where: eq(users.logtoSub, claims.sub) })
   if (known) {
     if (email && email !== known.email && !(await emailTaken(ctx, email, known.id))) {
@@ -87,6 +90,13 @@ export async function customerOf(ctx: Ctx, userId: string): Promise<CustomerRow>
   return row
 }
 
+/** Ends all billing and marks every box for destruction. Safe to repeat. */
+export async function releaseAccount(ctx: Ctx, customer: CustomerRow) {
+  const live = (await listBoxes(ctx, customer.id)).filter((b) => b.desiredState !== "deleted")
+  for (const box of live) await releaseBox(ctx, box)
+  await cancelSubscriptions(ctx, { customerId: customer.id })
+}
+
 /**
  * Local half of deleting an account: cancels subscriptions, marks boxes for destruction, ends
  * sessions and removes personal data. The Logto user is deleted by the caller (or already gone,
@@ -94,12 +104,8 @@ export async function customerOf(ctx: Ctx, userId: string): Promise<CustomerRow>
  */
 export async function deleteLocalAccount(ctx: Ctx, user: UserRow, reason: string) {
   const customer = await customerOf(ctx, user.id)
-  await cancelSubscriptions(ctx, customer.id)
-  const now = ctx.now()
-  await ctx.db
-    .update(boxes)
-    .set({ desiredState: "deleted", updatedAt: now })
-    .where(and(eq(boxes.customerId, customer.id), isNull(boxes.deletedAt)))
+  await releaseAccount(ctx, customer)
+  await deleteStripeCustomer(ctx, customer)
   await ctx.db.delete(sessions).where(eq(sessions.userId, user.id))
   await ctx.db
     .update(users)
@@ -107,7 +113,7 @@ export async function deleteLocalAccount(ctx: Ctx, user: UserRow, reason: string
       email: `deleted-${user.id}@invalid`,
       name: "",
       logtoSub: null,
-      deletedAt: now,
+      deletedAt: ctx.now(),
     })
     .where(eq(users.id, user.id))
   await ctx.audit("account.deleted", user.id, undefined, reason)

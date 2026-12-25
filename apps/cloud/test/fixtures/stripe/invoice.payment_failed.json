@@ -8,7 +8,12 @@
       "id": "in_test_1",
       "object": "invoice",
       "customer": "{{customer}}",
-      "subscription": "{{subscription}}",
+      "attempt_count": 1,
+      "billing_reason": "subscription_cycle",
+      "parent": {
+        "type": "subscription_details",
+        "subscription_details": { "subscription": "{{subscription}}" }
+      },
       "status": "open"
     }
   }

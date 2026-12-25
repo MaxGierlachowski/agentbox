@@ -41,7 +41,7 @@ jobs:
       DATABASE: ${{ inputs.target == 'staging' && 'agentbox-cloud-staging' || 'agentbox-cloud' }}
       # Empty is wrangler's top-level (production) environment.
       CLOUDFLARE_ENV: ${{ inputs.target == 'staging' && 'staging' || '' }}
-      NEXT_PUBLIC_BOX_DOMAIN: ${{ inputs.target == 'staging' && 'box.staging.agentbox.mxgi.io' || 'box.agentbox.mxgi.io' }}
+      NEXT_PUBLIC_BOX_DOMAIN: ${{ inputs.target == 'staging' && 'box.agentbox.hosting.home.mxgi.io' || 'box.agentbox.mxgi.io' }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       NEXT_TELEMETRY_DISABLED: "1"

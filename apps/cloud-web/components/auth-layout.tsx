@@ -3,6 +3,7 @@ import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
 import { cn } from "@workspace/ui/lib/utils"
 import { CreditCard, Lock, Server } from "lucide-react"
 import type { ReactNode } from "react"
+import { BUILD_TIME } from "@/lib/constants"
 import { TopBar } from "./brand-link"
 
 const STEPS = [
@@ -11,16 +12,12 @@ const STEPS = [
     body: "Your Agentbox account with a passkey or password. That is the only account you make with us.",
   },
   {
-    title: "Start your 7 day trial",
-    body: "Card on Stripe, nothing charged today. One reminder two days before it ends.",
+    title: "Configure your box",
+    body: "Pick a name and a location, then start your 7 day trial. Card on Stripe, nothing charged today.",
   },
   {
-    title: "We build your box",
-    body: "A private VM in Germany or Finland with Hermes, Claude Code, Paseo and Chrome. About two minutes.",
-  },
-  {
-    title: "Hermes sets it up with you",
-    body: "Connect your Claude subscription, tell Hermes what you do, done.",
+    title: "We build it, Ace sets it up with you",
+    body: `A private server in Germany or Finland with your assistant Ace, coding agents and Chrome. Usually ${BUILD_TIME}.`,
   },
 ]
 
@@ -53,7 +50,7 @@ export function AuthLayout({ children, active = 0 }: { children: ReactNode; acti
                 <h2 className="text-ink-faint text-xs uppercase tracking-[.08em]">
                   What happens next
                 </h2>
-                <SignalPill tone="brand">About 3 minutes</SignalPill>
+                <SignalPill tone="brand">3 steps</SignalPill>
               </div>
               <ol className="flex flex-col gap-[22px]">
                 {STEPS.map((s, i) => (

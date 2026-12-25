@@ -88,12 +88,15 @@ export const subscriptions = sqliteTable(
     /** When the status last changed: drives the past_due grace period and canceled retention. */
     statusChangedAt: time("status_changed_at").notNull(),
     updatedAt: time("updated_at").notNull(),
-    /** `created` of the newest Stripe event applied (ms): older events delivered late are skipped. */
-    lastEventAt: time("last_event_at"),
+    /** When the trial reminder was sent. */
+    remindedAt: time("reminded_at"),
   },
   (t) => [
     index("subscriptions_customer_idx").on(t.customerId),
     index("subscriptions_box_idx").on(t.boxId),
+    uniqueIndex("subscriptions_live_box_idx")
+      .on(t.boxId)
+      .where(sql`status IN ('trialing', 'active', 'past_due')`),
   ],
 )
 
@@ -120,6 +123,8 @@ export const boxes = sqliteTable(
     onboardingComplete: bool("onboarding_complete"),
     healthy: bool("healthy"),
     callbackTokenHash: text("callback_token_hash"),
+    /** The open Stripe Checkout, if any. */
+    checkoutSessionId: text("checkout_session_id"),
     error: text("error"),
     createdAt: time("created_at").notNull(),
     updatedAt: time("updated_at").notNull(),

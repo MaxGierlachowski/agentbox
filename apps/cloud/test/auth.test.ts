@@ -65,6 +65,7 @@ describe("security basics", () => {
       billingConfigured: false,
       environment: "production",
       boxDomain: "box.test.example",
+      emailConfigured: false,
     })
   })
 
@@ -289,6 +290,52 @@ describe("Logto sign up and sign in", () => {
     const throwaway = await t.signInFlow(t.browser(), "x@mailinator.com")
     expect(throwaway.callback?.headers.get("location")).toBe("/login?error=disposable")
     expect(await t.db.select().from(users)).toHaveLength(0)
+  })
+
+  test("only invited addresses get in when there is a list", async () => {
+    const t = await setup({ env: { ALLOWED_EMAILS: "Max@example.com, dee@example.com" } })
+    const stranger = await t.signInFlow(t.browser(), "stranger@example.com")
+    expect(stranger.callback?.headers.get("location")).toBe("/login?error=not_invited")
+    t.idp.tamper.claims = { email_verified: false }
+    const unproven = await t.signInFlow(t.browser(), "max@example.com")
+    expect(unproven.callback?.headers.get("location")).toBe("/login?error=not_invited")
+    expect(await t.db.select().from(users)).toHaveLength(0)
+    t.idp.tamper.claims = {}
+    await t.signUp("max@example.com")
+    await t.signUp("dee@example.com")
+    expect(await t.db.select().from(users)).toHaveLength(2)
+  })
+
+  test("where only invited people may enter, a missing list lets nobody in", async () => {
+    for (const ALLOWED_EMAILS of [undefined, "", " "]) {
+      const t = await setup({ env: { INVITE_ONLY: "1", ALLOWED_EMAILS } })
+      const { callback } = await t.signInFlow(t.browser(), "max@example.com")
+      expect(callback?.headers.get("location")).toBe("/login?error=not_invited")
+    }
+    const t = await setup({ env: { INVITE_ONLY: "1", ALLOWED_EMAILS: "max@example.com" } })
+    await t.signUp("max@example.com")
+  })
+
+  test("a refused account can be swapped for another one", async () => {
+    const t = await setup({ env: { ALLOWED_EMAILS: "max@example.com" } })
+    const b = t.browser()
+    const first = await t.signInFlow(b, "stranger@example.com")
+    expect(first.authorize?.searchParams.has("prompt")).toBe(false)
+    // Logto still knows the refused account and would sign it in again without asking.
+    const second = await t.signInFlow(b, "max@example.com")
+    expect(second.authorize?.searchParams.get("prompt")).toBe("login")
+    expect(second.callback?.headers.get("location")).toBe("/")
+    const third = await t.signInFlow(b, "max@example.com")
+    expect(third.authorize?.searchParams.has("prompt")).toBe(false)
+  })
+
+  test("a session ends when its address leaves the list", async () => {
+    const t = await setup()
+    const b = await t.signUp("out@example.com")
+    t.env.ALLOWED_EMAILS = "in@example.com"
+    expect(await b.rpcStatus("me")).toBe(401)
+    t.env.ALLOWED_EMAILS = "out@example.com"
+    expect(await b.rpcStatus("me")).toBe(200)
   })
 
   test("an account from before Logto is linked by its verified email", async () => {

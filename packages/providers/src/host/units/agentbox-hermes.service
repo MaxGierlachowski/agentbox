@@ -1,5 +1,5 @@
 [Unit]
-Description=agentbox: Hermes agent gateway (all profiles)
+Description=agentbox: Ace, the assistant (all profiles)
 Documentation=https://github.com/NousResearch/hermes-agent
 After=network-online.target agentbox-paseo.service
 Wants=network-online.target

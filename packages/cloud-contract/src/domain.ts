@@ -53,7 +53,8 @@ export type SubscriptionStatus = z.infer<typeof SubscriptionStatus>
 
 export const User = z.object({
   id: z.string(),
-  email: z.email(),
+  /** As Logto verified it; a strict pattern would refuse addresses like jürgen@example.com. */
+  email: z.string(),
   name: z.string(),
   emailVerified: z.boolean(),
   createdAt: z.iso.datetime(),
@@ -67,6 +68,10 @@ export const Billing = z.object({
   cancelAtPeriodEnd: z.boolean(),
   /** false when Stripe keys are missing on the server: the UI shows "Billing not configured". */
   configured: z.boolean(),
+  /** The next checkout starts with a free trial; otherwise it charges right away. */
+  trialAvailable: z.boolean(),
+  /** The card already had a trial with another account, so ours was canceled. */
+  trialRefused: z.boolean(),
 })
 export type Billing = z.infer<typeof Billing>
 
@@ -75,6 +80,19 @@ export const SetupCheck = z.object({
   aiConnected: z.boolean(),
   onboardingComplete: z.boolean(),
 })
+
+/** The subscription that pays for one box. */
+export const BoxSubscription = z.object({
+  status: SubscriptionStatus,
+  trialEndsAt: z.iso.datetime().nullable(),
+  currentPeriodEnd: z.iso.datetime().nullable(),
+  cancelAtPeriodEnd: z.boolean(),
+  /** past_due: the box is powered off then unless the payment arrives. */
+  powerOffAt: z.iso.datetime().nullable(),
+  /** canceled or unpaid: the box and its disk are deleted then. */
+  deletesAt: z.iso.datetime().nullable(),
+})
+export type BoxSubscription = z.infer<typeof BoxSubscription>
 
 export const Box = z.object({
   id: z.string(),
@@ -87,12 +105,18 @@ export const Box = z.object({
   version: z.string().nullable(),
   createdAt: z.iso.datetime(),
   readyAt: z.iso.datetime().nullable(),
+  /** Since when the box runs without a break; null while it does not. */
+  upSince: z.iso.datetime().nullable(),
   lastSeenAt: z.iso.datetime().nullable(),
   setup: SetupCheck,
-  /** Set while state is failed. Never contains provider internals or secrets. */
+  /**
+   * What went wrong. In state failed the build stopped and needs `retry`; in any other state we
+   * keep trying on our own. Never contains provider internals or secrets.
+   */
   error: z.string().nullable(),
-  /** false until the edge exists: "Open" is disabled with a note. */
+  /** The box runs and can be opened from the panel. */
   openable: z.boolean(),
+  subscription: BoxSubscription,
 })
 export type Box = z.infer<typeof Box>
 
@@ -107,6 +131,8 @@ export const BoxProgress = z.object({
       at: z.iso.datetime().nullable(),
     }),
   ),
+  /** What the box installs right now, e.g. "Google Chrome". */
+  installing: z.string().nullable(),
   /** Rough seconds left, null when unknown. */
   etaSeconds: z.number().int().nullable(),
 })
@@ -144,3 +170,12 @@ export const BoxCallback = z.object({
   edge_trusted: z.boolean().optional(),
 })
 export type BoxCallback = z.infer<typeof BoxCallback>
+
+/** The same callback while a new box still installs: the step it is at. */
+export const BoxInstallStep = z.object({
+  box_id: z.string(),
+  step: z.string().regex(/^[A-Za-z0-9 .,()+-]{1,80}$/),
+})
+
+/** What a box may post to `/api/box/callback`. */
+export const BoxReport = z.union([BoxInstallStep, BoxCallback])

@@ -11,22 +11,19 @@ import {
 } from "@workspace/ui/components/collapsible"
 import { Field, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
-import { Label } from "@workspace/ui/components/label"
-import { Switch } from "@workspace/ui/components/switch"
+import { toast } from "@workspace/ui/components/sonner"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { cn } from "@workspace/ui/lib/utils"
-import { CheckIcon, ChevronDownIcon, ClockIcon, PlugIcon, Trash2Icon } from "lucide-react"
+import { CheckIcon, ChevronDownIcon, Trash2Icon } from "lucide-react"
 import { errorMessage } from "@/lib/errors"
 import { client, orpc } from "@/lib/orpc"
-
-const short = (id: string) => id.replace(/^(skill|mcp|cli)\./, "")
 
 export interface DraftState {
   draft: ProfileDraft
   created: boolean
 }
 
-/** One drafted agent: editable name, purpose, crons (off by default) and SOUL. */
+/** One drafted assistant: name, purpose and, if wanted, instructions in the owner's words. */
 export function AgentDraftCard({
   value,
   onChange,
@@ -42,7 +39,7 @@ export function AgentDraftCard({
     orpc.profiles.create.mutationOptions({
       onSuccess: () => {
         onChange({ ...value, created: true })
-        void queryClient.invalidateQueries({ queryKey: orpc.profiles.key() })
+        void queryClient.invalidateQueries({ queryKey: orpc.profiles.list.key() })
       },
     }),
   )
@@ -71,15 +68,13 @@ export function AgentDraftCard({
             <h3 className="font-medium">{draft.name}</h3>
           ) : (
             <Input
-              aria-label="Agent name"
+              aria-label="Name"
               value={draft.name}
               onChange={(e) => set({ name: e.target.value })}
               className="h-8 font-medium"
             />
           )}
-          <p className="font-mono text-muted-foreground text-xs">
-            {draft.slug} · {draft.role}
-          </p>
+          <p className="font-mono text-muted-foreground text-xs">{draft.slug}</p>
         </div>
         {created ? (
           <Badge variant="outline" className="gap-1 text-emerald-700 dark:text-emerald-400">
@@ -103,65 +98,16 @@ export function AgentDraftCard({
         </Field>
       )}
 
-      {draft.skills.length + draft.mcps.length > 0 ? (
-        <div className="flex flex-wrap gap-1.5">
-          {draft.skills.map((t) => (
-            <Badge key={t} variant="secondary" className="font-normal">
-              {short(t)}
-            </Badge>
-          ))}
-          {draft.mcps.map((t) => (
-            <Badge key={t} variant="outline" className="gap-1 font-normal">
-              <PlugIcon className="size-3" aria-hidden />
-              {short(t)}
-              <span className="sr-only">(connector)</span>
-            </Badge>
-          ))}
-        </div>
-      ) : null}
-
-      {draft.crons.length > 0 ? (
-        <ul className="space-y-2 rounded-lg border bg-muted/30 p-3">
-          {draft.crons.map((c, i) => {
-            const cid = `${id}-cron-${i}`
-            return (
-              <li key={c.name} className="flex items-start gap-3">
-                <ClockIcon className="mt-0.5 size-4 text-muted-foreground" aria-hidden />
-                <div className="min-w-0 flex-1">
-                  <Label htmlFor={cid} className="font-medium text-sm">
-                    {c.name}
-                  </Label>
-                  <p className="text-muted-foreground text-xs">
-                    <span className="font-mono">{c.schedule}</span> · {c.prompt}
-                  </p>
-                </div>
-                <Switch
-                  id={cid}
-                  size="sm"
-                  checked={c.enabled}
-                  disabled={created}
-                  onCheckedChange={(v) =>
-                    set({ crons: draft.crons.map((x, j) => (j === i ? { ...x, enabled: v } : x)) })
-                  }
-                />
-              </li>
-            )
-          })}
-          <li className="text-muted-foreground text-xs">
-            Schedules are off until you turn them on.
-          </li>
-        </ul>
-      ) : null}
-
       {!created ? (
         <Collapsible>
           <CollapsibleTrigger className="group flex items-center gap-1 rounded text-muted-foreground text-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-            Edit SOUL
+            Write the instructions yourself
             <ChevronDownIcon className="size-4 transition-transform group-data-[state=open]:rotate-180" />
           </CollapsibleTrigger>
           <CollapsibleContent className="pt-2">
             <Textarea
-              aria-label={`SOUL for ${draft.name}`}
+              aria-label={`Instructions for ${draft.name}`}
+              placeholder="Leave this empty: the instructions are written from the name and purpose."
               value={draft.soul}
               onChange={(e) => set({ soul: e.target.value })}
               className="min-h-40 font-mono text-xs"
@@ -177,7 +123,7 @@ export function AgentDraftCard({
             disabled={create.isPending || !draft.name.trim()}
           >
             <CheckIcon />
-            Create agent
+            Create
           </Button>
           <Button variant="ghost" onClick={onRemove}>
             <Trash2Icon />
@@ -194,7 +140,7 @@ export function AgentDraftCard({
   )
 }
 
-/** Creates every draft that is not created yet, one by one. */
+/** Creates every draft that is not created yet, one by one; the ones before an error stay created. */
 export function useAcceptAll(drafts: DraftState[], setDrafts: (d: DraftState[]) => void) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -206,7 +152,8 @@ export function useAcceptAll(drafts: DraftState[], setDrafts: (d: DraftState[]) 
         next[i] = { ...d, created: true }
         setDrafts([...next])
       }
-      await queryClient.invalidateQueries({ queryKey: orpc.profiles.key() })
     },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: orpc.profiles.list.key() }),
+    onError: (e) => toast.error("Could not create the assistant", { description: errorMessage(e) }),
   })
 }

@@ -74,7 +74,15 @@ export class Proxmox {
     const mine = all.filter(
       (vm) => vm.pool === this.cfg.PROXMOX_POOL && vm.vmid !== this.cfg.PROXMOX_TEMPLATE_ID,
     )
-    const vms = await Promise.all(mine.map((vm) => this.read(vm.vmid)))
+    const vms = await Promise.all(
+      mine.map((vm) =>
+        this.read(vm.vmid).catch((err: Error) => {
+          // Destroyed since the list was made: must not fail the request for every other box.
+          if (err.message.includes("does not exist")) return null
+          throw err
+        }),
+      ),
+    )
     return vms.filter((vm) => vm !== null)
   }
 
@@ -133,15 +141,20 @@ export class Proxmox {
     return this.task("POST", `${this.qemu}/${id}/status/start`)
   }
 
+  /** Only asks: a guest may take 45 s, longer than a request of the control plane lives. */
   shutdown(id: number) {
-    return this.task("POST", `${this.qemu}/${id}/status/shutdown`, {
+    return this.call("POST", `${this.qemu}/${id}/status/shutdown`, {
       timeout: "45",
       forceStop: "1",
     })
   }
 
+  stop(id: number) {
+    return this.task("POST", `${this.qemu}/${id}/status/stop`)
+  }
+
   async destroy(id: number) {
-    await this.task("POST", `${this.qemu}/${id}/status/stop`)
+    await this.stop(id)
     await this.task("DELETE", `${this.qemu}/${id}?purge=1`)
   }
 }

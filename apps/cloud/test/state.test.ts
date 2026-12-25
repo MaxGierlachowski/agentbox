@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
+  BUILD_SECONDS,
   callbackState,
   entitlement,
   FAILED_MESSAGES,
@@ -9,6 +10,7 @@ import {
   planBox,
   progressSteps,
   SETUP_TIMEOUT_MS,
+  TRYING_MESSAGES,
 } from "../src/boxes/state"
 
 const NOW = 1_000_000_000
@@ -22,6 +24,8 @@ const input = (
     desiredState: "running",
     providerServerId: null,
     stateChangedAt: NOW,
+    readyAt: null,
+    error: null,
     ...box,
   },
   entitlement: "run",
@@ -44,10 +48,6 @@ describe("entitlement", () => {
     expect(entitlement(sub("past_due", PAST_DUE_GRACE_MS - 1), NOW)).toBe("run")
     expect(entitlement(sub("past_due", PAST_DUE_GRACE_MS + 1), NOW)).toBe("suspend")
   })
-  test("an abuse-flagged trial does not run", () => {
-    expect(entitlement(sub("trialing"), NOW, true)).toBe("suspend")
-    expect(entitlement(sub("active"), NOW, true)).toBe("run")
-  })
 })
 
 describe("planBox", () => {
@@ -64,8 +64,12 @@ describe("planBox", () => {
     expect(planBox(input(box, { server: { status: "running" } }))).toEqual({ state: "booting" })
   })
   test("provisioning times out and vanished servers fail", () => {
-    const old = { state: "provisioning", stateChangedAt: NOW - PROVISION_TIMEOUT_MS - 1 }
-    expect(planBox(input(old))).toEqual({
+    const old = {
+      state: "provisioning",
+      providerServerId: "s1",
+      stateChangedAt: NOW - PROVISION_TIMEOUT_MS - 1,
+    }
+    expect(planBox(input(old, { server: { status: "starting" } }))).toEqual({
       state: "failed",
       error: FAILED_MESSAGES.provisionTimeout,
     })
@@ -73,6 +77,24 @@ describe("planBox", () => {
       state: "failed",
       error: FAILED_MESSAGES.vanished,
     })
+  })
+  test("provisioning without a server or a job queues the build again", () => {
+    expect(planBox(input({ state: "provisioning" }))).toEqual({ job: { kind: "create" } })
+    expect(planBox(input({ state: "provisioning" }, { entitlement: "suspend" }))).toEqual({
+      state: "requested",
+    })
+  })
+  test("a box that worked before never fails after a start, it only says so", () => {
+    const box = {
+      state: "booting",
+      providerServerId: "s1",
+      readyAt: NOW - 1,
+      stateChangedAt: NOW - SETUP_TIMEOUT_MS - 1,
+    }
+    const server = { status: "running" } as const
+    const error = TRYING_MESSAGES.noAnswer
+    expect(planBox(input(box, { server }))).toEqual({ error })
+    expect(planBox(input({ ...box, error }, { server }))).toEqual({})
   })
   test("booting and converging fail after the setup timeout", () => {
     const box = { state: "converging", providerServerId: "s1" }
@@ -136,37 +158,63 @@ describe("planBox", () => {
     expect(planBox(input({ state: "deleted", desiredState: "deleted" }))).toEqual({})
   })
   test("failed boxes wait for the user", () => {
-    expect(planBox(input({ state: "failed", providerServerId: "s1" }))).toEqual({})
+    const failed = { state: "failed", providerServerId: "s1" }
+    expect(planBox(input(failed))).toEqual({})
+    // Without a subscription the server must not keep running.
+    expect(planBox(input(failed, { entitlement: "suspend" }))).toEqual({
+      job: { kind: "stop", target: "suspended" },
+    })
   })
 })
 
 describe("callbackState", () => {
   test("first unhealthy callback means converging, healthy means ready", () => {
-    expect(callbackState("booting", false)).toEqual({ state: "converging", becameReady: false })
-    expect(callbackState("converging", true)).toEqual({ state: "ready", becameReady: true })
-    expect(callbackState("ready", false)).toEqual({ state: "ready", becameReady: false })
+    expect(callbackState("booting", false)).toBe("converging")
+    expect(callbackState("converging", true)).toBe("ready")
+    expect(callbackState("ready", false)).toBe("ready")
+  })
+  test("a box that comes up late recovers from failed", () => {
+    expect(callbackState("failed", true)).toBe("ready")
+    expect(callbackState("failed", false)).toBe("failed")
   })
 })
 
 describe("progressSteps", () => {
-  const box = { state: "booting", setupClaimed: false, readyAt: null, createdAt: NOW }
+  const box = { state: "booting", setupClaimed: false, error: null }
   test("marks finished, running and pending steps", () => {
     const { steps, etaSeconds } = progressSteps(
       box,
       { provisioning: NOW, booting: NOW + 1 },
       "booting",
+      NOW + 60_000,
     )
     expect(steps.map((s) => s.status)).toEqual(["done", "running", "pending", "pending", "pending"])
     expect(steps[1]?.at).toBe(new Date(NOW + 1).toISOString())
-    expect(etaSeconds).toBeGreaterThan(0)
+    expect(etaSeconds).toBe(BUILD_SECONDS - 60)
+    const late = NOW + BUILD_SECONDS * 1000
+    expect(progressSteps(box, { provisioning: NOW }, "booting", late).etaSeconds).toBeNull()
   })
   test("a failed box marks the step it failed in", () => {
-    const { steps, etaSeconds } = progressSteps({ ...box, state: "failed" }, {}, "provisioning")
+    const { steps, etaSeconds } = progressSteps(
+      { ...box, state: "failed" },
+      {},
+      "provisioning",
+      NOW,
+    )
     expect(steps[0]?.status).toBe("failed")
     expect(etaSeconds).toBeNull()
   })
+  test("no time is promised while we are trying again", () => {
+    const { etaSeconds } = progressSteps({ ...box, error: "We keep trying." }, {}, "booting", NOW)
+    expect(etaSeconds).toBeNull()
+  })
   test("ready is all done", () => {
-    const { steps } = progressSteps({ ...box, state: "ready", setupClaimed: true }, {}, "ready")
+    const { steps } = progressSteps(
+      { ...box, state: "ready", setupClaimed: true },
+      {},
+      "ready",
+      NOW,
+    )
     expect(steps.every((s) => s.status === "done")).toBe(true)
   })
 })

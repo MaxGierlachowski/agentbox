@@ -17,7 +17,7 @@ import { Skeleton } from "@workspace/ui/components/skeleton"
 import { toast } from "@workspace/ui/components/sonner"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { SoulEditor } from "@workspace/ui/composites/soul-editor"
-import { RotateCcwIcon, SparklesIcon } from "lucide-react"
+import { RotateCcwIcon } from "lucide-react"
 import { useState } from "react"
 import { errorMessage } from "@/lib/errors"
 import { orpc } from "@/lib/orpc"
@@ -28,7 +28,6 @@ export function SoulStep() {
   const w = useWizard()
   const queryClient = useQueryClient()
   const soul = useQuery(orpc.soul.get.queryOptions())
-  const ai = useQuery(orpc.ai.status.queryOptions())
   const [draft, setDraft] = useState<string | null>(null)
   const markdown = draft ?? soul.data?.markdown ?? ""
   const dirty = draft !== null && draft !== soul.data?.markdown
@@ -43,41 +42,33 @@ export function SoulStep() {
       onSuccess: (s) => {
         queryClient.setQueryData(orpc.soul.get.queryKey(), s)
         setDraft(null)
-        toast.success("SOUL regenerated")
+        toast.success("Instructions reset")
       },
-      onError: (e) => toast.error("Could not regenerate", { description: errorMessage(e) }),
+      onError: (e) =>
+        toast.error("Could not reset the instructions", { description: errorMessage(e) }),
     }),
   )
 
   async function onContinue() {
-    if (dirty) await save.mutateAsync({ markdown })
+    try {
+      if (dirty) await save.mutateAsync({ markdown })
+    } catch (err) {
+      toast.error("Could not save the instructions", { description: errorMessage(err) })
+      return
+    }
     await w.advance()
   }
 
   return (
     <StepLayout
-      title="Your SOUL"
-      description="Your SOUL is Hermes' standing instructions (the SOUL.md file): who it works for and how. Edit freely; the box facts in the middle are kept up to date by agentbox."
+      title="How Ace works"
+      description="The instructions Ace follows in every chat. Change them in your own words. The part about you and this box is kept up to date for you."
       onContinue={onContinue}
+      continueLabel="Save"
       pending={save.isPending}
-      hint={dirty ? "Unsaved edits are saved when you continue." : undefined}
+      hint={dirty ? "You have unsaved changes." : undefined}
       actions={
-        <>
-          <RegenerateButton
-            label="Reset"
-            icon={<RotateCcwIcon />}
-            description="Your sections are rebuilt from the templates and your answers. Edits you made are lost."
-            disabled={regenerate.isPending}
-            onConfirm={() => regenerate.mutate({ ai: false })}
-          />
-          <RegenerateButton
-            label="Rewrite with AI"
-            icon={regenerate.isPending ? <Spinner /> : <SparklesIcon />}
-            description="Your model rewrites the sections about you and how it works, from your roles and description. Edits you made are replaced."
-            disabled={!ai.data?.hermes.ready || regenerate.isPending}
-            onConfirm={() => regenerate.mutate({ ai: true })}
-          />
-        </>
+        <ResetButton pending={regenerate.isPending} onConfirm={() => regenerate.mutate({})} />
       }
     >
       {soul.data ? (
@@ -94,35 +85,26 @@ export function SoulStep() {
   )
 }
 
-function RegenerateButton({
-  label,
-  icon,
-  description,
-  disabled,
-  onConfirm,
-}: {
-  label: string
-  icon: React.ReactNode
-  description: string
-  disabled?: boolean
-  onConfirm: () => void
-}) {
+function ResetButton({ pending, onConfirm }: { pending: boolean; onConfirm: () => void }) {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="outline" size="sm" disabled={disabled}>
-          {icon}
-          {label}
+        <Button variant="outline" size="sm" disabled={pending}>
+          {pending ? <Spinner /> : <RotateCcwIcon />}
+          Reset
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{label}?</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
+          <AlertDialogTitle>Reset the instructions?</AlertDialogTitle>
+          <AlertDialogDescription>
+            They are written again from your answers. Your changes are removed; a copy of the old
+            text stays on the box.
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Keep my text</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>{label}</AlertDialogAction>
+          <AlertDialogAction onClick={onConfirm}>Reset</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

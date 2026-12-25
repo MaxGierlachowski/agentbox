@@ -156,7 +156,7 @@ await step("devices: pair a laptop from the dialog", async () => {
   const dialog = page.getByRole("dialog", { name: "Pair a device" })
   await expect(dialog.locator("svg[data-slot=qr-code]")).toBeVisible({ timeout: 30_000 })
   await shot("devices-pair-phone")
-  await dialog.getByRole("tab", { name: "Laptop" }).click()
+  await dialog.getByRole("tab", { name: "Command line" }).click()
   const cmd =
     (await dialog
       .getByText(/agentbox connect [0-9a-f]+ --code/)

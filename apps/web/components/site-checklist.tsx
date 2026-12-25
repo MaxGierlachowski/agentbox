@@ -42,15 +42,16 @@ export function SiteChecklist({ sites }: { sites: readonly string[] }) {
   const [done, setDone] = useDoneSites()
   const open = useMutation(
     orpc.browser.open.mutationOptions({
-      onSuccess: (_, v) => toast.success(`Opened ${label(v.url)} in the box browser`),
+      onSuccess: (r, v) =>
+        r.ok
+          ? toast.success(`Opened ${label(v.url)} in the box browser`)
+          : toast.error("Could not open the page", { description: r.message ?? undefined }),
       onError: (e) => toast.error("Could not open the page", { description: errorMessage(e) }),
     }),
   )
   if (!sites.length) {
     return (
-      <p className="text-muted-foreground text-sm">
-        No suggestions for your toolkit. Sign in to whatever your agents should use.
-      </p>
+      <p className="text-muted-foreground text-sm">Sign in to whatever your agents should use.</p>
     )
   }
   return (

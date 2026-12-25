@@ -5,39 +5,7 @@ import { eq } from "drizzle-orm"
 import { createApp } from "../src/app"
 import { tick } from "../src/boxes/reconcile"
 import { buildCloudInit } from "../src/provider/cloud-init"
-import { fixture, ORIGIN, setup, stripeEnv } from "./helpers"
-
-const stripeResponses = (call: { url: string; method: string }) => {
-  if (!call.url.startsWith("https://api.stripe.com")) return undefined
-  if (call.url.endsWith("/v1/customers")) return Response.json({ id: "cus_test_1" })
-  if (call.url.endsWith("/v1/checkout/sessions"))
-    return Response.json({ id: "cs_test_1", url: "https://checkout.stripe.com/c/pay/cs_test_1" })
-  if (call.url.includes("/v1/payment_methods/"))
-    return Response.json({ card: { fingerprint: "fp_card_1" } })
-  return Response.json({})
-}
-
-async function boxWithCustomer() {
-  const t = await setup({ env: stripeEnv, respond: stripeResponses })
-  const b = await t.signUp("sec@example.com")
-  const box = await b.rpc<Box>("boxes/create", {
-    name: "sec-box",
-    location: "fsn1",
-    size: "standard",
-  })
-  const customer = await t.db.query.customers.findFirst()
-  await t.db.update(customers).set({ stripeCustomerId: "cus_test_1" })
-  const vars = {
-    customer: "cus_test_1",
-    subscription: "sub_test_1",
-    box_id: box.id,
-    customer_id: customer?.id ?? "",
-    status: "trialing",
-    trial_end: Math.floor(t.clock.now / 1000) + 7 * 86400,
-    period_end: Math.floor(t.clock.now / 1000) + 7 * 86400,
-  }
-  return { t, b, box, vars }
-}
+import { customerWithBox, fixture, ORIGIN, setup } from "./helpers"
 
 describe("CSRF", () => {
   test("OPTIONS, PUT and friends cannot run procedures without the panel origin", async () => {
@@ -90,32 +58,27 @@ describe("CSRF", () => {
 
 describe("Stripe webhooks", () => {
   test("two concurrent deliveries of one event are processed once", async () => {
-    const { t, vars } = await boxWithCustomer()
+    const { t, vars } = await customerWithBox()
     const event = await fixture("customer.subscription.created", { ...vars, event_id: "evt_race" })
     const results = await Promise.all([t.webhook(event), t.webhook(event)])
     const bodies = (await Promise.all(results.map((r) => r.json()))) as { duplicate: boolean }[]
     expect(bodies.map((b) => b.duplicate).sort()).toEqual([false, true])
   })
 
-  test("an older event delivered late does not overwrite a newer status", async () => {
-    const { t, vars } = await boxWithCustomer()
-    const created = Math.floor(t.clock.now / 1000)
-    const canceled = await fixture("customer.subscription.deleted", {
-      ...vars,
-      event_id: "evt_new",
-    })
-    const trialing = await fixture("customer.subscription.updated", {
-      ...vars,
-      event_id: "evt_old",
-    })
-    await t.webhook({ ...canceled, created: created + 60 })
-    await t.webhook({ ...trialing, created })
+  test("the state comes from Stripe, not from the event: a late event changes nothing", async () => {
+    const { t, vars } = await customerWithBox()
+    const newest = { ...vars, status: "canceled", event_id: "evt_new" }
+    await t.webhook(await fixture("customer.subscription.deleted", newest))
+    const late = await fixture("customer.subscription.updated", { ...vars, event_id: "evt_old" })
+    // The helper does not store it then: Stripe keeps answering "canceled".
+    delete late.data.object.object
+    expect((await t.webhook(late)).status).toBe(200)
     const sub = await t.db.query.subscriptions.findFirst()
     expect(sub?.status).toBe("canceled")
   })
 
   test("a second live subscription for the same box is canceled, the box keeps running", async () => {
-    const { t, b, box, vars } = await boxWithCustomer()
+    const { t, b, box, vars } = await customerWithBox()
     await t.webhook(await fixture("customer.subscription.created", { ...vars, event_id: "evt_1" }))
     await t.advance(60)
     expect((await b.rpc<Box>("boxes/get", { id: box.id })).state).toBe("ready")
@@ -142,7 +105,7 @@ describe("Stripe webhooks", () => {
 
 describe("reconciler", () => {
   test("overlapping ticks create one job and one server per box", async () => {
-    const { t, box, vars } = await boxWithCustomer()
+    const { t, box, vars } = await customerWithBox()
     // Subscription row without the webhook's own reconcile pass.
     await t.db.insert(subscriptions).values({
       id: vars.subscription,
@@ -269,6 +232,7 @@ describe("API additions", () => {
 describe("cloud-init", () => {
   test("cloud.toml is readable by the agentbox group only, after the group exists", () => {
     const yaml = buildCloudInit({
+      name: "demo",
       boxId: "box_1",
       appUrl: "https://app.test.example",
       claimToken: "a.b.c",
@@ -276,6 +240,7 @@ describe("cloud-init", () => {
       callbackToken: "tok",
       edgeEndpointId: "",
       edgePublicKey: "",
+      planForAce: false,
     })
     const toml = yaml.slice(yaml.indexOf("path: /etc/agentbox/cloud.toml"))
     expect(toml).toMatch(

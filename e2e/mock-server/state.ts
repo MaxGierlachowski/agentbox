@@ -2,7 +2,7 @@ import type {
   AiStatus,
   CliStatus,
   Device,
-  GuideItem,
+  GuideState,
   LoginFlow,
   OnboardingState,
   PairingWindow,
@@ -43,6 +43,8 @@ export interface MockState {
   runLineDelayMs: number
   claimed: boolean
   owner: { name: string; email: string; password: string } | null
+  /** The owner signs in through the control plane and has no password on the box. */
+  cloudOwner: boolean
   sessions: Set<string>
   onboarding: OnboardingState
   ai: AiStatus
@@ -61,20 +63,32 @@ export interface MockState {
   soulUser: string
   /** Hermes' own Claude subscription login finished (`ai.hermesLoginStart`). */
   hermesClaude: boolean
+  /** What the next test message ends with; null: the model answers. */
+  probeError: string | null
+  /** The toolkit install that is going on, and items that failed or wait for a key. */
+  install: { runId: string; ids: string[]; done: number; remove: string[] } | null
+  /** Items the mock refuses to install (`/__mock/reset` with `failItems`). */
+  failItems: string[]
+  issues: Map<string, "failed" | "waiting">
   /** OAuth MCPs that finished `toolkit.connect`. */
   oauth: Set<string>
   /** Item id → env names supplied with `toolkit.apply` (values are dropped). */
   envSet: Map<string, string[]>
   /** The setup chat (see guide.ts). */
-  guide: { items: GuideItem[]; busy: boolean }
+  guide: GuideState
 }
 
 const emptySelection = (): Selection => ({ skills: [], mcps: [], clis: [] })
 
-export const MODELS: Record<string, string[]> = {
-  anthropic: ["claude-sonnet-5", "claude-opus-5", "claude-haiku-5"],
-  openai: ["gpt-5.2", "gpt-5.2-mini"],
-  openrouter: ["anthropic/claude-sonnet-5", "openai/gpt-5.2", "meta/llama-5-70b"],
+const MODELS: Record<string, string[]> = {
+  anthropic: ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"],
+  openai: ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"],
+  openrouter: ["anthropic/claude-sonnet-5.6", "openai/gpt-6.2-sol", "moonshotai/kimi-k3"],
+}
+export const DEFAULT_MODELS: Record<string, string> = {
+  anthropic: "claude-sonnet-5-6",
+  openai: "gpt-6.2-sol",
+  openrouter: "anthropic/claude-sonnet-5.6",
 }
 
 export function createState(preset: Preset = "fresh"): MockState {
@@ -88,11 +102,12 @@ export function createState(preset: Preset = "fresh"): MockState {
     owner: claimed
       ? { name: "Ada Example", email: "ada@example.org", password: DEMO_PASSWORD }
       : null,
+    cloudOwner: false,
     sessions: new Set(),
     onboarding: {
       step: onboarded ? "apply" : connected ? "role" : "ai",
-      completed: onboarded ? ["ai", "role", "toolkit", "soul"] : connected ? ["ai"] : [],
-      skipped: onboarded ? ["accounts", "repos", "agents", "browser", "apply"] : [],
+      completed: onboarded ? ["ai", "role", "apply"] : connected ? ["ai"] : [],
+      skipped: [],
       roles: onboarded ? ["developer"] : [],
       about: "",
       // Unset until the wizard saves the browser's values, like the real server.
@@ -128,28 +143,30 @@ export function createState(preset: Preset = "fresh"): MockState {
         ? {
             source: "claude-account",
             provider: "anthropic",
-            model: "claude-sonnet-5",
+            model: "claude-sonnet-5-6",
             ready: true,
             message: null,
           }
-        : { source: "none", provider: null, model: null, ready: false, message: "No model yet" },
+        : { source: "none", provider: null, model: null, ready: false, message: null },
       models: MODELS,
+      defaultModels: DEFAULT_MODELS,
+      planForAce: "settings",
     },
     apiKeyValues: new Map(),
     flows: new Map(),
     clis: {
       gh: {
         id: "gh",
-        installed: onboarded,
-        version: onboarded ? "2.105.0" : null,
+        installed: true,
+        version: "2.105.0",
         authed: false,
         user: null,
         host: "github.com",
       },
       glab: {
         id: "glab",
-        installed: false,
-        version: null,
+        installed: true,
+        version: "1.131.0",
         authed: false,
         user: null,
         host: "gitlab.com",
@@ -165,9 +182,9 @@ export function createState(preset: Preset = "fresh"): MockState {
     profiles: [
       {
         slug: "default",
-        name: "Hermes",
+        name: "Ace",
         role: "orchestrator",
-        purpose: "Plans your work and delegates coding to Paseo agents",
+        purpose: "Plans your work and hands coding to agents",
         isDefault: true,
       },
     ],
@@ -189,9 +206,13 @@ export function createState(preset: Preset = "fresh"): MockState {
     installed: emptySelection(),
     soulUser: "",
     hermesClaude: connected,
+    probeError: null,
+    install: null,
+    failItems: [],
+    issues: new Map(),
     oauth: new Set(),
     envSet: new Map(),
-    guide: { items: [], busy: false },
+    guide: { items: [], busy: false, restarting: false },
   }
   return state
 }
