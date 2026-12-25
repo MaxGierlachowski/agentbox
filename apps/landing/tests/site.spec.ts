@@ -288,7 +288,7 @@ test("the live demo opens from the home page without an account", async ({ page 
   const seen = watch(page)
   await page.goto("/")
   await page.getByRole("link", { name: "Try the live demo" }).click()
-  await expect(page.getByText("New chat").first()).toBeVisible()
+  await expect(page.getByText("Allow once").filter({ visible: true }).first()).toBeVisible()
   await expect(page.getByText("Demo").first()).toBeVisible()
   expect(seen.foreign, "requests to other origins").toEqual([])
   await expect(page.getByRole("link", { name: "Start free trial" })).toHaveAttribute(

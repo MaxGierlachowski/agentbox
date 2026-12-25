@@ -5,7 +5,7 @@ import { cp, mkdir, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { $ } from "bun"
 import artifacts from "../../agentbox/src/host/artifacts.json"
-import { SIGNUP_URL } from "../src/lib/site"
+import { DEMO_URL, SIGNUP_URL } from "../src/lib/site"
 
 const BASE = "/app"
 const pin = artifacts.find((a) => a.name === "hermes-ui")
@@ -51,6 +51,6 @@ await Bun.write(join(dist, "demo/index.html"), html)
 // The demo itself continues at /app/; a reload there starts it again.
 await Bun.write(
   index,
-  `<!doctype html><title>Agentbox demo</title><meta http-equiv="refresh" content="0;url=${BASE}/demo/">`,
+  `<!doctype html><title>Agentbox demo</title><meta http-equiv="refresh" content="0;url=${DEMO_URL}">`,
 )
 console.log(`dist${BASE}/demo (agentbox-ui ${pin.version})`)
