@@ -46,6 +46,7 @@ export function responseHeaders(from: Headers) {
   from.forEach((value, name) => {
     if (!HOP_BY_HOP.has(name) && name !== "set-cookie") out.append(name, value)
   })
+  out.set("x-frame-options", "SAMEORIGIN")
   for (const cookie of from.getSetCookie())
     if (!cookie.startsWith(`${SESSION_COOKIE}=`))
       out.append("set-cookie", cookie.replace(/;\s*domain=[^;]*/gi, ""))
@@ -64,5 +65,9 @@ export function sameOrigin(req: Request, host: string, isWebSocket: boolean) {
   const site = req.headers.get("sec-fetch-site")
   if (!site || site === "same-origin" || site === "none") return true
   // Links from the panel or a mail are fine; embedding or fetching from another site is not.
-  return req.headers.get("sec-fetch-dest") === "document"
+  const dest = req.headers.get("sec-fetch-dest")
+  if (dest === "document") return true
+  // The app's service worker repeats such a page load with an empty destination. Only a browser
+  // can send this mode; a frame looks the same, so X-Frame-Options below keeps other sites out.
+  return dest === "empty" && req.headers.get("sec-fetch-mode") === "navigate"
 }
