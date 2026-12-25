@@ -168,7 +168,13 @@ export function createRouter(getState: () => MockState) {
     if (entry.kind === "claude") {
       const acct = s().ai.accounts.find((x) => x.slug === entry.slug)
       const email = `${entry.slug}@example.org`
-      if (s().ai.planForAce === "shared" && s().ai.hermes.source === "none")
+      const { source, ready } = s().ai.hermes
+      if (
+        s().ai.planForAce === "shared" &&
+        (source === "none" || (source === "claude-account" && !ready))
+      ) {
+        // Signing in again repairs a login that stopped working.
+        if (source !== "none") s().probeError = null
         s().ai.hermes = {
           source: "claude-account",
           provider: "anthropic",
@@ -176,6 +182,7 @@ export function createRouter(getState: () => MockState) {
           ready: false,
           message: null,
         }
+      }
       if (acct) Object.assign(acct, { status: "ready", email, message: null })
       Object.assign(f, { state: "done", user: email, message: "Signed in" })
     } else {
@@ -370,6 +377,7 @@ export function createRouter(getState: () => MockState) {
         login: s().owner?.email ?? "owner",
         name: s().owner?.name ?? null,
         via: "session" as const,
+        hasPassword: !s().cloudOwner,
       })),
       changePassword: a.auth.changePassword.handler(({ input }) => {
         const owner = s().owner
@@ -675,8 +683,10 @@ export function createRouter(getState: () => MockState) {
         const wanted = input.add ?? selectionIds(s().onboarding.selection)
         const add = wanted.filter((id) => !selectionIds(s().installed).includes(id))
         // Like the real server: what the running install covers returns that run.
-        if (active && add.every((id) => active.ids.includes(id)))
+        if (active && add.every((id) => active.ids.includes(id))) {
+          active.remove.push(...input.remove)
           return s().runs.get(active.runId)?.summary as RunSummary
+        }
         for (const id of add) s().issues.delete(id)
         for (const [id, values] of Object.entries(input.env ?? {})) {
           s().envSet.set(id, Object.keys(values))
@@ -728,11 +738,11 @@ export function createRouter(getState: () => MockState) {
         const finish = () => {
           const st = s()
           st.installed = toSelection(
-            selectionIds(st.installed).filter((id) => !input.remove.includes(id)),
+            selectionIds(st.installed).filter((id) => !st.install?.remove.includes(id)),
           )
         }
         const run = startRun("apply", title, steps, finish, markInstalled)
-        s().install = { runId: run.id, ids: add, done: 0 }
+        s().install = { runId: run.id, ids: add, done: 0, remove: [...input.remove] }
         return run
       }),
       connect: a.toolkit.connect.handler(({ input }) => {
