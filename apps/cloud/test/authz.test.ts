@@ -10,6 +10,7 @@ const BOX_PROCEDURES: [string, (id: string) => object][] = [
   ["boxes/progress", (id) => ({ id })],
   ["boxes/start", (id) => ({ id })],
   ["boxes/stop", (id) => ({ id })],
+  ["boxes/restart", (id) => ({ id })],
   ["boxes/retry", (id) => ({ id })],
   ["boxes/backups", (id) => ({ id })],
   ["boxes/restore", (id) => ({ id, backupId: "x", confirmName: "alice-box" })],

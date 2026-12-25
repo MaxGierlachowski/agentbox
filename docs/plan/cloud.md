@@ -107,6 +107,8 @@ the binary.
    proxy secret.
 4. **Box callback:** `POST https://app.<domain>/api/box/callback` with a per-box bearer token:
    `{ box_id, version, healthy, onboarding_complete, endpoint_id }`, every 5 minutes and on change.
+   A box that is silent for 16 minutes shows "Not answering" with a restart, and its owner gets one
+   email (not after an outage of the control plane).
 
 ## 7. Pricing, trial and abuse
 

@@ -26,6 +26,7 @@ import {
   CANCELED_RETENTION_MS,
   entitlement,
   installLabel,
+  isSilent,
   type JobKind,
   PAST_DUE_GRACE_MS,
   progressSteps,
@@ -78,6 +79,7 @@ export async function toApiBox(ctx: Ctx, row: BoxRow): Promise<Box> {
     readyAt: iso(row.readyAt),
     upSince: row.state === "ready" ? iso(row.stateChangedAt) : null,
     lastSeenAt: iso(row.lastSeenAt),
+    silent: isSilent(row, ctx.now()),
     setup: {
       claimed: row.setupClaimed,
       aiConnected: row.aiConnected,

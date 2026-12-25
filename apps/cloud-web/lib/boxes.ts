@@ -48,7 +48,7 @@ const isMoving = (box: Box) =>
   isRestarting(box) ||
   isStopping(box) ||
   box.state === "requested" ||
-  (box.state === "ready" && !box.openable)
+  (box.state === "ready" && (!box.openable || box.error !== null))
 
 export function boxStatus(box: Box): { label: string; tone: SignalTone } {
   if (isDeleting(box)) return { label: "Deleting", tone: "muted" }
@@ -56,7 +56,9 @@ export function boxStatus(box: Box): { label: string; tone: SignalTone } {
   if (isRestarting(box)) return { label: "Starting", tone: "brand" }
   switch (box.state) {
     case "ready":
-      return { label: "Running", tone: "live" }
+      return box.silent
+        ? { label: "Not answering", tone: "caution" }
+        : { label: "Running", tone: "live" }
     case "requested":
       return isPaid(box.subscription)
         ? { label: "Queued", tone: "brand" }

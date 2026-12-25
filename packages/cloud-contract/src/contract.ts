@@ -106,6 +106,8 @@ export const cloudContract = {
       .output(Box),
     start: oc.input(Id).output(Box),
     stop: oc.input(Id).output(Box),
+    /** Switches a running box off and on again, by force when it no longer reacts. */
+    restart: oc.input(Id).output(Box),
     /**
      * Builds a failed box again on a new server. A box that was ready before (`readyAt`) loses its
      * disk that way, so it needs the typed name.

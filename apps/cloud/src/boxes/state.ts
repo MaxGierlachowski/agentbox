@@ -13,6 +13,8 @@ export const PAST_DUE_GRACE_MS = 7 * DAY
 export const CANCELED_RETENTION_MS = 30 * DAY
 export const PROVISION_TIMEOUT_MS = 10 * MINUTE
 export const SETUP_TIMEOUT_MS = 20 * MINUTE
+/** Boxes report every 5 minutes: after three missed reports something is wrong. */
+export const SILENT_AFTER_MS = 16 * MINUTE
 
 /**
  * What the subscription allows for a box (cloud.md §4): `run` for trialing and active (and
@@ -56,6 +58,18 @@ export interface PlanInput {
   server: { status: ServerStatus } | null | undefined
   now: number
 }
+
+export const RESTARTING = "Your box is restarting. This takes a few minutes."
+
+/** The box should run, but does not report any more. */
+export const isSilent = (
+  box: Pick<BoxRow, "state" | "desiredState" | "lastSeenAt" | "error">,
+  now: number,
+) =>
+  box.state === "ready" &&
+  box.desiredState === "running" &&
+  box.error === null &&
+  now - (box.lastSeenAt ?? now) > SILENT_AFTER_MS
 
 /** The build stopped: the box is failed until the user retries. */
 export const FAILED_MESSAGES = {

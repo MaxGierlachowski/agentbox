@@ -447,6 +447,52 @@ describe("start and stop", () => {
   })
 })
 
+describe("restart", () => {
+  test("switches the box off, by force if needed, and on again", async () => {
+    const { t, b, box, makeReady, getBox } = await customerWithBox()
+    expect(await b.rpcStatus("boxes/restart", { id: box.id })).toBe(409)
+    await makeReady()
+    t.provider.ignoreShutdown = true
+    const before = (await getBox()).upSince
+    expect((await b.rpc<Box>("boxes/restart", { id: box.id })).error).toContain("restarting")
+    expect(await b.rpcStatus("boxes/restart", { id: box.id })).toBe(409)
+    await t.advance(3 * 60)
+    const after = await getBox()
+    expect(after).toMatchObject({ state: "ready", desiredState: "running", error: null })
+    expect(after.upSince).not.toBe(before)
+  })
+})
+
+describe("a box that stops answering", () => {
+  test("shows it and mails the owner once", async () => {
+    const { t, makeReady, getBox } = await customerWithBox("s@example.com", "quiet", {
+      env: mailEnv,
+    })
+    await makeReady()
+    await t.advance(40 * 60, 60)
+    expect((await getBox()).silent).toBe(false)
+
+    // A real box reports on its own; this one hangs.
+    Object.defineProperty(t.provider, "kind", { value: "hetzner" })
+    await t.advance(60 * 60, 60)
+    expect((await getBox()).silent).toBe(true)
+    const silent = () => t.outbound.filter((c) => c.body.includes("does not answer"))
+    expect(silent()).toHaveLength(1)
+
+    Object.defineProperty(t.provider, "kind", { value: "fake" })
+    await t.advance(60, 60)
+    expect((await getBox()).silent).toBe(false)
+  })
+
+  test("says nothing after an outage of ours", async () => {
+    const { t, makeReady } = await customerWithBox("o@example.com", "fine", { env: mailEnv })
+    await makeReady()
+    Object.defineProperty(t.provider, "kind", { value: "hetzner" })
+    await t.advance(60 * 60, 60 * 60)
+    expect(t.outbound.some((c) => c.body.includes("does not answer"))).toBe(false)
+  })
+})
+
 describe("emails", () => {
   const mails = (calls: Outbound[]) =>
     calls

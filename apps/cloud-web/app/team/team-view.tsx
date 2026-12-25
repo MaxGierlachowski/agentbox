@@ -279,6 +279,7 @@ const DID: Record<TeamAction, (a: TeamActivity) => string> = {
   "box.opened": (a) => `opened ${a.target}`,
   "box.started": (a) => `started ${a.target}`,
   "box.stopped": (a) => `stopped ${a.target}`,
+  "box.restarted": (a) => `restarted ${a.target}`,
   "box.restored": (a) => `restored a backup of ${a.target}`,
   "box.deleted": (a) => `deleted ${a.target}`,
   "box.access": (a) =>

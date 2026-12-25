@@ -10,7 +10,20 @@ import {
   systemState,
   users,
 } from "@workspace/cloud-db"
-import { and, eq, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm"
+import {
+  and,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm"
 import {
   closeCheckout,
   resyncSubscriptions,
@@ -22,6 +35,7 @@ import { signClaimToken } from "../claim"
 import type { Ctx } from "../ctx"
 import { edgeFor } from "../edge"
 import { newId, randomToken, sha256Hex } from "../lib/crypto"
+import { sendMail } from "../lib/mail"
 import { pruneRateLimits } from "../lib/rate-limit"
 import { buildCloudInit } from "../provider/cloud-init"
 import {
@@ -32,15 +46,17 @@ import {
   type ServerStatus,
 } from "../provider/types"
 import { releaseBox } from "./delete"
-import { boxTemplate, REBUILD, setBoxState, subscriptionForBox } from "./service"
+import { boxTemplate, REBUILD, setBoxState, subscriptionForBox, UserError } from "./service"
 import {
   type BoxRow,
   CANCELED_RETENTION_MS,
   callbackState,
   entitlement,
   FAILED_MESSAGES,
+  isSilent,
   type JobKind,
   planBox,
+  RESTARTING,
   type SubscriptionRow,
   TRYING_MESSAGES,
 } from "./state"
@@ -60,6 +76,9 @@ export const JOB_LOCK_MS = 2 * 60_000
 export const JANITOR_EVERY_MS = 10 * 60_000
 /** Fake mode: seconds a box spends in booting and converging before the simulated callback. */
 export const FAKE_CALLBACK_DELAY_MS = 10_000
+const FAKE_REPORT_EVERY_MS = 5 * 60_000
+/** After an outage of ours the boxes get this long to report again before we call them silent. */
+const OUTAGE_MS = 5 * 60_000
 
 const LOOKUP_STATES: BoxState[] = ["provisioning", "booting", "converging", "ready"]
 
@@ -151,6 +170,15 @@ export async function enqueueJob(ctx: Ctx, boxId: string, kind: JobKind, payload
       createdAt: ctx.now(),
     })
     .onConflictDoNothing()
+}
+
+/** Off and on again: the box should still run, so the reconciler starts it once it is off. */
+export async function restartBox(ctx: Ctx, box: BoxRow): Promise<BoxRow> {
+  if (box.state !== "ready" || box.desiredState !== "running" || (await hasOpenJob(ctx, box.id)))
+    throw new UserError("CONFLICT", "Only a running box can be restarted.")
+  await enqueueJob(ctx, box.id, "stop", { target: "stopped" })
+  await setBoxState(ctx, box, "ready", { error: RESTARTING })
+  return (await loadBox(ctx, box.id)) ?? box
 }
 
 async function loadBox(ctx: Ctx, id: string) {
@@ -375,7 +403,7 @@ export async function reconcileBoxes(ctx: Ctx) {
   }
 }
 
-/** Fake mode: play the box's part (callback converging, then ready and claimed). */
+/** Fake mode: play the box's part (callback converging, then ready and claimed, then every 5 minutes). */
 export async function simulateCallbacks(ctx: Ctx) {
   const now = ctx.now()
   const rows = await ctx.db
@@ -383,15 +411,20 @@ export async function simulateCallbacks(ctx: Ctx) {
     .from(boxes)
     .where(
       and(
-        inArray(boxes.state, ["booting", "converging"]),
-        lte(boxes.stateChangedAt, now - FAKE_CALLBACK_DELAY_MS),
+        or(
+          and(
+            inArray(boxes.state, ["booting", "converging"]),
+            lte(boxes.stateChangedAt, now - FAKE_CALLBACK_DELAY_MS),
+          ),
+          and(eq(boxes.state, "ready"), lte(boxes.lastSeenAt, now - FAKE_REPORT_EVERY_MS)),
+        ),
         ne(boxes.desiredState, "deleted"),
       ),
     )
   for (const box of rows) {
     await applyCallback(ctx, box, {
       version: "0.0.0-fake",
-      healthy: box.state === "converging",
+      healthy: box.state !== "booting",
       onboarding_complete: box.onboardingComplete,
       endpoint_id: box.endpointId ?? "",
     })
@@ -408,6 +441,7 @@ export async function janitor(ctx: Ctx) {
     settleCheckouts,
     resyncSubscriptions,
     sendTrialReminders,
+    tellAboutSilentBoxes,
     releaseEndedBoxes,
     pruneOldRows,
   }
@@ -442,6 +476,32 @@ async function enableBackups(ctx: Ctx) {
     await provider
       .enableBackups(server.id)
       .catch((err) => console.warn("janitor: backups failed", String(err).slice(0, 200)))
+}
+
+/** Mails the owner once when a box stopped answering. */
+async function tellAboutSilentBoxes(ctx: Ctx) {
+  const now = ctx.now()
+  // When we were away, nobody could report.
+  if (now - Number((await readSystem(ctx, "last_cron_at")) ?? 0) > OUTAGE_MS) return
+  const running = await ctx.db.select().from(boxes).where(eq(boxes.state, "ready"))
+  for (const box of running.filter((b) => isSilent(b, now))) {
+    const told = await ctx.db.query.boxEvents.findFirst({
+      where: and(
+        eq(boxEvents.boxId, box.id),
+        eq(boxEvents.kind, "silent"),
+        gt(boxEvents.at, box.lastSeenAt ?? 0),
+      ),
+    })
+    if (told) continue
+    await ctx.boxEvent(box.id, "silent", "no report")
+    await sendMail(ctx, box.customerId, `silent-${box.id}-${box.lastSeenAt}`, {
+      subject: `Your box ${box.name} does not answer`,
+      text: [
+        "Your box has not answered for a while, so Ace cannot work there right now. Your files are safe.",
+        `A restart usually helps. You find it here: ${ctx.cfg.appUrl}/boxes`,
+      ],
+    })
+  }
 }
 
 /** Deletes boxes 30 days after their subscription ended, and boxes nobody paid for in 7 days. */

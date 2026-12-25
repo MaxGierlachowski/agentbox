@@ -39,6 +39,7 @@ const box = (over: Partial<Box> = {}): Box => ({
   readyAt: days(-2),
   upSince: days(-2),
   lastSeenAt: at(0),
+  silent: false,
   setup: { claimed: true, aiConnected: true, onboardingComplete: true },
   error: null,
   openable: true,
@@ -155,6 +156,12 @@ const SCENARIOS: Scenario[] = [
     id: "requested-second",
     boxes: [box(), requested({ id: "b2", name: LONG_NAME })],
     see: ["Not started", "Go to checkout", `Finish the checkout of ${LONG_NAME} first.`],
+  },
+  {
+    id: "silent",
+    boxes: [box({ silent: true, lastSeenAt: at(-25) })],
+    see: ["Not answering", "has not answered for", "Restart box"],
+    not: ["Running"],
   },
   { id: "queued", boxes: [requested({ subscription: TRIAL })], see: ["Queued"] },
   {

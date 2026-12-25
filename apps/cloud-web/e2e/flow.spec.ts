@@ -100,6 +100,13 @@ test("signup through Logto, box, trial, build, panel, account", async ({ page })
   await expect(page.getByText(`${box.name} is being restored.`)).toBeVisible()
   await expect(card.getByText("Running")).toBeVisible({ timeout: 60_000 })
 
+  // Off and on again
+  await card.getByRole("button", { name: "Restart box" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Restart box" }).click()
+  await expect(card.getByText("Your box is restarting.")).toBeVisible()
+  await expect(card.getByText("Your box is restarting.")).toBeHidden({ timeout: 60_000 })
+  await expect(card.getByText("Running")).toBeVisible({ timeout: 60_000 })
+
   // Stop (says what it means first), then delete with the typed name
   await card.getByRole("button", { name: "Stop box" }).click()
   const stop = page.getByRole("dialog")
