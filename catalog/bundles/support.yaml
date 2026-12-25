@@ -34,6 +34,7 @@ suggested_sites:
   - { name: Intercom, url: "https://app.intercom.com/admins/sign_in" }
 suggested_crons:
   - name: support-digest
+    title: Support digest
     schedule: "0 17 * * 1-5"
     prompt: >-
       Summarize today's support emails by topic, flag anything urgent or unanswered for more than a

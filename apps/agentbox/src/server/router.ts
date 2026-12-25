@@ -235,6 +235,15 @@ export function createRouter(s: Services) {
       ),
       open: a.browser.open.handler(({ input }) => guard(() => s.browser.open(input.url))),
     },
+    workflows: {
+      list: a.workflows.list.handler(() => s.workflows.list()),
+      start: a.workflows.start.handler(({ input }) =>
+        guard(async () => {
+          await s.workflows.start(input)
+          return { ok: true }
+        }),
+      ),
+    },
     devices: {
       list: a.devices.list.handler(() => s.devices.list()),
       pairStart: a.devices.pairStart.handler(({ input, context }) =>

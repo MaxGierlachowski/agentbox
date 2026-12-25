@@ -48,6 +48,7 @@ suggested_sites:
   - { name: GitLab, url: "https://gitlab.com/users/sign_in" }
 suggested_crons:
   - name: review-queue
+    title: Pull requests to review
     schedule: "0 9 * * 1-5"
     prompt: >-
       List the open pull requests that wait for my review across my GitHub repos, oldest first,

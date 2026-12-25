@@ -249,6 +249,16 @@ export const ToolkitState = z.object({
 })
 export type ToolkitState = z.infer<typeof ToolkitState>
 
+/** Work Ace does on its own at fixed times; `active` once the owner started it. */
+export const Workflow = z.object({
+  name: z.string().min(1).max(40),
+  prompt: z.string().min(1).max(500),
+  repeat: z.enum(["daily", "weekdays", "weekly", "monthly"]),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  active: z.boolean(),
+})
+export type Workflow = z.infer<typeof Workflow>
+
 /** One row of "Set up your Agentbox": what is there already, as names (accounts, repositories …). */
 export const SetupArea = z.object({
   id: z.enum(["ai", "repos", "accounts", "toolkit", "soul", "agents", "browser", "devices"]),

@@ -33,6 +33,7 @@ import {
   Suggestion,
   SystemInfo,
   ToolkitState,
+  Workflow,
 } from "./domain"
 import { RunEvent, RunStatus } from "./events"
 
@@ -276,6 +277,12 @@ export const contract = {
     setLock: oc.input(z.object({ locked: z.boolean() })).output(BrowserStatus),
     /** Opens a URL in the box's Chrome (used for OAuth callbacks that land on localhost). */
     open: oc.input(z.object({ url: z.url() })).output(Ok),
+  },
+  workflows: {
+    /** Ready made for the owner's roles; nothing runs until it is started. */
+    list: get().output(z.array(Workflow)),
+    /** Starts one, as offered or changed by the owner. */
+    start: oc.input(Workflow.omit({ active: true })).output(Ok),
   },
   devices: {
     list: get().output(z.array(Device)),

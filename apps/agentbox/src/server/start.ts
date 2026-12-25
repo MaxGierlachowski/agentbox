@@ -24,7 +24,7 @@ import { HermesFiles } from "../hermes/config"
 import { Hermes } from "../hermes/hermes"
 import { boxWiring, setTimezone, wireProfile } from "../hermes/profiles"
 import { HermesRestart } from "../hermes/restart"
-import { createRoutines, readRoutines } from "../hermes/routines"
+import { createRoutine, createRoutines, listWorkflows, readRoutines } from "../hermes/routines"
 import { hostApply } from "../host/helper"
 import { Kv } from "../kv"
 import { log } from "../log"
@@ -267,6 +267,13 @@ export async function startServer(config: Config, webRoot: string | null) {
     toolkit,
     soul,
     applyTimezone,
+    workflows: {
+      list: () => listWorkflows(hermes.home, catalog.workflows(onboarding.get().roles)),
+      start: async (workflow) => {
+        const { timezone } = localeOf(onboarding.get())
+        await createRoutine(hermes, { ...workflow, timezone })
+      },
+    },
     startRoutines: () => createRoutines(hermes, config.cloud?.template?.routines ?? []),
     templateUrl: async () => {
       if (!config.cloud || !cloudMode(config.cloud)) return null

@@ -41,6 +41,7 @@ suggested_sites:
   - { name: Grafana Cloud, url: "https://grafana.com/auth/sign-in" }
 suggested_crons:
   - name: error-digest
+    title: Error digest
     schedule: "0 8 * * *"
     prompt: >-
       Summarize new and regressed Sentry issues from the last 24 hours, grouped by likely cause,

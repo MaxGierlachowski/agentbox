@@ -2,7 +2,10 @@ import { expect, test } from "bun:test"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { createRoutines, type Routine, readRoutines, schedule } from "./routines"
+import { openDb } from "@workspace/infra/db"
+import { CatalogService } from "../catalog/service"
+import { Kv } from "../kv"
+import { createRoutines, listWorkflows, type Routine, readRoutines, schedule } from "./routines"
 
 test("a routine becomes a schedule", () => {
   expect(schedule({ repeat: "daily", time: "08:05" })).toBe("5 8 * * *")
@@ -67,4 +70,23 @@ test("reads the routines a template can hold", async () => {
       timezone: "Europe/Berlin",
     },
   ])
+})
+
+test("offers the workflows of a role and knows which run already", async () => {
+  const home = await mkdtemp(join(tmpdir(), "routines-"))
+  const job = { name: "Morning brief", prompt: "x", enabled: true, schedule: { expr: "0 7 * * *" } }
+  await Bun.write(join(home, "cron", "jobs.json"), JSON.stringify({ jobs: [job] }))
+  const catalog = new CatalogService(new Kv(openDb(":memory:")), () => new Set())
+  const names = (list: { name: string }[]) => list.map((w) => w.name)
+
+  const finance = await listWorkflows(home, catalog.workflows(["founder-ops"]))
+  expect(names(finance)).toEqual(["Morning brief", "Competitor news", "Open invoices"])
+  expect(finance.map((w) => w.active)).toEqual([true, false, false])
+  expect(finance[2]).toMatchObject({ repeat: "weekly", time: "09:00" })
+
+  const developer = await listWorkflows(home, catalog.workflows(["developer"]))
+  expect(names(developer)).toEqual(["Pull requests to review"])
+  // Every bundled one has a schedule and a length the setup can show and start.
+  const all = catalog.workflows(["developer", "devops", "data", "support", "designer-marketer"])
+  expect(await listWorkflows(home, all)).toHaveLength(all.length)
 })

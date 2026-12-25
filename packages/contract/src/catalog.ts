@@ -246,6 +246,8 @@ export type SuggestedSite = z.infer<typeof SuggestedSite>
  */
 export const SuggestedCron = z.object({
   name: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
+  /** What the owner reads, and the name of the routine once it runs. */
+  title: z.string().trim().min(1).max(40),
   schedule: z.string().trim().min(1),
   prompt: z.string().trim().min(1),
   deliver: z.enum(["home", "origin", "local"]),

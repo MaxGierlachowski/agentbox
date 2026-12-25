@@ -64,7 +64,14 @@ describe("Bundle", () => {
       first_task: "t",
       first_task_alternatives: ["a", "b", "c"],
       suggested_crons: [
-        { name: "c", schedule: "0 8 * * *", prompt: "p", deliver: "home", enabled: true },
+        {
+          name: "c",
+          title: "C",
+          schedule: "0 8 * * *",
+          prompt: "p",
+          deliver: "home",
+          enabled: true,
+        },
       ],
     }
     expect(Bundle.safeParse(bundle).success).toBe(false)

@@ -1001,6 +1001,10 @@ export function createRouter(getState: () => MockState) {
       }),
       open: a.browser.open.handler(() => ({ ok: true })),
     },
+    workflows: {
+      list: a.workflows.list.handler(() => []),
+      start: a.workflows.start.handler(() => ({ ok: true })),
+    },
     devices: {
       list: a.devices.list.handler(() => s().devices),
       pairStart: a.devices.pairStart.handler(({ input }) => {
