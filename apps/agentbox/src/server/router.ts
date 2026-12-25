@@ -106,6 +106,9 @@ export function createRouter(s: Services) {
           return s.onboarding.complete()
         }),
       ),
+      ideas: a.onboarding.ideas.handler(() => ({
+        ideas: s.onboarding.ideas((roles) => s.catalog.suggest({ roles, refine: false })),
+      })),
     },
     guide: {
       get: a.guide.get.handler(() => s.guide.get()),

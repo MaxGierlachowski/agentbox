@@ -82,6 +82,8 @@ export const contract = {
     save: oc.input(OnboardingPatch).output(OnboardingState),
     /** Marks onboarding finished; returns where to send the user (agentbox-ui with composer prefilled). */
     complete: oc.output(z.object({ redirect: z.string() })),
+    /** Tasks to start with that fit the owner's work (a new chat in agentbox-ui offers them). */
+    ideas: get().output(z.object({ ideas: z.array(z.string()) })),
   },
   /**
    * The setup guide: a chat with Hermes (its API server on loopback) that walks the owner through

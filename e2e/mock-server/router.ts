@@ -412,6 +412,7 @@ export function createRouter(getState: () => MockState) {
         if (input.about !== undefined || input.roles) st.soulUser = ""
         return st.onboarding
       }),
+      ideas: a.onboarding.ideas.handler(() => ({ ideas: [] })),
       complete: a.onboarding.complete.handler(() => {
         const st = s()
         st.onboarding.finishedAt = now()

@@ -93,6 +93,13 @@ export class OnboardingService {
     return true
   }
 
+  /** Tasks to start with: the ones for the chosen work, or for every box before a choice. */
+  ideas(suggest: (roles: RoleId[]) => Suggestion) {
+    const { roles } = this.get()
+    const { firstTask, firstTaskAlternatives } = suggest(roles)
+    return [firstTask, ...firstTaskAlternatives].filter(Boolean).slice(0, 3)
+  }
+
   /** Remembers a toolkit install started during setup, whoever started it. */
   installing(runId: string) {
     if (!this.get().finishedAt) this.save({ applyRunId: runId })

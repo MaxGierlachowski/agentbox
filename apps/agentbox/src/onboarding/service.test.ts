@@ -5,6 +5,8 @@ import { CatalogService } from "../catalog/service"
 import { Kv } from "../kv"
 import { localeOf, OnboardingService } from "./service"
 
+const catalog = new CatalogService(new Kv(openDb(":memory:")), () => new Set())
+const suggest = (roles: RoleId[]) => catalog.suggest({ roles, refine: false })
 const service = () => new OnboardingService(new Kv(openDb(":memory:")))
 
 test("timezone and language stay empty until the owner picks them", () => {
@@ -60,10 +62,7 @@ test("a template answers the question about the work, once", () => {
     routines: [],
     firstTask: "Sort my bookings.",
   }
-  const suggest = (roles: RoleId[]) =>
-    new CatalogService(kv, () => new Set()).suggest({ roles, refine: false })
-  const kv = new Kv(openDb(":memory:"))
-  const s = new OnboardingService(kv, template)
+  const s = new OnboardingService(new Kv(openDb(":memory:")), template)
   expect(s.applyTemplate(suggest)).toBe(true)
   const state = s.get()
   expect(state).toMatchObject({
@@ -77,4 +76,15 @@ test("a template answers the question about the work, once", () => {
   expect(s.applyTemplate(suggest)).toBe(false)
   expect(s.get().firstTask).toBe("Mine")
   expect(service().applyTemplate(suggest)).toBe(false)
+})
+
+test("ideas for a new chat follow the chosen work", () => {
+  const s = service()
+  const everybody = s.ideas(suggest)
+  expect(everybody).toHaveLength(3)
+  s.save({ roles: ["founder-ops"] })
+  const founder = s.ideas(suggest)
+  expect(founder).toHaveLength(3)
+  expect(founder[0]).toContain("competitors")
+  expect(founder).not.toEqual(everybody)
 })
