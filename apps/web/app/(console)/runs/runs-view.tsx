@@ -31,8 +31,10 @@ function RunList() {
       />
       <Card>
         <CardContent>
-          {runs.data ? (
+          {runs.data?.length ? (
             <RunsTable runs={runs.data} />
+          ) : runs.data ? (
+            <p className="py-6 text-center text-muted-foreground text-sm">No runs yet.</p>
           ) : runs.isError ? (
             <QueryError query={runs} title="Could not load the runs" />
           ) : (
