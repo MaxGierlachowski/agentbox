@@ -32,4 +32,18 @@ install -d -o agentbox -g agentbox -m 0750 /var/lib/agentbox/iroh-access
 install -d -o agentbox-edge -g agentbox-edge -m 0700 /var/lib/agentbox/iroh /var/lib/agentbox/caddy
 install -d -o agentbox -g agentbox -m 0755 /home/agentbox/work
 install -d -o agentbox -g agentbox -m 0700 /home/agentbox/.claude-accounts /home/agentbox/.config
+
+# Cloud images have no swap: one hungry build of a coding agent would get Ace or the browser killed.
+# Skipped with less than 20 GB free, and where swap is not allowed (containers).
+if [ -z "$(swapon --noheadings --show)" ] && [ ! -e /swapfile ] \
+  && [ "$(df --output=avail -BG / | tail -1 | tr -dc 0-9)" -ge 20 ]; then
+  if fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile; then
+    echo '/swapfile none swap sw 0 0' >> /etc/fstab
+    echo 'vm.swappiness = 10' > /etc/sysctl.d/60-agentbox-swap.conf
+    sysctl -q -p /etc/sysctl.d/60-agentbox-swap.conf || true
+    log "4 GB of swap"
+  else
+    rm -f /swapfile
+  fi
+fi
 log "ok"
