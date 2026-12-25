@@ -38,6 +38,17 @@ const PASEO_MCP_PORT = 6790
 const BRIDGE_PORT = 8645
 const HERMES_API_PORT = 8642
 
+/** Fixed Ace settings: the box's browser, loopback only, and no updates or metrics on its own. */
+const HERMES_SETTINGS: [string, string | number | boolean][] = [
+  ["browser.cdp_url", "http://127.0.0.1:9333"],
+  ["platforms.webhook.extra.host", "127.0.0.1"],
+  ["updates.check", false],
+  ["plugins.auto_update_check_hours", 0],
+  ["plugins.auto_apply", false],
+  ["telemetry.shared_metrics.enabled", false],
+  ["telemetry.shared_metrics.send", false],
+]
+
 /** Standard Webhooks secret shared by paseo-mcp and the bridge (whsec_ + base64). */
 async function bridgeWebhookSecret() {
   const raw = await persistentSecret(`${ETC}/secrets/bridge-webhook`, 32)
@@ -68,20 +79,41 @@ async function saveState(state: Record<string, string>) {
   await writeIfChanged(STATE_FILE, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 })
 }
 
+/** Steps under way: several during a parallel install. */
+const running = new Set<string>()
+const clearLine = process.stdout.isTTY ? "\x1b[K" : ""
+/** The line of a running step. The panel reads the latest one from the log (cloud-init.ts). */
+const showRunning = (label: string) =>
+  process.stdout.write(`\r  ${pc.dim("…")} ${label}${clearLine}`)
+
 async function step(ctx: Ctx, label: string, fn: () => Promise<Outcome>) {
   const started = Date.now()
-  process.stdout.write(`  ${pc.dim("…")} ${label}`)
+  running.add(label)
+  showRunning(label)
+  const finish = (line: string) => {
+    running.delete(label)
+    process.stdout.write(`\r  ${line}${clearLine}\n`)
+    const [next] = running
+    if (next) showRunning(next)
+  }
   try {
     const outcome = await fn()
     const secs = Math.round((Date.now() - started) / 1000)
     const note =
       outcome === "noop" ? pc.dim("noop") : pc.green(`done${secs >= 2 ? ` (${secs}s)` : ""}`)
-    process.stdout.write(`\r  ${pc.green("✔")} ${label.padEnd(44)} ${note}\n`)
+    finish(`${pc.green("✔")} ${label.padEnd(44)} ${note}`)
     if (outcome === "changed") ctx.changed.push(label)
   } catch (err) {
-    process.stdout.write(`\r  ${pc.red("✖")} ${label}\n`)
+    finish(`${pc.red("✖")} ${label}`)
     throw err
   }
+}
+
+/** Runs independent install lanes side by side; a failure surfaces once the others have ended. */
+async function parallel(lanes: (() => Promise<void>)[]) {
+  const results = await Promise.allSettled(lanes.map((lane) => lane()))
+  const failed = results.find((r) => r.status === "rejected")
+  if (failed) throw failed.reason
 }
 
 /** Runs an embedded install script once per input set (stamp), unless its check fails. */
@@ -98,7 +130,8 @@ async function script(
   const file = join(ctx.work, `${name}.sh`)
   await writeFile(file, SCRIPTS[name], { mode: 0o700 })
   const lines: string[] = []
-  const r = await exec(["flock", "-w", "1800", HOST_LOCK, "bash", file, ...args], {
+  // Shared: the lanes of one `up` run together, `host apply` (exclusive) waits for them.
+  const r = await exec(["flock", "-s", "-w", "1800", HOST_LOCK, "bash", file, ...args], {
     env: { ...env, DEBIAN_FRONTEND: "noninteractive" },
     timeoutMs: 45 * 60_000,
     onLine: (l) => {
@@ -191,53 +224,62 @@ async function install(ctx: Ctx) {
       binOk(["/usr/local/bin/node", "--version"], new RegExp(C.node.version)),
     ),
   )
-  await step(ctx, `Coding agents ${C.paseo.version}`, () =>
-    script(ctx, "paseo", "paseo", [C.paseo.version, "agentbox", PASEO_HOME], () =>
-      binOk(["/usr/local/bin/paseo", "--version"]),
-    ),
-  )
-  await step(ctx, `Claude Code ${C.claude.version}`, () =>
-    script(ctx, "claude", "claude", [C.claude.version], () =>
-      binOk(["/usr/local/bin/claude", "--version"], new RegExp(C.claude.version)),
-    ),
-  )
-  for (const cli of ["gh", "glab"] as const) {
-    const c = C[cli]
-    await step(ctx, `${cli} ${c.version}`, () =>
-      script(ctx, cli, "deb", [cli, c.version, c.url(ctx.arch), c.sha256[ctx.arch]]),
-    )
-  }
-  await step(ctx, `Caddy ${C.caddy.version}`, () =>
-    script(ctx, "caddy", "caddy", [], () => binOk(["/usr/local/bin/caddy", "version"])),
-  )
-  await step(ctx, `iroh gateway ${C.iroh.version}`, () =>
-    script(ctx, "iroh", "iroh", [], () => binOk(["/usr/local/bin/iroh-gateway", "--version"])),
-  )
-  await step(ctx, `KasmVNC ${C.kasmvnc.version} (browser stream)`, () =>
-    script(ctx, "kasmvnc", "kasmvnc", []),
-  )
-  await step(ctx, "Google Chrome", () =>
-    script(ctx, "browser", "browser", [], () =>
-      binOk(["/usr/local/bin/agentbox-chrome", "--version"]),
-    ),
-  )
-  await step(ctx, `Ace ${C.hermes.version} (takes a few minutes)`, () =>
-    script(
-      ctx,
-      "hermes",
-      "hermes",
-      [C.hermes.version, "agentbox", HERMES_HOME],
-      () => binOk(["/usr/local/bin/hermes", "--version"]),
-      { HERMES_COMMIT: C.hermes.commit },
-    ),
-  )
-  // hermes-ui is agentbox-ui's component id on the box (legacy name); the log shows the product.
-  for (const a of releaseArtifacts())
-    await step(ctx, `${a.name === "hermes-ui" ? "agentbox-ui" : a.name} ${a.version}`, () =>
-      script(ctx, `artifact.${a.name}`, "tarball", [a.name, a.version, a.url, a.sha256], () =>
-        Promise.resolve(existsSync(artifactDir(a))),
-      ),
-    )
+  // Ace takes the longest, so everything else runs next to it. Only the second lane uses apt.
+  await parallel([
+    async () => {
+      await step(ctx, `Ace ${C.hermes.version} (takes a few minutes)`, () =>
+        script(
+          ctx,
+          "hermes",
+          "hermes",
+          [C.hermes.version, "agentbox", HERMES_HOME],
+          () => binOk(["/usr/local/bin/hermes", "--version"]),
+          { HERMES_COMMIT: C.hermes.commit },
+        ),
+      )
+    },
+    async () => {
+      for (const cli of ["gh", "glab"] as const) {
+        const c = C[cli]
+        await step(ctx, `${cli} ${c.version}`, () =>
+          script(ctx, cli, "deb", [cli, c.version, c.url(ctx.arch), c.sha256[ctx.arch]]),
+        )
+      }
+      await step(ctx, `KasmVNC ${C.kasmvnc.version} (browser stream)`, () =>
+        script(ctx, "kasmvnc", "kasmvnc", []),
+      )
+      await step(ctx, "Google Chrome", () =>
+        script(ctx, "browser", "browser", [], () =>
+          binOk(["/usr/local/bin/agentbox-chrome", "--version"]),
+        ),
+      )
+    },
+    async () => {
+      await step(ctx, `Coding agents ${C.paseo.version}`, () =>
+        script(ctx, "paseo", "paseo", [C.paseo.version, "agentbox", PASEO_HOME], () =>
+          binOk(["/usr/local/bin/paseo", "--version"]),
+        ),
+      )
+      await step(ctx, `Claude Code ${C.claude.version}`, () =>
+        script(ctx, "claude", "claude", [C.claude.version], () =>
+          binOk(["/usr/local/bin/claude", "--version"], new RegExp(C.claude.version)),
+        ),
+      )
+      await step(ctx, `Caddy ${C.caddy.version}`, () =>
+        script(ctx, "caddy", "caddy", [], () => binOk(["/usr/local/bin/caddy", "version"])),
+      )
+      await step(ctx, `iroh gateway ${C.iroh.version}`, () =>
+        script(ctx, "iroh", "iroh", [], () => binOk(["/usr/local/bin/iroh-gateway", "--version"])),
+      )
+      // hermes-ui is agentbox-ui's component id on the box (legacy name); the log shows the product.
+      for (const a of releaseArtifacts())
+        await step(ctx, `${a.name === "hermes-ui" ? "agentbox-ui" : a.name} ${a.version}`, () =>
+          script(ctx, `artifact.${a.name}`, "tarball", [a.name, a.version, a.url, a.sha256], () =>
+            Promise.resolve(existsSync(artifactDir(a))),
+          ),
+        )
+    },
+  ])
   await step(ctx, "Helpers", async () => {
     let changed = false
     for (const [file, content] of Object.entries(HELPERS))
@@ -757,23 +799,21 @@ async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
   }
   // Files written here as root (atomic renames) must belong to the service user before Hermes
   // reads them.
-  const ownHermes = () => execOk(["chown", "-R", "agentbox:agentbox", HERMES_HOME])
+  const ownHermes = () =>
+    execOk([
+      "chown",
+      "-R",
+      "agentbox:agentbox",
+      ...["config.yaml", ".env", "plugins", "profiles"]
+        .map((name) => join(HERMES_HOME, name))
+        .filter(existsSync),
+    ])
   const hermes = async (args: string[]) => {
     await ownHermes()
     return asUser(["/usr/local/bin/hermes", ...args], { env: { HERMES_HOME } })
   }
-  const settings: [string, string][] = [
-    ["browser.cdp_url", "http://127.0.0.1:9333"],
-    ["platforms.webhook.extra.host", "127.0.0.1"],
-  ]
-  for (const [k, v] of settings) {
-    const cur = (await hermes(["config", "get", k])).stdout.trim()
-    if (cur !== v) {
-      const r = await hermes(["config", "set", k, v])
-      if (r.code !== 0) await hermes(["config", "set", "--force", k, v])
-      changed = true
-    }
-  }
+  // Written directly: every CLI call starts Python and costs seconds on a new box.
+  if (await files.setValues(HERMES_SETTINGS)) changed = true
   if (bridge) {
     const dest = `${HERMES_HOME}/plugins/hermes-paseo-bridge`
     if (ctx.state["bridge"] !== bridge.sha256) {

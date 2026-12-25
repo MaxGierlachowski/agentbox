@@ -22,6 +22,8 @@ export type BoxReport = Omit<BoxCallback, "box_id" | "version">
 export const REPORT_EVERY_MS = 5 * 60_000
 /** How often the state is sampled to report changes early. */
 export const CHECK_EVERY_MS = 60_000
+/** Until the box is healthy: the customer watches the panel and waits for "Ready". */
+export const CHECK_STARTING_MS = 5_000
 const TIMEOUT_MS = 10_000
 const ATTEMPTS = 3
 
@@ -39,21 +41,33 @@ export interface CallbackDeps {
 
 /** Reports the box's state to the control plane every 5 minutes and when it changes. */
 export class CloudCallback {
-  private last: { body: string; at: number } | null = null
+  private last: { body: string; healthy: boolean; at: number } | null = null
   private busy = false
-  private timer: ReturnType<typeof setInterval> | null = null
+  private stopped = false
+  private timer: ReturnType<typeof setTimeout> | null = null
 
   constructor(private readonly deps: CallbackDeps) {}
 
   start() {
-    void this.tick()
-    this.timer = setInterval(() => void this.tick(), CHECK_EVERY_MS)
-    this.timer.unref?.()
+    this.stopped = false
+    void this.loop()
   }
 
   stop() {
-    if (this.timer) clearInterval(this.timer)
-    this.timer = null
+    this.stopped = true
+    if (this.timer) clearTimeout(this.timer)
+  }
+
+  /** How long until the next look: short while the box still starts. */
+  nextCheckMs() {
+    return this.last?.healthy ? CHECK_EVERY_MS : CHECK_STARTING_MS
+  }
+
+  private async loop() {
+    await this.tick()
+    if (this.stopped) return
+    this.timer = setTimeout(() => void this.loop(), this.nextCheckMs())
+    this.timer.unref?.()
   }
 
   /** Samples the state and sends it when it changed or is due. True when a report was accepted. */
@@ -70,7 +84,7 @@ export class CloudCallback {
       const json = JSON.stringify(body)
       if (this.last?.body === json && now() - this.last.at < REPORT_EVERY_MS) return false
       const sent = await this.send(json)
-      if (sent) this.last = { body: json, at: now() }
+      if (sent) this.last = { body: json, healthy: body.healthy, at: now() }
       return sent
     } catch (err) {
       log.warn({ err: (err as Error).message }, "cloud callback skipped")

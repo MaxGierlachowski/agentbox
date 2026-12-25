@@ -36,6 +36,21 @@ export class HermesFiles {
     >
   }
 
+  /** Writes the settings (dotted keys) that differ. True when something changed. */
+  async setValues(settings: [string, string | number | boolean][]) {
+    const config = this.readConfig()
+    const current = (key: string) =>
+      key
+        .split(".")
+        .reduce<unknown>((v, k) => (v as Record<string, unknown> | undefined)?.[k], config)
+    const wrong = settings.filter(([key, value]) => current(key) !== value)
+    if (!wrong.length) return false
+    await this.updateConfig((doc) => {
+      for (const [key, value] of wrong) doc.setIn(key.split("."), value)
+    })
+    return true
+  }
+
   mcpServers(): Record<string, Record<string, unknown>> {
     return (this.readConfig().mcp_servers ?? {}) as Record<string, Record<string, unknown>>
   }

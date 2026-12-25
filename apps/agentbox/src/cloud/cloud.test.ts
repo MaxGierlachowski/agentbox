@@ -11,7 +11,13 @@ import { DeviceService } from "../devices/service"
 import { createApp } from "../server/app"
 import { createRouter } from "../server/router"
 import type { Services } from "../services"
-import { type BoxReport, CloudCallback, REPORT_EVERY_MS } from "./callback"
+import {
+  type BoxReport,
+  CHECK_EVERY_MS,
+  CHECK_STARTING_MS,
+  CloudCallback,
+  REPORT_EVERY_MS,
+} from "./callback"
 import { ClaimError, verifyClaimToken } from "./claim"
 import { type CloudConfig, readCloudConfig } from "./config"
 
@@ -428,6 +434,16 @@ test("the callback reports on change and every 5 minutes, not in between", async
   r.advance(REPORT_EVERY_MS)
   expect(await r.cb.tick()).toBe(true)
   expect(r.calls).toHaveLength(3)
+})
+
+test("the callback looks every 5 seconds until the box is healthy", async () => {
+  const r = reporter([])
+  r.set({ healthy: false })
+  await r.cb.tick()
+  expect(r.cb.nextCheckMs()).toBe(CHECK_STARTING_MS)
+  r.set({ healthy: true })
+  expect(await r.cb.tick()).toBe(true)
+  expect(r.cb.nextCheckMs()).toBe(CHECK_EVERY_MS)
 })
 
 test("the callback retries server errors with jitter and gives up on client errors", async () => {

@@ -37,3 +37,20 @@ test(".env values are replaced in place and the file stays 0600", async () => {
   expect((await stat(join(dir, ".env"))).mode & 0o777).toBe(0o600)
   expect(quoteEnv("ghp_abc123")).toBe("ghp_abc123")
 })
+
+test("setValues writes only what differs and keeps the rest", async () => {
+  const f = new HermesFiles(dir)
+  await f.updateConfig((doc) => doc.setIn(["model", "default"], "claude"))
+  expect(
+    await f.setValues([
+      ["updates.check", false],
+      ["plugins.auto_apply", false],
+    ]),
+  ).toBe(true)
+  expect(f.readConfig()).toEqual({
+    model: { default: "claude" },
+    updates: { check: false },
+    plugins: { auto_apply: false },
+  })
+  expect(await f.setValues([["updates.check", false]])).toBe(false)
+})
