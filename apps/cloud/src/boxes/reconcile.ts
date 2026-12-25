@@ -110,7 +110,10 @@ async function sameServer(ctx: Ctx, box: BoxRow) {
 /** Applies a box callback (ADR 0016) or its fake-mode simulation. */
 export async function applyCallback(ctx: Ctx, box: BoxRow, cb: Omit<BoxCallback, "box_id">) {
   const now = ctx.now()
-  const next = callbackState(box.state as BoxState, cb.healthy)
+  // Without the claim the edge gets no access: such a box would be ready, but never open.
+  const reachable =
+    ctx.provider().kind === "fake" || Boolean(cb.edge_trusted && (cb.endpoint_id || box.endpointId))
+  const next = callbackState(box.state as BoxState, cb.healthy && reachable)
   const applied = await setBoxState(ctx, box, next, {
     version: cb.version,
     endpointId: cb.endpoint_id || box.endpointId,

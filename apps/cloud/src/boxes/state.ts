@@ -170,11 +170,11 @@ export function planBox({ box, entitlement: ent, server, now }: PlanInput): Plan
 
 const fail = (error: string): Plan => ({ state: "failed", error })
 
-/** The box state after a callback (or the fake simulation of one). */
-export function callbackState(state: BoxState, healthy: boolean): BoxState {
-  if (state === "booting" || state === "converging") return healthy ? "ready" : "converging"
+/** The box state after a callback. `usable`: its services run and the customer can open it. */
+export function callbackState(state: BoxState, usable: boolean): BoxState {
+  if (state === "booting" || state === "converging") return usable ? "ready" : "converging"
   // It came up after we gave up on it.
-  if (state === "failed" && healthy) return "ready"
+  if (state === "failed" && usable) return "ready"
   return state
 }
 

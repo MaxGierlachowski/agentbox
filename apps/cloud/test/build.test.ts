@@ -7,7 +7,13 @@ import { BUILD_SECONDS, FAILED_MESSAGES, TRYING_MESSAGES } from "../src/boxes/st
 import { customerWithBox } from "./helpers"
 
 const input = (name: string) => ({ name, location: "fsn1", size: "standard" })
-const healthy = { version: "1", healthy: true, onboarding_complete: false, endpoint_id: "e" }
+const healthy = {
+  version: "1",
+  healthy: true,
+  onboarding_complete: false,
+  endpoint_id: "e",
+  edge_trusted: true,
+}
 
 /** Like customerWithBox, but nothing plays the part of the box: the test reports for it. */
 async function silentBox(email = "build@example.com") {
@@ -43,6 +49,16 @@ describe("reports of a new box", () => {
     await applyInstallStep(t.ctx, stale, "Google Chrome")
     await applyCallback(t.ctx, stale, healthy)
     expect(await row()).toMatchObject({ state: "ready", setupClaimed: true })
+  })
+
+  test("a box the customer cannot open yet is not ready", async () => {
+    const { t, subscription, row } = await silentBox()
+    await subscription("created")
+    await t.advance(40)
+    await applyCallback(t.ctx, await row(), { ...healthy, edge_trusted: false })
+    expect((await row()).state).toBe("converging")
+    await applyCallback(t.ctx, await row(), healthy)
+    expect((await row()).state).toBe("ready")
   })
 
   test("a report of a server that was replaced meanwhile is dropped", async () => {
@@ -104,7 +120,6 @@ describe("building", () => {
       ...healthy,
       onboarding_complete: true,
       ai_connected: true,
-      edge_trusted: true,
     })
     await t.provider.destroy((await row()).providerServerId ?? "")
     await t.advance(10)
