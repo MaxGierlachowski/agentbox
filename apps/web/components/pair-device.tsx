@@ -19,9 +19,9 @@ import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import {
   AppWindowIcon,
   CircleCheckIcon,
-  LaptopIcon,
   RefreshCwIcon,
   SmartphoneIcon,
+  TerminalIcon,
 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { errorMessage } from "@/lib/errors"
@@ -63,7 +63,7 @@ function PhoneQr({ link }: { link: string }) {
 }
 
 /**
- * Opens a pairing window and shows the phone link as a QR code and the laptop command, with a
+ * Opens a pairing window and shows the phone link as a QR code and the command for a computer, with a
  * countdown. Watches the device list and reports the new device once it pairs.
  */
 export function PairPanel({ initialKind = "phone" }: { initialKind?: Kind }) {
@@ -129,8 +129,8 @@ export function PairPanel({ initialKind = "phone" }: { initialKind?: Kind }) {
           App
         </TabsTrigger>
         <TabsTrigger value="laptop">
-          <LaptopIcon />
-          Laptop
+          <TerminalIcon />
+          Command line
         </TabsTrigger>
       </TabsList>
       {!window_ ? (
@@ -183,7 +183,7 @@ export function PairPanel({ initialKind = "phone" }: { initialKind?: Kind }) {
           </TabsContent>
           <TabsContent value="laptop" className="space-y-3">
             <p className="text-muted-foreground text-sm">
-              Install agentbox on the laptop, then run this. It serves the box on{" "}
+              Install agentbox on the other computer, then run this there. It serves the box on{" "}
               <code className="font-mono text-xs">http://localhost:8080</code>.
             </p>
             <CopyField value={window_.connectCommand} />
@@ -214,9 +214,7 @@ export function PairDialog({
       <DialogContent className="max-h-[calc(100svh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Pair a device</DialogTitle>
-          <DialogDescription>
-            Paired devices reach this box from anywhere, without opening a port.
-          </DialogDescription>
+          <DialogDescription>Use this box from your phone or another computer.</DialogDescription>
         </DialogHeader>
         {open ? <PairPanel /> : null}
       </DialogContent>

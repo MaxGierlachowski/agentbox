@@ -3,7 +3,7 @@
 import { Badge } from "@workspace/ui/components/badge"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { cn } from "@workspace/ui/lib/utils"
-import { LockIcon } from "lucide-react"
+import { ChevronRightIcon, LockIcon } from "lucide-react"
 import { useId } from "react"
 
 const START = "<!-- agentbox:generated -->"
@@ -42,7 +42,7 @@ export interface SoulEditorProps {
 
 /**
  * Editor for a SOUL.md: the user's sections are editable, the block between the
- * `agentbox:generated` markers is shown read-only in place (agentbox rewrites it on regenerate).
+ * `agentbox:generated` markers is read-only and collapsed (agentbox rewrites it on regenerate).
  */
 export function SoulEditor({ value, generated, onChange, disabled, className }: SoulEditorProps) {
   const { before, after } = splitSoul(value)
@@ -63,11 +63,15 @@ export function SoulEditor({ value, generated, onChange, disabled, className }: 
         spellCheck
         className="field-sizing-content min-h-64 resize-y rounded-none border-0 bg-transparent font-mono text-[0.8rem] leading-relaxed shadow-none focus-visible:ring-0 dark:bg-transparent"
       />
-      <section
-        aria-label="Kept up to date by agentbox (read only)"
-        className="border-y border-dashed bg-muted/50 px-3 py-3"
-      >
-        <div className="mb-2 flex items-center gap-2">
+      <details className="group border-y border-dashed bg-muted/50 px-3">
+        <summary className="flex cursor-pointer list-none items-center gap-2 rounded py-3 text-muted-foreground text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <ChevronRightIcon
+            className="size-4 transition-transform group-open:rotate-90"
+            aria-hidden
+          />
+          Technical details Ace uses
+        </summary>
+        <div className="mb-2 flex flex-wrap items-center gap-2">
           <Badge variant="outline" className="gap-1 font-normal">
             <LockIcon className="size-3" aria-hidden />
             Kept up to date by agentbox
@@ -76,10 +80,10 @@ export function SoulEditor({ value, generated, onChange, disabled, className }: 
             Facts about you and this box. They change with your setup.
           </span>
         </div>
-        <pre className="whitespace-pre-wrap break-words font-mono text-[0.75rem] text-muted-foreground leading-relaxed">
+        <pre className="whitespace-pre-wrap break-words pb-3 font-mono text-[0.75rem] text-muted-foreground leading-relaxed">
           {stripMarkers(generated)}
         </pre>
-      </section>
+      </details>
       <label htmlFor={`${id}-after`} className="sr-only">
         More instructions
       </label>

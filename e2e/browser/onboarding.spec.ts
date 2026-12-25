@@ -70,6 +70,17 @@ test("claim, connect AI, one sentence, first task", async ({ page }) => {
   await expect(page).toHaveURL(/step=apply/)
   const runs: { kind: string }[] = await rpc(page, "runs/list", { limit: 100 })
   expect(runs.filter((r) => r.kind === "apply")).toHaveLength(1)
+
+  // The other ideas never repeat the text in the field.
+  const field = page.getByLabel("First task")
+  const ideas = page.getByRole("group", { name: "Other ideas" }).getByRole("button")
+  const first = await field.inputValue()
+  await expect(ideas.filter({ hasText: first })).toHaveCount(0)
+  const other = await ideas.first().innerText()
+  await ideas.first().click()
+  await expect(field).toHaveValue(other)
+  await expect(ideas.filter({ hasText: other })).toHaveCount(0)
+  await expect(ideas.filter({ hasText: first })).toHaveCount(1)
 })
 
 test("every setup form works on its own and returns to where it was opened", async ({ page }) => {
@@ -120,6 +131,10 @@ test("every setup form works on its own and returns to where it was opened", asy
   await form("soul")
   await expect(heading(page, "How Ace works")).toBeVisible()
   const soul = page.getByLabel("Your instructions")
+  const generated = page.getByText("Kept up to date by agentbox")
+  await expect(generated).toBeHidden()
+  await page.getByText("Technical details Ace uses").click()
+  await expect(generated).toBeVisible()
   await soul.click()
   await soul.press("End")
   await soul.pressSequentially("\n- Prefer TypeScript.")
@@ -190,7 +205,7 @@ test("every setup form works on its own and returns to where it was opened", asy
   await form("browser")
   await expect(heading(page, "Browser logins")).toBeVisible()
   if (test.info().project.name === "mobile") {
-    await expect(page.getByText("Signing in is easier on a computer.")).toBeVisible()
+    await expect(page.getByText("Signing in works best on a computer.")).toBeVisible()
     await expect(page.locator("iframe")).toHaveCount(0)
   } else {
     await page.getByLabel("Take control").click()
@@ -319,6 +334,7 @@ test("chat: failures can be retried, keys are refused, forms open inline", async
   const accounts = page.getByTestId("guide-panel-accounts")
   const title = accounts.getByRole("heading", { name: "Connect accounts" })
   await expect(title).toBeInViewport()
+  await expect(page.getByText("Not sure? Choose Deny and ask Ace what it does.")).toBeVisible()
   await page.getByRole("button", { name: "Allow once" }).click()
   await expect(page.getByText("Answered: Allow once")).toBeVisible()
   await page.reload()
@@ -366,7 +382,7 @@ test("devices: ?pair=1 opens the pairing dialog, a phone pairs, then gets revoke
   await expect(pairingEntry(page)).toBeVisible()
   await expect(dialog.getByText(/expires in \d+:\d\d/)).toBeVisible()
   await shot(page, "11-devices-pair")
-  await dialog.getByRole("tab", { name: "Laptop" }).click()
+  await dialog.getByRole("tab", { name: "Command line" }).click()
   await expect(dialog.getByText(/agentbox connect [0-9a-f]+ --code/)).toBeVisible()
   const res = await page.request.post(`${MOCK}/__mock/pair`, { data: { name: "Ada's phone" } })
   expect(res.ok()).toBe(true)
@@ -402,6 +418,15 @@ test("console pages render", async ({ page }) => {
     await shot(page, name)
   }
   await expect(page.getByText("Disk 81% full")).toBeVisible()
+  await page.goto("/runs/")
+  await expect(page.getByText("No runs yet.")).toBeVisible()
+  if (test.info().project.name === "mobile") {
+    await page.goto("/desktop/")
+    await expect(page.getByRole("link", { name: "Open anyway" })).toHaveAttribute(
+      "href",
+      "/browser/",
+    )
+  }
   await page.goto("/reset/")
   await expect(page.getByRole("heading", { name: "Reset the owner password" })).toBeVisible()
   await shot(page, "26-reset")

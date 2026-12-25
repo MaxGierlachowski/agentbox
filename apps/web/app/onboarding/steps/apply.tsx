@@ -8,7 +8,6 @@ import { Textarea } from "@workspace/ui/components/textarea"
 import { BeamCard } from "@workspace/ui/composites/onboarding/beam-card"
 import { OrbitHero } from "@workspace/ui/composites/onboarding/orbit-hero"
 import { ShimmerButton } from "@workspace/ui/composites/onboarding/shimmer-button"
-import { cn } from "@workspace/ui/lib/utils"
 import {
   ArrowRightIcon,
   BotIcon,
@@ -20,7 +19,6 @@ import {
 import { useState } from "react"
 import { InstallStatus } from "@/components/install-status"
 import { PairDialog } from "@/components/pair-device"
-import { selectionIds } from "@/lib/catalog"
 import { orpc } from "@/lib/orpc"
 import { useWizard } from "../context"
 import { StepLayout } from "../step-layout"
@@ -38,7 +36,7 @@ export function ApplyStep() {
   const [suggested] = useState(w.state.firstTask || ANY_TASK)
   const task = draft ?? (w.state.firstTask || suggested)
   const ideas = [suggested, ...w.state.firstTaskAlternatives].filter(
-    (t, i, all) => t && all.indexOf(t) === i,
+    (t, i, all) => t && t !== task && all.indexOf(t) === i,
   )
   const save = (firstTask: string) => void w.save({ firstTask }).catch(() => {})
 
@@ -79,19 +77,19 @@ export function ApplyStep() {
         }}
         className="min-h-20 border-ob-hairline-strong bg-ob-surface-sunken text-ob-ink leading-relaxed md:text-[15px] dark:bg-ob-surface-sunken"
       />
-      {ideas.length > 1 ? (
+      {ideas.length ? (
         <fieldset className="flex flex-wrap gap-2">
           <legend className="sr-only">Other ideas</legend>
           {ideas.map((t) => (
             <button
               key={t}
               type="button"
-              onClick={() => setDraft(t)}
-              aria-pressed={t === task}
-              className={cn(
-                "rounded-2xl border border-ob-hairline-strong px-3 py-1.5 text-left text-ob-ink-muted text-xs outline-none transition-colors hover:text-ob-ink focus-visible:ring-2 focus-visible:ring-ob-brand",
-                t === task && "border-ob-brand/50 bg-ob-brand-soft text-ob-ink",
-              )}
+              onClick={(e) => {
+                setDraft(t)
+                // The chip goes away: a keyboard user goes on in the field.
+                if (e.detail === 0) document.getElementById("first-task")?.focus()
+              }}
+              className="rounded-2xl border border-ob-hairline-strong px-3 py-1.5 text-left text-ob-ink-muted text-xs outline-none transition-colors hover:text-ob-ink focus-visible:ring-2 focus-visible:ring-ob-brand"
             >
               {t}
             </button>
@@ -127,16 +125,13 @@ export function ApplyStep() {
     { label: "Browser logins", icon: GlobeIcon, open: () => w.goto("browser") },
     { label: "AI accounts", icon: KeyRoundIcon, open: () => w.goto("ai") },
   ]
-  const orbit = selectionIds(w.state.selection)
-    .slice(0, 9)
-    .map((id) => monogram(id.replace(/^\w+\./, "")))
 
   return (
     <section
       aria-labelledby="handoff-title"
       className="mx-auto flex w-full max-w-[720px] flex-col items-center px-4 pt-8 pb-16 sm:pt-0"
     >
-      <OrbitHero items={orbit} className="hidden sm:block sm:size-[280px]" />
+      <OrbitHero className="hidden sm:mb-4 sm:block sm:size-[220px]" />
       <h1
         id="handoff-title"
         className="ob-display text-center font-semibold text-4xl leading-[1.05] sm:text-5xl"
@@ -191,9 +186,4 @@ export function ApplyStep() {
       <PairDialog open={pairing} onOpenChange={setPairing} />
     </section>
   )
-}
-
-const monogram = (name: string) => {
-  const clean = name.replace(/[^a-z0-9]/gi, "")
-  return clean.slice(0, 1).toUpperCase() + clean.slice(1, 2)
 }
