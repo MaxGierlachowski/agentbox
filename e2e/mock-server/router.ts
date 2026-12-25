@@ -780,6 +780,7 @@ export function createRouter(getState: () => MockState) {
         s().soulUser = soulUserDefault()
         return soul()
       }),
+      templateUrl: a.soul.templateUrl.handler(() => "https://app.example.com/templates#draft=e30"),
     },
     clis: {
       status: a.clis.status.handler(() =>

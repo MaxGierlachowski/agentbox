@@ -10,6 +10,7 @@ import { BrowserService } from "../browser/service"
 import { CATALOG, CatalogService } from "../catalog/service"
 import { CloudCallback } from "../cloud/callback"
 import { cloudMode } from "../cloud/config"
+import { readPurpose, templateLink } from "../cloud/template-link"
 import { type Config, paths } from "../config"
 import { DeviceService } from "../devices/service"
 import { FlowRegistry } from "../flows/flows"
@@ -221,6 +222,12 @@ export async function startServer(config: Config, webRoot: string | null) {
     catalog,
     toolkit,
     soul,
+    templateUrl: async () => {
+      if (!config.cloud || !cloudMode(config.cloud)) return null
+      const { roles, firstTask } = onboarding.get()
+      const instructions = readPurpose((await soul.get()).markdown).slice(0, 2000)
+      return templateLink(config.cloud.controlPlane, { roles, instructions, firstTask })
+    },
     git,
     profiles,
     system: new SystemService(config, new Date()),

@@ -39,3 +39,19 @@ test("customize a ready made template and order a box with it", async ({ page })
   await page.getByRole("dialog").getByRole("button", { name: "Delete template" }).click()
   await expect(page.getByText("None yet.", { exact: false })).toBeVisible()
 })
+
+test("a box opens the editor with what it does", async ({ page }) => {
+  await signUp(page)
+  const box = { roles: ["data", "unknown"], instructions: "Prüfe jede Summe.", firstTask: "Start" }
+  const draft = Buffer.from(JSON.stringify(box)).toString("base64url")
+  await page.goto(`/templates#draft=${draft}`)
+  await expect(page.getByLabel("How should Ace work on this box?")).toHaveValue("Prüfe jede Summe.")
+  await expect(page.getByRole("button", { name: "Data", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+  await expect(page).toHaveURL(/\/templates\/?$/)
+  await page.getByLabel("Name").fill("Shared from a box")
+  await page.getByRole("button", { name: "Save template" }).click()
+  await expect(page.getByRole("button", { name: "Edit Shared from a box" })).toBeVisible()
+})

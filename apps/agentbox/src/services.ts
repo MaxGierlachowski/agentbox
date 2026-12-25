@@ -26,6 +26,8 @@ export interface Services {
   catalog: CatalogService
   toolkit: ToolkitService
   soul: SoulService
+  /** Where the panel opens this box as a new template; null when self hosted. */
+  templateUrl: () => Promise<string | null>
   clis: CliService
   git: GitService
   profiles: ProfileService

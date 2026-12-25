@@ -49,6 +49,7 @@ export function SettingsView() {
           <Account />
         </Section>
       </div>
+      <TemplateSection />
       <Section id="doctor" title="Doctor">
         <Doctor />
       </Section>
@@ -75,6 +76,32 @@ function Section({
       </h2>
       {children}
     </section>
+  )
+}
+
+/** Hosted boxes only: a self hosted one has no panel that keeps templates. */
+function TemplateSection() {
+  const { data: url } = useQuery(orpc.soul.templateUrl.queryOptions())
+  if (!url) return null
+  return (
+    <Section id="template" title="Template">
+      <Card>
+        <CardHeader>
+          <CardTitle>Save this box as a template</CardTitle>
+          <CardDescription>
+            Your team can start new boxes that do the same work. It takes over what this box is for
+            and its first task. Files, accounts and chats stay here.
+          </CardDescription>
+          <CardAction>
+            <Button asChild variant="outline">
+              <a href={url} target="_blank" rel="noopener noreferrer">
+                Open the template
+              </a>
+            </Button>
+          </CardAction>
+        </CardHeader>
+      </Card>
+    </Section>
   )
 }
 

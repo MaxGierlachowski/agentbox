@@ -23,3 +23,10 @@ again and again, and people who come for one job (finance, support) want a box t
 - Changing or deleting a template never changes a running box.
 - Boxes with a release before rc.10 ignore the template.
 - Turning a running box into a template and moving files or connected accounts are not part of this.
+
+## Saving a running box as a template
+
+Settings on a hosted box links to the panel's template editor with the box's kinds of work, the
+"Your purpose" section of Ace's instructions and the first task. They travel in the URL fragment
+(`/templates#draft=<base64url JSON>`), which browsers do not send to a server. The owner sees and
+edits everything before it is saved, so the box still reports no content to the control plane.

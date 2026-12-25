@@ -5,7 +5,7 @@ import type { Me, Template } from "@workspace/cloud-contract"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { LayoutTemplate } from "lucide-react"
 import Link from "next/link"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { List, Row } from "@/components/list"
 import { PanelShell } from "@/components/panel-shell"
@@ -13,7 +13,7 @@ import { Section } from "@/components/section"
 import { TextButton } from "@/components/text-button"
 import { client, orpc } from "@/lib/orpc"
 import { canManage } from "@/lib/session"
-import { READY_TEMPLATES } from "@/lib/templates"
+import { READY_TEMPLATES, readDraft } from "@/lib/templates"
 import { type Draft, TemplateEditor } from "./template-editor"
 
 const BLANK: Draft = { name: "", description: "", roles: [], instructions: "", firstTask: "" }
@@ -34,6 +34,13 @@ export function TemplatesView() {
 function Templates({ me }: { me: Me }) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const manage = canManage(me)
+  // Opened from a box ("Save as a template"): start with what that box does.
+  useEffect(() => {
+    const shared = readDraft(location.hash)
+    if (!shared) return
+    history.replaceState(null, "", location.pathname)
+    if (manage) setDraft(shared)
+  }, [manage])
   if (draft) return <TemplateEditor draft={draft} onClose={() => setDraft(null)} />
   return (
     <div className="flex flex-col gap-[18px]">

@@ -172,6 +172,7 @@ export function createRouter(s: Services) {
       get: a.soul.get.handler(() => guard(() => s.soul.get())),
       save: a.soul.save.handler(({ input }) => guard(() => s.soul.save(input.markdown))),
       regenerate: a.soul.regenerate.handler(() => guard(() => s.soul.regenerate())),
+      templateUrl: a.soul.templateUrl.handler(() => guard(() => s.templateUrl())),
     },
     clis: {
       status: a.clis.status.handler(() => guard(() => s.clis.status())),

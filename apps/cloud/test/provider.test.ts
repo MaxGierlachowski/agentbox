@@ -62,10 +62,12 @@ describe("install progress", () => {
 
   test("reads the lines `agentbox up` really prints", async () => {
     const up = await Bun.file(new URL("../../agentbox/src/host/up.ts", import.meta.url)).text()
-    const glyph = up.match(/write\(` {2}\$\{pc\.dim\("(.)"\)\} \$\{label\}`\)/)?.[1]
+    const glyph = up.match(/write\(`\\r {2}\$\{pc\.dim\("(.)"\)\} \$\{label\}/)?.[1]
     expect(glyph).toBeTruthy()
-    const log = `boot\n  ${glyph} Base packages\r  ✔ Base packages done (30s)\n  ${glyph} Google Chrome`
+    // Steps run side by side: once one ends, `up` names another that still runs.
+    const log = `boot\n\r  ${glyph} Ace\r  ${glyph} Google Chrome\r  ✔ Google Chrome done (30s)\n`
     expect(await latestStep(log)).toBe("Google Chrome")
+    expect(await latestStep(`${log}\r  ${glyph} Ace`)).toBe("Ace")
   })
 
   test("says that the installer downloads before `agentbox up` runs", async () => {
