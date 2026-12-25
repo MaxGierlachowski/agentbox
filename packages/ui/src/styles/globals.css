@@ -130,18 +130,6 @@
   }
 }
 
-/* iPadOS and iOS zoom into a field with smaller text and stay zoomed. */
-@media (pointer: coarse) {
-  input,
-  textarea,
-  select {
-    font-size: 1rem;
-  }
-  [data-slot="sidebar-menu-button"] {
-    min-height: 2.75rem;
-  }
-}
-
 /* Headings receive focus after a navigation (apps/web/components/route-focus.tsx): no ring. */
 h1[tabindex="-1"]:focus {
   outline: none;
