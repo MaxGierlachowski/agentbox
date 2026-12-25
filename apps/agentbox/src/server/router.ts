@@ -43,7 +43,10 @@ export function createRouter(s: Services) {
       ),
     },
     auth: {
-      me: a.auth.me.handler(({ context }) => context.identity),
+      me: a.auth.me.handler(({ context }) => ({
+        ...context.identity,
+        hasPassword: s.auth.hasPassword(),
+      })),
       changePassword: a.auth.changePassword.handler(({ input }) =>
         guard(async () => {
           if (!(await s.auth.verifyPassword(input.current)))
