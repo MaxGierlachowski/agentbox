@@ -11,7 +11,7 @@ import {
   UserError,
   unpaidBox,
 } from "../boxes/service"
-import type { BoxRow, SubscriptionRow } from "../boxes/state"
+import { type BoxRow, entitlement, type SubscriptionRow } from "../boxes/state"
 import type { Ctx } from "../ctx"
 import { sendMail } from "../lib/mail"
 import { StripeError, stripe } from "./stripe"
@@ -143,11 +143,32 @@ export async function closeOpenOrder(ctx: Ctx, customer: CustomerRow) {
   if (box) await closeCheckout(ctx, box)
 }
 
+/** Other boxes without a server that will need one: paid, or being paid for right now. */
+async function promisedPlaces(ctx: Ctx, boxId: string) {
+  const waiting = await ctx.db
+    .select()
+    .from(boxes)
+    .where(
+      and(
+        ne(boxes.id, boxId),
+        ne(boxes.desiredState, "deleted"),
+        isNull(boxes.deletedAt),
+        isNull(boxes.providerServerId),
+      ),
+    )
+  let promised = 0
+  for (const box of waiting) {
+    const paid = async () => entitlement(await subscriptionForBox(ctx, box.id), ctx.now()) === "run"
+    if (box.checkoutSessionId || (await paid())) promised++
+  }
+  return promised
+}
+
 /** Nobody pays for a box that cannot be built. */
-async function requireCapacity(ctx: Ctx) {
-  let free: boolean
+async function requireCapacity(ctx: Ctx, boxId: string) {
+  let free: number
   try {
-    free = await ctx.provider().hasCapacity()
+    free = await ctx.provider().freePlaces()
   } catch (err) {
     console.error("capacity check failed", String(err).slice(0, 200))
     throw new UserError(
@@ -155,12 +176,15 @@ async function requireCapacity(ctx: Ctx) {
       "We cannot reach our servers right now. Nothing was charged. Please try again in a few minutes.",
     )
   }
-  if (!free)
+  if (free <= 0 || (await promisedPlaces(ctx, boxId)) >= free)
     throw new UserError(
       "PRECONDITION_FAILED",
       "We have no free servers right now. Nothing was charged.",
     )
 }
+
+/** An abandoned checkout holds a server. Stripe's minimum is 30 minutes, plus one for the way there. */
+const CHECKOUT_TTL_SECONDS = 31 * 60
 
 /** Stripe Checkout for one box: a new one, or one whose subscription ended (reactivation). */
 export async function createCheckout(
@@ -184,7 +208,7 @@ export async function createCheckout(
   if (status === "past_due")
     throw new UserError("CONFLICT", "The last payment failed. Update your card in Billing.")
 
-  if (!box.providerServerId) await requireCapacity(ctx)
+  if (!box.providerServerId) await requireCapacity(ctx, box.id)
 
   // closeCheckout may just have applied the first trial of this customer.
   const current = await ctx.db.query.customers.findFirst({ where: eq(customers.id, customer.id) })
@@ -209,6 +233,7 @@ export async function createCheckout(
     mode: "subscription",
     customer: stripeCustomer,
     client_reference_id: box.id,
+    expires_at: Math.floor(ctx.now() / 1000) + CHECKOUT_TTL_SECONDS,
     line_items: [{ price: ctx.cfg.stripe.price, quantity: 1 }],
     payment_method_collection: "always",
     // Only cards (with Apple Pay and Google Pay): "one trial per card" needs the card's fingerprint.
@@ -233,6 +258,15 @@ export async function createCheckout(
     .update(boxes)
     .set({ checkoutSessionId: session.id, desiredState: "running", updatedAt: ctx.now() })
     .where(and(eq(boxes.id, box.id), ne(boxes.desiredState, "deleted")))
+  if (!box.providerServerId) {
+    // Two customers may have seen the last place at once. Now each counts the checkout of the other.
+    try {
+      await requireCapacity(ctx, box.id)
+    } catch (err) {
+      await closeCheckout(ctx, { ...box, checkoutSessionId: session.id })
+      throw err
+    }
+  }
   await ctx.audit("billing.checkout", user.id, box.id, trial ? "trial" : "no-trial")
   return { url: session.url }
 }

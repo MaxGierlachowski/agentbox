@@ -94,7 +94,8 @@ box callback in fake mode and records `last_cron_at` once all of it worked. Jobs
 start, stop and destroy keep trying and say so in `box.error`. Stop asks the system to shut down and
 cuts the power after 2 min. A box that was ready before never fails because it does not answer; a
 first build that gets stuck is built again once by itself. Without a free server (box runner) no
-checkout opens, and a box that is already paid asks again every minute instead of failing. State
+checkout opens (paid boxes that wait for a server and other open checkouts count as taken; a checkout
+expires after 31 minutes), and a box that is already paid asks again every minute instead of failing. State
 changes only apply while the box is still in the state they were planned for (`setBoxState`).
 The janitor runs every 10 minutes: orphan servers, checkouts whose webhook never came, subscriptions not read from Stripe for 6 h, trial
 reminders, boxes 30 days after their subscription ended or 7 days unpaid, expired tokens.

@@ -24,8 +24,8 @@ export class FakeProvider implements BoxProvider {
   readonly kind = "fake" as const
   /** The guest ignores shutdown requests. */
   ignoreShutdown = false
-  /** No room for another server. */
-  full = false
+  /** How many servers fit. */
+  places = Number.POSITIVE_INFINITY
   readonly failNext: Partial<Record<FakeOperation, number>> = {}
 
   constructor(
@@ -53,12 +53,12 @@ export class FakeProvider implements BoxProvider {
     return { id: row.id, status: this.status(row), labels: JSON.parse(row.labels) }
   }
 
-  async hasCapacity() {
-    return !this.full
+  async freePlaces() {
+    return this.places - (await this.db.$count(fakeServers))
   }
 
   async create(input: CreateServerInput): Promise<Server> {
-    if (this.full) throw new NoCapacityError("fake provider: full")
+    if ((await this.freePlaces()) <= 0) throw new NoCapacityError("fake provider: full")
     this.maybeFail("create")
     const now = this.now()
     const row = {

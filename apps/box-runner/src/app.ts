@@ -65,9 +65,11 @@ export function createApp(cfg: Config, http: Fetch) {
   })
 
   /** Not in Hetzner's API: the control plane asks before it sells a box. */
-  app.get("/v1/capacity", async (c) =>
-    c.json({ available: (await proxmox.list()).length < cfg.MAX_BOXES }),
-  )
+  app.get("/v1/capacity", async (c) => {
+    const free = Math.max(0, cfg.MAX_BOXES - (await proxmox.list()).length)
+    // Control planes from before `free` read `available`.
+    return c.json({ free, available: free > 0 })
+  })
 
   app.post("/v1/servers", async (c) => {
     const input = CreateServer.safeParse(await c.req.json().catch(() => null))

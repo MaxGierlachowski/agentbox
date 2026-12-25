@@ -62,6 +62,7 @@ function createFakeStripe() {
   const sessions = new Map<string, StripeObject>()
   /** The card a customer chose in the portal. */
   const customer: StripeObject = { id: "cus_test_1" }
+  let customers = 0
   const gone = () =>
     Response.json({ error: { code: "resource_missing", type: "invalid_request" } }, { status: 404 })
 
@@ -76,6 +77,8 @@ function createFakeStripe() {
       if (method === "POST") Object.assign(sub, Object.fromEntries(new URLSearchParams(body)))
       return Response.json(sub)
     }
+    if (resource === "customers" && method === "POST")
+      return Response.json({ id: `cus_test_${++customers}` })
     if (resource === "customers") return Response.json(customer)
     if (resource === "payment_methods") return Response.json({ card: { fingerprint: "fp_card_1" } })
     if (resource === "invoice_payments") {

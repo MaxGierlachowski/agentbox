@@ -124,16 +124,78 @@ describe("no free servers", () => {
     type Refusal = { status: number; data: { json: { message: string } } }
     const checkout = () =>
       b.rpc("billing/checkout", { boxId: box.id }).catch((e) => e) as Promise<Refusal>
-    t.provider.full = true
+    t.provider.places = 0
     expect(await checkout()).toMatchObject({
       status: 412,
       data: { json: { message: "We have no free servers right now. Nothing was charged." } },
     })
-    t.provider.hasCapacity = async () => {
+    t.provider.freePlaces = async () => {
       throw new Error("runner down")
     }
     expect((await checkout()).data.json.message).toStartWith("We cannot reach our servers")
     expect(t.stripe.sessions.size).toBe(0)
+  })
+
+  test("the last place is sold once", async () => {
+    const { t, b, box, payWithoutWebhook } = await customerWithBox()
+    const other = await t.signUp("other@example.com")
+    const theirs = await other.rpc<Box>("boxes/create", input("theirs"))
+    const buy = () => other.rpcStatus("billing/checkout", { boxId: theirs.id })
+    t.provider.places = 1
+    await b.rpc("billing/checkout", { boxId: box.id })
+    const body = t.outbound.find((c) => c.url.endsWith("/v1/checkout/sessions"))?.body
+    const expires = Number(new URLSearchParams(body).get("expires_at"))
+    expect(expires - t.clock.now / 1000).toBeWithin(30 * 60, 35 * 60)
+    // Being paid right now, paid without a server yet, built: the place stays taken.
+    expect(await buy()).toBe(412)
+    // The own open checkout does not count against the customer.
+    expect(await b.rpcStatus("billing/checkout", { boxId: box.id })).toBe(200)
+    await payWithoutWebhook()
+    await t.db.update(boxes).set({ updatedAt: 0 }).where(eq(boxes.id, box.id))
+    t.provider.failNext.create = 1
+    await t.advance(5)
+    expect(await t.db.query.boxes.findFirst()).toMatchObject({
+      checkoutSessionId: null,
+      providerServerId: null,
+    })
+    expect(await buy()).toBe(412)
+    await t.advance(120)
+    expect(await t.provider.freePlaces()).toBe(0)
+    expect(await buy()).toBe(412)
+    t.provider.places = 2
+    expect(await buy()).toBe(200)
+  })
+
+  test("an abandoned checkout gives its place back", async () => {
+    const { t, b, box } = await customerWithBox()
+    const other = await t.signUp("other@example.com")
+    const theirs = await other.rpc<Box>("boxes/create", input("theirs"))
+    t.provider.places = 1
+    await b.rpc("billing/checkout", { boxId: box.id })
+    Object.assign(t.stripe.sessions.get("cs_test_1") ?? {}, { status: "expired" })
+    await t.advance(15 * 60, 60)
+    expect(await other.rpcStatus("billing/checkout", { boxId: theirs.id })).toBe(200)
+  })
+
+  test("two customers who see the last place at once cannot both keep a checkout", async () => {
+    const { t, b, box } = await customerWithBox()
+    const other = await t.signUp("other@example.com")
+    const theirs = await other.rpc<Box>("boxes/create", input("theirs"))
+    // Neither goes on before both have asked.
+    const asked = Promise.withResolvers<void>()
+    let calls = 0
+    t.provider.freePlaces = async () => {
+      if (++calls === 2) asked.resolve()
+      await asked.promise
+      return 1
+    }
+    await Promise.all([
+      b.rpcStatus("billing/checkout", { boxId: box.id }),
+      other.rpcStatus("billing/checkout", { boxId: theirs.id }),
+    ])
+    expect(t.stripe.sessions.size).toBe(2)
+    const open = [...t.stripe.sessions.values()].filter((s) => s.status === "open")
+    expect(open.length).toBeLessThanOrEqual(1)
   })
 
   test("a box that keeps its server can be paid for again", async () => {
@@ -141,17 +203,17 @@ describe("no free servers", () => {
     await makeReady()
     await subscription("deleted", { status: "canceled" })
     await t.advance(30)
-    t.provider.full = true
+    t.provider.places = 0
     expect(await b.rpcStatus("billing/checkout", { boxId: box.id })).toBe(200)
   })
 
   test("a paid box waits for a place and is then built", async () => {
     const { t, subscription, getBox } = await customerWithBox()
-    t.provider.full = true
+    t.provider.places = 0
     await subscription("created")
     await t.advance(2 * 60 * 60, 60)
     expect(await getBox()).toMatchObject({ state: "provisioning", error: TRYING_MESSAGES.full })
-    t.provider.full = false
+    t.provider.places = 1
     await t.advance(120)
     expect(await getBox()).toMatchObject({ state: "ready", error: null })
   })
