@@ -70,8 +70,11 @@ export class AiService {
       runs: RunService
       kv: Kv
       planForAce: AiStatus["planForAce"]
-      /** Points Ace at the login in this Claude Code directory, or at none, and restarts it. */
-      shareLogin: (configDir: string | null) => Promise<void>
+      /**
+       * Points Ace at the login in this Claude Code directory, or at none, and restarts it: at once,
+       * or with `whenIdle` after it has finished its work.
+       */
+      shareLogin: (configDir: string | null, whenIdle: boolean) => Promise<void>
     },
   ) {
     this.models = new ModelCatalog(deps.kv, (provider) => this.keyOf(provider))
@@ -181,12 +184,7 @@ export class AiService {
       claudeParser(async () => (await this.accountStatus(dir)).email),
       {
         env: this.claudeEnv(dir),
-        onDone: async () => {
-          await step("Signed in, but the account could not be saved. Try again.", () =>
-            this.registerAccount(id, label, dir),
-          )
-          this.pending.delete(flow.flowId)
-        },
+        onDone: () => this.signedIn(flow.flowId),
       },
     )
     this.pending.set(flow.flowId, { id, label, dir })
@@ -203,6 +201,22 @@ export class AiService {
     this.deps.runs.addRedaction(code.trim())
     this.deps.flows.write(flowId, `${code.trim()}\r`)
     return this.deps.flows.settle(flowId, 30_000)
+  }
+
+  /** The account of a finished login: saved first, then used where it is needed. */
+  private async signedIn(flowId: string) {
+    const account = this.pending.get(flowId)
+    if (!account) return
+    const { id, label, dir } = account
+    await step("Signed in, but the account could not be saved. Try again.", () =>
+      this.registerAccount(id, label, dir),
+    )
+    // From here on it is a real account: a new sign in must not clean its directory up.
+    this.pending.delete(flowId)
+    await this.syncAgentsKey()
+    await this.replaceDeadDefault(id)
+    await step("Signed in, but Ace could not be set up. Try again.", () => this.borrowLogin(id))
+    log.info({ account: id }, "claude account added")
   }
 
   private accountsCli(args: string[]) {
@@ -224,19 +238,57 @@ export class AiService {
         "plugin add failed, writing config",
       )
       await this.deps.paseo.upsertAccount({ id, label, enabled: false, configDir: dir })
-      await this.reloadAgents()
+      await this.reloadAgents().catch(() => undefined)
     }
-    if (!this.deps.kv.get<string>("ai.defaultAccount"))
-      await this.accountSetDefault(id).catch(() => undefined) // logged; can be chosen in Settings
-    await this.syncAgentsKey()
-    if (this.deps.planForAce === "shared" && !this.choice) await this.runAceOn(id, dir)
-    log.info({ account: id }, "claude account added")
   }
 
-  /** One sign in for everything: Ace borrows the login of a coding account. */
+  private async isReady(account: { configDir: string } | undefined) {
+    if (!account) return false
+    return (await this.accountStatus(account.configDir).catch(() => null))?.ready ?? false
+  }
+
+  /** The coding agents move to the new account when their default is missing or signed out. */
+  private async replaceDeadDefault(id: string) {
+    const current = this.deps.kv.get<string>("ai.defaultAccount")
+    if (await this.isReady(this.deps.paseo.accounts().find((a) => a.id === current))) return
+    await this.accountSetDefault(id).catch(() => undefined) // logged; can be chosen in Settings
+  }
+
+  /**
+   * One sign in for everything, where the box allows it: Ace runs on the login of a coding account.
+   * Does nothing while Ace has a source that works. Tries `fresh` (just signed in), then the
+   * default account, then the others. Returns whether Ace moved to a login.
+   */
+  private async borrowLogin(fresh?: string) {
+    if (this.deps.planForAce !== "shared" || this.choice?.source === "api-key") return false
+    const accounts = this.deps.paseo.accounts()
+    const answers = this.deps.kv.get<boolean>("ai.hermesReady") === true
+    const current = accounts.find((a) => a.id === this.choice?.account)
+    if (this.choice && answers && (!this.choice.account || (await this.isReady(current))))
+      return false
+    const first = [fresh, this.deps.kv.get<string>("ai.defaultAccount")]
+    for (const id of new Set([...first, ...accounts.map((a) => a.id)])) {
+      const account = accounts.find((a) => a.id === id)
+      if (!account || !(await this.isReady(account))) continue
+      await this.runAceOn(account.id, account.configDir)
+      return true
+    }
+    return false
+  }
+
+  /** Before its first answer Ace has no work that a restart could interrupt. */
+  private shareLogin(dir: string | null) {
+    const { kv } = this.deps
+    return this.deps.shareLogin(
+      dir,
+      kv.get<boolean>("ai.answered") === true || kv.get<boolean>("ai.hermesReady") === true,
+    )
+  }
+
   private async runAceOn(account: string, dir: string) {
     const model = defaultModel("anthropic", await this.models.list("anthropic"))
-    await this.deps.shareLogin(dir)
+    await this.shareLogin(dir)
+    await this.dropAnthropicKeys()
     await this.writeModel("anthropic", model)
     this.modelChanged({ source: "claude-account", provider: "anthropic", model, account })
   }
@@ -263,8 +315,13 @@ export class AiService {
     await rm(account.configDir, { recursive: true, force: true })
     await this.syncAgentsKey()
     if (this.choice?.account === slug) {
-      await this.deps.shareLogin(null)
       this.modelChanged(null)
+      await step(
+        "The account is removed, but Ace could not be updated. Connect Ace again.",
+        async () => {
+          if (!(await this.borrowLogin())) await this.shareLogin(null)
+        },
+      )
     }
     return { ok: true }
   }
@@ -308,12 +365,16 @@ export class AiService {
     if (provider === "openrouter") await this.models.refresh(provider, trimmed)
     else this.models.store(provider, await res.json().catch(() => null))
 
-    await step("The key is valid, but the box could not save it. Try again.", () =>
-      this.replaceKey(provider, trimmed),
-    )
+    const current = this.choice
+    // Next to a borrowed login the key waits in the secret store (see dropAnthropicKeys).
+    const store = provider === "anthropic" && current?.account !== undefined && !use
+    await step("The key is valid, but the box could not save it. Try again.", async () => {
+      if (!store) return this.replaceKey(provider, trimmed)
+      await this.deps.secrets.set(secretRef(provider), trimmed, "api_key")
+      await this.dropAnthropicKeys()
+    })
     await this.syncAgentsKey()
 
-    const current = this.choice
     const active = current?.source === "api-key" && current.provider === provider
     if (current && !active && !use) return this.status()
     const model = active ? current.model : defaultModel(provider, await this.models.list(provider))
@@ -327,6 +388,14 @@ export class AiService {
     await this.deps.hermes.authAddApiKey(id, key)
     await this.deps.secrets.set(secretRef(provider), key, "api_key")
     await this.removeKeys(id, old)
+  }
+
+  /**
+   * Hermes tries every key it was given before a login it borrows from Claude Code, whatever their
+   * priority (`_normalize_pool_priorities`), so while Ace runs on such a login it gets no key.
+   */
+  private async dropAnthropicKeys() {
+    await this.removeKeys("anthropic", await this.deps.hermes.authList("anthropic"))
   }
 
   private async removeKeys(id: string, credentials: HermesCredential[]) {
@@ -377,7 +446,12 @@ export class AiService {
     this.deps.kv.delete(`ai.models.${provider}`)
     await this.syncAgentsKey()
     const current = this.choice
-    if (current?.source === "api-key" && current.provider === provider) this.modelChanged(null)
+    if (current?.source === "api-key" && current.provider === provider) {
+      this.modelChanged(null)
+      await step("The key is removed, but Ace could not be updated. Connect Ace again.", () =>
+        this.borrowLogin(),
+      )
+    }
     return { ok: deleted }
   }
 
@@ -386,6 +460,7 @@ export class AiService {
     this.generation++
     this.probing = null
     this.probeMessage = null
+    if (this.deps.kv.get<boolean>("ai.hermesReady")) this.deps.kv.set("ai.answered", true)
     this.deps.kv.set("ai.hermesReady", false)
     if (!choice) return this.deps.kv.delete("ai.hermes")
     this.deps.kv.set("ai.hermes", choice)
@@ -405,11 +480,12 @@ export class AiService {
     const key =
       choice.source === "api-key" ? this.keyOf(choice.provider as ApiKeyProvider) : undefined
     if (key === null) throw new Error(`Add an ${name} API key first.`)
+    const account = choice.source === "claude-account" ? this.choice?.account : undefined
     await step("The box could not switch the model. Try again.", async () => {
-      await this.preferCredential(hermesProvider(choice.provider), key)
+      if (account) await this.dropAnthropicKeys()
+      else await this.preferCredential(hermesProvider(choice.provider), key)
       await this.writeModel(choice.provider, choice.model)
     })
-    const account = choice.source === "claude-account" ? this.choice?.account : undefined
     this.modelChanged({ ...choice, account })
     return this.status()
   }

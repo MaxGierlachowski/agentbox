@@ -53,7 +53,8 @@ let paseo: PaseoConfig
 let secrets: Map<string, string>
 let kv: Map<string, unknown>
 let ai: AiService
-let shared: (string | null)[]
+let shared: { dir: string | null; whenIdle: boolean }[]
+let ready: Set<string>
 let answer: (url: string) => Response
 
 const agentsEnv = () =>
@@ -69,12 +70,13 @@ beforeEach(async () => {
   answer = () => Response.json({ data: [{ id: "claude-sonnet-9", created_at: "2030-01-01" }] })
   globalThis.fetch = (async (url: string) => answer(String(url))) as unknown as typeof fetch
   shared = []
+  ready = new Set()
   ai = create("settings")
 })
 const create = (planForAce: "shared" | "settings" | "never") =>
   new AiService({
     planForAce,
-    shareLogin: async (configDir) => void shared.push(configDir),
+    shareLogin: async (dir, whenIdle) => void shared.push({ dir, whenIdle }),
     flows: new FlowRegistry(),
     paseo,
     hermes: hermes as unknown as Hermes,
@@ -246,27 +248,125 @@ test("explainProbe never shows the command line", () => {
     expect(explainProbe(`/usr/local/bin/hermes exited with 1: ${detail}`)).not.toMatch(/hermes/i)
 })
 
+const accountDir = (id: string) => join(dir, "accounts", id)
+
+/** A finished Claude sign in on a box whose accounts plugin only knows how to switch. */
+async function signIn(service: AiService, id: string) {
+  Object.assign(service, {
+    accountsCli: async ([verb]: string[]) => ({
+      code: verb === "switch" ? 0 : 1,
+      stdout: "",
+      stderr: "",
+    }),
+    reloadAgents: async () => {},
+    accountStatus: async (d: string) => ({ ready: ready.has(d), email: null }),
+  })
+  ready.add(accountDir(id))
+  // biome-ignore-start lint/complexity/useLiteralKeys: what the login flow calls when it is done
+  service["pending"].set(`flow-${id}`, { id, label: id, dir: accountDir(id) })
+  await service["signedIn"](`flow-${id}`)
+  // biome-ignore-end lint/complexity/useLiteralKeys: see above
+}
+
 test("one Claude sign in also runs Ace where the box allows it, and only there", async () => {
-  const signIn = (service: AiService) => {
-    // The tools of a real box: the accounts plugin fails, so the config file is written instead.
-    Object.assign(service, { accountsCli: async () => ({ code: 1, stdout: "", stderr: "" }) })
-    Object.assign(service, { reloadAgents: async () => {} })
-    // biome-ignore lint/complexity/useLiteralKeys: what the login flow calls when it is done
-    return service["registerAccount"]("personal", "Personal", join(dir, "accounts", "personal"))
-  }
-  await signIn(ai)
+  await signIn(ai, "personal")
   expect((await ai.status()).hermes.source).toBe("none")
 
   ai = create("shared")
-  await signIn(ai)
-  expect(shared).toEqual([join(dir, "accounts", "personal")])
+  await signIn(ai, "personal")
+  expect(shared).toEqual([{ dir: accountDir("personal"), whenIdle: false }])
   expect(await ai.probe()).toMatchObject({ ok: true })
   expect((await ai.status()).hermes).toMatchObject({ source: "claude-account", ready: true })
   await ai.accountRemove("personal")
-  expect(shared.at(-1)).toBeNull()
+  // Ace has worked by now, so the restart waits for it.
+  expect(shared.at(-1)).toEqual({ dir: null, whenIdle: true })
   expect((await ai.status()).hermes.source).toBe("none")
 
   await expect(create("never").hermesLoginStart()).rejects.toThrow("needs an API key")
+})
+
+test("a key saved next to the shared plan stays out of Ace until it is chosen", async () => {
+  ai = create("shared")
+  hermes.pool.anthropic = [{ id: "old", type: "api_key", key: "sk-ant-old" }]
+  await signIn(ai, "personal")
+  expect(hermes.pool.anthropic).toEqual([])
+
+  const { hermes: ace, apiKeys } = await ai.setApiKey({
+    provider: "anthropic",
+    key: "sk-ant-second",
+  })
+  expect(ace.source).toBe("claude-account")
+  expect(apiKeys[0]).toMatchObject({ set: true, last4: "cond" })
+  expect(hermes.pool.anthropic).toEqual([])
+
+  const model = { provider: "anthropic", model: "claude-sonnet-9" }
+  await ai.setHermesModel({ source: "api-key", ...model })
+  expect(hermes.pool.anthropic?.map((c) => c.key)).toEqual(["sk-ant-second"])
+})
+
+test("choosing a model on the shared plan drops keys that came back", async () => {
+  ai = create("shared")
+  await signIn(ai, "personal")
+  await hermes.authAddApiKey("anthropic", "sk-ant-stray")
+  await ai.setHermesModel({ source: "claude-account", provider: "anthropic", model: "claude-x" })
+  expect(hermes.pool.anthropic).toEqual([])
+  expect(kv.get("ai.hermes")).toMatchObject({ account: "personal", model: "claude-x" })
+})
+
+test("Ace moves on when its login expires, is removed, or its key goes away", async () => {
+  ai = create("shared")
+  const account = () => (kv.get("ai.hermes") as { account?: string } | undefined)?.account
+  await signIn(ai, "one")
+  await ai.probe()
+  await signIn(ai, "two")
+  expect(account()).toBe("one") // works, so it stays
+
+  ready.delete(accountDir("one"))
+  await signIn(ai, "three")
+  expect(account()).toBe("three")
+  expect(kv.get("ai.defaultAccount")).toBe("three")
+  await ai.accountRemove("three")
+  expect(account()).toBe("two")
+  expect(shared.at(-1)?.dir).toBe(accountDir("two"))
+
+  await ai.setApiKey({ provider: "anthropic", key: "sk-ant-first", use: true })
+  expect(account()).toBeUndefined()
+  await ai.removeApiKey("anthropic")
+  expect(account()).toBe("two")
+})
+
+test("a login that is signed in but gets no answer is replaced by the next sign in", async () => {
+  ai = create("shared")
+  hermes.answer = async () => {
+    throw new Error("HTTP 401")
+  }
+  await signIn(ai, "one")
+  await ai.probe()
+  await signIn(ai, "two")
+  expect(kv.get("ai.hermes")).toMatchObject({ account: "two" })
+})
+
+test("a failure after the account was saved never costs the account", async () => {
+  ai = create("shared")
+  hermes.configSet = async () => {
+    throw new Error("disk full")
+  }
+  await expect(signIn(ai, "personal")).rejects.toThrow("Ace could not be set up")
+  const { accounts } = await ai.status()
+  expect(accounts).toMatchObject([{ slug: "personal", status: "ready" }])
+  // biome-ignore lint/complexity/useLiteralKeys: a new sign in removes what is still pending
+  expect(ai["pending"].size).toBe(0)
+})
+
+test("removing the account clears Ace's choice even when the restart fails", async () => {
+  ai = create("shared")
+  await signIn(ai, "personal")
+  // biome-ignore lint/complexity/useLiteralKeys: the restart of a box in trouble
+  ai["deps"].shareLogin = async () => {
+    throw new Error("no sudo")
+  }
+  await expect(ai.accountRemove("personal")).rejects.toThrow("The account is removed")
+  expect((await ai.status()).hermes.source).toBe("none")
 })
 
 test("a subscription without a key still gets the current Claude models", () => {

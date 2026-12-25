@@ -233,9 +233,11 @@ export async function startServer(config: Config, webRoot: string | null) {
         : config.cloud.planForAce
           ? "shared"
           : "never",
-      shareLogin: async (dir) => {
+      shareLogin: async (dir, wait) => {
         await files.setEnv({ CLAUDE_CONFIG_DIR: dir ?? "" })
-        await restart.now()
+        if (!wait) return restart.now()
+        restart.needed()
+        void restart.whenIdle()
       },
     }),
     browser: new BrowserService(p.browserLock),
