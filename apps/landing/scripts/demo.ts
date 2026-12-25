@@ -5,6 +5,7 @@ import { cp, mkdir, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { $ } from "bun"
 import artifacts from "../../agentbox/src/host/artifacts.json"
+import { SIGNUP_URL } from "../src/lib/site"
 
 const BASE = "/app"
 const pin = artifacts.find((a) => a.name === "hermes-ui")
@@ -39,10 +40,12 @@ for await (const file of new Bun.Glob("_expo/static/js/**/*.js").scan(dist)) {
   await Bun.write(path, page.withBasePath(await Bun.file(path).text(), BASE))
 }
 const index = join(dist, "index.html")
+const bar = await Bun.file(join(import.meta.dir, "demo-bar.html")).text()
 const html = page
   .renderIndex(await Bun.file(index).text(), { basePath: BASE })
   .replace(/\s*<meta name="agentbox-ui-config"[^>]*>/, "")
   .replace(/\s*<link rel="manifest"[^>]*>/, "")
+  .replace("<body>", `<body>\n${bar.replace("__SIGNUP_URL__", SIGNUP_URL)}`)
 await mkdir(join(dist, "demo"), { recursive: true })
 await Bun.write(join(dist, "demo/index.html"), html)
 // The demo itself continues at /app/; a reload there starts it again.

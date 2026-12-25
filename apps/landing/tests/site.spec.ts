@@ -291,7 +291,14 @@ test("the live demo opens from the home page without an account", async ({ page 
   await expect(page.getByText("New chat").first()).toBeVisible()
   await expect(page.getByText("Demo").first()).toBeVisible()
   expect(seen.foreign, "requests to other origins").toEqual([])
+  await expect(page.getByRole("link", { name: "Start free trial" })).toHaveAttribute(
+    "href",
+    SIGNUP_URL,
+  )
   // A reload starts the demo again instead of asking for a box.
   await page.reload()
   await expect(page.getByText("New chat").first()).toBeVisible()
+  // Leaving it leads back to the site, not to the app's pairing screen.
+  await page.getByText("Demo", { exact: true }).first().click()
+  await page.waitForURL("/")
 })
