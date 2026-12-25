@@ -121,7 +121,7 @@ export function BoxCard({
             starting={start.isPending}
           />
           {!deleting && (
-            <div className="flex flex-wrap gap-x-6">
+            <div className="flex flex-wrap gap-x-6 sm:mr-auto">
               {canStop && <TextButton onClick={() => setConfirmStop(true)}>Stop box</TextButton>}
               {manage && box.backups && (
                 <TextButton onClick={() => setShowBackups(true)}>Backups</TextButton>
