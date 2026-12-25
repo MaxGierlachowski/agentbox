@@ -86,6 +86,8 @@ export const devices = sqliteTable("devices", {
   name: text("name").notNull(),
   kind: text("kind", { enum: ["phone", "laptop", "other", "edge"] }).notNull(),
   irohId: text("iroh_id").notNull().unique(),
+  /** Hosted box: the team member who paired it (control-plane user id); null for the owner. */
+  member: text("member"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }),
   revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
@@ -96,6 +98,7 @@ export const pairings = sqliteTable("pairings", {
   id: text("id").primaryKey(),
   codeHash: text("code_hash").notNull(),
   kind: text("kind", { enum: ["phone", "laptop", "other"] }).notNull(),
+  member: text("member"),
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
   usedAt: integer("used_at", { mode: "timestamp_ms" }),
 })

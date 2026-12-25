@@ -62,8 +62,8 @@ export function AccessDialog({ box, onClose }: { box: Box; onClose: () => void }
                   />
                 ))}
                 <p className="text-ink-muted">
-                  The others no longer see this box. Phones and computers they paired stay connected
-                  until you remove them on the box under Devices.
+                  The others no longer see this box. Phones and computers they paired are
+                  disconnected within a few minutes.
                 </p>
               </div>
             )}

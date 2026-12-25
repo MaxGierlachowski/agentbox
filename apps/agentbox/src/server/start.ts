@@ -295,7 +295,9 @@ export async function startServer(config: Config, webRoot: string | null) {
             ai_connected: kv.get<boolean>("ai.hermesReady") === true,
             endpoint_id: (await devices.endpointId()) ?? "",
             edge_trusted: devices.trustsEdge(),
+            members: devices.members(),
           }),
+          onGone: (ids) => devices.removeMembers(ids),
         })
       : null
   callback?.start()

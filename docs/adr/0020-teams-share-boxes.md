@@ -29,6 +29,9 @@ owner (ADR 0016), and all access to a hosted box goes through the edge.
   closes it for them within a minute. Admins use every box.
 - A box cannot tell people apart, so its history shows only the owner. The audit log of the control
   plane records who opened it; admins see the entries of their team under "Activity".
-- Removing somebody ends their access through the edge within a minute. Devices they paired directly
-  with a box stay paired until removed on the box.
+- Removing somebody ends their access through the edge within a minute. The edge names
+  the member in its identity token, so the box remembers who paired a device. The box sends these
+  members with its report, at least every 5 minutes; the answer lists who may no longer use the box
+  (`gone`), and the box removes their devices. Boxes before 0.1.0-rc.11 do not do this, and devices
+  paired before the update belong to the owner: remove those on the box under Devices.
 - The Worker, its migration `0006_teams.sql` and the edge have to be deployed together.

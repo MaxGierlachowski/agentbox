@@ -2,6 +2,7 @@ import { afterAll, beforeEach, expect, test } from "bun:test"
 import { EDGE_OPEN_PATH, OPEN_TICKET_TYP } from "@workspace/cloud-contract"
 import { createIrohFetch } from "iroh-fetch"
 import {
+  decodeJwt,
   decodeProtectedHeader,
   exportJWK,
   generateKeyPair,
@@ -90,8 +91,8 @@ const get = (path: string, headers: Record<string, string> = {}, init: RequestIn
     headers: { host: HOST, ...headers },
   })
 
-async function signedIn() {
-  const res = await get(`${EDGE_OPEN_PATH}?ticket=${await ticket()}`)
+async function signedIn(over: Record<string, unknown> = {}) {
+  const res = await get(`${EDGE_OPEN_PATH}?ticket=${await ticket(over)}`)
   return { cookie: (res.headers.get("set-cookie") ?? "").split(";")[0] as string }
 }
 
@@ -148,6 +149,12 @@ test("a request carries the user's signed identity and nothing the client made u
   expect(payload.sub).toBe("usr_1")
   expect((payload.exp ?? 0) - (payload.iat ?? 0)).toBe(60)
   expect(decodeProtectedHeader(token).alg).toBe("EdDSA")
+})
+
+test("the box learns which team member is asking", async () => {
+  await get("/", await signedIn({ member: "usr_2" }))
+  const token = seen[0]?.init.headers.get(IDENTITY_HEADER) ?? ""
+  expect(decodeJwt(token)).toMatchObject({ sub: "usr_1", member: "usr_2" })
 })
 
 test("the box's cookies stay on its own host and cannot replace the session", async () => {

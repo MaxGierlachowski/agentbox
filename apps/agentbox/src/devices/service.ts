@@ -5,7 +5,7 @@ import type { Device, PairingWindow } from "@workspace/contract"
 import type { Db } from "@workspace/infra/db"
 import { schema } from "@workspace/infra/db"
 import { writeFileAtomic } from "@workspace/infra/fs"
-import { and, eq, gt, isNull, ne } from "drizzle-orm"
+import { and, eq, gt, inArray, isNotNull, isNull, ne } from "drizzle-orm"
 import { hashToken } from "../auth/auth"
 import { cloudMode } from "../cloud/config"
 import { type Config, paths } from "../config"
@@ -92,7 +92,11 @@ export class DeviceService {
     return readFileSync(file, "utf8").trim() || null
   }
 
-  async pairStart(kind: "phone" | "laptop" | "other"): Promise<PairingWindow> {
+  /** `member`: the team member who asks; the device then stays only as long as they may use the box. */
+  async pairStart(
+    kind: "phone" | "laptop" | "other",
+    member: string | null = null,
+  ): Promise<PairingWindow> {
     const endpointId = await this.endpointId()
     if (!endpointId)
       throw new Error("The iroh gateway is not online yet. Check `systemctl status agentbox-iroh`.")
@@ -100,7 +104,7 @@ export class DeviceService {
     const expiresAt = new Date(Date.now() + PAIR_TTL_MS)
     this.db
       .insert(schema.pairings)
-      .values({ id: crypto.randomUUID(), codeHash: hashToken(code), kind, expiresAt })
+      .values({ id: crypto.randomUUID(), codeHash: hashToken(code), kind, member, expiresAt })
       .run()
     await this.sync()
     const fragment = new URLSearchParams({
@@ -188,13 +192,14 @@ export class DeviceService {
       .from(schema.devices)
       .where(eq(schema.devices.irohId, irohId))
       .get()
-    const label = name?.trim() || (window.kind === "laptop" ? "Laptop" : "Phone")
+    const { kind, member } = window
+    const label = name?.trim() || (kind === "laptop" ? "Laptop" : "Phone")
     let id: string
     if (existing) {
       id = existing.id
       this.db
         .update(schema.devices)
-        .set({ revokedAt: null, name: label, kind: window.kind, lastSeenAt: now })
+        .set({ revokedAt: null, name: label, kind, member, lastSeenAt: now })
         .where(eq(schema.devices.id, id))
         .run()
     } else {
@@ -205,7 +210,8 @@ export class DeviceService {
           id,
           userId: owner.id,
           name: label,
-          kind: window.kind,
+          kind,
+          member,
           irohId,
           createdAt: now,
           lastSeenAt: now,
@@ -215,6 +221,29 @@ export class DeviceService {
     await this.sync()
     log.info({ device: id }, "device paired")
     return { id, name: label }
+  }
+
+  /** The team members with a device on this box. */
+  members() {
+    const rows = this.db
+      .selectDistinct({ member: schema.devices.member })
+      .from(schema.devices)
+      .where(and(isNotNull(schema.devices.member), isNull(schema.devices.revokedAt)))
+      .all()
+    return rows.map((r) => r.member as string).sort()
+  }
+
+  /** Disconnects the devices of people who may no longer use this box, and ends their codes. */
+  async removeMembers(ids: string[]) {
+    const now = new Date()
+    this.db.delete(schema.pairings).where(inArray(schema.pairings.member, ids)).run()
+    this.db
+      .update(schema.devices)
+      .set({ revokedAt: now })
+      .where(and(inArray(schema.devices.member, ids), isNull(schema.devices.revokedAt)))
+      .run()
+    await this.sync()
+    log.info({ people: ids.length }, "devices of former members removed")
   }
 
   async revoke(id: string) {

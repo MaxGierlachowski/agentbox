@@ -167,7 +167,9 @@ export function createApp(opts: AppOptions = {}) {
         c,
         ctx.http(`https://${box.name}.${ctx.cfg.boxDomain}/`, { method: "HEAD" }).catch(() => {}),
       )
-    return c.json({ ok: true })
+    const members = callback.members ?? []
+    const may = await Promise.all(members.map((id) => mayOpen(ctx, box.id, id)))
+    return c.json({ ok: true, gone: members.filter((_, i) => !may[i]) })
   })
 
   // Asked by the edge's Caddy before it requests a certificate: 200 only for hosts with a box.

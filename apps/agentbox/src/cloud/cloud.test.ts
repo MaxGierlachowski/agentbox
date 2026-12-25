@@ -54,6 +54,7 @@ const cloud: CloudConfig = {
 
 interface Claims extends JWTPayload {
   email?: string
+  member?: string
 }
 
 async function sign(claims: Claims = {}, key = CONTROL, iat = NOW_S) {
@@ -233,7 +234,7 @@ const viaIroh = (irohId: string, identity?: string) => ({
 
 async function identity(claims: Claims = {}, key = OTHER, typ = "edge-identity") {
   const iat = claims.iat ?? Math.floor(Date.now() / 1000)
-  return new SignJWT({})
+  return new SignJWT({ member: claims.member })
     .setProtectedHeader({ alg: "EdDSA", typ })
     .setAudience(claims.aud ?? BOX)
     .setSubject(claims.sub ?? "usr_1")
@@ -294,6 +295,28 @@ test("the edge cannot pair itself into a device that needs no identity", async (
   const res = await call("/api/devices/pair/redeem", { code: "ABCD2345" }, viaIroh(EDGE_ID))
   expect(res.status).toBe(401)
   expect(await check(viaIroh(EDGE_ID))).toBe(401)
+})
+
+test("a device paired by a team member goes when the member does", async () => {
+  const { call, check, devices } = await claimedBox()
+  await Bun.write(paths(config).irohEndpointId, "endpoint123\n")
+  const pair = async (irohId: string, member?: string) => {
+    const edge = viaIroh(EDGE_ID, await identity({ member }))
+    const res = await call("/api/rpc/devices/pairStart", { json: { kind: "phone" } }, edge)
+    const { json } = (await res.json()) as { json: { code: string } }
+    const paired = await call("/api/devices/pair/redeem", { code: json.code }, viaIroh(irohId))
+    expect(paired.status).toBe(200)
+  }
+  const OWNER_PHONE = "b".repeat(64)
+  await pair(PHONE_ID, "usr_2")
+  await pair(OWNER_PHONE)
+  expect(devices.members()).toEqual(["usr_2"])
+  expect(await check(viaIroh(PHONE_ID))).toBe(200)
+
+  await devices.removeMembers(["usr_2"])
+  expect(devices.members()).toEqual([])
+  expect(await check(viaIroh(PHONE_ID))).toBe(401)
+  expect(await check(viaIroh(OWNER_PHONE))).toBe(200)
 })
 
 test("a new edge replaces the old one; without an edge none is left", async () => {
@@ -376,7 +399,7 @@ test("the template of the order is read; an unreadable one is ignored", async ()
 
 // ---- callback ----------------------------------------------------------------------------------
 
-function reporter(responses: number[]) {
+function reporter(responses: number[], answer: object = { ok: true }) {
   const calls: { url: string; init: RequestInit }[] = []
   const sleeps: number[] = []
   let now = 0
@@ -386,16 +409,21 @@ function reporter(responses: number[]) {
     ai_connected: false,
     endpoint_id: "e".repeat(64),
     edge_trusted: true,
+    members: [],
   }
+  const gone: string[] = []
   const cb = new CloudCallback({
     boxId: BOX,
     version: "1.2.3",
     url: cloud.callback?.url ?? "",
     token: cloud.callback?.token ?? "",
     report: async () => state,
+    onGone: async (members) => {
+      gone.push(...members)
+    },
     fetch: (async (url: string, init: RequestInit) => {
       calls.push({ url, init })
-      return new Response(null, { status: responses.shift() ?? 200 })
+      return Response.json(answer, { status: responses.shift() ?? 200 })
     }) as unknown as typeof fetch,
     now: () => now,
     sleep: async (ms) => {
@@ -407,6 +435,7 @@ function reporter(responses: number[]) {
     cb,
     calls,
     sleeps,
+    gone,
     advance: (ms: number) => {
       now += ms
     },
@@ -433,7 +462,17 @@ test("the callback posts exactly the agreed body with the bearer token", async (
     ai_connected: false,
     endpoint_id: "e".repeat(64),
     edge_trusted: true,
+    members: [],
   })
+})
+
+test("the answer to a report names the members who lost access", async () => {
+  const r = reporter([500], { ok: true, gone: ["usr_2", "usr_unknown"] })
+  await r.cb.tick()
+  expect(r.gone).toEqual([])
+  r.set({ members: ["usr_2", "usr_3"] })
+  expect(await r.cb.tick()).toBe(true)
+  expect(r.gone).toEqual(["usr_2"])
 })
 
 test("the callback reports on change and every 5 minutes, not in between", async () => {
