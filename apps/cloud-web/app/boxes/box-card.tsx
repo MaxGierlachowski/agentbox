@@ -249,9 +249,10 @@ function BuildStatus({ id }: { id: string }) {
   )
 }
 
-const deleteText = ({ subscription: sub }: Box) =>
+const deleteText = ({ subscription: sub, state }: Box) =>
   [
     "The server and its disk are destroyed. Agents, accounts and files on this box cannot be recovered.",
+    state === "ready" && "To keep your work, open the box first and download it in the settings.",
     sub.status === "trialing" && "Your trial ends now and you are not charged.",
     ["active", "past_due", "unpaid"].includes(sub.status) &&
       "The subscription of this box ends now. The rest of the month is not refunded.",

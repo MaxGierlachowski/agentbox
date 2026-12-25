@@ -12,6 +12,7 @@ import { cloudMode } from "../cloud/config"
 import type { Config } from "../config"
 import type { DeviceService } from "../devices/service"
 import { log } from "../log"
+import { downloadStream } from "../system/download"
 import type { AppRouter } from "./router"
 import { createStaticHandler } from "./static"
 
@@ -278,6 +279,21 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
     })
     if (matched) return response
     await next()
+  })
+
+  app.get("/api/download", async (c) => {
+    const identity = await auth.resolve({
+      via: c.get("via"),
+      headers: c.req.raw.headers,
+      sessionToken: getCookie(c, SESSION_COOKIE),
+    })
+    if (!identity) return c.json({ error: "unauthorized" }, 401)
+    log.info({ via: c.get("via") }, "download of the box's work")
+    const day = new Date().toISOString().slice(0, 10)
+    return c.body(await downloadStream(config, c.req.raw.signal), 200, {
+      "Content-Type": "application/gzip",
+      "Content-Disposition": `attachment; filename="agentbox-${day}.tar.gz"`,
+    })
   })
 
   app.all("/api/*", (c) => c.json({ error: "not found" }, 404))

@@ -324,3 +324,9 @@ test("the CLI token works only on direct requests", async () => {
   })
   expect(viaEdge.status).toBe(401)
 })
+
+test("the download needs a session", async () => {
+  const { call } = setup()
+  expect((await call("/api/download", { via: "lan" })).status).toBe(401)
+  expect((await call("/api/download")).status).toBe(401)
+})
