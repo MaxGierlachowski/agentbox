@@ -65,6 +65,12 @@ jobs:
           curl -sk -b jar "https://$IP:8443/api/rpc/system/services" | jq .
       - name: Idempotent re-run
         run: sudo agentbox up | tee up2.log && grep -q noop up2.log
+      - name: Update restarts agentbox on the new binary
+        run: |
+          curl -fsSL file:///artifacts/install.sh | sudo AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_VERSION=$V \
+            AGENTBOX_UP=1 sh
+          pid=$(systemctl show -p MainPID --value agentbox-config)
+          test "$(sudo readlink /proc/$pid/exe)" = "$(readlink -f /usr/local/bin/agentbox)"
       - name: Doctor
         run: sudo agentbox doctor
       - name: Logs on failure

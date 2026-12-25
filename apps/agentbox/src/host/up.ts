@@ -180,12 +180,7 @@ export async function up(opts: UpOptions) {
 async function install(ctx: Ctx) {
   const C = COMPONENTS
   await step(ctx, "Base packages, users, directories", () => script(ctx, "base", "base", []))
-  await step(ctx, `agentbox ${pkg.version}`, async () => {
-    const outcome = await installSelf()
-    // A new binary means a new config server.
-    if (outcome === "changed") ctx.state["unit.agentbox-config.service"] = "restart"
-    return outcome
-  })
+  await step(ctx, `agentbox ${pkg.version}`, installSelf)
   await step(ctx, `Node.js ${C.node.version}`, () =>
     script(ctx, "node", "node", [C.node.version], () =>
       binOk(["/usr/local/bin/node", "--version"], new RegExp(C.node.version)),
@@ -512,6 +507,13 @@ async function restartIfChanged(ctx: Ctx, unit: string) {
   return false
 }
 
+/** The service keeps running the old binary after an update, also when install.sh replaced it. */
+async function runsOldBinary(unit: string) {
+  const pid = (await systemctl("show", "-p", "MainPID", "--value", unit)).stdout.trim()
+  const running = await readlink(`/proc/${pid}/exe`).catch(() => null)
+  return running !== null && running !== realpathSync("/usr/local/bin/agentbox")
+}
+
 async function waitFor(what: string, fn: () => Promise<boolean>, ms = 90_000) {
   const until = Date.now() + ms
   while (Date.now() < until) {
@@ -637,6 +639,8 @@ async function start(ctx: Ctx) {
       "agentbox.target",
     ]
     if (hermesUi) units.splice(1, 0, "agentbox-hermes-ui.service")
+    if (await runsOldBinary("agentbox-config.service"))
+      ctx.state["unit.agentbox-config.service"] = "restart"
     for (const u of units) changed = (await restartIfChanged(ctx, u)) || changed
     await waitFor("agentbox API", httpOk("http://127.0.0.1:7777/healthz"))
     if (hermesUi) await waitFor("agentbox-ui", httpOk("http://127.0.0.1:8787/api/health"))
