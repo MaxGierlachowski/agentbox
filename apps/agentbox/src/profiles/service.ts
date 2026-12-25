@@ -81,6 +81,8 @@ const toSlug = (name: string) =>
 
 const EMPTY = { skills: [], mcps: [], crons: [], soul: "" }
 
+const Saved = ProfileDraftSchema.pick({ slug: true, name: true, role: true, purpose: true })
+
 const LlmDrafts = z.object({
   profiles: z
     .array(
@@ -244,6 +246,13 @@ export class ProfileService {
         log.warn({ name, err: (err as Error).message.slice(0, 200) }, "template assistant failed"),
       )
     }
+  }
+
+  /** The assistants of a restored download; the ones that are here already stay. */
+  async restore(list: unknown) {
+    const taken = this.slugs()
+    for (const p of z.array(Saved).parse(list))
+      if (p.slug !== "default" && !taken.includes(p.slug)) await this.create({ ...EMPTY, ...p })
   }
 
   async remove(slug: string) {

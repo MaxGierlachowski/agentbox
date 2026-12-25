@@ -70,7 +70,7 @@
         "PLAN_FOR_ACE": "1",
         "HCLOUD_API_URL": "https://boxes.agentbox.hosting.home.mxgi.io/v1",
         // Proxmox template with agentbox 0.1.0-rc.11 (apps/box-runner/README.md, Prepared image).
-        "BOX_IMAGE": "9110",
+        "BOX_IMAGE": "9120",
         "ENVIRONMENT": "production",
         // Stripe sandbox "Agentbox Staging"; the price id is not a secret.
         "STRIPE_PRICE_STANDARD": "price_1UqClXC33RT2pPSeGF5ZuB1J",

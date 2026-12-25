@@ -12,7 +12,7 @@ import { cloudMode } from "../cloud/config"
 import type { Config } from "../config"
 import type { DeviceService } from "../devices/service"
 import { log } from "../log"
-import { downloadStream } from "../system/download"
+import { NotAnArchive } from "../system/restore"
 import type { AppRouter } from "./router"
 import { createStaticHandler } from "./static"
 
@@ -23,6 +23,11 @@ export interface AppDeps {
   auth: Auth
   router: AppRouter
   devices: DeviceService
+  /** The owner's work as one archive, out of the box and back in. */
+  archive: {
+    download: (signal: AbortSignal) => Promise<ReadableStream>
+    restore: (archive: ReadableStream, signal: AbortSignal) => Promise<void>
+  }
   /** Reads the Caddy proxy secret (null until `agentbox up` wrote it). */
   proxySecret: () => string | null
   /**
@@ -47,7 +52,15 @@ const Redeem = z.object({ code: z.string().min(4).max(64), name: z.string().max(
 /** Paths an unpaired iroh client may reach while a pairing window is open. */
 const PAIR_PATHS = ["/api/devices/pair/redeem", "/hermes/api/pair/redeem"]
 
-export function createApp({ config, auth, router, devices, proxySecret, webRoot }: AppDeps) {
+export function createApp({
+  config,
+  auth,
+  router,
+  devices,
+  archive,
+  proxySecret,
+  webRoot,
+}: AppDeps) {
   const app = new Hono<Env>()
   const rpc = new RPCHandler(router)
   const serveStatic = webRoot ? createStaticHandler(webRoot) : null
@@ -284,19 +297,36 @@ export function createApp({ config, auth, router, devices, proxySecret, webRoot 
     await next()
   })
 
-  app.get("/api/download", async (c) => {
-    const identity = await auth.resolve({
+  const signedIn = (c: Context<Env>) =>
+    auth.resolve({
       via: c.get("via"),
       headers: c.req.raw.headers,
       sessionToken: getCookie(c, SESSION_COOKIE),
     })
-    if (!identity) return c.json({ error: "unauthorized" }, 401)
+
+  app.get("/api/download", async (c) => {
+    if (!(await signedIn(c))) return c.json({ error: "unauthorized" }, 401)
     log.info({ via: c.get("via") }, "download of the box's work")
     const day = new Date().toISOString().slice(0, 10)
-    return c.body(await downloadStream(config, c.req.raw.signal), 200, {
+    return c.body(await archive.download(c.req.raw.signal), 200, {
       "Content-Type": "application/gzip",
       "Content-Disposition": `attachment; filename="agentbox-${day}.tar.gz"`,
     })
+  })
+
+  app.post("/api/restore", async (c) => {
+    if (!(await signedIn(c))) return c.json({ error: "unauthorized" }, 401)
+    const { body, signal } = c.req.raw
+    if (!body) return c.json({ error: "Choose a file" }, 400)
+    log.info({ via: c.get("via") }, "restoring a download")
+    try {
+      await archive.restore(body, signal)
+      return c.json({ ok: true })
+    } catch (err) {
+      log.warn({ err: (err as Error).message.slice(0, 200) }, "restore failed")
+      if (err instanceof NotAnArchive) return c.json({ error: err.message }, 400)
+      return c.json({ error: "Could not bring everything back" }, 500)
+    }
   })
 
   app.all("/api/*", (c) => c.json({ error: "not found" }, 404))

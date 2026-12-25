@@ -8,6 +8,7 @@ import { DeviceService } from "../devices/service"
 import { createApp } from "../server/app"
 import { createRouter } from "../server/router"
 import type { Services } from "../services"
+import { NotAnArchive } from "../system/restore"
 import { Auth, edgeVia, RateLimiter } from "./auth"
 import { generateOtp, hashOtp, normalizeOtp } from "./otp"
 
@@ -28,7 +29,21 @@ function setup() {
   const auth = new Auth(db, config, "cli-secret-token")
   const devices = new DeviceService(db, config)
   const router = createRouter({ auth, devices } as unknown as Services)
-  const app = createApp({ config, auth, router, devices, proxySecret: () => PROXY, webRoot: null })
+  const archive = {
+    download: async () => new Blob(["archive"]).stream(),
+    restore: async (stream: ReadableStream) => {
+      if ((await new Response(stream).text()) !== "archive") throw new NotAnArchive("Not ours")
+    },
+  }
+  const app = createApp({
+    config,
+    auth,
+    router,
+    devices,
+    archive,
+    proxySecret: () => PROXY,
+    webRoot: null,
+  })
   const call = (
     path: string,
     init: Omit<RequestInit, "headers"> & {
@@ -325,8 +340,14 @@ test("the CLI token works only on direct requests", async () => {
   expect(viaEdge.status).toBe(401)
 })
 
-test("the download needs a session", async () => {
+test("only a signed in owner takes work out of the box or brings it back", async () => {
   const { call } = setup()
   expect((await call("/api/download", { via: "lan" })).status).toBe(401)
   expect((await call("/api/download")).status).toBe(401)
+  const restore = (body: string, headers = {}) =>
+    call("/api/restore", { method: "POST", body, headers })
+  expect((await restore("archive")).status).toBe(401)
+  const cli = { authorization: "Bearer cli-secret-token" }
+  expect((await restore("archive", cli)).status).toBe(200)
+  expect((await restore("photo", cli)).status).toBe(400)
 })

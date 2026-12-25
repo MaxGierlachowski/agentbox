@@ -434,6 +434,27 @@ test("console pages render", async ({ page }) => {
   await shot(page, "27-login")
 })
 
+test("console: a download comes back after a question", async ({ page }) => {
+  await reset(page, "onboarded")
+  await signIn(page, "/settings/")
+  const choose = (name: string, content: string) =>
+    page
+      .getByLabel("Download to bring back")
+      .setInputFiles({ name, mimeType: "application/gzip", buffer: Buffer.from(content) })
+  const confirm = page.getByRole("button", { name: "Replace and bring back" })
+
+  await choose("photo.tar.gz", "photo")
+  await expect(page.getByRole("alertdialog")).toContainText("Bring back photo.tar.gz?")
+  await confirm.click()
+  await expect(page.getByText("This file is not a complete download")).toBeVisible()
+
+  await choose("agentbox-2026-12-25.tar.gz", "download")
+  await confirm.click()
+  await expect(page.getByText("Your work is back")).toBeVisible()
+  await expect(page.getByText("This file is not a complete download")).toHaveCount(0)
+  await shot(page, "28-restored")
+})
+
 test("console: a query that fails shows an error with Retry", async ({ page }) => {
   await reset(page, "onboarded")
   await signIn(page, "/devices/")
