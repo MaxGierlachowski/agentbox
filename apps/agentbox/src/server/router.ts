@@ -111,9 +111,11 @@ export function createRouter(s: Services) {
           // The assistant should know its name before the first answer; the greeting does not wait.
           void s.soul.ensure().catch(() => undefined)
           const { onboarding, catalog } = s
-          if (onboarding.applyTemplate((roles) => catalog.suggest({ roles, refine: false })))
+          if (onboarding.applyTemplate((roles) => catalog.suggest({ roles, refine: false }))) {
+            if (onboarding.template) void s.profiles.createFrom(onboarding.template)
             // The last screen of the setup shows a failed install and offers it again.
             await install(context.identity.login).catch(() => undefined)
+          }
           return s.guide.start()
         }),
       ),

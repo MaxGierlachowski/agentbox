@@ -15,6 +15,7 @@ const monthly = {
   description: "Our numbers",
   roles: ["data"],
   instructions: 'Use "our" chart of accounts.\n]] {{x}} äöü',
+  assistants: [{ name: "Checker", purpose: "Checks sums." }],
   firstTask: "Ask me for the bank export.",
 }
 const order = { name: "alice-box", location: "fsn1", size: "standard" }
@@ -92,6 +93,7 @@ test("cloud-init carries it as base64url, whatever it contains", () => {
     name: "Monthly close",
     roles: ["data"],
     instructions: monthly.instructions,
+    assistants: monthly.assistants,
     first_task: monthly.firstTask,
   })
 })

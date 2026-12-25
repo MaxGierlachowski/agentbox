@@ -1,4 +1,5 @@
 import {
+  MAX_ASSISTANTS,
   TEMPLATE_ROLES,
   type TemplateRole,
   type TemplateText,
@@ -6,6 +7,7 @@ import {
 
 /* Zod-free entry of the cloud contract, like `./plans`. */
 export {
+  MAX_ASSISTANTS,
   READY_TEMPLATES,
   TEMPLATE_ROLES,
   type TemplateRole,
@@ -18,6 +20,8 @@ export function messageForAce(t: TemplateText) {
   return [
     `Set up this box with the template "${t.name}". Add the tools for these kinds of work and keep everything that is already here: ${roles}.`,
     t.instructions && `From now on, work like this:\n${t.instructions}`,
+    t.assistants.length > 0 &&
+      `Create these extra assistants:\n${t.assistants.map((a) => `- ${a.name}: ${a.purpose}`).join("\n")}`,
     t.firstTask && `Suggest this as the first task:\n${t.firstTask}`,
   ]
     .filter(Boolean)
@@ -43,7 +47,7 @@ export function readDraft(hash: string): TemplateText | null {
   try {
     const bytes = atob(encoded.replaceAll("-", "+").replaceAll("_", "/"))
     const json = new TextDecoder().decode(Uint8Array.from(bytes, (c) => c.charCodeAt(0)))
-    const { roles, instructions, firstTask } = JSON.parse(json)
+    const { roles, instructions, assistants, firstTask } = JSON.parse(json)
     return {
       name: "",
       description: "",
@@ -51,6 +55,9 @@ export function readDraft(hash: string): TemplateText | null {
         .filter((id) => Object.hasOwn(TEMPLATE_ROLES, id))
         .slice(0, 3),
       instructions: String(instructions).slice(0, 2000),
+      assistants: (assistants as TemplateText["assistants"])
+        .slice(0, MAX_ASSISTANTS)
+        .map((a) => ({ name: a.name.slice(0, 40), purpose: a.purpose.slice(0, 300) })),
       firstTask: String(firstTask).slice(0, 500),
     }
   } catch {

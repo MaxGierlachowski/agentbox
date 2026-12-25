@@ -8,6 +8,8 @@ export interface BoxTemplate {
   roles: RoleId[]
   /** How Ace works on this box; becomes a section of its instructions. */
   instructions: string
+  /** Extra assistants to create next to Ace. */
+  assistants: { name: string; purpose: string }[]
   firstTask: string
 }
 
@@ -56,6 +58,10 @@ const Template = z.object({
     .array(z.string())
     .transform((ids) => ids.filter((id): id is RoleId => RoleId.safeParse(id).success)),
   instructions: z.string().max(2000),
+  assistants: z
+    .array(z.object({ name: z.string().min(1).max(40), purpose: z.string().max(300) }))
+    .max(3)
+    .default([]),
   first_task: z.string().max(500),
 })
 

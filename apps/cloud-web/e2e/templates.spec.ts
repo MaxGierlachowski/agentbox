@@ -21,7 +21,13 @@ test("customize a ready made template and order a box with it", async ({ page, c
   await page.getByRole("button", { name: "Cancel" }).click()
 
   await page.getByRole("button", { name: "Customize Finance" }).click()
-  await page.getByLabel("Name").fill("Monthly close")
+  await page.getByLabel("Name", { exact: true }).fill("Monthly close")
+  await expect(page.getByLabel("Name of assistant 1")).toHaveValue("Invoice checker")
+  await page.getByRole("button", { name: "Add an assistant" }).click()
+  await page.getByLabel("Name of assistant 2").fill("Reminder")
+  await page.getByRole("button", { name: "Save template" }).click()
+  await expect(page.getByText("Every assistant needs a name and a job.")).toBeVisible()
+  await page.getByLabel("What does it do?").nth(1).fill("Reminds me of open invoices.")
   await expectNoAxeViolations(page)
   await shot(page, "template-editor.png", true)
   await page.getByRole("button", { name: "Save template" }).click()
@@ -48,7 +54,12 @@ test("customize a ready made template and order a box with it", async ({ page, c
 })
 
 test("a box opens the editor with what it does", async ({ page }) => {
-  const box = { roles: ["data", "unknown"], instructions: "Prüfe jede Summe.", firstTask: "Start" }
+  const box = {
+    roles: ["data", "unknown"],
+    instructions: "Prüfe jede Summe.",
+    assistants: [{ name: "Checker", purpose: "Checks sums." }],
+    firstTask: "Start",
+  }
   const draft = Buffer.from(JSON.stringify(box)).toString("base64url")
   // Signed out first: the draft waits in the tab, never in an address the server sees.
   await page.goto(`/templates#draft=${draft}`)
@@ -62,7 +73,7 @@ test("a box opens the editor with what it does", async ({ page }) => {
     "true",
   )
   await expect(page).toHaveURL(/\/templates\/?$/)
-  await page.getByLabel("Name").fill("Shared from a box")
+  await page.getByLabel("Name", { exact: true }).fill("Shared from a box")
   await page.getByRole("button", { name: "Save template" }).click()
   await expect(page.getByRole("button", { name: "Edit Shared from a box" })).toBeVisible()
 })

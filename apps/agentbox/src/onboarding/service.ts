@@ -50,7 +50,7 @@ export function nextStep(completed: OnboardingStep[], skipped: OnboardingStep[])
 export class OnboardingService {
   constructor(
     private readonly kv: Kv,
-    private readonly template: BoxTemplate | null = null,
+    readonly template: BoxTemplate | null = null,
   ) {}
 
   get(): OnboardingState {

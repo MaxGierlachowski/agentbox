@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { TEMPLATE_ROLES, type TemplateRole } from "./ready-templates"
+import { MAX_ASSISTANTS, TEMPLATE_ROLES, type TemplateRole } from "./ready-templates"
 
 const ROLE_IDS = Object.keys(TEMPLATE_ROLES) as [TemplateRole, ...TemplateRole[]]
 
@@ -13,6 +13,19 @@ export const TemplateInput = z.object({
     .max(3, "Pick up to 3."),
   /** How Ace works on this box, in plain words. */
   instructions: z.string().trim().max(2000, "Use up to 2000 characters."),
+  /** Extra assistants next to Ace, each with a job of its own. */
+  assistants: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1, "Name every assistant.").max(40, "Use up to 40 characters."),
+        purpose: z
+          .string()
+          .trim()
+          .min(1, "Say what every assistant does.")
+          .max(300, "Use up to 300 characters."),
+      }),
+    )
+    .max(MAX_ASSISTANTS, `Add up to ${MAX_ASSISTANTS} assistants.`),
   firstTask: z.string().trim().max(500, "Use up to 500 characters."),
 })
 export type TemplateInput = z.infer<typeof TemplateInput>

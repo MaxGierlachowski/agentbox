@@ -56,6 +56,7 @@ test("a template answers the question about the work, once", () => {
     name: "Finance",
     roles: ["data" as const],
     instructions: "Never pay.",
+    assistants: [],
     firstTask: "Sort my bookings.",
   }
   const suggest = (roles: RoleId[]) =>

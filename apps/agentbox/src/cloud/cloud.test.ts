@@ -352,12 +352,14 @@ test("the template of the order is read; an unreadable one is ignored", async ()
     name: "Büro",
     roles: ["data", "astronaut"],
     instructions: 'Say "hello".\n- Never pay.',
+    assistants: [{ name: "Planner", purpose: "Plans." }],
     first_task: "Plan my week.",
   }
   expect(await read(Buffer.from(JSON.stringify(template)).toString("base64url"))).toEqual({
     name: "Büro",
     roles: ["data"],
     instructions: template.instructions,
+    assistants: template.assistants,
     firstTask: "Plan my week.",
   })
   expect(await read("bm90IGpzb24")).toBeNull()

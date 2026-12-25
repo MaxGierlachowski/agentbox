@@ -9,7 +9,12 @@ test("reads only the purpose section", () => {
 })
 
 test("the draft sits in the fragment of the panel's address", () => {
-  const draft = { roles: ["data" as const], instructions: "Prüfe Summen.", firstTask: "" }
+  const draft = {
+    roles: ["data" as const],
+    instructions: "Prüfe Summen.",
+    assistants: [],
+    firstTask: "",
+  }
   const url = new URL(templateLink("https://app.example.com", draft))
   expect(url.origin + url.pathname).toBe("https://app.example.com/templates")
   const encoded = url.hash.replace("#draft=", "")

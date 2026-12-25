@@ -17,7 +17,12 @@ export function readPurpose(soul: string) {
  */
 export function templateLink(
   controlPlane: string,
-  draft: { roles: RoleId[]; instructions: string; firstTask: string },
+  draft: {
+    roles: RoleId[]
+    instructions: string
+    assistants: { name: string; purpose: string }[]
+    firstTask: string
+  },
 ) {
   const encoded = Buffer.from(JSON.stringify(draft)).toString("base64url")
   return `${controlPlane}/templates#draft=${encoded}`

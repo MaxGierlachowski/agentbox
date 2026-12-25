@@ -7,9 +7,15 @@ import { cn } from "@workspace/ui/lib/utils"
 import { type FormEvent, useState } from "react"
 import { Field, Notice, TextField } from "@/components/field"
 import { Section } from "@/components/section"
+import { TextButton } from "@/components/text-button"
 import { errorMessage } from "@/lib/errors"
 import { client, orpc } from "@/lib/orpc"
-import { TEMPLATE_ROLES, type TemplateRole, type TemplateText } from "@/lib/templates"
+import {
+  MAX_ASSISTANTS,
+  TEMPLATE_ROLES,
+  type TemplateRole,
+  type TemplateText,
+} from "@/lib/templates"
 
 /** What the editor starts with; without an id it becomes a new template. */
 export type Draft = TemplateText & { id?: string }
@@ -24,8 +30,12 @@ export function TemplateEditor({ draft, onClose }: { draft: Draft; onClose: () =
   const set = (patch: Partial<Draft>) => setValue((v) => ({ ...v, ...patch }))
   const { name, description, roles, instructions, firstTask } = value
 
+  // A row nobody filled in is not an error.
+  const assistants = value.assistants.filter((a) => a.name.trim() || a.purpose.trim())
+  const complete = assistants.every((a) => a.name.trim() && a.purpose.trim())
+
   const save = useMutation({
-    mutationFn: () => client.templates.save(value),
+    mutationFn: () => client.templates.save({ ...value, assistants }),
     onSuccess: async () => {
       toast.success("Template saved.")
       await queryClient.invalidateQueries({ queryKey: orpc.templates.key() })
@@ -35,7 +45,7 @@ export function TemplateEditor({ draft, onClose }: { draft: Draft; onClose: () =
   function submit(e: FormEvent) {
     e.preventDefault()
     setTouched(true)
-    if (name.trim() && roles.length > 0) save.mutate()
+    if (name.trim() && roles.length > 0 && complete) save.mutate()
   }
 
   return (
@@ -100,6 +110,12 @@ export function TemplateEditor({ draft, onClose }: { draft: Draft; onClose: () =
           value={instructions}
           onChange={(e) => set({ instructions: e.target.value })}
         />
+        <Assistants value={value.assistants} onChange={(assistants) => set({ assistants })} />
+        {touched && !complete && (
+          <p role="alert" className="text-[13px] text-danger">
+            Every assistant needs a name and a job.
+          </p>
+        )}
         <TextField
           label="First task"
           hint="Optional. It is filled in at the end of the setup, nothing starts on its own."
@@ -122,5 +138,63 @@ export function TemplateEditor({ draft, onClose }: { draft: Draft; onClose: () =
         </div>
       </form>
     </Section>
+  )
+}
+
+type Assistant = TemplateText["assistants"][number]
+
+function Assistants({
+  value,
+  onChange,
+}: {
+  value: Assistant[]
+  onChange: (value: Assistant[]) => void
+}) {
+  const change = (index: number, patch: Partial<Assistant>) =>
+    onChange(value.map((a, i) => (i === index ? { ...a, ...patch } : a)))
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="mb-1 font-medium text-[13.5px]">Extra assistants</legend>
+      <p className="text-[12.5px] text-ink-faint">
+        Optional. Each one does a single job next to Ace, for example check invoices.
+      </p>
+      {value.map((a, i) => (
+        <div
+          // biome-ignore lint/suspicious/noArrayIndexKey: rows have no id and never change places
+          key={i}
+          className="flex flex-col gap-4 rounded-2xl border border-hairline p-4"
+        >
+          <Field
+            label={`Name of assistant ${i + 1}`}
+            maxLength={40}
+            placeholder="Invoice checker"
+            value={a.name}
+            onChange={(e) => change(i, { name: e.target.value })}
+          />
+          <TextField
+            label="What does it do?"
+            maxLength={300}
+            value={a.purpose}
+            onChange={(e) => change(i, { purpose: e.target.value })}
+          />
+          <TextButton
+            danger
+            className="self-start"
+            aria-label={`Remove ${a.name || `assistant ${i + 1}`}`}
+            onClick={() => onChange(value.filter((_, at) => at !== i))}
+          >
+            Remove
+          </TextButton>
+        </div>
+      ))}
+      {value.length < MAX_ASSISTANTS && (
+        <TextButton
+          className="self-start"
+          onClick={() => onChange([...value, { name: "", purpose: "" }])}
+        >
+          Add an assistant
+        </TextButton>
+      )}
+    </fieldset>
   )
 }

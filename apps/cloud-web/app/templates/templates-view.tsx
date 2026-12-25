@@ -25,7 +25,14 @@ import {
 } from "@/lib/templates"
 import { type Draft, TemplateEditor } from "./template-editor"
 
-const BLANK: Draft = { name: "", description: "", roles: [], instructions: "", firstTask: "" }
+const BLANK: Draft = {
+  name: "",
+  description: "",
+  roles: [],
+  instructions: "",
+  assistants: [],
+  firstTask: "",
+}
 
 export function TemplatesView() {
   // Before the first request: signed out people go to the sign in and come back without the hash.

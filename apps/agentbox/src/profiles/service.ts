@@ -7,6 +7,7 @@ import {
   SoulRole,
 } from "@workspace/contract"
 import { z } from "zod"
+import type { BoxTemplate } from "../cloud/config"
 import type { Hermes } from "../hermes/hermes"
 import type { Kv } from "../kv"
 import { log } from "../log"
@@ -68,6 +69,15 @@ const ROLE_PROFILE: Record<
     purpose: "Drafts copy and design variants and checks them against the brand notes.",
   },
 }
+
+const toSlug = (name: string) =>
+  name
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^[^a-z0-9]+|-+$/g, "")
+    .slice(0, 64)
 
 const EMPTY = { skills: [], mcps: [], crons: [], soul: "" }
 
@@ -174,11 +184,7 @@ export class ProfileService {
         const parsed = LlmDrafts.parse(extractJson(reply))
         const drafts: ProfileDraft[] = []
         for (const p of parsed.profiles) {
-          const slug = p.slug
-            .toLowerCase()
-            .replace(/[^a-z0-9_-]+/g, "-")
-            .replace(/^[^a-z0-9]+/, "")
-            .slice(0, 64)
+          const slug = toSlug(p.slug)
           if (!slug || RESERVED.has(slug) || taken.has(slug)) continue
           taken.add(slug)
           drafts.push(
@@ -228,6 +234,16 @@ export class ProfileService {
       [d.slug]: { name: d.name, role: d.role, purpose: d.purpose },
     })
     return { slug: d.slug, name: d.name, role: d.role, purpose: d.purpose, isDefault: false }
+  }
+
+  /** The assistants of the box's template. One that fails or exists does not stop the others. */
+  async createFrom({ roles, assistants }: Pick<BoxTemplate, "roles" | "assistants">) {
+    const role = ROLE_PROFILE[roles[0] ?? ""]?.role ?? "manager"
+    for (const { name, purpose } of assistants) {
+      await this.create({ ...EMPTY, slug: toSlug(name), name, role, purpose }).catch((err) =>
+        log.warn({ name, err: (err as Error).message.slice(0, 200) }, "template assistant failed"),
+      )
+    }
   }
 
   async remove(slug: string) {

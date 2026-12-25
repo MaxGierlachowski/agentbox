@@ -41,8 +41,8 @@ const indent = (text: string, spaces: number) =>
     .join("\n")
 
 /** Free text cannot break out of TOML or YAML as base64url. Keys: docs/cloud-box.md. */
-const encodeTemplate = ({ name, roles, instructions, firstTask }: TemplateInput) =>
-  base64url.encode(JSON.stringify({ name, roles, instructions, first_task: firstTask }))
+const encodeTemplate = ({ name, roles, instructions, assistants, firstTask }: TemplateInput) =>
+  base64url.encode(JSON.stringify({ name, roles, instructions, assistants, first_task: firstTask }))
 
 /**
  * User data for a new box (cloud.md §6.1): writes `/etc/agentbox/cloud.toml` and

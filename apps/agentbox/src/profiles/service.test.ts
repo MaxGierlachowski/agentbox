@@ -61,3 +61,20 @@ test("creating an assistant that exists is refused and keeps its instructions", 
   // It is not suggested again either.
   expect((await profiles.draft()).profiles).toEqual([])
 })
+
+test("a template brings its assistants; one that exists stays as it is", async () => {
+  const { profiles } = await box("")
+  await profiles.createFrom({
+    roles: ["data"],
+    assistants: [
+      { name: "Prüfer 1", purpose: "Checks sums." },
+      { name: "Prüfer 1", purpose: "Again." },
+      { name: "Reports", purpose: "Writes the report." },
+    ],
+  })
+  expect(profiles.list()).toMatchObject([
+    { slug: "default" },
+    { slug: "prufer-1", purpose: "Checks sums.", role: "data" },
+    { slug: "reports" },
+  ])
+})

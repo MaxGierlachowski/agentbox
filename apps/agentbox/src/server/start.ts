@@ -226,7 +226,13 @@ export async function startServer(config: Config, webRoot: string | null) {
       if (!config.cloud || !cloudMode(config.cloud)) return null
       const { roles, firstTask } = onboarding.get()
       const instructions = readPurpose((await soul.get()).markdown).slice(0, 2000)
-      return templateLink(config.cloud.controlPlane, { roles, instructions, firstTask })
+      const assistants = profiles
+        .list()
+        .filter((p) => !p.isDefault)
+        .slice(0, 3)
+        .map(({ name, purpose }) => ({ name, purpose }))
+      const draft = { roles, instructions, assistants, firstTask }
+      return templateLink(config.cloud.controlPlane, draft)
     },
     git,
     profiles,

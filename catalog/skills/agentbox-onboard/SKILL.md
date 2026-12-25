@@ -76,7 +76,7 @@ the user in one sentence and stop that step. Procedures without input take `--js
 
 ## With a template
 
-The message names a template, kinds of work, instructions and a first task. Do not run the steps above:
+The message names a template, kinds of work, instructions, extra assistants and a first task. Do not run the steps above:
 
 1. Show in three lines what will change and ask for one yes.
 2. `onboarding.get`, then `catalog.suggest` with the kinds of work as `roles`. Install what is missing
@@ -85,7 +85,8 @@ The message names a template, kinds of work, instructions and a first task. Do n
    (add the section at the end when there is none, keep what the user wrote there), and send the whole
    text back with `soul.save {"markdown": "…"}`. They apply from the next chat on.
 4. `onboarding.save` with the old and new `roles` together and the new `firstTask`.
-5. Report what was added in two or three lines and offer the first task.
+5. Extra assistants, if the message names some: create them with the `agentbox-make-agent` skill.
+6. Report what was added in two or three lines and offer the first task.
 
 ## Done when
 
