@@ -678,61 +678,33 @@ async function start(ctx: Ctx) {
   await parallel([
     () =>
       step(ctx, "Coding agents (service and plugins)", async () => {
-        let changed = false
-        // Plugins must be enabled before the daemon starts (a running daemon needs a restart).
-        const p = await asUser([
-          "/usr/local/bin/paseo",
-          "daemon",
-          "config",
-          "get",
-          "pluginsEnabled",
-          "--home",
-          PASEO_HOME,
-        ])
-        if (!/true/.test(p.stdout)) {
-          await asUserOk([
-            "/usr/local/bin/paseo",
-            "daemon",
-            "config",
-            "set",
-            "pluginsEnabled",
-            "true",
-            "--home",
-            PASEO_HOME,
-            "-q",
-          ])
-          ctx.state["unit.agentbox-paseo.service"] = "restart"
-          changed = true
-        }
+        const plugins = [
+          ["paseo-mcp", paseoMcp],
+          ["claude-accounts-usage", accounts],
+        ].filter((p): p is [string, Artifact] => Boolean(p[1]))
+        // Settings and plugins first: the daemon then loads the plugins by itself when it starts.
+        let changed = paseoMcp ? await configurePaseoMcp(ctx, paseoMcp) : false
+        changed = (await presetPaseo(ctx, plugins)) || changed
         changed = (await restartIfChanged(ctx, "agentbox-paseo.service")) || changed
         await waitFor("Coding agents", httpOk("http://127.0.0.1:6767/api/health"))
-        await waitFor("Coding agents service", async () =>
-          /running/.test(
-            (await asUser(["/usr/local/bin/paseo", "daemon", "status", "--home", PASEO_HOME]))
-              .stdout,
-          ),
-        )
-        for (const [a, id] of [
-          [paseoMcp, "paseo-mcp"],
-          [accounts, "claude-accounts-usage"],
-        ] as const) {
-          if (!a) continue
+        for (const [id, a] of plugins) {
           const key = `plugin.${id}`
           if (ctx.state[key] === a.sha256) continue
-          await asUser(["/usr/local/bin/paseo", "plugin", "remove", id, "--home", PASEO_HOME])
-          await asUserOk([
-            "/usr/local/bin/paseo",
-            "plugin",
-            "install",
-            artifactDir(a),
-            "--home",
-            PASEO_HOME,
-          ])
+          await waitFor("Coding agents service", async () =>
+            /running/.test((await paseo("daemon", "status")).stdout),
+          )
+          await paseo("plugin", "remove", id)
+          await asUserOk([PASEO, "plugin", "install", artifactDir(a), "--home", PASEO_HOME])
           ctx.state[key] = a.sha256
           await saveState(ctx.state)
           changed = true
         }
-        if (paseoMcp) changed = (await configurePaseoMcp(ctx, paseoMcp)) || changed
+        // Ace needs its tools right away; the accounts may still be loading.
+        if (paseoMcp)
+          await waitFor(
+            "Coding agent tools",
+            httpOk(`http://127.0.0.1:${PASEO_MCP_PORT}/mcp`, true),
+          )
         return changed ? "changed" : "noop"
       }),
     () =>
@@ -806,6 +778,33 @@ async function agentboxUiNotifyToken() {
     return fromEnv
   }
   return persistentSecret(file)
+}
+
+const PASEO = "/usr/local/bin/paseo"
+const paseo = (...args: string[]) => asUser([PASEO, ...args, "--home", PASEO_HOME])
+
+/** Before the first start: allows plugins and names ours. Later ones go through the running daemon. */
+async function presetPaseo(ctx: Ctx, plugins: [string, Artifact][]) {
+  const config = JSON.parse(readFileSync(`${PASEO_HOME}/config.json`, "utf8")) as {
+    pluginsEnabled?: boolean
+    plugins?: object
+  }
+  const set = (key: string, value: string) =>
+    asUserOk([PASEO, "daemon", "config", "set", key, value, "--home", PASEO_HOME, "-q"])
+  if (!config.pluginsEnabled) await set("pluginsEnabled", "true")
+  if (!config.plugins) {
+    const entries = plugins.map(([id, a]) => [
+      id,
+      { source: "directory", path: artifactDir(a), enabled: true },
+    ])
+    await set("plugins", JSON.stringify(Object.fromEntries(entries)))
+    for (const [id, a] of plugins) ctx.state[`plugin.${id}`] = a.sha256
+  }
+  if (config.pluginsEnabled && config.plugins) return false
+  // A running daemon reads this only when it starts.
+  ctx.state["unit.agentbox-paseo.service"] = "restart"
+  await saveState(ctx.state)
+  return true
 }
 
 /** paseo-mcp: HTTP endpoint on loopback, a token for agentbox-ui, the bridge webhook, stdio config. */
