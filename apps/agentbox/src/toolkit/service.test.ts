@@ -1,6 +1,6 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: catalog values hold ${NAME} references
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { CatalogItem } from "@workspace/contract"
@@ -72,7 +72,16 @@ const items = [
       },
     },
   }),
+  ...["doctor", "help"].map((name) => ({
+    ...base,
+    id: `skill.${name}`,
+    kind: "skill",
+    name,
+    install: { skill: { source: "agentbox", path: `skills/${name}`, category: "agentbox" } },
+  })),
 ] as unknown as CatalogItem[]
+const bundles = [{ id: "base", skills: ["skill.doctor", "skill.help"] }]
+const skills = { "skills/doctor": { "SKILL.md": "new" }, "skills/help": { "SKILL.md": "help" } }
 
 let home: string
 let idle: Promise<void>
@@ -94,7 +103,7 @@ beforeEach(() => {
   runs = new RunService(db)
   files = new HermesFiles(home)
   const secrets = new Map<string, string>()
-  const data = { items, bundles: [], skills: {}, soul: {} } as CatalogData
+  const data = { items, bundles, skills, soul: {} } as unknown as CatalogData
   toolkit = new ToolkitService({
     catalog: new CatalogService(kv, () => toolkit.installed(), data),
     hermes: {} as never,
@@ -265,4 +274,21 @@ test("items that left the catalog are ignored", async () => {
   writeFileSync(join(home, "mcp-tokens", "docs.json"), "{}")
   expect(toolkit.get().connected).toEqual(["mcp.docs"])
   await expect(toolkit.apply(["mcp.gone"], [], "me")).rejects.toThrow("Unknown")
+})
+
+test("an update brings new box skills and refreshes the old ones, once per version", async () => {
+  const skill = (name: string) => join(home, "skills/agentbox", name, "SKILL.md")
+  await toolkit.refreshOwnSkills("1")
+  expect(existsSync(skill("help"))).toBe(false)
+
+  await runs.wait((await toolkit.apply(["skill.doctor"], [], "me")).id)
+  writeFileSync(skill("doctor"), "old")
+  await toolkit.refreshOwnSkills("2")
+  expect(readFileSync(skill("doctor"), "utf8")).toBe("new")
+  expect(readFileSync(skill("help"), "utf8")).toBe("help")
+  expect(toolkit.installed().has("skill.help")).toBe(true)
+
+  writeFileSync(skill("doctor"), "changed by Ace")
+  await toolkit.refreshOwnSkills("2")
+  expect(readFileSync(skill("doctor"), "utf8")).toBe("changed by Ace")
 })

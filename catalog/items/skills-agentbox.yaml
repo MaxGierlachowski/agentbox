@@ -79,6 +79,19 @@ items:
     targets: [hermes]
     pinned_version: null
     homepage: https://github.com/MaxGierlachowski/agentbox/tree/main/catalog/skills/agentbox-make-agent
+  - id: skill.agentbox-help
+    kind: skill
+    name: "Agentbox: help"
+    summary: "Knows where everything is: updates, costs, devices, backups, team and billing."
+    source: [curated]
+    tier: T0
+    licence: MIT
+    roles: []
+    install:
+      skill: { source: agentbox, path: catalog/skills/agentbox-help, category: agentbox }
+    targets: [hermes]
+    pinned_version: null
+    homepage: https://github.com/MaxGierlachowski/agentbox/tree/main/catalog/skills/agentbox-help
   - id: skill.agentbox-doctor
     kind: skill
     name: "Agentbox doctor"

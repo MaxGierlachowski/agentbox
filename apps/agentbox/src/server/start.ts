@@ -302,6 +302,9 @@ export async function startServer(config: Config, webRoot: string | null) {
         })
       : null
   callback?.start()
+  void toolkit
+    .refreshOwnSkills(pkg.version)
+    .catch((err) => log.warn({ err: (err as Error).message }, "could not refresh the box skills"))
   // A restart that was due when this process last stopped.
   void restart.whenIdle()
 

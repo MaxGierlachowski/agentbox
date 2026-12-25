@@ -5,6 +5,8 @@ Changes since rc.11:
 - **Agentbox 0.26.0:** Settings → Usage shows this month's cost, and you can set an amount at which you get a notice.
   Settings opened by a link or after a reload load reliably.
 - **No silent failures without an AI:** when the setup was skipped, the app says that Ace has no AI yet and opens the setup.
+- **Ace knows Agentbox:** ask how to pair a phone, what the AI costs, how to go back to a backup or how to cancel. Updates
+  now bring new and improved box skills to boxes that are already set up.
 - **Download your work:** Settings has one archive with your files, all chats and what makes your assistants. Keys stay on the box.
 - **More stable under load:** a box gets 4 GB of swap when it has none, so a big build does not kill Ace or the browser.
 - **Faster first start:** the coding agents load their plugins while they start.
