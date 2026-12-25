@@ -11,6 +11,7 @@ import {
   Me,
   MemberRole,
   Session,
+  TeamActivity,
   TeamName,
   TeamPeople,
 } from "./domain"
@@ -63,6 +64,8 @@ export const cloudContract = {
     setRole: oc.input(z.object({ userId: z.string(), role: MemberRole })).output(Ok),
     /** Removes somebody, or yourself to leave the team. */
     remove: oc.input(z.object({ userId: z.string() })).output(Ok),
+    /** Who did what lately. Admins only. */
+    activity: get().output(z.array(TeamActivity)),
     /** Works in another team of the user from now on, in this browser. */
     switch: oc.input(Id).output(Ok),
     /** Joins the team and switches to it. */
@@ -115,8 +118,9 @@ export const cloudContract = {
     /** Also ends the subscription of the box right away. */
     delete: oc.input(Id.extend({ confirmName: z.string() })).output(Ok),
     /** URL of the box onboarding ("Finish setup") or the box itself ("Open"). */
+    /** With `update` the box opens where its owner starts the update. */
     openUrl: get()
-      .input(Id)
+      .input(Id.extend({ update: z.boolean().optional() }))
       .output(z.object({ url: z.string() })),
   },
   billing: {

@@ -35,6 +35,8 @@ const POWERS: Record<ApiKeyProvider, string> = {
 /** First screen of the setup: one API key, then everything else happens by itself. */
 export function ConnectAi() {
   const w = useWizard()
+  // Used once, for the question about the work.
+  const template = !w.state.completed.includes("role") && w.state.template
   const queryClient = useQueryClient()
   const status = useQuery(orpc.ai.status.queryOptions())
   const check = useAceCheck()
@@ -84,7 +86,11 @@ export function ConnectAi() {
       <h1 className="font-semibold text-[22px] text-ob-ink leading-snug tracking-tight">
         Welcome to your box. I am Ace, your assistant.
       </h1>
-      <p className="text-ob-ink-muted">Connect an AI and I can start working for you.</p>
+      <p className="text-ob-ink-muted">
+        {template
+          ? `This box comes with the template ${template}. Connect an AI and I set it up.`
+          : "Connect an AI and I can start working for you."}
+      </p>
       <BeamCard className="p-4 sm:p-5">
         {status.isError && !ace ? (
           <Problem text={errorMessage(status.error)} onRetry={() => void status.refetch()} />

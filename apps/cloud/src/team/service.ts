@@ -3,16 +3,29 @@ import {
   type Me,
   type MemberRole,
   type Team,
+  type TeamAction,
+  type TeamActivity,
   type TeamPeople,
 } from "@workspace/cloud-contract"
-import { boxes, customers, sessions, teamInvites, teamMembers, users } from "@workspace/cloud-db"
-import { and, asc, eq, gt, isNull, or } from "drizzle-orm"
+import {
+  auditLog,
+  boxes,
+  customers,
+  sessions,
+  teamInvites,
+  teamMembers,
+  users,
+} from "@workspace/cloud-db"
+import { and, asc, desc, eq, gt, isNull, or } from "drizzle-orm"
+import { alias } from "drizzle-orm/sqlite-core"
 import type { CustomerRow, SessionInfo, UserRow } from "../auth/session"
 import { UserError } from "../boxes/service"
 import type { Ctx } from "../ctx"
 import { newId } from "../lib/crypto"
 import { normalizeEmail } from "../lib/disposable"
 import { sendMailTo } from "../lib/mail"
+
+type AuditRow = typeof auditLog.$inferSelect
 
 const INVITE_TTL_MS = 14 * 24 * 60 * 60_000
 
@@ -114,6 +127,34 @@ export async function people(ctx: Ctx, { user, customer, role }: SessionInfo): P
   }
 }
 
+/** What happened lately, newest first; the same thing done several times in a row counts once. */
+export async function activity(ctx: Ctx, customerId: string): Promise<TeamActivity[]> {
+  const person = alias(users, "person")
+  const rows = await ctx.db
+    .select({ entry: auditLog, by: users, person, box: boxes.name })
+    .from(auditLog)
+    .leftJoin(users, eq(users.id, auditLog.userId))
+    .leftJoin(person, eq(person.id, auditLog.target))
+    .leftJoin(boxes, eq(boxes.id, auditLog.target))
+    .where(eq(auditLog.teamId, customerId))
+    .orderBy(desc(auditLog.id))
+    .limit(200)
+  const same = (a: AuditRow, b?: AuditRow) =>
+    a.userId === b?.userId && a.action === b.action && a.target === b.target
+  const called = (u: UserRow | null) => (!u || u.deletedAt ? "Somebody" : u.name || u.email)
+  return rows
+    .filter((r, i) => !same(r.entry, rows[i - 1]?.entry))
+    .slice(0, 50)
+    .map(({ entry, by, person, box }) => ({
+      id: entry.id,
+      at: new Date(entry.at).toISOString(),
+      by: called(by),
+      action: entry.action as TeamAction,
+      target: box ?? (entry.target ? called(person) : null),
+      detail: entry.detail,
+    }))
+}
+
 export async function invite(
   ctx: Ctx,
   { user, customer }: SessionInfo,
@@ -137,7 +178,7 @@ export async function invite(
     .insert(teamInvites)
     .values({ id: newId("inv"), customerId: customer.id, email, createdAt: now, ...values })
     .onConflictDoUpdate({ target: [teamInvites.customerId, teamInvites.email], set: values })
-  await ctx.audit("team.invited", user.id, customer.id, input.role)
+  await ctx.teamAudit(customer.id, "team.invited", user.id, undefined, input.role)
   const name = teamName(customer, owner)
   const emailed = await sendMailTo(ctx, email, `invite-${customer.id}-${now}`, {
     subject: `Join ${name} on Agentbox`,
@@ -171,7 +212,7 @@ export async function setRole(
     .run()
   if (res.meta.changes === 0) throw new UserError("NOT_FOUND", "Person not found")
   if (input.role === "member") await endInvitesBy(ctx, customer.id, input.userId)
-  await ctx.audit("team.role", user.id, input.userId, input.role)
+  await ctx.teamAudit(customer.id, "team.role", user.id, input.userId, input.role)
 }
 
 /** Without the rights of an admin, their open invitations end too: one could be their own way back. */
@@ -191,7 +232,7 @@ export async function removeMember(
   const res = await ctx.db.delete(teamMembers).where(membership(customer.id, userId)).run()
   if (res.meta.changes === 0) throw new UserError("NOT_FOUND", "Person not found")
   await endInvitesBy(ctx, customer.id, userId)
-  await ctx.audit("team.removed", user.id, userId, customer.id)
+  await ctx.teamAudit(customer.id, "team.removed", user.id, userId)
 }
 
 const useTeam = (ctx: Ctx, sessionId: string, teamId: string) =>
@@ -225,7 +266,7 @@ export async function acceptInvite(ctx: Ctx, { id: sessionId, user }: SessionInf
     endInvite(ctx, id),
   ])
   await useTeam(ctx, sessionId, customerId)
-  await ctx.audit("team.joined", user.id, customerId, role)
+  await ctx.teamAudit(customerId, "team.joined", user.id, undefined, role)
 }
 
 export async function declineInvite(ctx: Ctx, user: UserRow, id: string) {

@@ -108,6 +108,8 @@ export const Box = z.object({
   state: BoxState,
   desiredState: z.enum(["running", "stopped", "deleted"]),
   version: z.string().nullable(),
+  /** A newer release this box can update to. */
+  update: z.string().nullable(),
   createdAt: z.iso.datetime(),
   readyAt: z.iso.datetime().nullable(),
   /** Since when the box runs without a break; null while it does not. */
@@ -208,6 +210,33 @@ export const TeamPeople = z.object({
   ),
 })
 export type TeamPeople = z.infer<typeof TeamPeople>
+
+export const TeamAction = z.enum([
+  "box.created",
+  "box.opened",
+  "box.started",
+  "box.stopped",
+  "box.restored",
+  "box.deleted",
+  "team.invited",
+  "team.joined",
+  "team.role",
+  "team.removed",
+])
+export type TeamAction = z.infer<typeof TeamAction>
+
+export const TeamActivity = z.object({
+  id: z.number(),
+  at: z.iso.datetime(),
+  /** Name or address of who did it. */
+  by: z.string(),
+  action: TeamAction,
+  /** Name of the box or person. */
+  target: z.string().nullable(),
+  /** The role, for invitations and role changes. */
+  detail: z.string().nullable(),
+})
+export type TeamActivity = z.infer<typeof TeamActivity>
 
 export const Me = z.object({
   user: User,

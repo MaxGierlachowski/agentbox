@@ -115,13 +115,18 @@ export function BoxCard({
             manage={manage}
             ready={ready}
             setupDone={setupDone}
-            open={() => open.mutate()}
+            open={() => open.mutate(false)}
             opening={open.isPending || open.isSuccess}
             start={() => start.mutate()}
             starting={start.isPending}
           />
           {!deleting && (
             <div className="flex flex-wrap gap-x-6 sm:mr-auto">
+              {box.update && box.openable && setupDone && (
+                <TextButton disabled={open.isPending} onClick={() => open.mutate(true)}>
+                  Update to {box.update}
+                </TextButton>
+              )}
               {canStop && <TextButton onClick={() => setConfirmStop(true)}>Stop box</TextButton>}
               {manage && box.backups && (
                 <TextButton onClick={() => setShowBackups(true)}>Backups</TextButton>

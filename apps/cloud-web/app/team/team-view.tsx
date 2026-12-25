@@ -1,7 +1,13 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { Me, MemberRole, TeamPeople } from "@workspace/cloud-contract"
+import type {
+  Me,
+  MemberRole,
+  TeamAction,
+  TeamActivity,
+  TeamPeople,
+} from "@workspace/cloud-contract"
 import { toast } from "@workspace/ui/components/sonner"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
@@ -15,7 +21,7 @@ import { PanelShell } from "@/components/panel-shell"
 import { Section } from "@/components/section"
 import { TextButton } from "@/components/text-button"
 import { errorMessage } from "@/lib/errors"
-import { longDate } from "@/lib/format"
+import { dateTime, longDate } from "@/lib/format"
 import { client, orpc } from "@/lib/orpc"
 import { canManage } from "@/lib/session"
 
@@ -39,6 +45,7 @@ export function TeamView() {
           {canManage(me) && <Invite />}
           <People me={me} />
           {canManage(me) && <Name me={me} />}
+          {canManage(me) && <Activity />}
         </div>
       )}
     </PanelShell>
@@ -264,6 +271,51 @@ function Remove({ member, me, onClose }: { member: Member; me: Me; onClose: () =
         router.push("/boxes")
       }}
     />
+  )
+}
+
+const DID: Record<TeamAction, (a: TeamActivity) => string> = {
+  "box.created": (a) => `configured the box ${a.target}`,
+  "box.opened": (a) => `opened ${a.target}`,
+  "box.started": (a) => `started ${a.target}`,
+  "box.stopped": (a) => `stopped ${a.target}`,
+  "box.restored": (a) => `restored a backup of ${a.target}`,
+  "box.deleted": (a) => `deleted ${a.target}`,
+  "team.invited": (a) => `invited a new ${a.detail}`,
+  "team.joined": () => "joined the team",
+  "team.role": (a) => `made ${a.target} ${a.detail === "admin" ? "an admin" : "a member"}`,
+  "team.removed": (a) => (a.by === a.target ? "left the team" : `removed ${a.target}`),
+}
+
+function Activity() {
+  const activity = useQuery(orpc.team.activity.queryOptions())
+  const [all, setAll] = useState(false)
+  const entries = activity.data ?? []
+  return (
+    <Section title="Activity" description="Who did what with your boxes and your team.">
+      {activity.isSuccess && entries.length === 0 ? (
+        <p className="text-ink-muted text-sm">Nothing yet.</p>
+      ) : (
+        <List loading={activity.isPending} error={activity.error}>
+          {entries.slice(0, all ? undefined : 8).map((a) => (
+            <li
+              key={a.id}
+              className="flex flex-wrap items-baseline justify-between gap-x-4 px-4 py-2.5 text-sm"
+            >
+              <span className="wrap-anywhere text-ink-muted">
+                <span className="font-medium text-ink">{a.by}</span> {DID[a.action](a)}
+              </span>
+              <time dateTime={a.at} className="text-ink-faint text-xs">
+                {dateTime(a.at)}
+              </time>
+            </li>
+          ))}
+        </List>
+      )}
+      {!all && entries.length > 8 && (
+        <TextButton onClick={() => setAll(true)}>Show more</TextButton>
+      )}
+    </Section>
   )
 }
 

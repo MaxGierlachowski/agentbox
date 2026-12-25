@@ -120,6 +120,7 @@ export function createState(preset: Preset = "fresh"): MockState {
       applyRunId: null,
       mode: "guide",
       finishedAt: onboarded ? new Date().toISOString() : null,
+      template: null,
     },
     ai: {
       accounts: connected

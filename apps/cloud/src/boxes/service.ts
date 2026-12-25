@@ -19,6 +19,7 @@ import type { Ctx } from "../ctx"
 import { openLink } from "../edge"
 import { newId } from "../lib/crypto"
 import { sendMail } from "../lib/mail"
+import { updateFor } from "./release"
 import {
   type BoxRow,
   CANCELED_RETENTION_MS,
@@ -71,6 +72,7 @@ export async function toApiBox(ctx: Ctx, row: BoxRow): Promise<Box> {
     state: row.state as BoxState,
     desiredState: row.desiredState as Box["desiredState"],
     version: row.version,
+    update: await updateFor(ctx, row.version),
     createdAt: new Date(row.createdAt).toISOString(),
     readyAt: iso(row.readyAt),
     upSince: row.state === "ready" ? iso(row.stateChangedAt) : null,
@@ -497,7 +499,13 @@ export async function boxProgress(ctx: Ctx, box: BoxRow): Promise<BoxProgress> {
 }
 
 /** A box knows only its owner, so everybody in the team opens it as the owner. */
-export async function openUrl(ctx: Ctx, box: BoxRow, customer: CustomerRow, userId: string) {
+export async function openUrl(
+  ctx: Ctx,
+  box: BoxRow,
+  customer: CustomerRow,
+  userId: string,
+  update = false,
+) {
   const { openable, host } = await toApiBox(ctx, box)
   const key = await ctx.claimKey()
   if (!openable || !box.endpointId || !key)
@@ -505,7 +513,8 @@ export async function openUrl(ctx: Ctx, box: BoxRow, customer: CustomerRow, user
       "PRECONDITION_FAILED",
       "Opening boxes from the panel is not available yet. We will email you when it is.",
     )
-  const path = box.onboardingComplete ? "/hermes/" : "/onboarding"
+  const start = update ? "/hermes/settings?section=about" : "/hermes/"
+  const path = box.onboardingComplete ? start : "/onboarding"
   const { id: boxId, endpointId } = box
   const sub = customer.userId
   const member = userId === sub ? undefined : userId

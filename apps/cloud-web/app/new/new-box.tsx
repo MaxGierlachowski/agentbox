@@ -392,7 +392,10 @@ function TemplateChoice({ value, onChange }: { value: string; onChange: (id: str
   const templates = [
     { id: EMPTY, name: "Not sure yet", description: "Ace asks what you work on.", routines: [] },
     ...(own.data ?? []),
-    ...READY_TEMPLATES,
+    // A customized one keeps its name: the original beside it would look the same.
+    ...READY_TEMPLATES.filter(
+      (t) => t.id === value || !own.data?.some((mine) => mine.name === t.name),
+    ),
   ]
   const chosen = templates.find((t) => t.id === value)
   return (
