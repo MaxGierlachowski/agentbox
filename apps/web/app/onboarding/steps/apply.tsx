@@ -1,125 +1,83 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import type { RoleId } from "@workspace/contract"
 import { Button } from "@workspace/ui/components/button"
-import { Label } from "@workspace/ui/components/label"
+import { Skeleton } from "@workspace/ui/components/skeleton"
+import { toast } from "@workspace/ui/components/sonner"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { BeamCard } from "@workspace/ui/composites/onboarding/beam-card"
-import { OrbitHero } from "@workspace/ui/composites/onboarding/orbit-hero"
 import { ShimmerButton } from "@workspace/ui/composites/onboarding/shimmer-button"
+import { SuggestionChip } from "@workspace/ui/composites/onboarding/suggestion-chip"
 import {
   ArrowRightIcon,
   BotIcon,
+  CheckIcon,
   GitBranchIcon,
   GlobeIcon,
   KeyRoundIcon,
   SmartphoneIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
+import { CliLoginCard } from "@/components/connect-cards"
 import { InstallStatus } from "@/components/install-status"
 import { PairDialog } from "@/components/pair-device"
+import { ACE_RULES, rulesIn, withRules } from "@/lib/ace-rules"
+import { errorMessage } from "@/lib/errors"
 import { orpc } from "@/lib/orpc"
 import { useWizard } from "../context"
-import { StepLayout } from "../step-layout"
 
 /** Works on every box, without any account. */
 const ANY_TASK = "Give me a short tour of this box and three things you could do for me today."
 
-/** Last screen: the first task. Everything else on it is optional and never in the way. */
+/** Work that has no use for code repositories. */
+const NO_CODE: RoleId[] = ["manager", "founder-ops", "support", "designer-marketer"]
+
+const toggle = (list: string[], item: string) =>
+  list.includes(item) ? list.filter((x) => x !== item) : [...list, item]
+
+/** Last screen: a few questions to tap through. None is needed to open Agentbox. */
 export function ApplyStep() {
   const w = useWizard()
-  const clis = useQuery(orpc.clis.status.queryOptions())
-  const [draft, setDraft] = useState<string | null>(null)
+  const queryClient = useQueryClient()
+  const { roles, firstTask, firstTaskAlternatives } = w.state
+  const { repos, rules, task } = w.answers
   const [pairing, setPairing] = useState(false)
-  // Kept while the text is edited, so the original stays among the ideas.
-  const [suggested] = useState(w.state.firstTask || ANY_TASK)
-  const task = draft ?? (w.state.firstTask || suggested)
-  const ideas = [suggested, ...w.state.firstTaskAlternatives].filter(
-    (t, i, all) => t && t !== task && all.indexOf(t) === i,
+  const soul = useQuery(orpc.soul.get.queryOptions())
+  const saveSoul = useMutation(
+    orpc.soul.save.mutationOptions({
+      onSuccess: (s) => queryClient.setQueryData(orpc.soul.get.queryKey(), s),
+    }),
   )
-  const save = (firstTask: string) => void w.save({ firstTask }).catch(() => {})
+  const clone = useMutation(orpc.repos.clone.mutationOptions())
+  const busy = w.busy || saveSoul.isPending || clone.isPending
+  const code = !roles.length || roles.some((r) => !NO_CODE.includes(r))
+  const picked = rules ?? rulesIn(soul.data?.markdown ?? "")
+
+  const repoName = repos[0]?.replace(/^.*[/:]/, "").replace(/\.git$/, "")
+  const ideas = [
+    ...(repoName ? [`Look through ${repoName} and suggest three things worth improving.`] : []),
+    ...[firstTask, ...firstTaskAlternatives].filter(Boolean),
+  ]
+  if (!ideas.length) ideas.push(ANY_TASK)
 
   async function start() {
     try {
-      const { completed } = w.state
-      await w.save({
-        firstTask: task.trim(),
-        completed: completed.includes("apply") ? completed : [...completed, "apply"],
-      })
-    } catch {
-      // Opening Agentbox matters more than the saved step; it reports its own errors.
+      if (rules && soul.data)
+        await saveSoul.mutateAsync({ markdown: withRules(soul.data.markdown, rules) })
+      if (repos.length) await clone.mutateAsync({ repos })
+    } catch (err) {
+      toast.error("Could not save your answers", { description: errorMessage(err) })
+      return
     }
-    await w.openHermes()
+    await w.openHermes(task.trim())
   }
 
-  const status = (
-    <InstallStatus
-      selection={w.state.selection}
-      lastRunId={w.state.applyRunId}
-      onRun={(id) => void w.save({ applyRunId: id }).catch(() => {})}
-      onConnect={() => w.goto("accounts")}
-    />
-  )
-  const label = task.trim() ? "Start this task" : "Open Agentbox"
-
-  const taskField = (
-    <div className="space-y-3">
-      <Label htmlFor="first-task" className="sr-only">
-        First task
-      </Label>
-      <Textarea
-        id="first-task"
-        value={task}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => {
-          if (draft?.trim() && draft !== w.state.firstTask) save(draft)
-        }}
-        className="min-h-20 border-ob-hairline-strong bg-ob-surface-sunken text-ob-ink leading-relaxed md:text-[15px] dark:bg-ob-surface-sunken"
-      />
-      {ideas.length ? (
-        <fieldset className="flex flex-wrap gap-2">
-          <legend className="sr-only">Other ideas</legend>
-          {ideas.map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={(e) => {
-                setDraft(t)
-                // The chip goes away: a keyboard user goes on in the field.
-                if (e.detail === 0) document.getElementById("first-task")?.focus()
-              }}
-              className="rounded-2xl border border-ob-hairline-strong px-3 py-1.5 text-left text-ob-ink-muted text-xs outline-none transition-colors hover:text-ob-ink focus-visible:ring-2 focus-visible:ring-ob-brand"
-            >
-              {t}
-            </button>
-          ))}
-        </fieldset>
-      ) : null}
-    </div>
-  )
-
-  // Inside the setup chat: the same task and status, without the page around it.
-  if (w.embedded) {
-    return (
-      <StepLayout
-        title="Your first task"
-        description="Change it if you like. Agentbox opens with it, and nothing is sent until you press Send."
-        onContinue={start}
-        continueLabel={label}
-        hideSkip
-      >
-        {taskField}
-        {status}
-      </StepLayout>
-    )
-  }
-
-  const github = clis.data?.find((c) => c.id === "gh")
   const later = [
-    ...(github?.authed
+    ...(code
       ? []
-      : [{ label: "Connect GitHub", icon: GitBranchIcon, open: () => w.goto("accounts") }]),
+      : [{ label: "Connect accounts", icon: GitBranchIcon, open: () => w.goto("accounts") }]),
     { label: "Pair your phone", icon: SmartphoneIcon, open: () => setPairing(true) },
     { label: "Extra assistants", icon: BotIcon, open: () => w.goto("agents") },
     { label: "Browser logins", icon: GlobeIcon, open: () => w.goto("browser") },
@@ -129,9 +87,8 @@ export function ApplyStep() {
   return (
     <section
       aria-labelledby="handoff-title"
-      className="mx-auto flex w-full max-w-[720px] flex-col items-center px-4 pt-8 pb-16 sm:pt-0"
+      className="mx-auto flex w-full max-w-[720px] flex-col items-center px-4 pt-8 pb-16"
     >
-      <OrbitHero className="hidden sm:mb-4 sm:block sm:size-[220px]" />
       <h1
         id="handoff-title"
         className="ob-display text-center font-semibold text-4xl leading-[1.05] sm:text-5xl"
@@ -139,33 +96,83 @@ export function ApplyStep() {
         Your box is ready.
       </h1>
       <p className="mt-3 text-balance text-center text-ob-ink-muted leading-relaxed sm:text-lg">
-        Give Ace a first task. You can change the text.
+        Tap what fits, or just open Agentbox. You can change all of it later.
       </p>
 
-      <BeamCard className="mt-6 w-full space-y-4">
-        {taskField}
-        <div className="flex flex-wrap items-center justify-end gap-3">
+      <BeamCard className="mt-6 w-full space-y-6">
+        {code ? (
+          <Question title="Which repositories should your agents work on?">
+            <RepoChoice />
+          </Question>
+        ) : null}
+
+        <Question title="How should Ace work?">
+          <div className="flex flex-wrap gap-2">
+            {ACE_RULES.map(({ label, line }) => (
+              <Choice
+                key={line}
+                on={picked.includes(line)}
+                disabled={!soul.data}
+                onClick={() => w.setAnswers({ rules: toggle(picked, line) })}
+              >
+                {label}
+              </Choice>
+            ))}
+          </div>
+        </Question>
+
+        <Question title="Should Ace start with something?">
+          <div className="flex flex-wrap gap-2">
+            {[...new Set(ideas)].slice(0, 4).map((idea) => (
+              <Choice
+                key={idea}
+                on={idea === task}
+                onClick={() => w.setAnswers({ task: idea === task ? "" : idea })}
+              >
+                {idea}
+              </Choice>
+            ))}
+          </div>
+          <Textarea
+            aria-label="First task"
+            placeholder="Or write your own first task"
+            value={task}
+            onChange={(e) => w.setAnswers({ task: e.target.value })}
+            className="min-h-16 border-ob-hairline-strong bg-ob-surface-sunken text-ob-ink leading-relaxed md:text-[15px] dark:bg-ob-surface-sunken"
+          />
+        </Question>
+
+        <div className="flex flex-wrap items-center justify-end gap-3 border-ob-hairline border-t pt-5">
           <p className="min-w-48 flex-1 text-ob-ink-muted text-xs">
-            Agentbox opens with this text. Nothing is sent until you press Send.
+            {task.trim()
+              ? "Agentbox opens with this task. Nothing is sent until you press Send."
+              : "Nothing picked? That is fine, Ace is ready anyway."}
           </p>
           <ShimmerButton
             className="w-full sm:w-auto"
             onClick={() => void start()}
-            disabled={w.busy}
+            disabled={busy}
             data-testid="continue"
           >
-            {w.busy ? <Spinner /> : null}
-            {label}
+            {busy ? <Spinner /> : null}
+            {task.trim() ? "Open with this task" : "Open Agentbox"}
             <ArrowRightIcon />
           </ShimmerButton>
         </div>
       </BeamCard>
 
-      <div className="mt-4 w-full px-1">{status}</div>
+      <div className="mt-4 w-full px-1">
+        <InstallStatus
+          selection={w.state.selection}
+          lastRunId={w.state.applyRunId}
+          onRun={(id) => void w.save({ applyRunId: id }).catch(() => {})}
+          onConnect={() => w.goto("accounts")}
+        />
+      </div>
 
       <nav aria-labelledby="later-title" className="mt-8 w-full">
         <h2 id="later-title" className="text-center text-ob-ink-muted text-sm">
-          Optional, now or any time later
+          More to set up, now or any time later
         </h2>
         <ul className="mt-3 flex flex-wrap justify-center gap-2">
           {later.map((l) => (
@@ -185,5 +192,89 @@ export function ApplyStep() {
       </nav>
       <PairDialog open={pairing} onOpenChange={setPairing} />
     </section>
+  )
+}
+
+function Question({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <fieldset className="min-w-0 space-y-3">
+      <legend className="font-semibold text-[17px] text-ob-ink tracking-tight">{title}</legend>
+      {children}
+    </fieldset>
+  )
+}
+
+/** An answer that can be tapped on and off. */
+function Choice({
+  on,
+  children,
+  ...props
+}: { on: boolean } & React.ComponentProps<typeof SuggestionChip>) {
+  return (
+    <SuggestionChip
+      aria-pressed={on}
+      className="h-auto min-h-9 gap-1.5 rounded-2xl py-1.5 text-left aria-pressed:border-ob-brand aria-pressed:bg-ob-brand-soft"
+      {...props}
+    >
+      {on ? <CheckIcon className="size-3.5 shrink-0 text-ob-brand-ink" aria-hidden /> : null}
+      {children}
+    </SuggestionChip>
+  )
+}
+
+/** The latest repositories to tap, or the GitHub sign-in when nothing is connected yet. */
+function RepoChoice() {
+  const w = useWizard()
+  const { repos: picked } = w.answers
+  const clis = useQuery(orpc.clis.status.queryOptions())
+  const authed = (id: string) => clis.data?.some((c) => c.id === id && c.authed)
+  const host = authed("gh") ? "github.com" : authed("glab") ? "gitlab.com" : null
+  const repos = useQuery({
+    ...orpc.repos.list.queryOptions({ input: { host: host ?? "github.com" } }),
+    enabled: host !== null,
+  })
+  const latest = [...(repos.data ?? [])]
+    .sort((a, b) => (b.pushedAt ?? "").localeCompare(a.pushedAt ?? ""))
+    .slice(0, 6)
+  const more = (label: string) => (
+    <Button
+      variant="link"
+      size="sm"
+      className="h-8 p-0 text-ob-brand-ink"
+      onClick={() => w.goto("repos")}
+    >
+      {label}
+    </Button>
+  )
+
+  if (!clis.data || (host && repos.isPending)) return <Skeleton className="h-9 w-full" />
+  if (!host)
+    return (
+      <>
+        <CliLoginCard cli="gh" />
+        {more("Use GitLab instead")}
+      </>
+    )
+  return (
+    <>
+      {repos.isError ? (
+        <p className="text-ob-ink-muted text-sm" role="alert">
+          Could not load your repositories.
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        {latest.map((r) => (
+          <Choice
+            key={r.sshUrl}
+            on={r.cloned || picked.includes(r.sshUrl)}
+            disabled={r.cloned}
+            onClick={() => w.setAnswers({ repos: toggle(picked, r.sshUrl) })}
+          >
+            {r.fullName}
+          </Choice>
+        ))}
+      </div>
+      {more("Show all repositories")}
+    </>
   )
 }

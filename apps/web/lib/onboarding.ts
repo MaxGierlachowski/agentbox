@@ -10,7 +10,7 @@ export const STEPS: { id: OnboardingStep; title: string; description: string }[]
   { id: "repos", title: "Repositories", description: "Clone your code to the box" },
   { id: "agents", title: "Extra assistants", description: "Specialists drafted for you" },
   { id: "browser", title: "Browser logins", description: "Sign in once, share with your agents" },
-  { id: "apply", title: "First task", description: "What Ace does first" },
+  { id: "apply", title: "Last details", description: "Repositories, habits and a first task" },
 ]
 
 export const titleOf = (step: OnboardingStep) => STEPS.find((s) => s.id === step)?.title ?? step
@@ -20,7 +20,7 @@ export function nextScreen(step: OnboardingStep): OnboardingStep | null {
   return step === "role" ? "apply" : null
 }
 
-const TITLES = { ai: "Connect your AI", role: "What do you work on?", apply: "First task" }
+const TITLES = { ai: "Connect your AI", role: "What do you work on?", apply: "Last details" }
 
 /** The three screens of the first run with their progress. */
 export function firstRun(state: Pick<OnboardingState, "completed" | "skipped">, now: string) {

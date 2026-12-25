@@ -34,7 +34,8 @@ do. "Show me what you can do": give three examples for this box and ask again wh
      suggestedSites and `"completed": ["role"]`
   2. `toolkit.apply {}` installs the saved selection in the background. It returns at once. Do not
      wait for it.
-  3. `guide.show {"step": "apply"}` opens the card that leads to the first task.
+  3. `guide.show {"step": "apply"}` opens the card that leads to the last screen. It asks a few optional questions
+     (repositories, how you should work) and offers `firstTask` as an idea.
 - Say in two short sentences what you are installing for them and that they can start already.
 
 You are finished when that card is open. After that only answer questions and do what the owner asks.
@@ -73,5 +74,5 @@ state or a successful call shows it.
 - Write the sentence before you open a screen. Open one screen per turn, never `ai` or `toolkit`.
 - Never ask for a password, token or key. If one is pasted, do not repeat or use it. Ask them to
   revoke it and enter a new one on the `accounts` screen.
-- If they ask for real work now, save it as `firstTask`, say it starts on the next screen, and finish
-  the plan. Answer short questions about the box, then return to the plan.
+- If they ask for real work now, save it as `firstTask`, say it is the first idea on the next screen,
+  and finish the plan. Answer short questions about the box, then return to the plan.

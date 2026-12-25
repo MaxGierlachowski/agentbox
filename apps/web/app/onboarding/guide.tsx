@@ -82,7 +82,7 @@ export function Guide({ wizard }: { wizard: WizardApi }) {
   // Coming back to a longer chat starts at its end, without the ride.
   const opened = useRef(false)
 
-  // The way to the first task has its own card below the chat.
+  // The way to the last screen has its own card below the chat.
   const items = (guide.data?.items ?? []).filter((i) => i.kind !== "panel" || i.step !== "apply")
   const busy = guide.data?.busy ?? false
   const state = wizard.state
@@ -271,7 +271,7 @@ const INDENT = "sm:pl-11"
 
 /** Quick answers in the language Ace says hello in. */
 const suggestions = (language: string | null) =>
-  language?.startsWith("de")
+  language === "German"
     ? [
         "Ich baue Web Apps",
         "Ich führe eine kleine Agentur",
@@ -330,7 +330,7 @@ function TextButton(props: { onClick: () => void; children: string }) {
   )
 }
 
-/** The end of the chat: the background install as one line, and the way to the first task. */
+/** The end of the chat: the background install as one line, and the way to the last screen. */
 function NextCard({
   state,
   onChange,
@@ -347,13 +347,13 @@ function NextCard({
         <div className="flex flex-wrap items-end justify-between gap-4 border-ob-hairline border-t pt-4">
           <div className="min-w-0 flex-1 basis-64 space-y-1">
             <h2 className="font-semibold text-[17px] text-ob-ink tracking-tight">
-              Your first task is ready
+              Your box is ready to use
             </h2>
-            <p className="line-clamp-3 text-ob-ink-muted text-sm">
-              {state.firstTask || "Tell Ace what to do first."}
+            <p className="text-ob-ink-muted text-sm">
+              Next are a few quick questions. All of them are optional.
             </p>
           </div>
-          <ShimmerButton onClick={onContinue} data-testid="to-first-task">
+          <ShimmerButton onClick={onContinue} data-testid="to-last-step">
             Continue
             <ArrowRightIcon />
           </ShimmerButton>

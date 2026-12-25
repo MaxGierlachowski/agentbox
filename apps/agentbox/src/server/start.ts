@@ -250,7 +250,9 @@ export async function startServer(config: Config, webRoot: string | null) {
     startRoutines: () => createRoutines(hermes, config.cloud?.template?.routines ?? []),
     templateUrl: async () => {
       if (!config.cloud || !cloudMode(config.cloud)) return null
-      const { roles, firstTask } = onboarding.get()
+      const { roles, firstTask: chosen, firstTaskAlternatives } = onboarding.get()
+      // Without a chosen task, the best idea for this work.
+      const firstTask = chosen || (firstTaskAlternatives[0] ?? "")
       const instructions = readPurpose((await soul.get()).markdown).slice(0, 2000)
       const assistants = profiles
         .list()

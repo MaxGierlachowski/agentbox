@@ -11,7 +11,7 @@ import { firstRun } from "@/lib/onboarding"
 import { orpc } from "@/lib/orpc"
 
 /**
- * The dark stage of the guided setup (claim, Connect AI, the chat with Ace, first task). While it
+ * The dark stage of the guided setup (claim, Connect AI, the chat with Ace, last details). While it
  * is shown the whole document is dark, so dialogs, menus and toasts in portals match it.
  */
 export function Stage({
@@ -58,7 +58,7 @@ export function StageRail({ state, now }: { state: FirstRun; now: string }) {
   const hints = {
     ai: model ?? "One key or sign in",
     role: state.about || state.template || "One sentence is enough",
-    apply: "Ace starts working",
+    apply: "All optional",
   }
   return (
     <SetupRail heading="Your setup" className="sticky top-24">
@@ -122,7 +122,7 @@ export function AcePill({ chat }: { chat: boolean }) {
   )
 }
 
-/** "9 of 9 services running" on the first task screen. */
+/** "9 of 9 services running" on the last screen. */
 export function ServicesPill() {
   const services = useQuery({ ...orpc.system.services.queryOptions(), refetchInterval: 15_000 })
   const list = services.data

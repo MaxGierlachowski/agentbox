@@ -3,6 +3,14 @@
 import type { OnboardingPatch, OnboardingState, OnboardingStep } from "@workspace/contract"
 import { createContext, useContext } from "react"
 
+/** What is picked on the last screen; kept while another form is open. */
+export interface LastAnswers {
+  repos: string[]
+  /** Null until changed: the rules Ace already has. */
+  rules: string[] | null
+  task: string
+}
+
 export interface WizardApi {
   state: OnboardingState
   step: OnboardingStep
@@ -16,8 +24,10 @@ export interface WizardApi {
   goto: (step: OnboardingStep) => void
   /** Leaves the current form without marking it done. */
   back: () => void
-  /** Finishes onboarding and opens Agentbox (full page load). */
-  openHermes: () => Promise<void>
+  /** Finishes onboarding and opens Agentbox (full page load), with a task to start with if given. */
+  openHermes: (task?: string) => Promise<void>
+  answers: LastAnswers
+  setAnswers: (patch: Partial<LastAnswers>) => void
   busy: boolean
   /** Rendered as a screen inside the setup chat: inline buttons, no page header. */
   embedded?: boolean

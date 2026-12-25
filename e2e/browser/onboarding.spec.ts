@@ -29,7 +29,7 @@ async function reset(
 const heading = (page: Page, name: string | RegExp) => page.getByRole("heading", { level: 1, name })
 const next = (page: Page) => page.getByTestId("continue")
 
-test("claim, connect AI, one sentence, first task", async ({ page }) => {
+test("claim, connect AI, one sentence, last details", async ({ page }) => {
   await reset(page, "fresh")
 
   // ---- gate: an unclaimed box sends everyone to /setup/
@@ -60,27 +60,71 @@ test("claim, connect AI, one sentence, first task", async ({ page }) => {
   await expect(page.getByTestId("guide-reply").first()).toContainText("Hi Ada, I'm Ace!")
   await page.getByRole("button", { name: "I build web apps" }).click()
   const card = page.getByTestId("next-card")
-  await expect(card).toContainText("Your first task is ready")
+  await expect(card).toContainText("Your box is ready to use")
   await expect(card).toContainText("developer tools")
-  await expect(card.getByTestId("to-first-task")).toBeInViewport()
+  await expect(card.getByTestId("to-last-step")).toBeInViewport()
   await shot(page, "03-chat")
 
-  // ---- 3. The first task opens Agentbox
-  await card.getByTestId("to-first-task").click()
+  // ---- 3. The last screen: every question is optional
+  await card.getByTestId("to-last-step").click()
   await expect(page).toHaveURL(/step=apply/)
   const runs: { kind: string }[] = await rpc(page, "runs/list", { limit: 100 })
   expect(runs.filter((r) => r.kind === "apply")).toHaveLength(1)
+  await expect(page.getByLabel("First task")).toHaveValue("")
+  await expect(next(page)).toHaveText("Open Agentbox")
+  await shot(page, "04-last-step")
+  await next(page).click()
+  await expect(page).toHaveURL(/\/hermes\/$/) // no task in the message field
+})
 
-  // The other ideas never repeat the text in the field.
+test("last step: Skip opens Agentbox right away", async ({ page }) => {
+  await reset(page, "connected", { runLineDelayMs: 5 })
+  await signIn(page)
+  await page.getByRole("button", { name: "I build web apps" }).click()
+  await page.getByTestId("to-last-step").click()
+  await page.getByTestId("skip-to-hermes").click()
+  await expect(page).toHaveURL(/\/hermes\/$/)
+})
+
+test("last step: repositories, rules and a task are set up on the way to Agentbox", async ({
+  page,
+}) => {
+  await reset(page, "connected", { runLineDelayMs: 5 })
+  await signIn(page)
+  await page.getByRole("button", { name: "I build web apps" }).click()
+  await page.getByTestId("to-last-step").click()
+
+  // GitHub is connected in place, then the latest repositories are there to tap.
+  await page.getByRole("button", { name: "Keep answers short" }).click()
+  await page.getByRole("button", { name: "Sign in to GitHub" }).click()
+  await page.getByRole("button", { name: "ada-example/agentbox-ui" }).click()
+
+  // Answers survive a visit to another form.
+  await page.getByRole("button", { name: "Extra assistants" }).click()
+  await page.getByRole("button", { name: "Back to the last step" }).click()
+  const repo = page.getByRole("button", { name: "ada-example/agentbox-ui" })
+  await expect(repo).toHaveAttribute("aria-pressed", "true")
+
+  // A task can be tapped on and off; a picked repository brings its own idea.
+  const idea = page.getByRole("button", { name: /^Look through agentbox-ui/ })
   const field = page.getByLabel("First task")
-  const ideas = page.getByRole("group", { name: "Other ideas" }).getByRole("button")
-  const first = await field.inputValue()
-  await expect(ideas.filter({ hasText: first })).toHaveCount(0)
-  const other = await ideas.first().innerText()
-  await ideas.first().click()
-  await expect(field).toHaveValue(other)
-  await expect(ideas.filter({ hasText: other })).toHaveCount(0)
-  await expect(ideas.filter({ hasText: first })).toHaveCount(1)
+  await idea.click()
+  await expect(field).toHaveValue(/agentbox-ui/)
+  await idea.click()
+  await expect(field).toHaveValue("")
+  await idea.click()
+  await shot(page, "04-last-step-answered")
+  await expect(next(page)).toHaveText("Open with this task")
+  await next(page).click()
+  await expect(page).toHaveURL(/\/hermes\/\?compose=Look/)
+
+  const soul: { markdown: string } = await rpc(page, "soul/get", {})
+  expect(soul.markdown).toContain("- Keep answers short and get to the point.")
+  await expect
+    .poll(async () =>
+      (await rpc(page, "repos/local", {})).map((r: { fullName: string }) => r.fullName),
+    )
+    .toEqual(["ada-example/agentbox-ui"])
 })
 
 test("every setup form works on its own and returns to where it was opened", async ({ page }) => {
@@ -259,7 +303,7 @@ const rpc = async (page: Page, path: string, input: unknown) => {
   return (await res.json()).json
 }
 
-test("hand-off: install starts by itself, survives a reload, never blocks the first task", async ({
+test("hand-off: install starts by itself, survives a reload, never blocks Agentbox", async ({
   page,
 }) => {
   // A slow install, so there is time to act while it runs.
@@ -294,7 +338,7 @@ test("hand-off: install starts by itself, survives a reload, never blocks the fi
   const runs: { kind: string }[] = await rpc(page, "runs/list", { limit: 100 })
   expect(runs.filter((r) => r.kind === "apply")).toHaveLength(1)
 
-  // The first task opens while the tools are still installing.
+  // Agentbox opens while the tools are still installing.
   await next(page).click()
   await expect(page).toHaveURL(/\/hermes\//)
 })
