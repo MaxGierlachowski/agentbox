@@ -24,6 +24,12 @@ again and again, and people who come for one job (finance, support) want a box t
 - Boxes with a release before rc.10 ignore the template.
 - Turning a running box into a template and moving files or connected accounts are not part of this.
 
+## Using a template on a running box
+
+"Copy for a running box" copies a message for Ace. Ace applies it with the skill `agentbox-onboard`,
+after one yes from the owner and without removing anything. The control plane gets no way to change a
+running box, and a link that carries instructions into a box does not exist.
+
 ## Saving a running box as a template
 
 Settings on a hosted box links to the panel's template editor with the box's kinds of work, the

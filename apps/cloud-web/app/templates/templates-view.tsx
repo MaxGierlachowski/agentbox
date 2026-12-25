@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { Me, Template } from "@workspace/cloud-contract"
+import { toast } from "@workspace/ui/components/sonner"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { LayoutTemplate } from "lucide-react"
 import Link from "next/link"
@@ -13,7 +14,7 @@ import { Section } from "@/components/section"
 import { TextButton } from "@/components/text-button"
 import { client, orpc } from "@/lib/orpc"
 import { canManage } from "@/lib/session"
-import { READY_TEMPLATES, readDraft } from "@/lib/templates"
+import { messageForAce, READY_TEMPLATES, readDraft, type TemplateText } from "@/lib/templates"
 import { type Draft, TemplateEditor } from "./template-editor"
 
 const BLANK: Draft = { name: "", description: "", roles: [], instructions: "", firstTask: "" }
@@ -49,17 +50,20 @@ function Templates({ me }: { me: Me }) {
             >
               <h3 className="font-semibold text-[15px]">{t.name}</h3>
               <p className="flex-1 text-[13.5px] text-ink-muted">{t.description}</p>
-              {manage && (
-                <div className="mt-3 flex items-center gap-5">
-                  <UseLink template={t} />
-                  <TextButton
-                    aria-label={`Customize ${t.name}`}
-                    onClick={() => setDraft({ ...t, id: undefined })}
-                  >
-                    Customize
-                  </TextButton>
-                </div>
-              )}
+              <div className="mt-3 flex flex-wrap items-center gap-x-5">
+                {manage && (
+                  <>
+                    <UseLink template={t} />
+                    <TextButton
+                      aria-label={`Customize ${t.name}`}
+                      onClick={() => setDraft({ ...t, id: undefined })}
+                    >
+                      Customize
+                    </TextButton>
+                  </>
+                )}
+                <CopyForAce template={t} />
+              </div>
             </li>
           ))}
         </ul>
@@ -77,6 +81,23 @@ const UseLink = ({ template }: { template: { id: string; name: string } }) => (
     Use for a new box
   </Link>
 )
+
+/** A running box takes a template over in the chat: Ace knows its box and asks when something is unclear. */
+function CopyForAce({ template }: { template: TemplateText }) {
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(messageForAce(template))
+      toast.success("Copied. Paste it into the chat with Ace on your box.")
+    } catch {
+      toast.error("Copying did not work. Allow it in your browser and try again.")
+    }
+  }
+  return (
+    <TextButton aria-label={`Copy for a running box: ${template.name}`} onClick={copy}>
+      Copy for a running box
+    </TextButton>
+  )
+}
 
 function Own({ me, manage, onEdit }: { me: Me; manage: boolean; onEdit: (draft: Draft) => void }) {
   const queryClient = useQueryClient()
@@ -109,21 +130,24 @@ function Own({ me, manage, onEdit }: { me: Me; manage: boolean; onEdit: (draft: 
                 title={<span className="wrap-anywhere">{t.name}</span>}
                 meta={t.description}
                 action={
-                  manage && (
-                    <span className="flex flex-wrap items-center gap-x-5">
-                      <UseLink template={t} />
-                      <TextButton aria-label={`Edit ${t.name}`} onClick={() => onEdit(t)}>
-                        Edit
-                      </TextButton>
-                      <TextButton
-                        danger
-                        aria-label={`Delete ${t.name}`}
-                        onClick={() => setDeleting(t)}
-                      >
-                        Delete
-                      </TextButton>
-                    </span>
-                  )
+                  <span className="flex flex-wrap items-center gap-x-5">
+                    {manage && <UseLink template={t} />}
+                    <CopyForAce template={t} />
+                    {manage && (
+                      <>
+                        <TextButton aria-label={`Edit ${t.name}`} onClick={() => onEdit(t)}>
+                          Edit
+                        </TextButton>
+                        <TextButton
+                          danger
+                          aria-label={`Delete ${t.name}`}
+                          onClick={() => setDeleting(t)}
+                        >
+                          Delete
+                        </TextButton>
+                      </>
+                    )}
+                  </span>
                 }
               />
             ))}

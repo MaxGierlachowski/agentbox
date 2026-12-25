@@ -1,11 +1,18 @@
 import { expect, test } from "@playwright/test"
 import { expectNoAxeViolations, shot, signUp } from "./helpers"
 
-test("customize a ready made template and order a box with it", async ({ page }) => {
+test("customize a ready made template and order a box with it", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
   await signUp(page)
   await page.goto("/templates")
   await expect(page.getByText("None yet.", { exact: false })).toBeVisible()
   await shot(page, "templates.png", true)
+
+  await page.getByRole("button", { name: "Copy for a running box: Finance" }).click()
+  await expect(page.getByText("Paste it into the chat with Ace", { exact: false })).toBeVisible()
+  const message = await page.evaluate(() => navigator.clipboard.readText())
+  expect(message).toContain('Set up this box with the template "Finance"')
+  expect(message).toContain("Data, Founder and operations")
 
   await page.getByRole("button", { name: "New template" }).click()
   await page.getByRole("button", { name: "Save template" }).click()

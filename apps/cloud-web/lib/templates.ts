@@ -12,6 +12,18 @@ export {
   type TemplateText,
 } from "@workspace/cloud-contract/ready-templates"
 
+/** What to send to Ace, so that a running box takes over a template (skill `agentbox-onboard`). */
+export function messageForAce(t: TemplateText) {
+  const roles = t.roles.map((id) => TEMPLATE_ROLES[id]).join(", ")
+  return [
+    `Set up this box with the template "${t.name}". Add the tools for these kinds of work and keep everything that is already here: ${roles}.`,
+    t.instructions && `From now on, work like this:\n${t.instructions}`,
+    t.firstTask && `Suggest this as the first task:\n${t.firstTask}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n")
+}
+
 /** A box's "Save as a template" link: `#draft=<base64url JSON>`. Null without one or when broken. */
 export function readDraft(hash: string): TemplateText | null {
   const encoded = hash.match(/^#draft=([\w-]+)$/)?.[1]
