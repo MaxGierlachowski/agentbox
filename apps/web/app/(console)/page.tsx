@@ -26,6 +26,9 @@ export default function OverviewPage() {
   const services = useQuery({ ...orpc.system.services.queryOptions(), refetchInterval: 15_000 })
   const runs = useQuery(orpc.runs.list.queryOptions({ input: { limit: 5 } }))
   const me = useQuery(orpc.auth.me.queryOptions())
+  // An account without a name carries the first part of its email instead, nothing to greet with.
+  const name = me.data?.name
+  const firstName = name === me.data?.login.split("@")[0] ? null : name?.split(" ")[0]
   const healthy = services.data?.filter((s) => s.healthy).length ?? 0
 
   return (
@@ -45,9 +48,7 @@ export default function OverviewPage() {
               )}
             </div>
             <h1 className="font-semibold text-2xl tracking-tight sm:text-3xl">
-              {me.data?.name
-                ? `Hi ${me.data.name.split(" ")[0]}, your box is ready.`
-                : "Your box is ready."}
+              {firstName ? `Hi ${firstName}, your box is ready.` : "Your box is ready."}
             </h1>
             <p className="max-w-xl text-muted-foreground">
               Work with Ace in the chat. Manage your box here.
@@ -105,9 +106,11 @@ export default function OverviewPage() {
                         {serviceName(s).description}
                       </p>
                     </div>
-                    <span className="hidden text-muted-foreground text-xs sm:inline">
-                      {s.message}
-                    </span>
+                    {!s.healthy && (
+                      <span className="hidden text-muted-foreground text-xs sm:inline">
+                        {s.message}
+                      </span>
+                    )}
                     <StatusBadge
                       status={!s.active ? "fail" : s.healthy ? "ok" : "warn"}
                       label={!s.active ? "Stopped" : s.healthy ? "Healthy" : "Degraded"}
@@ -132,7 +135,7 @@ export default function OverviewPage() {
                 items={[
                   { label: "Version", value: info.data.version },
                   { label: "Platform", value: `${info.data.platform}/${info.data.arch}` },
-                  { label: "Reachable at", value: info.data.lanUrl ?? "localhost only" },
+                  { label: "Reachable at", value: info.data.lanUrl ?? window.location.host },
                   {
                     label: "Up since",
                     value: formatDistanceToNow(new Date(info.data.startedAt), { addSuffix: true }),

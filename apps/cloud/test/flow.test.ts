@@ -29,6 +29,7 @@ describe("signup to ready box (fake provider)", () => {
     expect(form.get("subscription_data[trial_period_days]")).toBe("7")
     expect(form.get("payment_method_collection")).toBe("always")
     expect(form.get("payment_method_types[0]")).toBe("card")
+    expect(form.get("saved_payment_method_options[allow_redisplay_filters][1]")).toBe("limited")
     expect(form.get("client_reference_id")).toBe(box.id)
     expect(form.get("customer")).toBe("cus_test_1")
     expect(form.get("success_url")).toBe(

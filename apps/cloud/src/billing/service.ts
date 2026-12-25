@@ -256,6 +256,8 @@ export async function createCheckout(
     // Only cards (with Apple Pay and Google Pay): "one trial per card" needs the card's fingerprint.
     payment_method_types: ["card"],
     wallet_options: { link: { display: "never" } },
+    // Offers the card of the last box. Stripe marks cards of subscriptions as "limited" and hides them.
+    saved_payment_method_options: { allow_redisplay_filters: ["always", "limited"] },
     // Stripe fills in the id; as an encoded parameter it would not recognize the placeholder.
     success_url: `${returnUrl(ctx, { box: box.id })}&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: isNew ? `${app}/new?box=${box.id}` : `${app}/boxes`,
