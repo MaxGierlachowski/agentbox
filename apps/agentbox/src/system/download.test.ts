@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite"
 import { expect, test } from "bun:test"
 import { mkdirSync } from "node:fs"
-import { mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { loadConfig } from "../config"
@@ -39,6 +39,8 @@ test("a download holds work, assistants and chats but no keys, and comes back on
   ]
   for (const file of files) await Bun.write(join(home, file), "x")
   await symlink("index.ts", join(home, "work/app/link.ts"))
+  await Bun.write(join(home, "work/fixed/a.txt"), "x")
+  await chmod(join(home, "work/fixed"), 0o555)
   chats(join(home, ".hermes"), "from Ace")
   chats(join(home, ".hermes/profiles/reviewer"), "from the reviewer")
 
@@ -58,6 +60,7 @@ test("a download holds work, assistants and chats but no keys, and comes back on
     "agentbox/skills/mine/SKILL.md",
     "agentbox/work/app/index.ts",
     "agentbox/work/app/link.ts",
+    "agentbox/work/fixed/a.txt",
   ])
   const details = Bun.spawnSync(["tar", "-tvzf", archive]).stdout.toString()
   expect(details).toContain("agentbox/work/app/link.ts -> index.ts")
@@ -75,6 +78,7 @@ test("a download holds work, assistants and chats but no keys, and comes back on
       addAssistants: async (list) => {
         steps.push(JSON.stringify(list))
         await mkdir(join(box, ".hermes/profiles/reviewer"), { recursive: true })
+        return ["Writer"]
       },
       reload: async () => void steps.push("reload"),
     })
@@ -83,7 +87,7 @@ test("a download holds work, assistants and chats but no keys, and comes back on
   expect(steps).toEqual([])
   expect(read(join(box, ".hermes"))).toBe("from the new box")
 
-  await bringBack(Bun.file(archive))
+  expect(await bringBack(Bun.file(archive))).toEqual(["Writer"])
   expect(steps).toEqual([JSON.stringify(assistants), "reload"])
   expect(read(join(box, ".hermes"))).toBe("from Ace")
   expect(read(join(box, ".hermes/profiles/reviewer"))).toBe("from the reviewer")
@@ -93,5 +97,33 @@ test("a download holds work, assistants and chats but no keys, and comes back on
   expect(await Bun.file(join(box, "work/notes.md")).text()).toBe("new")
   expect((await readdir(box)).filter((name) => name.includes("restore"))).toEqual([])
 
-  for (const dir of [home, box]) await rm(dir, { recursive: true, force: true })
+  for (const dir of [home, box]) {
+    await chmod(join(dir, "work/fixed"), 0o755)
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+// Root reads everything.
+test.skipIf(process.getuid?.() === 0)("a download lists the files it could not read", async () => {
+  const home = await mkdtemp(join(tmpdir(), "download-"))
+  for (const file of ["open.txt", "secret.txt", "closed/a.txt", "node_modules/b.txt"])
+    await Bun.write(join(home, "work", file), "x")
+  for (const path of ["secret.txt", "closed", "node_modules/b.txt"])
+    await chmod(join(home, "work", path), 0)
+  await mkdir(join(home, ".hermes"))
+  const archive = join(home, "download.tar.gz")
+  const config = loadConfig("production", { dataDir: home, home })
+  await Bun.write(archive, new Response(await downloadStream(config, [], signal)))
+  const list = Bun.spawnSync([
+    "tar",
+    "-xzOf",
+    archive,
+    "agentbox/not-included.txt",
+  ]).stdout.toString()
+  expect(list.trim().split("\n").sort()).toEqual([
+    join(home, "work/closed"),
+    join(home, "work/secret.txt"),
+  ])
+  await chmod(join(home, "work/closed"), 0o755)
+  await rm(home, { recursive: true, force: true })
 })

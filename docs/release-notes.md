@@ -1,5 +1,17 @@
-Release candidate 13 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
+Release candidate 14 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
+
+Changes since rc.13:
+- **Agentbox 0.29.0:** Settings → Memory shows what Ace remembers about you and lets you correct it. Settings →
+  Automations pauses, runs and deletes what works on a schedule. A switch under Settings → About installs new
+  versions at night. The app also works better with a screen reader.
+- **Ace knows these settings** and tells you where to find them.
+- **Safer to move:** a download lists files it could not read, and one assistant that cannot be created no longer stops
+  the rest from coming back.
+- **Automatic updates** try again when one could not start.
+- **Coding agents start faster:** paseo-mcp 0.9.2 and paseo-multi-account 1.1.3 come as one bundled file per side.
+- **For Agentbox Cloud:** a box counts as ready only once you can open it. The panel says when a box stops answering and
+  restarts it. Leaving a team never hits the one another tab switched to.
 
 Changes since rc.12:
 - **Bring your work back:** Settings takes a download from this or another Agentbox, for example after moving from the

@@ -26,14 +26,14 @@ async function unpack(archive: ReadableStream, dir: string, signal: AbortSignal)
 
 /**
  * Brings a download (`download.ts`) back, usually on a new box: files and skills with the same name
- * and the chats are replaced, everything else stays. `addAssistants` creates the missing ones, and
- * `reload` restarts what still has the old chats open.
+ * and the chats are replaced, everything else stays. `addAssistants` creates the missing ones and
+ * names those that failed, which is also the result; `reload` restarts what still has the old chats open.
  */
 export async function restore(
   config: Config,
   archive: ReadableStream,
   signal: AbortSignal,
-  steps: { addAssistants: (list: unknown) => Promise<void>; reload: () => Promise<void> },
+  steps: { addAssistants: (list: unknown) => Promise<string[]>; reload: () => Promise<void> },
 ) {
   const { hermesHome, work } = paths(config)
   // In the home folder: moving a database is then one step, and /tmp may be small.
@@ -41,7 +41,9 @@ export async function restore(
   try {
     await unpack(archive, dir, signal)
     const assistants = Bun.file(join(dir, ASSISTANTS_FILE))
-    if (await assistants.exists()) await steps.addAssistants(await assistants.json())
+    const failed = (await assistants.exists())
+      ? await steps.addAssistants(await assistants.json())
+      : []
     await copyOver(join(dir, "work"), work)
     const known = namedProfiles(hermesHome).map((slug) => `profiles/${slug}`)
     for (const home of ["", ...known]) {
@@ -56,7 +58,10 @@ export async function restore(
       }
     }
     await steps.reload()
+    return failed
   } finally {
+    // Folders that were read only at the source came along like that.
+    await execOk(["chmod", "-R", "u+rwX", dir])
     await rm(dir, { recursive: true, force: true })
   }
 }

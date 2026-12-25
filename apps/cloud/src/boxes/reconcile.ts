@@ -496,14 +496,15 @@ async function tellAboutSilentBoxes(ctx: Ctx) {
       ),
     })
     if (told) continue
-    await ctx.boxEvent(box.id, "silent", "no report")
-    await sendMail(ctx, box.customerId, `silent-${box.id}-${box.lastSeenAt}`, {
+    const sent = await sendMail(ctx, box.customerId, `silent-${box.id}-${box.lastSeenAt}`, {
       subject: `Your box ${box.name} does not answer`,
       text: [
         "Your box has not answered for a while, so Ace cannot work there right now. Your files are safe.",
         `A restart usually helps. You find it here: ${ctx.cfg.appUrl}/boxes`,
       ],
     })
+    // Without the event the next run tries again.
+    if (sent || !ctx.cfg.mail) await ctx.boxEvent(box.id, "silent", "no report")
   }
 }
 

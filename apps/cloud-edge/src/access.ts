@@ -1,13 +1,19 @@
 import { SESSION_TTL_SECONDS, type Session } from "./session"
 
 export const ACCESS_CHECK_MS = 60_000
+/** Every request to a box waits for the answer, so a control plane that hangs counts as down. */
+const TIMEOUT_MS = 3_000
 
 /**
  * Asks the control plane, at most once a minute, whether a team member may still open the box. The
  * session cookie outlives their removal. While the control plane does not answer, the last answer
  * counts: the cookie proves that they were allowed.
  */
-export function accessCheck(appUrl: string, http: (url: string) => Promise<Response> = fetch) {
+export function accessCheck(
+  appUrl: string,
+  http = (url: string): Promise<Response> =>
+    fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) }),
+) {
   const answers = new Map<string, { until: number; allowed: Promise<boolean> }>()
   return ({ boxId, member }: Session): Promise<boolean> => {
     if (!member) return Promise.resolve(true)

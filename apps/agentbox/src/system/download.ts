@@ -18,8 +18,33 @@ export const DATABASES = {
 }
 /** Names and roles of the extra assistants. */
 export const ASSISTANTS_FILE = "assistants.json"
+/** Lists what this service may not read, for example files a container wrote as root. */
+const NOT_INCLUDED = "not-included.txt"
 /** Can be installed again. */
 const LEFT_OUT = ["node_modules", ".venv", ".next", "__pycache__"]
+
+async function unreadable(paths: string[]) {
+  const leftOut = LEFT_OUT.flatMap((name) => ["-o", "-name", name]).slice(1)
+  const denied = ["(", "!", "-readable", "-o", "-type", "d", "!", "-executable", ")"]
+  const find = Bun.spawn(
+    [
+      "find",
+      ...paths,
+      "(",
+      ...leftOut,
+      ")",
+      "-prune",
+      "-o",
+      "!",
+      "-type",
+      "l",
+      ...denied,
+      "-print",
+    ],
+    { env: childEnv(), stderr: "ignore" },
+  )
+  return new Response(find.stdout).text()
+}
 
 /** A copy, because Ace keeps writing to the original. */
 function copyDatabase(from: string, to: string) {
@@ -47,6 +72,11 @@ export async function downloadStream(config: Config, assistants: unknown, signal
   const parts = homes
     .flatMap((home) => ASSISTANT.map((part) => home + part))
     .filter((path) => existsSync(join(hermesHome, path)))
+  const missing = await unreadable([
+    ...parts.map((path) => join(hermesHome, path)),
+    ...(existsSync(work) ? [work] : []),
+  ])
+  if (missing) await Bun.write(join(dir, NOT_INCLUDED), missing)
   const tar = Bun.spawn(
     [
       "tar",

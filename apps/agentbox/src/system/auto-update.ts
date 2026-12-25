@@ -64,8 +64,15 @@ export class AutoUpdate {
     // A release that failed once waits for the owner instead of failing every night.
     if (!available || !latest || running || this.d.kv.get<string>(TRIED) === latest) return
     if (await this.d.busy()) return
+    // Before the start: the update restarts this service.
     this.d.kv.set(TRIED, latest)
     log.info({ latest }, "automatic update")
-    await this.d.system.startUpdate(latest)
+    try {
+      await this.d.system.startUpdate(latest)
+    } catch (err) {
+      // It did not even start: that says nothing about the release, so try again.
+      this.d.kv.delete(TRIED)
+      throw err
+    }
   }
 }

@@ -29,10 +29,12 @@ On a self-hosted box, leave out everything about the panel.
 | Pair a phone or computer | Settings → Devices → Pair device, then scan the code |
 | Notifications | Settings → Notifications |
 | How independent Ace is, what Ace may read | Settings → Ace |
+| What Ace remembers about the user | Settings → Memory: read, correct, delete |
+| What runs on a schedule | Settings → Automations: pause, run now, delete. For a new one the user tells you what and when |
 | Extra assistants | Settings → Agents, or ask you: `agentbox-make-agent` |
 | Projects and labels on the board | Settings → Projects |
 | Mails, Plane and other tabs | Settings → Plugins |
-| Update the box, what is new | Settings → About |
+| Update the box, what is new | Settings → About. A switch there installs new versions at night |
 
 ## The box console
 

@@ -256,6 +256,21 @@ describe("leaving", () => {
     expect(await checkout(team.id)).toBe(200)
   })
 
+  test("leaving a team does not hit the one another tab switched to", async () => {
+    const { bob, bobId, alice } = await withMember("member")
+    const { team, teams } = await bob.rpc<Me>("me")
+    const leave = async (shown?: string) =>
+      (
+        await bob.request("/api/rpc/team/remove", {
+          json: { json: { userId: bobId } },
+          headers: { [TEAM_HEADER]: shown ?? "" },
+        })
+      ).status
+    expect(await leave(teams.find((x) => x.id !== team.id)?.id)).toBe(409)
+    expect((await alice.rpc<TeamPeople>("team/people")).members).toHaveLength(2)
+    expect(await leave(team.id)).toBe(200)
+  })
+
   test("the way back from Stripe leads to the team that was billed", async () => {
     const { bob } = await withMember("admin")
     const { team, teams } = await bob.rpc<Me>("me")
