@@ -1072,7 +1072,7 @@ function Account({ signOut }: { signOut: () => void }) {
             }}
           >
             <Field
-              className="flex-1 sm:max-w-sm"
+              className="min-w-0 flex-1 sm:max-w-sm"
               label="Name"
               value={name}
               placeholder="Your name"

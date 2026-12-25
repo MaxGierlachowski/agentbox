@@ -385,7 +385,7 @@ export function Configure() {
               </>
             }
           />
-          <fieldset>
+          <fieldset className="min-w-0">
             <legend className="mb-2.5 font-medium text-[13.5px]">What is it for?</legend>
             <div className="-mx-1 flex gap-2 overflow-x-auto p-1 sm:flex-wrap">
               {TEMPLATES.map((t) => (
