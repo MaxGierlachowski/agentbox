@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import {
   type Profile,
@@ -9,6 +9,7 @@ import {
 import { z } from "zod"
 import type { BoxTemplate } from "../cloud/config"
 import type { Hermes } from "../hermes/hermes"
+import { namedProfiles } from "../hermes/profiles"
 import type { Kv } from "../kv"
 import { log } from "../log"
 import type { SoulService } from "../soul/service"
@@ -123,11 +124,7 @@ export class ProfileService {
 
   list(): Profile[] {
     const dir = join(this.d.hermes.home, "profiles")
-    const slugs = existsSync(dir)
-      ? readdirSync(dir, { withFileTypes: true })
-          .filter((e) => e.isDirectory())
-          .map((e) => e.name)
-      : []
+    const slugs = namedProfiles(this.d.hermes.home)
     const meta = this.meta()
     return [
       {

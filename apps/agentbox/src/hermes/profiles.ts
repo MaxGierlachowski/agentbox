@@ -34,13 +34,14 @@ export function boxWiring(): ProfileWiring | null {
   }
 }
 
-/** Named profiles: the directories under `<home>/profiles`. */
+/** Named profiles: the directories under `<home>/profiles`. Hermes marks deleted ones in `.deleted`. */
 export function namedProfiles(home: string) {
   const dir = join(home, "profiles")
   if (!existsSync(dir)) return []
   return readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.isDirectory())
+    .filter((e) => e.isDirectory() && !e.name.startsWith("."))
     .map((e) => e.name)
+    .filter((name) => !existsSync(join(dir, ".deleted", name)))
 }
 
 const sameFile = (a: string, b: string) =>
