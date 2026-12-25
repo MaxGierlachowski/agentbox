@@ -9,8 +9,10 @@ import { Field, Notice, TextField } from "@/components/field"
 import { Section } from "@/components/section"
 import { errorMessage } from "@/lib/errors"
 import { client, orpc } from "@/lib/orpc"
-import { TEMPLATE_ROLES, type TemplateRole } from "@/lib/templates"
-import type { Draft } from "./templates-view"
+import { TEMPLATE_ROLES, type TemplateRole, type TemplateText } from "@/lib/templates"
+
+/** What the editor starts with; without an id it becomes a new template. */
+export type Draft = TemplateText & { id?: string }
 
 const ROLES = Object.entries(TEMPLATE_ROLES) as [TemplateRole, string][]
 const MAX_ROLES = 3

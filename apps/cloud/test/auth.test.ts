@@ -306,6 +306,16 @@ describe("Logto sign up and sign in", () => {
     expect(await t.db.select().from(users)).toHaveLength(2)
   })
 
+  test("where only invited people may enter, a missing list lets nobody in", async () => {
+    for (const ALLOWED_EMAILS of [undefined, "", " "]) {
+      const t = await setup({ env: { INVITE_ONLY: "1", ALLOWED_EMAILS } })
+      const { callback } = await t.signInFlow(t.browser(), "max@example.com")
+      expect(callback?.headers.get("location")).toBe("/login?error=not_invited")
+    }
+    const t = await setup({ env: { INVITE_ONLY: "1", ALLOWED_EMAILS: "max@example.com" } })
+    await t.signUp("max@example.com")
+  })
+
   test("a refused account can be swapped for another one", async () => {
     const t = await setup({ env: { ALLOWED_EMAILS: "max@example.com" } })
     const b = t.browser()

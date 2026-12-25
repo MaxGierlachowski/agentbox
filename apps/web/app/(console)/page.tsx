@@ -50,15 +50,14 @@ export default function OverviewPage() {
                 : "Your box is ready."}
             </h1>
             <p className="max-w-xl text-muted-foreground">
-              Daily work happens in Agentbox. Agentbox Setup, this console, is for setting the box
-              up, extending it and keeping it healthy.
+              Work with Ace in the chat. Manage your box here.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button size="lg" asChild>
               <a href="/hermes/">
                 <MessageSquareIcon />
-                Open Agentbox
+                Chat with Ace
                 <ArrowUpRightIcon />
               </a>
             </Button>

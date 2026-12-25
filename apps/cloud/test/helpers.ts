@@ -49,6 +49,15 @@ type StripeObject = Record<string, unknown>
 
 const STRIPE_API = "https://api.stripe.com/v1"
 
+/** Flat form fields as Stripe reads them: booleans, and an empty value unsets. */
+const parseForm = (body: string) =>
+  Object.fromEntries(
+    [...new URLSearchParams(body)].map(([k, v]) => [
+      k,
+      v === "" ? null : v === "true" || v === "false" ? v === "true" : v,
+    ]),
+  )
+
 /**
  * Just enough Stripe. A webhook helper call stores its subscription here, so reading it back gives
  * the last delivered state; tests change `subscriptions` to move Stripe ahead of the webhooks.
@@ -58,10 +67,15 @@ function createFakeStripe() {
   /** Paid payment intents per invoice. */
   const payments = new Map<string, string[]>()
   const refunded: string[] = []
+  /** The open invoice per subscription. Paying it makes the subscription active. */
+  const openInvoices = new Map<string, string>()
+  /** Cards that get declined. */
+  const declined = new Set<string>()
   /** Checkouts. Set `status: "complete"` and `subscription` to pay one. */
   const sessions = new Map<string, StripeObject>()
   /** The card a customer chose in the portal. */
   const customer: StripeObject = { id: "cus_test_1" }
+  let customers = 0
   const gone = () =>
     Response.json({ error: { code: "resource_missing", type: "invalid_request" } }, { status: 404 })
 
@@ -73,11 +87,25 @@ function createFakeStripe() {
       const sub = subscriptions.get(id)
       if (!sub || (method === "DELETE" && sub.status === "canceled")) return gone()
       if (method === "DELETE") sub.status = "canceled"
-      if (method === "POST") Object.assign(sub, Object.fromEntries(new URLSearchParams(body)))
+      if (method === "POST") Object.assign(sub, parseForm(body))
       return Response.json(sub)
     }
+    if (resource === "customers" && method === "POST")
+      return Response.json({ id: `cus_test_${++customers}` })
     if (resource === "customers") return Response.json(customer)
     if (resource === "payment_methods") return Response.json({ card: { fingerprint: "fp_card_1" } })
+    if (resource === "invoices") {
+      if (method === "GET") {
+        const invoice = openInvoices.get(searchParams.get("subscription") ?? "")
+        return Response.json({ data: invoice ? [{ id: invoice }] : [] })
+      }
+      const [subId = ""] = [...openInvoices].find(([, invoice]) => invoice === id) ?? []
+      if (declined.has(String(parseForm(body).payment_method)))
+        return Response.json({ error: { code: "card_declined" } }, { status: 402 })
+      openInvoices.delete(subId)
+      Object.assign(subscriptions.get(subId) ?? {}, { status: "active" })
+      return Response.json({ id, status: "paid" })
+    }
     if (resource === "invoice_payments") {
       const paid = payments.get(searchParams.get("invoice") ?? "") ?? []
       return Response.json({ data: paid.map((pi) => ({ payment: { payment_intent: pi } })) })
@@ -106,7 +134,7 @@ function createFakeStripe() {
       return Response.json({ url: "https://billing.stripe.com/p/session/test" })
     return Response.json({})
   }
-  return { subscriptions, sessions, customer, payments, refunded, handle }
+  return { subscriptions, sessions, customer, payments, refunded, openInvoices, declined, handle }
 }
 
 export interface TestOptions {

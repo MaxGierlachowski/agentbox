@@ -208,12 +208,15 @@ function Configure({
   }
   const saveOnly = useMutation({ mutationFn: save })
   const busy = checkout.isPending || saveOnly.isPending || checkout.isSuccess
-  const ready = valid && available && !checking
+  // Never waits for a running check: the server checks the name again when it saves.
+  const ready = valid && (checking || available)
   const error = checkout.error ?? saveOnly.error
   const price = eur(SPEC.priceEur)
 
   function validate() {
     setTouched(true)
+    // Keep the name that is sent: a late suggestion must not replace it.
+    setTyped(name)
     if (!ready) document.querySelector<HTMLInputElement>('input[name="box-name"]')?.focus()
     return ready
   }
@@ -252,6 +255,8 @@ function Configure({
           onChange={(e) => {
             setTyped(e.target.value.toLowerCase())
             setTouched(true)
+            if (checkout.isError) checkout.reset()
+            if (saveOnly.isError) saveOnly.reset()
           }}
           error={nameError}
           inputClassName="h-[50px] gap-0.5"
@@ -331,8 +336,8 @@ function Configure({
             )}
             <PriceTimeline trial={trial} price={price} />
             <p className="text-[13px] text-ink-muted">
-              {SPEC.vcpu} vCPU, {SPEC.ramGb} GB memory, {SPEC.diskGb} GB disk. You also need your
-              own AI key or Claude plan.
+              {SPEC.vcpu} vCPU, {SPEC.ramGb} GB memory, {SPEC.diskGb} GB disk. You also need an API
+              key from Anthropic, OpenAI or OpenRouter. They bill usage separately.
             </p>
             {!billingConfigured && (
               <Notice tone="caution" role="status">

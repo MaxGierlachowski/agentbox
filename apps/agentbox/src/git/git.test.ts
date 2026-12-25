@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { noreplyIdentity } from "./clis"
-import { cloneUrl, parseRepoUrl } from "./git"
+import { cloneUrl, GitService, parseRepoUrl } from "./git"
 
 const target = (url: string) => {
   const t = parseRepoUrl(url)
@@ -22,4 +22,12 @@ test("the commit identity uses GitHub's private address", () => {
     email: "7+ada@users.noreply.github.com",
   })
   expect(noreplyIdentity({ id: 7, login: "ada", name: "Ada L" }).name).toBe("Ada L")
+})
+
+test("an address with a token inside is refused without repeating it", () => {
+  const git = new GitService({} as never)
+  for (const url of ["https://ghp_secret@github.com/a/b", " HTTPS://me:glpat@gitlab.com/a/b.git"])
+    expect(() => git.clone([url], "me")).toThrow(
+      /^Sign in to GitHub or GitLab instead of putting a token into the address\.$/,
+    )
 })

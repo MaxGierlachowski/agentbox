@@ -13,11 +13,9 @@ import { Section } from "@/components/section"
 import { TextButton } from "@/components/text-button"
 import { client, orpc } from "@/lib/orpc"
 import { canManage } from "@/lib/session"
-import { READY_TEMPLATES, type TemplateText } from "@/lib/templates"
-import { TemplateEditor } from "./template-editor"
+import { READY_TEMPLATES } from "@/lib/templates"
+import { type Draft, TemplateEditor } from "./template-editor"
 
-/** What the editor starts with; without an id it becomes a new template. */
-export type Draft = TemplateText & { id?: string }
 const BLANK: Draft = { name: "", description: "", roles: [], instructions: "", firstTask: "" }
 
 export function TemplatesView() {

@@ -205,7 +205,10 @@ const SCENARIOS: Scenario[] = [
   {
     id: "canceling",
     boxes: [box({ subscription: { ...ACTIVE, cancelAtPeriodEnd: true } })],
-    see: [/Paid until .* powered off then/, "Manage billing"],
+    see: [
+      /Paid until .* powered off then\. Its files are deleted 30 days later/,
+      "Keep subscription",
+    ],
   },
   { id: "stopping", boxes: [box({ desiredState: "stopped" })], see: ["Stopping"] },
   {
@@ -249,7 +252,12 @@ const SCENARIOS: Scenario[] = [
     id: "new-trial",
     path: "/new",
     emails: true,
-    see: ["Your trial", "€0", "We email you a reminder", /your own AI key or Claude plan/],
+    see: [
+      "Your trial",
+      "€0",
+      "We email you a reminder",
+      /an API key from Anthropic, OpenAI or OpenRouter/,
+    ],
     not: ["Lite", "Soon"],
   },
   {
@@ -352,6 +360,13 @@ const SCENARIOS: Scenario[] = [
       "Reactivate on the Boxes page",
       "Cancel subscription",
     ],
+  },
+  {
+    id: "billing-canceling",
+    path: "/billing",
+    boxes: [box({ subscription: { ...ACTIVE, cancelAtPeriodEnd: true } })],
+    see: ["Canceled", "Keep subscription"],
+    not: ["Cancel subscription"],
   },
   {
     id: "billing-past-due",
@@ -462,6 +477,26 @@ test("billing opens the right task at Stripe", async ({ page }) => {
   }
 })
 
+test("a canceled subscription can be kept", async ({ page }) => {
+  const canceled = box({ subscription: { ...ACTIVE, cancelAtPeriodEnd: true } })
+  for (const [path, button] of [
+    ["/billing", "Keep subscription of studio"],
+    ["/boxes", "Keep subscription"],
+  ] as const) {
+    await mockApi(page, { id: "keep", boxes: [canceled], see: [] })
+    await page.route("**/api/rpc/billing/keep", async (r) => {
+      expect(r.request().postDataJSON().json).toEqual({ boxId: "b1" })
+      await mockApi(page, { id: "kept", boxes: [box()], see: [] })
+      await r.fulfill({ json: { json: box(), meta: [] } })
+    })
+    await page.goto(path)
+    await page.getByRole("button", { name: button }).click()
+    await expect(page.getByText("The subscription of studio continues.")).toBeVisible()
+    await expect(page.getByRole("button", { name: button })).toHaveCount(0)
+    await page.unrouteAll()
+  }
+})
+
 test("the tab and a notification say when the box is ready", async ({ page }) => {
   await page.addInitScript(() => {
     const shown: string[] = []
@@ -514,6 +549,25 @@ test("an error of the checkout stays on the page after the box was saved", async
   await page.getByRole("button", { name: "Continue to secure checkout" }).click()
   await expect(page).toHaveURL(/box=b1/)
   await expect(page.getByRole("alert").filter({ hasText: message })).toBeVisible()
+})
+
+test("the order goes on while the name is still being checked", async ({ page }) => {
+  await mockApi(page, { id: "checking", see: [] })
+  await page.route("**/api/rpc/boxes/checkName**", () => {}) // never answers
+  const message = "This name is taken."
+  await page.route("**/api/rpc/boxes/create", (r) =>
+    r.fulfill({
+      status: 409,
+      json: { json: { defined: false, code: "CONFLICT", status: 409, message }, meta: [] },
+    }),
+  )
+  await page.goto("/new")
+  await expect(page.getByText("Checking", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Continue to secure checkout" }).click()
+  await expect(page.getByRole("alert").filter({ hasText: message })).toBeVisible()
+  // The error belongs to the old name.
+  await page.getByLabel("Name", { exact: true }).fill("another-name")
+  await expect(page.getByText(message)).toHaveCount(0)
 })
 
 test("on a phone the order button is on the first screen", async ({ page }) => {

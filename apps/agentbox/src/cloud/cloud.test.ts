@@ -121,6 +121,7 @@ test("a claim creates a passwordless cloud owner once; a re-run is a no-op", asy
   const db = openDb(":memory:")
   const auth = new Auth(db, config, CLI)
   expect(auth.claimCloud(claim)).toBe("claimed")
+  expect(auth.hasPassword()).toBe(false)
   const owner = auth.owner()
   expect(owner).toMatchObject({
     email: "ada@example.com",

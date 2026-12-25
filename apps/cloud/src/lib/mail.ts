@@ -8,15 +8,18 @@ export interface Mail {
   text: string[]
 }
 
-/** Emails a customer through Resend. Best effort: an email never holds up a box or a payment. */
+/**
+ * Emails a customer through Resend. Best effort: an email never holds up a box or a payment.
+ * Returns whether it was sent.
+ */
 export async function sendMail(
   ctx: Ctx,
   customerId: string,
   /** The same key within a day sends nothing twice. */
   key: string,
   mail: Mail,
-) {
-  if (!ctx.cfg.mail) return
+): Promise<boolean> {
+  if (!ctx.cfg.mail) return false
   try {
     const [user] = await ctx.db
       .select({ email: users.email })
@@ -24,9 +27,10 @@ export async function sendMail(
       .innerJoin(users, eq(users.id, customers.userId))
       .where(and(eq(customers.id, customerId), isNull(users.deletedAt)))
       .limit(1)
-    if (user) await sendMailTo(ctx, user.email, key, mail)
+    return user ? await sendMailTo(ctx, user.email, key, mail) : false
   } catch (err) {
     console.warn("mail failed", err instanceof Error ? err.name : "unknown")
+    return false
   }
 }
 

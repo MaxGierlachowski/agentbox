@@ -14,7 +14,7 @@ Worker (staging) ──HTTPS──► box-runner (Dokploy) ──LAN──► Pr
   Seeds stay in memory for 30 minutes; after a restart in that window, retry the box in the panel.
 - Only VMs in `PROXMOX_POOL` that carry the box labels in their description are ever touched.
 - `cx33` becomes 4 cores and 6 GB, `cx23` 2 cores and 4 GB; at most `MAX_BOXES` boxes.
-- `GET /v1/capacity` (`{ available }`, not part of Hetzner's API) says whether another box fits. The
+- `GET /v1/capacity` (`{ free, available }`, not part of Hetzner's API) says how many more boxes fit. The
   control plane asks before it opens a checkout, so deploy the runner before a control plane that asks.
 - Shutdown answers before the guest is off; the control plane polls the status.
 

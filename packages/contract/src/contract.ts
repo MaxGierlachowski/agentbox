@@ -65,7 +65,8 @@ export const contract = {
     updateStart: oc.input(z.object({ version: z.string() })).output(Ok),
   },
   auth: {
-    me: get().output(Identity),
+    /** `hasPassword` is false for owners who sign in through their Agentbox account only. */
+    me: get().output(Identity.extend({ hasPassword: z.boolean() })),
     changePassword: oc
       .input(z.object({ current: z.string(), next: z.string().min(12) }))
       .output(Ok),

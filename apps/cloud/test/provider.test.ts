@@ -150,8 +150,22 @@ describe("HetznerProvider", () => {
   })
   test("Hetzner itself always has room", async () => {
     const before = calls.length
-    expect(await p.hasCapacity()).toBe(true)
+    expect(await p.freePlaces()).toBe(Number.POSITIVE_INFINITY)
     expect(calls).toHaveLength(before)
+  })
+  test("a box runner from before `free` still answers", async () => {
+    for (const [body, free] of [
+      [{ available: true }, 1],
+      [{ available: false }, 0],
+      [{ free: 3, available: true }, 3],
+    ] as const) {
+      const runner = new HetznerProvider(
+        "t",
+        async () => Response.json(body),
+        "https://runner.test/v1",
+      )
+      expect(await runner.freePlaces()).toBe(free)
+    }
   })
   test("errors never contain the token", async () => {
     const failing = new HetznerProvider("hc-secret", async () =>

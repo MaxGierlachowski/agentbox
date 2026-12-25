@@ -110,6 +110,7 @@ describe("roles", () => {
       ["billing/get"],
       ["billing/checkout", { boxId: box.id }],
       ["billing/portal", {}],
+      ["billing/keep", { boxId: box.id }],
       ["team/rename", { name: "Mine" }],
       ["team/invite", { email: "x@example.com", role: "admin" }],
       ["team/setRole", { userId: bobId, role: "admin" }],

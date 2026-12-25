@@ -41,9 +41,12 @@ export function ToolkitStep() {
   const [showBasics, setShowBasics] = useState(false)
 
   const saved = selectionIds(w.state.selection)
-  const selected =
-    picked ??
-    (saved.length ? saved : suggestion.data ? selectionIds(suggestion.data.selection) : [])
+  const preset = saved.length
+    ? saved
+    : suggestion.data
+      ? selectionIds(suggestion.data.selection)
+      : []
+  const selected = picked ?? preset
   const known = [...(suggestion.data?.items ?? []), ...extra]
   const hits = useCatalogHits(selected, known)
   const listed = [...new Set([...known.map((h) => h.id), ...selected])]
@@ -51,20 +54,24 @@ export function ToolkitStep() {
   const basics = listed.filter(isBasic)
   const installed = toolkit.data ? selectionIds(toolkit.data.installed) : []
   const todo = selected.filter((id) => !installed.includes(id))
+  // Unticked: taken off the box, or out of the install that is still going on.
+  const drop = preset.filter(
+    (id) => !selected.includes(id) && (installed.includes(id) || toolkit.data?.run),
+  )
 
   const toggle = (id: string) =>
     setPicked(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id])
 
-  /** Saves the picks; what is new installs in the background while the user goes on. */
+  /** Saves the picks; the box installs and removes in the background while the user goes on. */
   async function onContinue() {
     const selection = toSelection(selected)
-    if (!todo.length) return w.advance({ selection })
+    if (!todo.length && !drop.length) return w.advance({ selection })
     try {
-      const run = await apply.mutateAsync({ add: todo, remove: [] })
+      const run = await apply.mutateAsync({ add: todo, remove: drop })
       void queryClient.invalidateQueries({ queryKey: orpc.toolkit.key() })
       await w.advance({ selection, applyRunId: run.id })
     } catch (err) {
-      toast.error("Could not start the install", { description: errorMessage(err) })
+      toast.error("Could not change your tools", { description: errorMessage(err) })
     }
   }
 
