@@ -130,7 +130,7 @@ export function TemplateEditor({ draft, onClose }: { draft: Draft; onClose: () =
         )}
         <TextField
           label="First task"
-          hint="Optional. It is filled in at the end of the setup, nothing starts on its own."
+          hint="Optional. It waits in the chat at the end of the setup until you send it."
           maxLength={500}
           value={firstTask}
           onChange={(e) => set({ firstTask: e.target.value })}
