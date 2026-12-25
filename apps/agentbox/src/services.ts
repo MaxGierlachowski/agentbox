@@ -12,6 +12,7 @@ import type { OnboardingService } from "./onboarding/service"
 import type { ProfileService } from "./profiles/service"
 import type { RunService } from "./runs/service"
 import type { SoulService } from "./soul/service"
+import type { AutoUpdate } from "./system/auto-update"
 import type { SystemService } from "./system/service"
 import type { ToolkitService } from "./toolkit/service"
 
@@ -19,6 +20,7 @@ import type { ToolkitService } from "./toolkit/service"
 export interface Services {
   auth: Auth
   system: SystemService
+  autoUpdate: AutoUpdate
   onboarding: OnboardingService
   guide: GuideService
   ai: AiService

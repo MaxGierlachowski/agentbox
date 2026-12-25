@@ -63,6 +63,7 @@ export const contract = {
     update: get().output(BoxUpdate),
     /** Installs release `version` (from `update`) with `agentbox up`; returns at once. */
     updateStart: oc.input(z.object({ version: z.string() })).output(Ok),
+    updateAuto: oc.input(z.object({ on: z.boolean() })).output(Ok),
   },
   auth: {
     /** `hasPassword` is false for owners who sign in through their Agentbox account only. */

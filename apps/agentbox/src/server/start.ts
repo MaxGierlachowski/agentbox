@@ -33,6 +33,7 @@ import { ProfileService } from "../profiles/service"
 import { RunService } from "../runs/service"
 import type { Services } from "../services"
 import { boxHostname, SoulService, type SoulValues } from "../soul/service"
+import { AutoUpdate, boxIsBusy } from "../system/auto-update"
 import { downloadStream } from "../system/download"
 import { restore } from "../system/restore"
 import { SystemService } from "../system/service"
@@ -214,6 +215,13 @@ export async function startServer(config: Config, webRoot: string | null) {
     restart,
   })
 
+  const system = new SystemService(config, new Date())
+  const autoUpdate = new AutoUpdate({
+    kv,
+    system,
+    timezone: () => localeOf(onboarding.get()).timezone,
+    busy: () => boxIsBusy(config),
+  })
   const services: Services = {
     auth,
     secrets,
@@ -242,7 +250,8 @@ export async function startServer(config: Config, webRoot: string | null) {
     },
     git,
     profiles,
-    system: new SystemService(config, new Date()),
+    system,
+    autoUpdate,
     ai: new AiService({
       flows,
       paseo,
@@ -319,6 +328,7 @@ export async function startServer(config: Config, webRoot: string | null) {
         })
       : null
   callback?.start()
+  autoUpdate.start()
   void toolkit
     .refreshOwnSkills(pkg.version)
     .catch((err) => log.warn({ err: (err as Error).message }, "could not refresh the box skills"))
@@ -327,6 +337,7 @@ export async function startServer(config: Config, webRoot: string | null) {
 
   const stop = async () => {
     callback?.stop()
+    autoUpdate.stop()
     flows.stop()
     devices.stop()
     server.stop()
