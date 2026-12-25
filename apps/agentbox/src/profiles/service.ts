@@ -245,11 +245,21 @@ export class ProfileService {
     }
   }
 
-  /** The assistants of a restored download; the ones that are here already stay. */
+  /** The assistants of a restored download; the ones that are here already stay. Names the ones that failed. */
   async restore(list: unknown) {
     const taken = this.slugs()
-    for (const p of z.array(Saved).parse(list))
-      if (p.slug !== "default" && !taken.includes(p.slug)) await this.create({ ...EMPTY, ...p })
+    const failed: string[] = []
+    for (const p of z.array(Saved).parse(list)) {
+      if (p.slug === "default" || taken.includes(p.slug)) continue
+      await this.create({ ...EMPTY, ...p }).catch((err) => {
+        log.warn(
+          { slug: p.slug, err: (err as Error).message.slice(0, 200) },
+          "assistant not restored",
+        )
+        failed.push(p.name)
+      })
+    }
+    return failed
   }
 
   async remove(slug: string) {

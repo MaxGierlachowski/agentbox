@@ -165,7 +165,7 @@ async function app(cloudConfig: CloudConfig | null) {
   const auth = new Auth(db, cfg, CLI)
   const devices = new DeviceService(db, cfg)
   const router = createRouter({ auth, devices } as unknown as Services)
-  const archive = { download: async () => new ReadableStream(), restore: async () => {} }
+  const archive = { download: async () => new ReadableStream(), restore: async () => [] }
   const a = createApp({
     config: cfg,
     auth,

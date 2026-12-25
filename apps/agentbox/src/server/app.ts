@@ -26,7 +26,7 @@ export interface AppDeps {
   /** The owner's work as one archive, out of the box and back in. */
   archive: {
     download: (signal: AbortSignal) => Promise<ReadableStream>
-    restore: (archive: ReadableStream, signal: AbortSignal) => Promise<void>
+    restore: (archive: ReadableStream, signal: AbortSignal) => Promise<string[]>
   }
   /** Reads the Caddy proxy secret (null until `agentbox up` wrote it). */
   proxySecret: () => string | null
@@ -320,8 +320,7 @@ export function createApp({
     if (!body) return c.json({ error: "Choose a file" }, 400)
     log.info({ via: c.get("via") }, "restoring a download")
     try {
-      await archive.restore(body, signal)
-      return c.json({ ok: true })
+      return c.json({ ok: true, failed: await archive.restore(body, signal) })
     } catch (err) {
       log.warn({ err: (err as Error).message.slice(0, 200) }, "restore failed")
       if (err instanceof NotAnArchive) return c.json({ error: err.message }, 400)

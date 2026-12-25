@@ -27,8 +27,8 @@ import { errorMessage } from "@/lib/errors"
 
 async function restore(file: File) {
   const res = await fetch("/api/restore", { method: "POST", body: file })
-  if (res.ok) return
-  const { error } = await res.json().catch(() => ({}))
+  const { error, failed = [] } = await res.json().catch(() => ({}))
+  if (res.ok) return failed as string[]
   throw new Error(error ?? "Could not bring your work back")
 }
 
@@ -41,7 +41,8 @@ export function DataCards() {
           <CardTitle>Download your work</CardTitle>
           <CardDescription>
             One archive with your files, all chats, and the instructions, memory, skills and
-            routines of your assistants. Connected accounts and keys stay on this box.
+            routines of your assistants. Connected accounts and keys stay on this box. Files that
+            could not be read are listed in not-included.txt.
           </CardDescription>
           <CardAction>
             <Button asChild variant="outline">
@@ -63,8 +64,9 @@ function RestoreCard() {
   const queries = useQueryClient()
   const bringBack = useMutation({
     mutationFn: restore,
-    onSuccess: () => {
-      toast.success("Your work is back")
+    onSuccess: (failed) => {
+      if (failed.length === 0) toast.success("Your work is back")
+      else toast.warning(`Your work is back, but not these assistants: ${failed.join(", ")}`)
       return queries.invalidateQueries()
     },
   })

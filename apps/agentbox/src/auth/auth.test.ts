@@ -33,6 +33,7 @@ function setup() {
     download: async () => new Blob(["archive"]).stream(),
     restore: async (stream: ReadableStream) => {
       if ((await new Response(stream).text()) !== "archive") throw new NotAnArchive("Not ours")
+      return []
     },
   }
   const app = createApp({

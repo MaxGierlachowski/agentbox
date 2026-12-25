@@ -5,7 +5,7 @@ import { AutoUpdate } from "./auto-update"
 
 test("a new release installs itself once, at night, when nothing works on the box", async () => {
   const started: string[] = []
-  const box = { latest: "2.0.0", busy: false }
+  const box = { latest: "2.0.0", busy: false, broken: false }
   const auto = new AutoUpdate({
     kv: new Kv(openDb(":memory:")),
     system: {
@@ -17,6 +17,7 @@ test("a new release installs itself once, at night, when nothing works on the bo
         failed: false,
       }),
       startUpdate: async (version) => {
+        if (box.broken) throw new Error("systemd is busy")
         started.push(version)
         return { ok: true }
       },
@@ -42,6 +43,9 @@ test("a new release installs itself once, at night, when nothing works on the bo
   expect(started).toEqual(["2.0.0"])
 
   box.latest = "2.1.0"
+  box.broken = true
+  await expect(auto.tick(night)).rejects.toThrow("systemd is busy")
+  box.broken = false
   await auto.tick(night)
   expect(started).toEqual(["2.0.0", "2.1.0"])
 })

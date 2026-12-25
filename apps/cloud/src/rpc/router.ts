@@ -65,15 +65,19 @@ const authed = os.middleware(({ context, next }) => {
   return next({ context: { session: context.session } })
 })
 
-/** Ordering, billing and people: not for plain members of a team. */
-const adminOnly = authed.concat(({ context, next }) => {
-  if (context.session.role === "member")
-    throw new ORPCError("FORBIDDEN", { message: "Ask an admin of the team to do this." })
-  // Switched in another tab: never order or change billing for a team the page does not show.
+/** Switched in another tab: never change anything for a team the page does not show. */
+const shownTeam = authed.concat(({ context, next }) => {
   if (context.team && context.team !== context.session.customer.id)
     throw new ORPCError("CONFLICT", {
       message: "You switched to another team in this browser. Reload this page first.",
     })
+  return next()
+})
+
+/** Ordering, billing and people: not for plain members of a team. */
+const adminOnly = shownTeam.concat(({ context, next }) => {
+  if (context.session.role === "member")
+    throw new ORPCError("FORBIDDEN", { message: "Ask an admin of the team to do this." })
   return next()
 })
 
@@ -240,7 +244,7 @@ export const router = (() => {
           return { ok: true }
         }),
       ),
-      remove: a.team.remove.handler(({ input, context: { ctx, session } }) =>
+      remove: a.team.remove.use(shownTeam).handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
           await removeMember(ctx, session, input.userId)
           return { ok: true }

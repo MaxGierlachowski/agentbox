@@ -484,6 +484,26 @@ describe("a box that stops answering", () => {
     expect((await getBox()).silent).toBe(false)
   })
 
+  test("mails again when the mail service was down", async () => {
+    let down = true
+    const { t, makeReady } = await customerWithBox("d@example.com", "quiet", {
+      env: mailEnv,
+      respond: (c) =>
+        down && c.body.includes("does not answer")
+          ? new Response(null, { status: 500 })
+          : undefined,
+    })
+    await makeReady()
+    Object.defineProperty(t.provider, "kind", { value: "hetzner" })
+    await t.advance(30 * 60, 60)
+    const tries = () => t.outbound.filter((c) => c.body.includes("does not answer")).length
+    expect(tries()).toBeGreaterThan(1)
+    down = false
+    const before = tries()
+    await t.advance(30 * 60, 60)
+    expect(tries()).toBe(before + 1)
+  })
+
   test("says nothing after an outage of ours", async () => {
     const { t, makeReady } = await customerWithBox("o@example.com", "fine", { env: mailEnv })
     await makeReady()
