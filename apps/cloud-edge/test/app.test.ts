@@ -176,6 +176,12 @@ test("other sites, sibling boxes included, cannot use the session", async () => 
   expect((await get("/x.js", { ...sibling, "sec-fetch-dest": "script" })).status).toBe(403)
   expect((await get("/", { ...sibling, "sec-fetch-dest": "iframe" })).status).toBe(403)
   expect((await get("/", { ...sibling, "sec-fetch-dest": "document" })).status).toBe(200)
+  // A page load repeated by the app's service worker, unlike a fetch from another page.
+  const empty = { ...sibling, "sec-fetch-dest": "empty" }
+  const viaWorker = await get("/hermes/", { ...empty, "sec-fetch-mode": "navigate" })
+  expect(viaWorker.status).toBe(200)
+  expect(viaWorker.headers.get("x-frame-options")).toBe("SAMEORIGIN")
+  expect((await get("/api/x", { ...empty, "sec-fetch-mode": "cors" })).status).toBe(403)
 })
 
 test("a read is repeated once after a lost connection, a write is not", async () => {
