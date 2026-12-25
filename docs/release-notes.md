@@ -1,5 +1,12 @@
-Release candidate 10 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
+Release candidate 11 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
+
+Changes since rc.10:
+- **Ideas for a new chat:** the start page suggests tasks that fit your work, so nobody starts in front of an empty field.
+- **Usage:** Settings → Usage shows what your assistant cost in the last 7 or 30 days and what for.
+- **The setup names the template** a hosted box was ordered with.
+- **For Agentbox Cloud:** a box is ready after about two minutes, admins choose who uses which box and see who did what,
+  and the panel says when a box can be updated. Phones and computers somebody paired are disconnected when they leave the team.
 
 Changes since rc.9:
 - **Faster:** Ace, the tools and the coding agents install side by side, and settings are written directly. A server
