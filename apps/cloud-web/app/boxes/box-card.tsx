@@ -11,7 +11,7 @@ import { AgentboxMark } from "@workspace/ui/composites/stage/stage-top-bar"
 import { cn } from "@workspace/ui/lib/utils"
 import { Check } from "lucide-react"
 import Link from "next/link"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Notice } from "@/components/field"
 import { TextButton } from "@/components/text-button"
@@ -32,7 +32,7 @@ import {
   usePortal,
 } from "@/lib/boxes"
 import { errorMessage } from "@/lib/errors"
-import { eur, locationLabel, since, sizeLabel } from "@/lib/format"
+import { eur, locationLabel, longDate, since, sizeLabel } from "@/lib/format"
 import { client, orpc } from "@/lib/orpc"
 import { SIZES } from "@/lib/plans"
 import { AccessDialog } from "./access-dialog"
@@ -99,11 +99,24 @@ export function BoxCard({
           </SignalPill>
         </header>
 
-        <dl className="grid grid-cols-2 gap-4 border-hairline border-y py-4 sm:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-4 border-hairline border-y py-4 sm:grid-cols-3">
           <Kv label="Location" value={locationLabel(box.location)} />
           <Kv label="Size" value={sizeLabel(box.size)} />
           <Kv label="Version" value={box.version ? `agentbox ${box.version}` : "–"} />
           <Kv label="Up for" value={box.upSince && ready ? since(box.upSince) : "–"} />
+          <Kv label="Created" value={longDate(box.createdAt)} />
+          {manage && (
+            <Kv
+              label="Plan"
+              value={
+                <Link href="/billing" className="text-brand-ink underline underline-offset-4">
+                  {box.subscription.status === "trialing"
+                    ? `Trial, then ${eur(SIZES[box.size].priceEur)}/month`
+                    : `${eur(SIZES[box.size].priceEur)}/month`}
+                </Link>
+              }
+            />
+          )}
         </dl>
 
         {!deleting && <Notes box={box} manage={manage} />}
@@ -131,7 +144,7 @@ export function BoxCard({
             manage={manage}
             ready={ready}
             setupDone={setupDone}
-            open={() => open.mutate(false)}
+            open={() => open.mutate(undefined)}
             opening={open.isPending || open.isSuccess}
             start={() => start.mutate()}
             starting={start.isPending}
@@ -139,8 +152,13 @@ export function BoxCard({
           {!deleting && (
             <div className="flex flex-wrap gap-x-6 sm:mr-auto">
               {box.update && box.openable && setupDone && (
-                <TextButton disabled={open.isPending} onClick={() => open.mutate(true)}>
+                <TextButton disabled={open.isPending} onClick={() => open.mutate("update")}>
                   Update to {box.update}
+                </TextButton>
+              )}
+              {ready && box.openable && setupDone && (
+                <TextButton disabled={open.isPending} onClick={() => open.mutate("settings")}>
+                  Box settings
                 </TextButton>
               )}
               {canRestart && !box.silent && (
@@ -404,7 +422,7 @@ function PrimaryAction({
   return null
 }
 
-function Kv({ label, value }: { label: string; value: string }) {
+function Kv({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-col gap-[3px]">
       <dt className="text-ink-faint text-xs">{label}</dt>

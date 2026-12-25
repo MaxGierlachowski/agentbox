@@ -3,6 +3,7 @@ import { z } from "zod"
 import {
   Backup,
   Billing,
+  BillingHistory,
   Box,
   BoxProgress,
   BoxSize,
@@ -33,6 +34,7 @@ const get = () => oc.route({ method: "GET" })
  * - `POST /api/dev/start-trial`                       development only, 404 in production
  * - `POST /api/stripe/webhook`                        Stripe signature
  * - `GET  /api/billing/return?box=&session_id=&flow=`  back from Stripe, applies it, redirects to the panel
+ * - `GET  /from-box?box=&to=`                       from a box to its team's boxes, billing or a new box
  * - `POST /api/box/callback`                          per box bearer token
  * - `GET  /api/edge/access?box=&user=`               asked by the edge: may this user still open the box
  * - `GET  /api/healthz`
@@ -122,15 +124,17 @@ export const cloudContract = {
     /** Limits the box to some members, or opens it to the whole team again (null). Admins only. */
     setAccess: oc.input(Id.extend({ members: z.array(z.string()).max(50).nullable() })).output(Box),
     /**
-     * URL of the box onboarding ("Finish setup") or the box itself ("Open"), with `update` where the
-     * update starts.
+     * URL of the box onboarding ("Finish setup") or the box itself ("Open"), with `page` at its
+     * settings or where the update starts.
      */
     openUrl: get()
-      .input(Id.extend({ update: z.boolean().optional() }))
+      .input(Id.extend({ page: z.enum(["settings", "update"]).optional() }))
       .output(z.object({ url: z.string() })),
   },
   billing: {
     get: get().output(Billing),
+    /** Invoices, cards and the sum paid, read from Stripe. */
+    history: get().output(BillingHistory),
     /**
      * Stripe Checkout for a new box, or for one whose subscription ended (reactivation). With the
      * trial only while `Billing.trialAvailable`. Returns the Stripe URL.

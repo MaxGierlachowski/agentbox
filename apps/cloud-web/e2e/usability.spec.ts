@@ -104,7 +104,7 @@ test("trial: banner space is reserved, New box says why it is off, security link
   // During the trial a second box is not possible: the button is off and says why.
   const newBox = page.getByRole("button", { name: "New box" })
   await expect(newBox).toBeDisabled()
-  await expect(newBox).toHaveAccessibleDescription("Available after the trial.")
+  await expect(newBox).toHaveAccessibleDescription(/^Available after the trial, from \w/)
   await page.goto("/new")
   await expect(page.getByText("You cannot add another box right now.")).toBeVisible()
   await page.getByRole("link", { name: "Go to your boxes" }).click()

@@ -10,6 +10,7 @@ import {
   createCheckout,
   createPortal,
   getBilling,
+  getHistory,
   keepSubscription,
 } from "../billing/service"
 import { StripeError } from "../billing/stripe"
@@ -389,7 +390,7 @@ export const router = (() => {
       openUrl: a.boxes.openUrl.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
           const box = await sessionBox(ctx, session, input.id)
-          const opened = await openUrl(ctx, box, session.customer, session.user, input.update)
+          const opened = await openUrl(ctx, box, session.customer, session.user, input.page)
           await ctx.teamAudit(session.customer.id, "box.opened", session.user.id, box.id)
           return opened
         }),
@@ -399,6 +400,9 @@ export const router = (() => {
     billing: {
       get: admin.billing.get.handler(({ context: { ctx, session } }) =>
         guard(() => getBilling(ctx, session.customer)),
+      ),
+      history: admin.billing.history.handler(({ context: { ctx, session } }) =>
+        guard(() => getHistory(ctx, session.customer)),
       ),
       checkout: admin.billing.checkout.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {

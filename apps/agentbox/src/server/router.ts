@@ -57,6 +57,7 @@ export function createRouter(s: Services) {
         s.autoUpdate.on = input.on
         return { ok: true }
       }),
+      cloud: a.system.cloud.handler(() => s.cloudLinks),
       updateStart: a.system.updateStart.handler(({ input }) =>
         guard(() => s.system.startUpdate(input.version)),
       ),

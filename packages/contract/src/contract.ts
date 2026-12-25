@@ -10,6 +10,7 @@ import {
   Check,
   CliId,
   CliStatus,
+  CloudLinks,
   Device,
   GitHost,
   GitIdentity,
@@ -64,6 +65,8 @@ export const contract = {
     /** Installs release `version` (from `update`) with `agentbox up`; returns at once. */
     updateStart: oc.input(z.object({ version: z.string() })).output(Ok),
     updateAuto: oc.input(z.object({ on: z.boolean() })).output(Ok),
+    /** Hosted box: links to the dashboard of Agentbox Cloud. Null when self hosted. */
+    cloud: get().output(CloudLinks.nullable()),
   },
   auth: {
     /** `hasPassword` is false for owners who sign in through their Agentbox account only. */

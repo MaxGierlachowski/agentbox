@@ -352,6 +352,15 @@ export function createRouter(getState: () => MockState) {
         auto: false,
       })),
       updateAuto: a.system.updateAuto.handler(() => ({ ok: true })),
+      cloud: a.system.cloud.handler(() =>
+        s().cloudOwner
+          ? {
+              dashboard: "https://app.example.com/from-box?box=box_1&to=boxes",
+              billing: "https://app.example.com/from-box?box=box_1&to=billing",
+              newBox: "https://app.example.com/from-box?box=box_1&to=new",
+            }
+          : null,
+      ),
       updateStart: a.system.updateStart.handler(() => ({ ok: true })),
       services: a.system.services.handler(() =>
         [

@@ -1,4 +1,4 @@
-import type { Billing, SubscriptionStatus } from "@workspace/cloud-contract"
+import type { Billing, BillingHistory, SubscriptionStatus } from "@workspace/cloud-contract"
 import { SIZES, TRIAL_DAYS } from "@workspace/cloud-contract"
 import { boxes, customers, stripeEvents, subscriptions, users } from "@workspace/cloud-db"
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne } from "drizzle-orm"
@@ -14,7 +14,7 @@ import {
 import { type BoxRow, entitlement, type SubscriptionRow } from "../boxes/state"
 import type { Ctx } from "../ctx"
 import { sendMail } from "../lib/mail"
-import { StripeError, stripe } from "./stripe"
+import { StripeError, stripe, stripeList } from "./stripe"
 
 /** Global cap on concurrent trials (cloud.md §7 abuse). */
 export const MAX_CONCURRENT_TRIALS = 100
@@ -64,6 +64,70 @@ export async function getBilling(ctx: Ctx, customer: CustomerRow): Promise<Billi
     trialRefused: customer.abuseFlag && !LIVE_STATUSES.includes(sub?.status ?? ""),
   }
 }
+
+interface StripeInvoice {
+  id: string
+  number: string | null
+  created: number
+  total: number
+  status: BillingHistory["invoices"][number]["status"]
+  hosted_invoice_url: string | null
+  parent?: { subscription_details?: { subscription?: string } | null } | null
+}
+
+interface StripeCard {
+  brand: string
+  last4: string
+  exp_month: number
+  exp_year: number
+}
+
+export async function getHistory(ctx: Ctx, customer: CustomerRow): Promise<BillingHistory> {
+  if (!ctx.cfg.stripe || !customer.stripeCustomerId)
+    return { paidCents: 0, invoices: [], cards: [] }
+  const of = `customer=${encodeURIComponent(customer.stripeCustomerId)}`
+  const [charges, invoices, live, known] = await Promise.all([
+    stripeList<{ id: string; amount_captured: number; amount_refunded: number }>(
+      ctx,
+      `/charges?${of}`,
+    ),
+    stripeList<StripeInvoice>(ctx, `/invoices?${of}`),
+    stripeList<{ id: string; default_payment_method: { card?: StripeCard } | null }>(
+      ctx,
+      `/subscriptions?${of}&expand[]=data.default_payment_method`,
+    ),
+    ctx.db
+      .select({ id: subscriptions.id, boxId: subscriptions.boxId, box: boxes.name })
+      .from(subscriptions)
+      .leftJoin(boxes, eq(boxes.id, subscriptions.boxId))
+      .where(eq(subscriptions.customerId, customer.id)),
+  ])
+  const bySubscription = new Map(known.map((s) => [s.id, s]))
+  return {
+    paidCents: charges.reduce((sum, c) => sum + c.amount_captured - c.amount_refunded, 0),
+    invoices: invoices
+      .filter((i) => i.total > 0 && VISIBLE_INVOICES.includes(i.status))
+      .map((i) => ({
+        id: i.id,
+        number: i.number,
+        createdAt: new Date(i.created * 1000).toISOString(),
+        box: bySubscription.get(i.parent?.subscription_details?.subscription ?? "")?.box ?? null,
+        totalCents: i.total,
+        status: i.status,
+        url: i.hosted_invoice_url,
+      })),
+    cards: live.flatMap(({ id, default_payment_method: method }) => {
+      const boxId = bySubscription.get(id)?.boxId
+      const card = method?.card
+      if (!boxId || !card) return []
+      const { brand, last4, exp_month: expMonth, exp_year: expYear } = card
+      return [{ boxId, brand, last4, expMonth, expYear }]
+    }),
+  }
+}
+
+/** Not the drafts: Stripe still changes them. */
+const VISIBLE_INVOICES = ["open", "paid", "uncollectible", "void"]
 
 /** Invoices go to the owner of the team, whoever orders. */
 async function ensureStripeCustomer(ctx: Ctx, customer: CustomerRow) {

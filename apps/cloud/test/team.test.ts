@@ -112,6 +112,7 @@ describe("roles", () => {
       ["boxes/restore", { id: box.id, backupId: "x", confirmName: box.name }],
       ["boxes/delete", { id: box.id, confirmName: box.name }],
       ["billing/get"],
+      ["billing/history"],
       ["billing/checkout", { boxId: box.id }],
       ["billing/portal", {}],
       ["billing/keep", { boxId: box.id }],
@@ -280,6 +281,30 @@ describe("leaving", () => {
     expect((await bob.rpc<Me>("me")).team.id).toBe(team.id)
     await bob.request("/api/billing/return?team=cus_stranger")
     expect((await bob.rpc<Me>("me")).team.id).toBe(team.id)
+  })
+
+  test("a link from a box leads to the team of the box", async () => {
+    const { bob, box } = await withMember("admin")
+    const { team, teams } = await bob.rpc<Me>("me")
+    const own = teams.find((x) => x.id !== team.id)
+    await bob.rpc("team/switch", { id: own?.id })
+    const open = async (query: string) =>
+      (await bob.request(`/from-box?${query}`)).headers.get("location")
+    expect(await open("box=box_unknown&to=billing")).toBe("/boxes")
+    expect((await bob.rpc<Me>("me")).team.id).toBe(own?.id ?? "")
+    expect(await open(`box=${box.id}&to=billing`)).toBe("/billing")
+    expect((await bob.rpc<Me>("me")).team.id).toBe(team.id)
+    expect(await open(`box=${box.id}&to=new`)).toBe("/new")
+    expect(await open(`box=${box.id}&to=//evil.example`)).toBe("/boxes")
+  })
+
+  test("a link from a box shows a stranger, a member and a visitor nothing of its billing", async () => {
+    const { t, bob, box } = await withMember("member")
+    const link = `/from-box?box=${box.id}&to=billing`
+    const open = async (b: typeof bob) => (await b.request(link)).headers.get("location")
+    expect(await open(bob)).toBe("/boxes")
+    expect(await open(await t.signUp("stranger@example.com"))).toBe("/boxes")
+    expect(await open(t.browser())).toBe(`/login?next=${encodeURIComponent(link)}`)
   })
 
   test("a member cannot change billing through the way back from Stripe", async () => {

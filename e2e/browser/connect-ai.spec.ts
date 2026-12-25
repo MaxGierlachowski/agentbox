@@ -172,7 +172,7 @@ test("unticking a tool takes it off the box", async ({ page }) => {
   await expect.poll(async () => (await box(page)).installed.clis).not.toContain("cli.gh")
 })
 
-test("Settings: an owner without a password sees how they sign in", async ({ page }) => {
+test("Settings: an owner without a password sees how they sign in", async ({ page, isMobile }) => {
   await open(page, "onboarded", "/settings/", { cloudOwner: true })
   await expect(page.getByText("You sign in through your Agentbox account.")).toBeVisible()
   await expect(page.getByLabel("Current password")).toHaveCount(0)
@@ -180,4 +180,17 @@ test("Settings: an owner without a password sees how they sign in", async ({ pag
     "href",
     /\/templates#draft=/,
   )
+  await expect(page.getByRole("link", { name: "Billing and invoices" })).toHaveAttribute(
+    "href",
+    /\/from-box\?box=box_1&to=billing$/,
+  )
+  // On a phone the navigation is behind its button.
+  if (!isMobile) await expect(page.getByRole("link", { name: "Billing and server" })).toBeVisible()
+})
+
+test("a self hosted box shows nothing of Agentbox Cloud", async ({ page }) => {
+  await open(page, "onboarded", "/settings/")
+  await expect(page.getByLabel("Current password")).toBeVisible()
+  await expect(page.getByText("Agentbox Cloud")).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "Billing and server" })).toHaveCount(0)
 })

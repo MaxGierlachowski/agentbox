@@ -20,6 +20,7 @@ import { ChevronRightIcon, RefreshCwIcon } from "lucide-react"
 import Link from "next/link"
 import { type FormEvent, useState } from "react"
 import { ApiKeysCard, ClaudeAccountsCard, HermesModelCard } from "@/components/ai-settings"
+import { CloudCard, useCloudLinks } from "@/components/cloud-links"
 import { PasswordInput, PasswordMeter } from "@/components/password-field"
 import { QueryError } from "@/components/query-error"
 import { errorMessage } from "@/lib/errors"
@@ -29,12 +30,18 @@ import { passwordStrength } from "@/lib/password"
 import { DataCards } from "./data-section"
 
 export function SettingsView() {
+  const cloud = useCloudLinks()
   return (
     <>
       <PageHeader
         title="Settings"
         description="Your account, AI providers and the health of the box."
       />
+      {cloud ? (
+        <Section id="cloud" title="Subscription and server">
+          <CloudCard links={cloud} />
+        </Section>
+      ) : null}
       <Section id="ai" title="AI">
         <div className="grid gap-4 xl:grid-cols-2">
           <ClaudeAccountsCard />
