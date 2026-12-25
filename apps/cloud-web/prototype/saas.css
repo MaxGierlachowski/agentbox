@@ -1,0 +1,43 @@
+@import "@workspace/ui/stage.css";
+@source "./*.tsx";
+
+:host,
+.stage {
+  --font-geist-sans: "Geist Variable";
+}
+button:not(:disabled) {
+  cursor: pointer;
+}
+@keyframes proto-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes proto-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes proto-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+.proto-fade {
+  animation: proto-fade 0.35s ease-out;
+}
+.proto-rise {
+  animation: proto-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.proto-pop {
+  animation: proto-pop 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .proto-fade,
+  .proto-rise,
+  .proto-pop {
+    animation: none;
+  }
+}
