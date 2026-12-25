@@ -11,7 +11,7 @@ export default function DesktopPage() {
         title="Browser"
         description="The box's Chrome. Logins here are shared with your agents."
       />
-      <BrowserFrame className="min-h-[28rem] flex-1" />
+      <BrowserFrame className="min-h-[28rem] flex-1 portrait:min-h-0 portrait:flex-none" />
     </div>
   )
 }

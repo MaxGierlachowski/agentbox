@@ -58,7 +58,7 @@ export default function OverviewPage() {
             <Button size="lg" asChild>
               <a href="/hermes/">
                 <MessageSquareIcon />
-                Chat with Ace
+                Chat in Agentbox
                 <ArrowUpRightIcon />
               </a>
             </Button>

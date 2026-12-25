@@ -11,12 +11,16 @@ export default function ConsoleLayout({ children }: { children: ReactNode }) {
     <Gate>
       <SidebarProvider>
         <AppSidebar />
-        <SidebarInset>
+        {/* Without min-w-0 a wide table makes the whole page wider than an upright iPad. */}
+        <SidebarInset className="min-w-0">
           <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur">
             <SidebarTrigger className="-ml-1" />
-            <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
+            <Separator
+              orientation="vertical"
+              className="mr-2 data-vertical:h-4 data-vertical:self-center"
+            />
             <span className="text-muted-foreground text-sm">Console</span>
-            <span className="ml-auto hidden text-muted-foreground text-xs sm:inline">
+            <span className="ml-auto hidden pointer-coarse:hidden text-muted-foreground text-xs sm:inline">
               Jump to <Kbd>⌘</Kbd> <Kbd>K</Kbd>
             </span>
           </header>

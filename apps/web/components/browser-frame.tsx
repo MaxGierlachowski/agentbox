@@ -145,7 +145,10 @@ function ScaledDesktop({ src }: { src: string }) {
     return () => observer.disconnect()
   }, [])
   return (
-    <div ref={ref} className="relative min-h-0 w-full flex-1 overflow-hidden bg-neutral-900">
+    <div
+      ref={ref}
+      className="relative min-h-0 w-full flex-1 overflow-hidden bg-neutral-900 portrait:aspect-video portrait:flex-none"
+    >
       <iframe
         src={src}
         title="The box's browser"

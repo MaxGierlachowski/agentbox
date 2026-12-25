@@ -419,7 +419,7 @@ test("console pages render", async ({ page }) => {
   }
   await expect(page.getByText("Disk 81% full")).toBeVisible()
   await page.goto("/runs/")
-  await expect(page.getByText("No runs yet.")).toBeVisible()
+  await expect(page.getByRole("link", { name: "Install 4 tools" })).toBeVisible()
   if (test.info().project.name === "mobile") {
     await page.goto("/desktop/")
     await expect(page.getByRole("link", { name: "Open anyway" })).toHaveAttribute(
