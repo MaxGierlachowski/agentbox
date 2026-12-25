@@ -483,7 +483,7 @@ function Item({
             <p className="flex items-center gap-2 font-semibold text-ob-caution text-sm">
               <ShieldAlertIcon className="size-4" aria-hidden /> Ace asks before running this
             </p>
-            <pre className="overflow-x-auto rounded-xl border border-ob-hairline bg-ob-surface-sunken p-3 font-mono text-[13px] text-ob-ink">
+            <pre className="whitespace-pre-wrap break-words rounded-xl border border-ob-hairline bg-ob-surface-sunken p-3 font-mono text-[13px] text-ob-ink">
               {item.command}
             </pre>
             {item.answer === "expired" ? (
@@ -495,18 +495,23 @@ function Item({
                 Answered: {CHOICES[item.answer] ?? item.answer}
               </p>
             ) : (
-              <div className="flex flex-wrap gap-2">
-                {item.choices.map((c, i) => (
-                  <Button
-                    key={c}
-                    variant={c === "deny" || i > 0 ? "outline" : "default"}
-                    className={c === "deny" ? "sm:ml-auto" : undefined}
-                    onClick={() => onApprove(c)}
-                  >
-                    {CHOICES[c] ?? c}
-                  </Button>
-                ))}
-              </div>
+              <>
+                <p className="text-ob-ink-muted text-sm">
+                  Not sure? Choose Deny and ask Ace what it does.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {item.choices.map((c, i) => (
+                    <Button
+                      key={c}
+                      variant={c === "deny" || i > 0 ? "outline" : "default"}
+                      className={c === "deny" ? "sm:ml-auto" : undefined}
+                      onClick={() => onApprove(c)}
+                    >
+                      {CHOICES[c] ?? c}
+                    </Button>
+                  ))}
+                </div>
+              </>
             )}
           </div>
         </div>
