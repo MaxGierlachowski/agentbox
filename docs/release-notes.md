@@ -5,6 +5,9 @@ Changes since rc.12:
 - **Bring your work back:** Settings takes a download from this or another Agentbox, for example after moving from the
   hosted offer to your own server. Files, chats and assistants return, accounts are connected again.
 - **The download is complete now:** the chats, projects and tasks of extra assistants were missing.
+- **Big files get through from afar:** uploads through the hosted panel or a paired device stopped at 32 MB.
+- **Ace knows your timezone:** on a server that runs in UTC, "every day at 8" came at the wrong hour. Ace and all
+  assistants now use the timezone of your setup, also on boxes that exist already.
 - **Updates take full effect right away:** until now some new functions only worked after the box restarted.
 - **Agentbox 0.27.0:** starts faster, above all on a phone, and shows in a team who wrote a message. Ace knows it as well.
 

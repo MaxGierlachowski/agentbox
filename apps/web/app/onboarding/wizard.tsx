@@ -11,12 +11,13 @@ import { ArrowLeftIcon, ListChecksIcon } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { parseAsStringLiteral, useQueryStates } from "nuqs"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Brand } from "@/components/brand"
 import { FullPageSpinner } from "@/components/gate"
 import { RouteFocus } from "@/components/route-focus"
 import { go } from "@/lib/api"
 import { errorMessage } from "@/lib/errors"
+import { browserLanguage, browserTimezone } from "@/lib/locale"
 import { nextScreen } from "@/lib/onboarding"
 import { orpc } from "@/lib/orpc"
 import { ConnectAi } from "./connect-ai"
@@ -56,6 +57,16 @@ export function Wizard() {
   const rerun = !!state?.finishedAt
   const screen = param ?? (state?.completed.includes("ai") ? "role" : "ai")
   const crumb = useBoxCrumb(rerun ? "Settings" : param === "apply" ? "First task" : "Setup")
+
+  // Right away: Ace restarts once the AI is connected and then knows the time where the owner is.
+  const saveLocale = saveMutation.mutate
+  useEffect(() => {
+    if (state && !state.timezone)
+      saveLocale({
+        timezone: browserTimezone(),
+        language: state.language || browserLanguage(),
+      })
+  }, [state, saveLocale])
   if (!state) return <FullPageSpinner />
 
   const save = (patch: OnboardingPatch) => saveMutation.mutateAsync(patch)

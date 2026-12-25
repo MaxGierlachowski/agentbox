@@ -47,14 +47,17 @@ const Job = z.object({
   timezone: z.string().nullish(),
 })
 
-/** Ace's active routines a template can hold: up to three, on a schedule a template knows. */
-export async function readRoutines(home: string): Promise<Routine[]> {
+/**
+ * Ace's active routines a template can hold: up to three, on a schedule a template knows. One without
+ * a timezone of its own runs in the box's.
+ */
+export async function readRoutines(home: string, timezone: string): Promise<Routine[]> {
   const file = await readFile(join(home, "cron", "jobs.json"), "utf8").catch(() => '{"jobs":[]}')
   const { jobs } = JSON.parse(file) as { jobs: unknown[] }
-  return jobs.flatMap((entry) => toRoutine(Job.safeParse(entry).data) ?? []).slice(0, 3)
+  return jobs.flatMap((entry) => toRoutine(timezone, Job.safeParse(entry).data) ?? []).slice(0, 3)
 }
 
-function toRoutine(job?: z.infer<typeof Job>) {
+function toRoutine(timezone: string, job?: z.infer<typeof Job>) {
   const [, minute, hour, days] = job?.schedule.expr.match(/^(\d+) (\d+) (.+)$/) ?? []
   if (!job?.enabled || !minute || !hour) return
   return Routine.safeParse({
@@ -62,6 +65,6 @@ function toRoutine(job?: z.infer<typeof Job>) {
     prompt: job.prompt.replace(intro(job.name), ""),
     repeat: REPEATS.find((repeat) => DAYS[repeat] === days),
     time: `${hour.padStart(2, "0")}:${minute.padStart(2, "0")}`,
-    timezone: job.timezone ?? "UTC",
+    timezone: job.timezone || timezone,
   }).data
 }

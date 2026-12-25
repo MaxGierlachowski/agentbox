@@ -18,6 +18,7 @@
     "zod": "^4.6.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.1",
     "@types/bun": "latest",
     "@workspace/typescript-config": "workspace:*",
