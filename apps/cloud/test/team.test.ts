@@ -106,6 +106,8 @@ describe("roles", () => {
     const forbidden: [string, object?][] = [
       ["boxes/create", { name: "bobs-box", location: "fsn1", size: "standard" }],
       ["boxes/retry", { id: box.id }],
+      ["boxes/backups", { id: box.id }],
+      ["boxes/restore", { id: box.id, backupId: "x", confirmName: box.name }],
       ["boxes/delete", { id: box.id, confirmName: box.name }],
       ["billing/get"],
       ["billing/checkout", { boxId: box.id }],

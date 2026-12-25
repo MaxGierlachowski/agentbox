@@ -87,6 +87,7 @@ export async function toApiBox(ctx: Ctx, row: BoxRow): Promise<Box> {
       row.desiredState === "running" &&
       row.edgeTrusted &&
       row.endpointId !== null,
+    backups: ctx.provider().hasBackups && row.readyAt !== null && row.providerServerId !== null,
     subscription: toApiSubscription(row, await subscriptionForBox(ctx, row.id)),
     template: template && { id: template.id, name: template.name },
   }
@@ -411,6 +412,39 @@ export async function retryBox(ctx: Ctx, box: BoxRow, confirmName?: string): Pro
   if (!(await setBoxState(ctx, box, "requested", patch)))
     throw new UserError("CONFLICT", "Only a failed box can be retried.")
   return { ...box, ...patch, state: "requested" }
+}
+
+const RESTORABLE: BoxState[] = ["booting", "converging", "ready", "stopped"]
+
+export async function listBackups(ctx: Ctx, box: BoxRow) {
+  const { backups } = await toApiBox(ctx, box)
+  if (!backups || !box.providerServerId) return []
+  return ctx.provider().listBackups(box.providerServerId)
+}
+
+/** Brings back an earlier day: the box keeps its address, its owner and its server. */
+export async function restoreBox(
+  ctx: Ctx,
+  box: BoxRow,
+  input: { backupId: string; confirmName: string },
+): Promise<BoxRow> {
+  if (input.confirmName !== box.name)
+    throw new UserError("BAD_REQUEST", "Type the box name to confirm.")
+  const paid = entitlement(await subscriptionForBox(ctx, box.id), ctx.now()) === "run"
+  if (!paid || box.desiredState === "deleted" || !RESTORABLE.includes(box.state as BoxState))
+    throw new UserError("CONFLICT", "This box cannot be restored right now.")
+  // Only backups of this very server: the id comes from the browser.
+  const backup = (await listBackups(ctx, box)).find((b) => b.id === input.backupId)
+  if (!backup || !box.providerServerId)
+    throw new UserError("NOT_FOUND", "This backup is gone. Choose another one.")
+  await cancelOpenJob(ctx, box.id, ["start", "stop"])
+  // The state first: when the provider refuses, the next report of the running box sets it right.
+  const patch = { desiredState: "running", healthy: false, stateChangedAt: ctx.now(), error: null }
+  if (!(await setBoxState(ctx, box, "booting", patch)))
+    throw new UserError("CONFLICT", "This box changed meanwhile. Look at it again in a minute.")
+  await ctx.provider().restore(box.providerServerId, backup.id)
+  await ctx.boxEvent(box.id, "restore", new Date(backup.createdAt).toISOString())
+  return { ...box, ...patch, state: "booting" }
 }
 
 export async function boxProgress(ctx: Ctx, box: BoxRow): Promise<BoxProgress> {

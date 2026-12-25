@@ -40,6 +40,7 @@ const box = (over: Partial<Box> = {}): Box => ({
   setup: { claimed: true, aiConnected: true, onboardingComplete: true },
   error: null,
   openable: true,
+  backups: true,
   subscription: ACTIVE,
   template: null,
   ...over,

@@ -96,6 +96,9 @@ export const BoxSubscription = z.object({
 })
 export type BoxSubscription = z.infer<typeof BoxSubscription>
 
+export const Backup = z.object({ id: z.string(), createdAt: z.iso.datetime() })
+export type Backup = z.infer<typeof Backup>
+
 export const Box = z.object({
   id: z.string(),
   name: BoxSlug,
@@ -118,6 +121,8 @@ export const Box = z.object({
   error: z.string().nullable(),
   /** The box runs and can be opened from the panel. */
   openable: z.boolean(),
+  /** The provider saves this box every day and can bring back an earlier day. */
+  backups: z.boolean(),
   subscription: BoxSubscription,
   /** What the box was set up from; null for an empty one. */
   template: z.object({ id: z.string(), name: z.string() }).nullable(),

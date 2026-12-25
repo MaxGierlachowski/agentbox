@@ -404,6 +404,7 @@ export async function simulateCallbacks(ctx: Ctx) {
 export async function janitor(ctx: Ctx) {
   const chores = {
     deleteOrphanServers,
+    enableBackups,
     settleCheckouts,
     resyncSubscriptions,
     sendTrialReminders,
@@ -430,6 +431,17 @@ async function deleteOrphanServers(ctx: Ctx) {
       await ctx.audit("janitor.orphan_server_deleted", null, server.id)
     }
   }
+}
+
+/** Every box is backed up daily. A look at the servers also catches those where it failed before. */
+async function enableBackups(ctx: Ctx) {
+  const provider = ctx.provider()
+  if (!provider.hasBackups) return
+  const servers = await provider.listByLabel({ [ROLE_LABEL]: "box" })
+  for (const server of servers.filter((s) => s.status === "running" && !s.backups))
+    await provider
+      .enableBackups(server.id)
+      .catch((err) => console.warn("janitor: backups failed", String(err).slice(0, 200)))
 }
 
 /** Deletes boxes 30 days after their subscription ended, and boxes nobody paid for in 7 days. */

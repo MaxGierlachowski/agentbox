@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 import {
+  Backup,
   Billing,
   Box,
   BoxProgress,
@@ -107,6 +108,10 @@ export const cloudContract = {
      * disk that way, so it needs the typed name.
      */
     retry: oc.input(Id.extend({ confirmName: z.string().optional() })).output(Box),
+    /** Daily backups of the whole disk, newest first. */
+    backups: get().input(Id).output(z.array(Backup)),
+    /** Overwrites the disk with a backup and starts the box. Needs the typed name. */
+    restore: oc.input(Id.extend({ backupId: z.string(), confirmName: z.string() })).output(Box),
     /** Also ends the subscription of the box right away. */
     delete: oc.input(Id.extend({ confirmName: z.string() })).output(Ok),
     /** URL of the box onboarding ("Finish setup") or the box itself ("Open"). */

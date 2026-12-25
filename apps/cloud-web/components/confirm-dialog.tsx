@@ -25,22 +25,26 @@ export function ConfirmDialog({
   alternative,
   typed: check,
   confirmLabel,
+  disabled = false,
   onConfirm,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
   description: ReactNode
-  /** A milder way to get what the person may want. */
+  /** What to choose first, or a milder way to get what the person may want. */
   alternative?: ReactNode
   typed?: { expected: string; label: string }
   confirmLabel: string
+  /** Something above still has to be chosen. */
+  disabled?: boolean
   onConfirm: (typed: string) => Promise<unknown>
 }) {
   const [typed, setTyped] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const matches = !check || typed.trim().toLowerCase() === check.expected.toLowerCase()
+  const matches =
+    !disabled && (!check || typed.trim().toLowerCase() === check.expected.toLowerCase())
 
   function change(next: boolean) {
     if (busy) return

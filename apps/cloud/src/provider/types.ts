@@ -13,6 +13,14 @@ export interface Server {
   id: string
   status: ServerStatus
   labels: Record<string, string>
+  /** Daily backups are on. */
+  backups: boolean
+}
+
+/** A copy of the whole disk of one server; it goes away with the server. */
+export interface ServerBackup {
+  id: string
+  createdAt: number
 }
 
 export interface CreateServerInput {
@@ -41,6 +49,13 @@ export interface BoxProvider {
   /** Cuts the power. */
   powerOff(id: string): Promise<void>
   destroy(id: string): Promise<void>
+  /** False when this provider cannot make backups (the box runner). */
+  readonly hasBackups: boolean
+  enableBackups(id: string): Promise<void>
+  /** Newest first, only finished ones. */
+  listBackups(id: string): Promise<ServerBackup[]>
+  /** Overwrites the disk with the backup and boots from it. */
+  restore(id: string, backupId: string): Promise<void>
   listByLabel(labels: Record<string, string>): Promise<Server[]>
 }
 

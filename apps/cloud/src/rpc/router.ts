@@ -18,10 +18,12 @@ import {
   boxProgress,
   checkName,
   createBox,
+  listBackups,
   listBoxes,
   nextStep,
   openUrl,
   ownedBox,
+  restoreBox,
   retryBox,
   setDesired,
   toApiBox,
@@ -314,6 +316,19 @@ export const router = (() => {
         guard(async () => {
           const box = await ownedBox(ctx, session.customer.id, input.id)
           return toApiBox(ctx, await setDesired(ctx, box, "stopped"))
+        }),
+      ),
+      backups: admin.boxes.backups.handler(({ input, context: { ctx, session } }) =>
+        guard(async () => {
+          const box = await ownedBox(ctx, session.customer.id, input.id)
+          const backups = await listBackups(ctx, box)
+          return backups.map((b) => ({ id: b.id, createdAt: iso(b.createdAt) }))
+        }),
+      ),
+      restore: admin.boxes.restore.handler(({ input, context: { ctx, session } }) =>
+        guard(async () => {
+          const box = await ownedBox(ctx, session.customer.id, input.id)
+          return toApiBox(ctx, await restoreBox(ctx, box, input))
         }),
       ),
       retry: admin.boxes.retry.handler(({ input, context: { ctx, session } }) =>

@@ -9,6 +9,7 @@ import {
   NoCapacityError,
   SERVER_TYPES,
   type Server,
+  type ServerBackup,
   type ServerStatus,
 } from "./types"
 
@@ -18,6 +19,8 @@ interface HcloudServer {
   id: number
   status: string
   labels: Record<string, string>
+  /** null while backups are off. */
+  backup_window?: string | null
 }
 
 const STATUSES: ServerStatus[] = [
@@ -33,6 +36,7 @@ const toServer = (s: HcloudServer): Server => ({
   id: String(s.id),
   status: (STATUSES as string[]).includes(s.status) ? (s.status as ServerStatus) : "unknown",
   labels: s.labels ?? {},
+  backups: Boolean(s.backup_window),
 })
 
 /** Hetzner Cloud (or apps/box-runner, which speaks the same API) over plain fetch. Errors carry the HTTP status, never the token. */
@@ -117,6 +121,33 @@ export class HetznerProvider implements BoxProvider {
 
   async destroy(id: string) {
     await this.call("DELETE", `/servers/${encodeURIComponent(id)}`)
+  }
+
+  /** The box runner speaks this API too, but has no backups. */
+  get hasBackups() {
+    return this.api === HETZNER_API
+  }
+
+  async enableBackups(id: string) {
+    await this.call("POST", `/servers/${encodeURIComponent(id)}/actions/enable_backup`)
+  }
+
+  async listBackups(id: string): Promise<ServerBackup[]> {
+    const query = `type=backup&status=available&sort=created:desc&bound_to=${encodeURIComponent(id)}`
+    const res = await this.call<{ images: { id: number; created: string }[] }>(
+      "GET",
+      `/images?${query}`,
+    )
+    return (res?.images ?? []).map((i) => ({
+      id: String(i.id),
+      createdAt: Date.parse(i.created),
+    }))
+  }
+
+  async restore(id: string, backupId: string) {
+    await this.call("POST", `/servers/${encodeURIComponent(id)}/actions/rebuild`, {
+      image: Number(backupId),
+    })
   }
 
   async listByLabel(labels: Record<string, string>) {

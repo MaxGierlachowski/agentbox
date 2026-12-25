@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 import {
   completeMockLogto,
+  expectNoAxeViolations,
   holdForward,
   saveBox,
   shot,
@@ -84,6 +85,20 @@ test("signup through Logto, box, trial, build, panel, account", async ({ page })
 
   // "Finish setup" is the main action, off while the box cannot be opened yet
   await expect(card.getByRole("button", { name: "Finish setup" })).toBeVisible()
+
+  // Go back to a backup: same box, running again after a moment
+  await card.getByRole("button", { name: "Backups" }).click()
+  const backups = page.getByRole("dialog")
+  const restore = backups.getByRole("button", { name: "Restore this backup" })
+  await expect(restore).toBeDisabled()
+  await backups.getByRole("radio").first().check()
+  await expect(backups).toContainText("are lost")
+  await backups.getByLabel("Type the box name to confirm").fill(box.name)
+  await expectNoAxeViolations(page)
+  await shot(page, "backups.png")
+  await restore.click()
+  await expect(page.getByText(`${box.name} is being restored.`)).toBeVisible()
+  await expect(card.getByText("Running")).toBeVisible({ timeout: 60_000 })
 
   // Stop (says what it means first), then delete with the typed name
   await card.getByRole("button", { name: "Stop box" }).click()

@@ -32,15 +32,10 @@ export function TemplatesView() {
 }
 
 function Templates({ me }: { me: Me }) {
-  const [draft, setDraft] = useState<Draft | null>(null)
   const manage = canManage(me)
-  // Opened from a box ("Save as a template"): start with what that box does.
-  useEffect(() => {
-    const shared = readDraft(location.hash)
-    if (!shared) return
-    history.replaceState(null, "", location.pathname)
-    if (manage) setDraft(shared)
-  }, [manage])
+  // A box opens this page with what it does ("Save this box as a template").
+  const [draft, setDraft] = useState<Draft | null>(() => (manage ? readDraft(location.hash) : null))
+  useEffect(() => history.replaceState(null, "", location.pathname), [])
   if (draft) return <TemplateEditor draft={draft} onClose={() => setDraft(null)} />
   return (
     <div className="flex flex-col gap-[18px]">

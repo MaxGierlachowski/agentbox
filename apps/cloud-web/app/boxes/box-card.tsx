@@ -35,6 +35,7 @@ import { errorMessage } from "@/lib/errors"
 import { eur, locationLabel, since, sizeLabel } from "@/lib/format"
 import { client, orpc } from "@/lib/orpc"
 import { SIZES } from "@/lib/plans"
+import { RestoreDialog } from "./restore-dialog"
 
 const CHECKS = [
   { key: "claimed", label: "Box linked to your account" },
@@ -55,6 +56,7 @@ export function BoxCard({
   const queryClient = useQueryClient()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [confirmStop, setConfirmStop] = useState(false)
+  const [showBackups, setShowBackups] = useState(false)
   const refresh = () => queryClient.invalidateQueries({ queryKey: orpc.boxes.key() })
 
   const open = useOpenBox(box.id)
@@ -121,6 +123,9 @@ export function BoxCard({
           {!deleting && (
             <div className="flex flex-wrap gap-x-6">
               {canStop && <TextButton onClick={() => setConfirmStop(true)}>Stop box</TextButton>}
+              {manage && box.backups && (
+                <TextButton onClick={() => setShowBackups(true)}>Backups</TextButton>
+              )}
               {manage && (
                 <TextButton danger onClick={() => setConfirmDelete(true)}>
                   Delete box
@@ -130,6 +135,7 @@ export function BoxCard({
           )}
         </div>
       </article>
+      {showBackups && <RestoreDialog box={box} onClose={() => setShowBackups(false)} />}
       <ConfirmDialog
         open={confirmStop}
         onOpenChange={setConfirmStop}
