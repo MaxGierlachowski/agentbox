@@ -1,5 +1,12 @@
-Release candidate 11 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
+Release candidate 12 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
+
+Changes since rc.11:
+- **Agentbox 0.26.0:** Settings → Usage shows this month's cost, and you can set an amount at which you get a notice.
+  Settings opened by a link or after a reload load reliably.
+- **More stable under load:** a box gets 4 GB of swap when it has none, so a big build does not kill Ace or the browser.
+- **Faster first start:** the coding agents load their plugins while they start.
+- **Save a box as a template** now takes its routines along.
 
 Changes since rc.10:
 - **Ideas for a new chat:** the start page suggests tasks that fit your work, so nobody starts in front of an empty field.
