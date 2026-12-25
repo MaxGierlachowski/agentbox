@@ -450,6 +450,23 @@ describe("emails", () => {
     expect(mails(t.outbound).slice(2)).toHaveLength(1)
   })
 
+  test("a trial reminder that could not be sent is sent later", async () => {
+    let down = true
+    const { t, subscription } = await customerWithBox("late@example.com", "late", {
+      env: mailEnv,
+      respond: (c) =>
+        down && c.url.includes("resend.com") ? new Response("", { status: 503 }) : undefined,
+    })
+    await subscription("created")
+    const reminded = async () => (await t.db.query.subscriptions.findFirst())?.remindedAt
+    await t.advance(5.5 * DAY, 6 * 60 * 60)
+    expect(await reminded()).toBeNull()
+    down = false
+    await t.advance(30 * 60, 60)
+    expect(await reminded()).not.toBeNull()
+    expect(mails(t.outbound).at(-1)?.subject).toStartWith("Your trial of late ends on")
+  })
+
   test("a failed build is reported, and a broken mail service holds nothing up", async () => {
     const { t, subscription, getBox } = await customerWithBox("n@example.com", "no-luck", {
       env: mailEnv,

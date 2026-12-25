@@ -615,13 +615,19 @@ export async function sendTrialReminders(ctx: Ctx) {
     if (!box) continue
     const date = new Date(sub.trialEnd ?? now).toLocaleDateString("en-GB", { dateStyle: "long" })
     const price = SIZES[box.size as keyof typeof SIZES].priceEur
-    await sendMail(ctx, sub.customerId, `trial-${sub.id}`, {
+    const sent = await sendMail(ctx, sub.customerId, `trial-${sub.id}`, {
       subject: `Your trial of ${box.name} ends on ${date}`,
       text: [
         `Your free trial ends on ${date}. After that the box costs €${price} per month, charged to your card.`,
         `Nothing to do if you want to keep it. To cancel before then, open Billing: ${ctx.cfg.appUrl}/billing`,
       ],
     })
+    // The next janitor run tries again.
+    if (!sent)
+      await ctx.db
+        .update(subscriptions)
+        .set({ remindedAt: null })
+        .where(eq(subscriptions.id, sub.id))
   }
 }
 
