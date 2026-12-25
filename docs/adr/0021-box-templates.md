@@ -42,6 +42,7 @@ There is no public list and nothing to revoke: changing the template later does 
 ## Saving a running box as a template
 
 Settings on a hosted box links to the panel's template editor with the box's kinds of work, the
-"Your purpose" section of Ace's instructions and the first task. They travel in the URL fragment
+"Your purpose" section of Ace's instructions, its extra assistants, its active routines (those with a
+schedule a template knows) and the first task. They travel in the URL fragment
 (`/templates#draft=<base64url JSON>`), which browsers do not send to a server. The owner sees and
 edits everything before it is saved, so the box still reports no content to the control plane.

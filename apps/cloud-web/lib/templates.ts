@@ -73,7 +73,7 @@ export function readDraft(hash: string): TemplateText | null {
   try {
     const bytes = atob(encoded.replaceAll("-", "+").replaceAll("_", "/"))
     const json = new TextDecoder().decode(Uint8Array.from(bytes, (c) => c.charCodeAt(0)))
-    // A box sends no name, description or routines.
+    // A box sends no name or description, and before rc.12 no routines.
     const {
       name = "",
       description = "",

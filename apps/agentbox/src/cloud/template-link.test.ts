@@ -13,6 +13,7 @@ test("the draft sits in the fragment of the panel's address", () => {
     roles: ["data" as const],
     instructions: "Prüfe Summen.",
     assistants: [],
+    routines: [],
     firstTask: "",
   }
   const url = new URL(templateLink("https://app.example.com", draft))

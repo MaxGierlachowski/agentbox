@@ -89,8 +89,8 @@ function TemplateSection() {
         <CardHeader>
           <CardTitle>Save this box as a template</CardTitle>
           <CardDescription>
-            Your team can start new boxes that do the same work. It takes over what this box is for
-            and its first task. Files, accounts and chats stay here.
+            Your team can start new boxes that do the same work. It takes over what this box is for,
+            its extra assistants, routines and first task. Files, accounts and chats stay here.
           </CardDescription>
           <CardAction>
             <Button asChild variant="outline">
