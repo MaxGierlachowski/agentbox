@@ -1,14 +1,16 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { Selection } from "@workspace/contract"
+import type { CatalogKind, Selection, ToolkitState } from "@workspace/contract"
 import { Button } from "@workspace/ui/components/button"
 import { toast } from "@workspace/ui/components/sonner"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { CircleAlertIcon, CircleCheckIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { usePendingToolkit } from "@/app/onboarding/use-pending-toolkit"
-import { InlineRunLog } from "@/components/run-log"
+import { CancelButton } from "@/components/run-log"
+import { StepList, type StepState } from "@/components/step-list"
+import { selectionIds, useCatalogHits } from "@/lib/catalog"
 import { errorMessage } from "@/lib/errors"
 import { orpc } from "@/lib/orpc"
 
@@ -16,7 +18,7 @@ const tools = (n: number) => `${n} tool${n === 1 ? "" : "s"}`
 
 /**
  * The background install of the picked tools as one quiet line. Starts what nobody has started yet,
- * follows a run that is already going, and offers a retry for what failed. The log is behind Details.
+ * follows a run that is already going, and offers a retry for what failed. Details lists every tool.
  */
 export function InstallStatus({
   selection,
@@ -67,13 +69,12 @@ export function InstallStatus({
   const waiting = mine.filter((i) => i.state === "waiting")
   const have = wanted.filter((id) => installed.has(id)).length
   const missing = [...failed.map((i) => i.id), ...todo]
-  const runId = run?.id ?? (last.isError ? null : lastRunId)
   const busy = apply.isPending || run !== null
 
   let line = `${tools(have)} installed.`
   if (run && run.total > 0 && run.done === run.total)
     line = "Almost done, Ace is loading your new tools"
-  else if (run) line = `Installing your tools, ${run.done} of ${run.total}`
+  else if (run) line = `Installing your tools, ${have} of ${wanted.length} ready`
   else if (apply.isPending) line = "Installing your tools"
   else if (failed.length)
     line = `${have} of ${wanted.length} tools installed. Not installed: ${failed.map((i) => i.name).join(", ")}.`
@@ -98,7 +99,7 @@ export function InstallStatus({
             {failed.length ? "Try again" : "Install"}
           </LineButton>
         ) : null}
-        {runId ? (
+        {wanted.length ? (
           <LineButton expanded={details} onClick={() => setDetails((d) => !d)}>
             {details ? "Hide details" : "Details"}
           </LineButton>
@@ -111,7 +112,46 @@ export function InstallStatus({
           <LineButton onClick={onConnect}>Connect</LineButton>
         </p>
       ) : null}
-      {details && runId ? <InlineRunLog runId={runId} title="Installing your tools" /> : null}
+      {details && wanted.length ? <ToolList wanted={wanted} toolkit={toolkit.data} /> : null}
+    </div>
+  )
+}
+
+const WORDS: Record<StepState, string> = {
+  done: "Ready",
+  running: "Installing",
+  next: "Up next",
+  waiting: "Needs a sign in or key",
+  failed: "Could not be installed",
+}
+/** The summaries in the catalog are written for developers and for Ace. */
+const KINDS: Record<CatalogKind, string> = {
+  skill: "New skill for Ace",
+  mcp: "Connection to a service",
+  cli: "Helper in the background",
+}
+/** What needs attention or happens right now comes first. */
+const ORDER: StepState[] = ["failed", "waiting", "running", "next", "done"]
+
+function ToolList({ wanted, toolkit }: { wanted: string[]; toolkit: ToolkitState }) {
+  const hits = useCatalogHits(wanted, [])
+  const installed = new Set(selectionIds(toolkit.installed))
+  const stateOf = (id: string): StepState => {
+    const name = hits.get(id)?.name
+    if (name && toolkit.run?.current === name) return "running"
+    if (installed.has(id)) return "done"
+    return toolkit.issues.find((i) => i.id === id)?.state ?? "next"
+  }
+  const items = wanted
+    .map((id) => {
+      const hit = hits.get(id)
+      return { id, name: hit?.name ?? "Loading", note: hit && KINDS[hit.kind], state: stateOf(id) }
+    })
+    .sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state))
+  return (
+    <div className="space-y-2">
+      <StepList label="Your tools" items={items} words={WORDS} />
+      {toolkit.run ? <CancelButton runId={toolkit.run.id} status="running" /> : null}
     </div>
   )
 }

@@ -220,11 +220,10 @@ const slowScroll = async (page: Page, dy: number) => {
   }
   await r.click(accounts.getByTestId("continue"), 500)
   const apply = page.getByTestId("guide-panel-apply")
-  await expect(apply.getByTestId("run-log")).toBeVisible({ timeout: 15_000 })
+  const status = apply.getByTestId("install-status")
+  await expect(status).toBeVisible({ timeout: 15_000 })
   await r.pause(1200)
-  await expect(apply.getByTestId("run-log")).toHaveAttribute("data-status", "succeeded", {
-    timeout: 60_000,
-  })
+  await expect(status).toContainText(/\d+ tools? installed/, { timeout: 60_000 })
   await r.pause(2500)
   await r.click(apply.getByTestId("continue"), 600)
   await expect(page).toHaveURL(/4180/, { timeout: 15_000 })
