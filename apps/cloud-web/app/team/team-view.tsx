@@ -120,7 +120,7 @@ function Invite() {
   return (
     <Section
       title="Invite somebody"
-      description="Everybody in the team works on a box with full access: its files, its browser and every account connected on it. Use a separate box for things not everybody should see."
+      description="Everybody in the team works on a box with full access: its files, its browser and every account connected on it. For things not everybody should see, use a separate box and choose who can use it."
     >
       <form noValidate onSubmit={submit} className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
@@ -281,6 +281,8 @@ const DID: Record<TeamAction, (a: TeamActivity) => string> = {
   "box.stopped": (a) => `stopped ${a.target}`,
   "box.restored": (a) => `restored a backup of ${a.target}`,
   "box.deleted": (a) => `deleted ${a.target}`,
+  "box.access": (a) =>
+    a.detail === "all" ? `opened ${a.target} to everybody` : `limited who can use ${a.target}`,
   "team.invited": (a) => `invited a new ${a.detail}`,
   "team.joined": () => "joined the team",
   "team.role": (a) => `made ${a.target} ${a.detail === "admin" ? "an admin" : "a member"}`,

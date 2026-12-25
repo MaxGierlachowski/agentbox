@@ -20,11 +20,12 @@ import {
   createBox,
   listBackups,
   listBoxes,
+  mayUse,
   nextStep,
   openUrl,
-  ownedBox,
   restoreBox,
   retryBox,
+  sessionBox,
   setDesired,
   toApiBox,
   UserError,
@@ -41,6 +42,7 @@ import {
   people,
   removeMember,
   revokeInvite,
+  setBoxAccess,
   setRole,
   switchTeam,
 } from "../team/service"
@@ -286,16 +288,18 @@ export const router = (() => {
         guard(async () =>
           Promise.all(
             (await listBoxes(ctx, session.customer.id))
-              .filter((b) => b.desiredState !== "deleted")
+              .filter(
+                (b) => b.desiredState !== "deleted" && mayUse(b, session.role, session.user.id),
+              )
               .map((b) => toApiBox(ctx, b)),
           ),
         ),
       ),
       get: a.boxes.get.handler(({ input, context: { ctx, session } }) =>
-        guard(async () => toApiBox(ctx, await ownedBox(ctx, session.customer.id, input.id))),
+        guard(async () => toApiBox(ctx, await sessionBox(ctx, session, input.id))),
       ),
       progress: a.boxes.progress.handler(({ input, context: { ctx, session } }) =>
-        guard(async () => boxProgress(ctx, await ownedBox(ctx, session.customer.id, input.id))),
+        guard(async () => boxProgress(ctx, await sessionBox(ctx, session, input.id))),
       ),
       checkName: a.boxes.checkName.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
@@ -319,7 +323,7 @@ export const router = (() => {
       ),
       start: a.boxes.start.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
-          const box = await ownedBox(ctx, session.customer.id, input.id)
+          const box = await sessionBox(ctx, session, input.id)
           const next = await setDesired(ctx, box, "running")
           await ctx.teamAudit(session.customer.id, "box.started", session.user.id, box.id)
           return toApiBox(ctx, next)
@@ -327,7 +331,7 @@ export const router = (() => {
       ),
       stop: a.boxes.stop.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
-          const box = await ownedBox(ctx, session.customer.id, input.id)
+          const box = await sessionBox(ctx, session, input.id)
           const next = await setDesired(ctx, box, "stopped")
           await ctx.teamAudit(session.customer.id, "box.stopped", session.user.id, box.id)
           return toApiBox(ctx, next)
@@ -335,14 +339,14 @@ export const router = (() => {
       ),
       backups: admin.boxes.backups.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
-          const box = await ownedBox(ctx, session.customer.id, input.id)
+          const box = await sessionBox(ctx, session, input.id)
           const backups = await listBackups(ctx, box)
           return backups.map((b) => ({ id: b.id, createdAt: iso(b.createdAt) }))
         }),
       ),
       restore: admin.boxes.restore.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
-          const box = await ownedBox(ctx, session.customer.id, input.id)
+          const box = await sessionBox(ctx, session, input.id)
           const restored = await restoreBox(ctx, box, input)
           await ctx.teamAudit(session.customer.id, "box.restored", session.user.id, box.id)
           return toApiBox(ctx, restored)
@@ -350,21 +354,28 @@ export const router = (() => {
       ),
       retry: admin.boxes.retry.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
-          const box = await ownedBox(ctx, session.customer.id, input.id)
+          const box = await sessionBox(ctx, session, input.id)
           return toApiBox(ctx, await retryBox(ctx, box, input.confirmName))
         }),
       ),
       delete: admin.boxes.delete.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
-          const box = await ownedBox(ctx, session.customer.id, input.id)
+          const box = await sessionBox(ctx, session, input.id)
           await deleteBox(ctx, box, input.confirmName)
           await ctx.teamAudit(session.customer.id, "box.deleted", session.user.id, box.id)
           return { ok: true }
         }),
       ),
+      setAccess: admin.boxes.setAccess.handler(({ input, context: { ctx, session } }) =>
+        guard(async () => {
+          const box = await sessionBox(ctx, session, input.id)
+          await setBoxAccess(ctx, session, box.id, input.members)
+          return toApiBox(ctx, await sessionBox(ctx, session, box.id))
+        }),
+      ),
       openUrl: a.boxes.openUrl.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
-          const box = await ownedBox(ctx, session.customer.id, input.id)
+          const box = await sessionBox(ctx, session, input.id)
           const opened = await openUrl(ctx, box, session.customer, session.user.id, input.update)
           await ctx.teamAudit(session.customer.id, "box.opened", session.user.id, box.id)
           return opened

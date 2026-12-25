@@ -23,8 +23,10 @@ owner (ADR 0016), and all access to a hosted box goes through the edge.
 
 ## Consequences
 
-- Everybody in a team has full access to a box, its files and the accounts connected on it. The panel
-  says so where people are invited; separate things belong on separate boxes.
+- Whoever uses a box has full access to it, its files and the accounts connected on it. The panel says
+  so where people are invited; separate things belong on separate boxes.
+- Admins can limit a box to some members (`boxes.access`). The others do not see it, and the edge
+  closes it for them within a minute. Admins use every box.
 - A box cannot tell people apart, so its history shows only the owner. The audit log of the control
   plane records who opened it; admins see the entries of their team under "Activity".
 - Removing somebody ends their access through the edge within a minute. Devices they paired directly

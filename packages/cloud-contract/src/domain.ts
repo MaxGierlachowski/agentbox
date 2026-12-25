@@ -108,6 +108,8 @@ export const Box = z.object({
   state: BoxState,
   desiredState: z.enum(["running", "stopped", "deleted"]),
   version: z.string().nullable(),
+  /** Ids of the members who may use the box next to the admins; null for the whole team. */
+  access: z.array(z.string()).nullable(),
   /** A newer release this box can update to. */
   update: z.string().nullable(),
   createdAt: z.iso.datetime(),
@@ -218,6 +220,7 @@ export const TeamAction = z.enum([
   "box.stopped",
   "box.restored",
   "box.deleted",
+  "box.access",
   "team.invited",
   "team.joined",
   "team.role",

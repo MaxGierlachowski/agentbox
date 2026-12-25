@@ -134,6 +134,33 @@ describe("roles", () => {
     expect(await bob.rpcStatus("team/setRole", { userId: owner, role: "member" })).toBe(404)
   })
 
+  test("a box can be limited to some members", async () => {
+    const { bob, bobId, alice, box, t } = await withMember("member")
+    const edge = async () =>
+      (await t.browser().request(`/api/edge/access?box=${box.id}&user=${bobId}`)).status
+    const limit = (members: string[] | null) =>
+      alice.rpc<Box>("boxes/setAccess", { id: box.id, members })
+    expect(await bob.rpcStatus("boxes/setAccess", { id: box.id, members: null })).toBe(403)
+
+    expect((await limit(["usr_stranger"])).access).toEqual([])
+    expect(await bob.rpc<Box[]>("boxes/list")).toEqual([])
+    for (const path of ["get", "progress", "stop", "openUrl"])
+      expect(await bob.rpcStatus(`boxes/${path}`, { id: box.id })).toBe(404)
+    expect(await edge()).toBe(403)
+    expect(await alice.rpc<Box[]>("boxes/list")).toHaveLength(1)
+
+    expect((await limit([bobId])).access).toEqual([bobId])
+    expect(await bob.rpc<Box[]>("boxes/list")).toHaveLength(1)
+    expect(await edge()).toBe(200)
+
+    await limit([])
+    await alice.rpc("team/setRole", { userId: bobId, role: "admin" })
+    expect(await edge()).toBe(200)
+    await alice.rpc("team/setRole", { userId: bobId, role: "member" })
+    await limit(null)
+    expect(await edge()).toBe(200)
+  })
+
   test("the box sees its owner, the edge learns who it really is", async () => {
     const { bob, bobId, alice, box, makeReady, t } = await withMember("member", {
       env: { EDGE_PUBLIC_KEY: EDGE_KEY },

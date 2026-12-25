@@ -19,7 +19,7 @@ import {
 import { and, asc, desc, eq, gt, isNull, or } from "drizzle-orm"
 import { alias } from "drizzle-orm/sqlite-core"
 import type { CustomerRow, SessionInfo, UserRow } from "../auth/session"
-import { UserError } from "../boxes/service"
+import { mayUse, UserError } from "../boxes/service"
 import type { Ctx } from "../ctx"
 import { newId } from "../lib/crypto"
 import { normalizeEmail } from "../lib/disposable"
@@ -235,6 +235,22 @@ export async function removeMember(
   await ctx.teamAudit(customer.id, "team.removed", user.id, userId)
 }
 
+/** Limits a box to some members of the team; null opens it to all of them again. */
+export async function setBoxAccess(
+  ctx: Ctx,
+  { user, customer }: SessionInfo,
+  boxId: string,
+  userIds: string[] | null,
+) {
+  const team = await membersOf(ctx, customer.id)
+  const access = userIds && team.map((m) => m.user.id).filter((id) => userIds.includes(id))
+  await ctx.db
+    .update(boxes)
+    .set({ access: access && JSON.stringify(access) })
+    .where(eq(boxes.id, boxId))
+  await ctx.teamAudit(customer.id, "box.access", user.id, boxId, access ? "some" : "all")
+}
+
 const useTeam = (ctx: Ctx, sessionId: string, teamId: string) =>
   ctx.db.update(sessions).set({ teamId }).where(eq(sessions.id, sessionId))
 
@@ -273,10 +289,10 @@ export async function declineInvite(ctx: Ctx, user: UserRow, id: string) {
   await endInvite(ctx, (await myInvite(ctx, user, id)).id)
 }
 
-/** Whether somebody may open a box: its owner, or a member of the owner's team. */
+/** Whether somebody may open a box: its owner, or somebody of the team the box is open to. */
 export async function mayOpen(ctx: Ctx, boxId: string, userId: string) {
   const [row] = await ctx.db
-    .select({ ownerId: customers.userId, memberId: teamMembers.userId })
+    .select({ ownerId: customers.userId, role: teamMembers.role, access: boxes.access })
     .from(boxes)
     .innerJoin(customers, eq(customers.id, boxes.customerId))
     .leftJoin(
@@ -285,7 +301,8 @@ export async function mayOpen(ctx: Ctx, boxId: string, userId: string) {
     )
     .where(and(eq(boxes.id, boxId), isNull(boxes.deletedAt)))
     .limit(1)
-  return row !== undefined && (row.ownerId === userId || row.memberId === userId)
+  if (!row) return false
+  return row.ownerId === userId || (row.role !== null && mayUse(row, row.role, userId))
 }
 
 /** Account deletion: the user leaves every team, and their own team ends. */

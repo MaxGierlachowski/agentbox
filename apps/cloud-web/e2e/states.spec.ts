@@ -34,6 +34,7 @@ const box = (over: Partial<Box> = {}): Box => ({
   desiredState: "running",
   version: "0.4.0",
   update: null,
+  access: null,
   createdAt: days(-2),
   readyAt: days(-2),
   upSince: days(-2),
@@ -246,7 +247,7 @@ const SCENARIOS: Scenario[] = [
     see: ["Boxes of Ada team.", "Open", "Stop box", "Tell an admin of your team"],
     not: ["Billing", "New box", "Delete box", "Update card"],
   },
-  { id: "member-empty", role: "member", see: ["An admin of the team can create one"] },
+  { id: "member-empty", role: "member", see: ["An admin of the team can give you access"] },
   { id: "member-new", role: "member", path: "/new", see: ["Only admins of Ada team"] },
   { id: "deleting", boxes: [box({ desiredState: "deleted" })], see: ["Deleting"] },
 
