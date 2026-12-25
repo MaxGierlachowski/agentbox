@@ -100,6 +100,9 @@ export function createRouter(s: Services) {
           // Our SOUL gets fresh box facts and a missing / stock SOUL is replaced; a SOUL the user
           // brought (imported Hermes home) is never touched.
           await s.soul.ensure()
+          const { finishedAt } = s.onboarding.get()
+          // Only the first time: the owner may have changed or removed them since.
+          if (!finishedAt) void s.startRoutines()
           return s.onboarding.complete()
         }),
       ),

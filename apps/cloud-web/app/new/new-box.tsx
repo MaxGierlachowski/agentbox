@@ -23,7 +23,7 @@ import { randomBoxName } from "@/lib/names"
 import { client, orpc } from "@/lib/orpc"
 import { BOX_SLUG, SIZES } from "@/lib/plans"
 import { canManage, useMe } from "@/lib/session"
-import { READY_TEMPLATES } from "@/lib/templates"
+import { READY_TEMPLATES, whenRoutine } from "@/lib/templates"
 import { useConfig } from "@/lib/use-config"
 
 /** One size for now, and one data center per country. */
@@ -390,7 +390,7 @@ function Configure({
 function TemplateChoice({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   const own = useQuery(orpc.templates.list.queryOptions())
   const templates = [
-    { id: EMPTY, name: "Not sure yet", description: "Ace asks what you work on." },
+    { id: EMPTY, name: "Not sure yet", description: "Ace asks what you work on.", routines: [] },
     ...(own.data ?? []),
     ...READY_TEMPLATES,
   ]
@@ -419,6 +419,12 @@ function TemplateChoice({ value, onChange }: { value: string; onChange: (id: str
       <p aria-live="polite" className="mt-1.5 truncate text-[13px] text-ink-muted">
         {chosen?.description || (chosen || own.isPending ? "" : "This template was deleted.")}
       </p>
+      {chosen && chosen.routines.length > 0 && (
+        <p className="mt-1 text-[13px] text-ink-muted">
+          Runs on its own after the setup:{" "}
+          {chosen.routines.map((r) => `${r.name} (${whenRoutine(r)})`).join(", ")}
+        </p>
+      )}
     </fieldset>
   )
 }

@@ -27,6 +27,8 @@ export interface Services {
   toolkit: ToolkitService
   soul: SoulService
   /** Where the panel opens this box as a new template; null when self hosted. */
+  /** Schedules what the box's template does on its own. */
+  startRoutines: () => Promise<void>
   templateUrl: () => Promise<string | null>
   clis: CliService
   git: GitService

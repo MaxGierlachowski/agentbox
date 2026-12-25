@@ -348,11 +348,19 @@ test("the template of the order is read; an unreadable one is ignored", async ()
     )
     return readCloudConfig(file)?.template
   }
+  const routine = {
+    name: "Week",
+    prompt: "Plan my week.",
+    repeat: "weekly" as const,
+    time: "08:00",
+    timezone: "Europe/Vienna",
+  }
   const template = {
     name: "Büro",
     roles: ["data", "astronaut"],
     instructions: 'Say "hello".\n- Never pay.',
     assistants: [{ name: "Planner", purpose: "Plans." }],
+    routines: [routine, { ...routine, repeat: "hourly" }],
     first_task: "Plan my week.",
   }
   expect(await read(Buffer.from(JSON.stringify(template)).toString("base64url"))).toEqual({
@@ -360,6 +368,7 @@ test("the template of the order is read; an unreadable one is ignored", async ()
     roles: ["data"],
     instructions: template.instructions,
     assistants: template.assistants,
+    routines: [routine],
     firstTask: "Plan my week.",
   })
   expect(await read("bm90IGpzb24")).toBeNull()

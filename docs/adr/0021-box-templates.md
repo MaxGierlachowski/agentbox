@@ -11,7 +11,9 @@ again and again, and people who come for one job (finance, support) want a box t
 ## Decision
 
 - A template is a name, a description, up to three roles, instructions for Ace, up to three
-  extra assistants (name and job) and a first task. It
+  extra assistants (name and job), up to three routines (a task with a weekday rule and a time) and
+  a first task. Routines start when the owner finishes the setup; ready made templates have none,
+  because every run costs the owner's AI account. A template
   never contains secrets, accounts or files. The roles pick the tools from the catalog of the box.
 - Six ready made templates live in code (`packages/cloud-contract/src/ready-templates.ts`), own ones
   in the table `templates` and belong to the team (ADR 0020). Admins change them, everybody sees them.

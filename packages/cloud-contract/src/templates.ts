@@ -1,7 +1,15 @@
 import { z } from "zod"
-import { MAX_ASSISTANTS, TEMPLATE_ROLES, type TemplateRole } from "./ready-templates"
+import {
+  MAX_ASSISTANTS,
+  MAX_ROUTINES,
+  REPEATS,
+  type Repeat,
+  TEMPLATE_ROLES,
+  type TemplateRole,
+} from "./ready-templates"
 
 const ROLE_IDS = Object.keys(TEMPLATE_ROLES) as [TemplateRole, ...TemplateRole[]]
+const REPEAT_IDS = Object.keys(REPEATS) as [Repeat, ...Repeat[]]
 
 /** What a team can write itself. The box gets a copy when it is built (docs/cloud-box.md). */
 export const TemplateInput = z.object({
@@ -26,6 +34,26 @@ export const TemplateInput = z.object({
       }),
     )
     .max(MAX_ASSISTANTS, `Add up to ${MAX_ASSISTANTS} assistants.`),
+  /** What Ace does on its own once the box is set up. */
+  routines: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1, "Name every routine.").max(40, "Use up to 40 characters."),
+        prompt: z
+          .string()
+          .trim()
+          .min(1, "Say what Ace does.")
+          .max(500, "Use up to 500 characters."),
+        repeat: z.enum(REPEAT_IDS),
+        time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Pick a time."),
+        timezone: z
+          .string()
+          .regex(/^[\w+-]+(\/[\w+-]+)*$/)
+          .max(60),
+      }),
+    )
+    .max(MAX_ROUTINES, `Add up to ${MAX_ROUTINES} routines.`)
+    .default([]),
   firstTask: z.string().trim().max(500, "Use up to 500 characters."),
 })
 export type TemplateInput = z.infer<typeof TemplateInput>

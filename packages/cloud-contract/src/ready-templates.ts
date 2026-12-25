@@ -14,6 +14,28 @@ export type TemplateRole = keyof typeof TEMPLATE_ROLES
 
 export const MAX_ASSISTANTS = 3
 
+/** When a routine runs. The box turns it into a schedule. */
+export const REPEATS = {
+  daily: "Every day",
+  weekdays: "Monday to Friday",
+  weekly: "Every Monday",
+  monthly: "Every first of the month",
+} as const
+export type Repeat = keyof typeof REPEATS
+
+export const MAX_ROUTINES = 3
+
+/** A task Ace does on its own, again and again. */
+export interface Routine {
+  name: string
+  prompt: string
+  repeat: Repeat
+  /** "08:00" in `timezone`. */
+  time: string
+  /** Like "Europe/Vienna": that of the person who wrote the routine. */
+  timezone: string
+}
+
 export interface TemplateText {
   name: string
   description: string
@@ -22,6 +44,7 @@ export interface TemplateText {
   instructions: string
   /** Extra assistants next to Ace, each with a job of its own. */
   assistants: { name: string; purpose: string }[]
+  routines: Routine[]
   firstTask: string
 }
 
@@ -47,6 +70,7 @@ export const READY_TEMPLATES: readonly (TemplateText & { id: string })[] = [
           "Reads incoming invoices, checks sums, tax and due dates, and lists what is missing or looks wrong.",
       },
     ],
+    routines: [],
     firstTask:
       "Create a sample bank export with 40 bookings, sort them into categories and build a monthly overview as a spreadsheet, so I can see how you work with my real files.",
   },
@@ -68,6 +92,7 @@ export const READY_TEMPLATES: readonly (TemplateText & { id: string })[] = [
           "Reviews pull requests and diffs, runs the tests, and hands fixes to coding agents.",
       },
     ],
+    routines: [],
     firstTask:
       "Build a small to do app with a nice design, test it in the browser and show me a screenshot.",
   },
@@ -90,6 +115,7 @@ export const READY_TEMPLATES: readonly (TemplateText & { id: string })[] = [
           "Checks every text for tone, claims and mistakes before a person sees it, and suggests a shorter version.",
       },
     ],
+    routines: [],
     firstTask:
       "Ask me for our website, then list three things on it that cost us customers and rewrite the first screen.",
   },
@@ -112,6 +138,7 @@ export const READY_TEMPLATES: readonly (TemplateText & { id: string })[] = [
           "Groups tickets that describe the same problem and writes a short report for the developers.",
       },
     ],
+    routines: [],
     firstTask:
       "Ask me for our help page and three typical customer questions, then draft the answers.",
   },
@@ -127,6 +154,7 @@ export const READY_TEMPLATES: readonly (TemplateText & { id: string })[] = [
       "- Draft mails and invitations, a person sends them.",
     ].join("\n"),
     assistants: [],
+    routines: [],
     firstTask:
       "Ask me five short questions about my week, then plan it with the three things that matter most.",
   },
@@ -148,6 +176,7 @@ export const READY_TEMPLATES: readonly (TemplateText & { id: string })[] = [
           "Opens every source of a report and marks claims that the source does not support.",
       },
     ],
+    routines: [],
     firstTask:
       "Ask me for a product, then compare its five closest competitors in a table with prices and sources.",
   },

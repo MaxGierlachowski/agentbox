@@ -23,6 +23,7 @@ import { HermesFiles } from "../hermes/config"
 import { Hermes } from "../hermes/hermes"
 import { boxWiring, wireProfile } from "../hermes/profiles"
 import { HermesRestart } from "../hermes/restart"
+import { createRoutines } from "../hermes/routines"
 import { Kv } from "../kv"
 import { log } from "../log"
 import { localeOf, OnboardingService } from "../onboarding/service"
@@ -222,6 +223,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     catalog,
     toolkit,
     soul,
+    startRoutines: () => createRoutines(hermes, config.cloud?.template?.routines ?? []),
     templateUrl: async () => {
       if (!config.cloud || !cloudMode(config.cloud)) return null
       const { roles, firstTask } = onboarding.get()

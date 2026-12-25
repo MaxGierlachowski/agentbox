@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { RoleId } from "@workspace/contract"
 import { z } from "zod"
+import { Routine } from "../hermes/routines"
 
 /** What the box was ordered for: a start for the setup, everything can be changed later. */
 export interface BoxTemplate {
@@ -10,6 +11,8 @@ export interface BoxTemplate {
   instructions: string
   /** Extra assistants to create next to Ace. */
   assistants: { name: string; purpose: string }[]
+  /** What Ace does on its own once the setup is done. */
+  routines: Routine[]
   firstTask: string
 }
 
@@ -62,6 +65,11 @@ const Template = z.object({
     .array(z.object({ name: z.string().min(1).max(40), purpose: z.string().max(300) }))
     .max(3)
     .default([]),
+  // Skips a schedule a newer control plane may know.
+  routines: z
+    .array(z.unknown())
+    .default([])
+    .transform((all) => all.flatMap((r) => Routine.safeParse(r).data ?? [])),
   first_task: z.string().max(500),
 })
 

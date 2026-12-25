@@ -31,6 +31,7 @@ const BLANK: Draft = {
   roles: [],
   instructions: "",
   assistants: [],
+  routines: [],
   firstTask: "",
 }
 

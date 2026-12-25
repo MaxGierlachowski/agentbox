@@ -1,5 +1,7 @@
 import {
   MAX_ASSISTANTS,
+  REPEATS,
+  type Routine,
   TEMPLATE_ROLES,
   type TemplateRole,
   type TemplateText,
@@ -8,11 +10,19 @@ import {
 /* Zod-free entry of the cloud contract, like `./plans`. */
 export {
   MAX_ASSISTANTS,
+  MAX_ROUTINES,
   READY_TEMPLATES,
+  REPEATS,
+  type Repeat,
+  type Routine,
   TEMPLATE_ROLES,
   type TemplateRole,
   type TemplateText,
 } from "@workspace/cloud-contract/ready-templates"
+
+/** "Every Monday at 08:00" */
+export const whenRoutine = ({ repeat, time }: Pick<Routine, "repeat" | "time">) =>
+  `${REPEATS[repeat]} at ${time}`
 
 /** What to send to Ace, so that a running box takes over a template (skill `agentbox-onboard`). */
 export function messageForAce(t: TemplateText) {
@@ -22,6 +32,8 @@ export function messageForAce(t: TemplateText) {
     t.instructions && `From now on, work like this:\n${t.instructions}`,
     t.assistants.length > 0 &&
       `Create these extra assistants:\n${t.assistants.map((a) => `- ${a.name}: ${a.purpose}`).join("\n")}`,
+    t.routines.length > 0 &&
+      `Do these on your own from now on:\n${t.routines.map((r) => `- ${r.name}, ${whenRoutine(r)} (${r.timezone}): ${r.prompt}`).join("\n")}`,
     t.firstTask && `Suggest this as the first task:\n${t.firstTask}`,
   ]
     .filter(Boolean)
@@ -58,6 +70,7 @@ export function readDraft(hash: string): TemplateText | null {
       assistants: (assistants as TemplateText["assistants"])
         .slice(0, MAX_ASSISTANTS)
         .map((a) => ({ name: a.name.slice(0, 40), purpose: a.purpose.slice(0, 300) })),
+      routines: [],
       firstTask: String(firstTask).slice(0, 500),
     }
   } catch {
