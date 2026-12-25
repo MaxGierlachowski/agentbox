@@ -54,6 +54,8 @@ jobs:
       - run: bunx playwright install --with-deps chromium
       - run: bunx astro check
       - run: bun run build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - name: E2E, accessibility and links
         run: bun run test:e2e
       - name: Lighthouse (all pages, mobile and desktop, 100 required)
