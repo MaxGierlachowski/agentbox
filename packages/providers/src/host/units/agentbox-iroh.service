@@ -14,6 +14,8 @@ Environment=IROH_KEY_FILE=/var/lib/agentbox/iroh/gateway.key
 # Allow lists rendered by agentbox; re-read on SIGHUP (agentbox-iroh-reload.path).
 Environment=IROH_CONFIG_FILE=/var/lib/agentbox/iroh-access/access.env
 Environment=IROH_ADMIN_ADDR=127.0.0.1:8090
+# The default is 32 MB; a download brought back (/api/restore) is bigger. Bodies are streamed.
+Environment=MAX_BODY_BYTES=53687091200
 Environment=RUST_LOG=iroh_gateway=info
 EnvironmentFile=-/etc/agentbox/env/iroh.env
 ExecStart=/usr/local/bin/iroh-gateway

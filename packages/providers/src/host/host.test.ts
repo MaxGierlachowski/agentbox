@@ -76,6 +76,10 @@ describe("firewall.sh", () => {
     expect(UNITS["agentbox-iroh.service"]).toContain("Requires=agentbox-firewall.service")
   })
 
+  test("the iroh gateway lets a download come back that is bigger than its default of 32 MB", () => {
+    expect(UNITS["agentbox-iroh.service"]).toContain(`MAX_BODY_BYTES=${50 * 1024 ** 3}`)
+  })
+
   test("is idempotent", () => {
     const { code, calls } = run({ check: 0 })
     expect(code).toBe(0)
