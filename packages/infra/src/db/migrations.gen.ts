@@ -2,8 +2,10 @@
 /// <reference path="./sql.d.ts" />
 import m0 from "../../drizzle/0000_init.sql" with { type: "text" }
 import m1 from "../../drizzle/0001_cloud_claim.sql" with { type: "text" }
+import m2 from "../../drizzle/0002_polite_la_nuit.sql" with { type: "text" }
 
 export const migrations: { tag: string; sql: string }[] = [
   { tag: "0000_init", sql: m0 },
   { tag: "0001_cloud_claim", sql: m1 },
+  { tag: "0002_polite_la_nuit", sql: m2 },
 ]

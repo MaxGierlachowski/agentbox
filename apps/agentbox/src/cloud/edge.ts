@@ -11,13 +11,14 @@ const CLOCK_TOLERANCE_S = 30
 
 /**
  * Verifies the token the edge adds to every forwarded request against the pinned edge key.
- * Returns the control-plane user id, or null when the token is missing or invalid.
+ * Returns the owner's control-plane user id, and the team member's when one of them is asking.
+ * Null when the token is missing or invalid.
  */
 export async function verifyEdgeIdentity(
   token: string | null,
   cloud: Pick<CloudConfig, "boxId" | "edge">,
   now = new Date(),
-): Promise<string | null> {
+): Promise<{ sub: string; member: string | null } | null> {
   if (!token || !cloud.edge.publicKey) return null
   try {
     const key = await importJWK({ kty: "OKP", crv: "Ed25519", x: cloud.edge.publicKey }, ALG)
@@ -30,7 +31,8 @@ export async function verifyEdgeIdentity(
       clockTolerance: CLOCK_TOLERANCE_S,
       currentDate: now,
     })
-    return payload.sub || null
+    if (!payload.sub) return null
+    return { sub: payload.sub, member: typeof payload.member === "string" ? payload.member : null }
   } catch (err) {
     if (err instanceof errors.JOSEError) return null
     throw err

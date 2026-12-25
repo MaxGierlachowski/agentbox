@@ -14,6 +14,8 @@ export interface BoxCallback {
   endpoint_id: string
   /** The edge from cloud.toml may connect, so the control plane can offer "Open". */
   edge_trusted: boolean
+  /** Team members with a paired device. The answer names those who may no longer use the box. */
+  members: string[]
 }
 
 export type BoxReport = Omit<BoxCallback, "box_id" | "version">
@@ -35,6 +37,8 @@ export interface CallbackDeps {
   url: string
   token: string
   report: () => Promise<BoxReport>
+  /** These members lost access to the box. */
+  onGone?: (members: string[]) => Promise<void>
   fetch?: typeof fetch
   now?: () => number
   sleep?: (ms: number) => Promise<void>
@@ -93,9 +97,12 @@ export class CloudCallback {
       }
       const json = JSON.stringify(body)
       if (this.last?.body === json && this.now() - this.last.at < REPORT_EVERY_MS) return false
-      const sent = await this.send(json)
+      const answer = await this.send(json)
+      const sent = answer !== null
       // Healthy comes before the claim, which lets the edge in.
       if (sent) this.last = { body: json, open: body.healthy && body.edge_trusted, at: this.now() }
+      const gone = answer?.gone?.filter((id) => body.members.includes(id)) ?? []
+      if (gone.length > 0) await this.deps.onGone?.(gone)
       return sent
     } catch (err) {
       log.warn({ err: (err as Error).message }, "cloud callback skipped")
@@ -105,7 +112,8 @@ export class CloudCallback {
     }
   }
 
-  private async send(body: string) {
+  /** The control plane's answer, or null when it did not take the report. */
+  private async send(body: string): Promise<{ gone?: string[] } | null> {
     const fetchFn = this.deps.fetch ?? fetch
     const sleep = this.deps.sleep ?? Bun.sleep
     const random = this.deps.random ?? Math.random
@@ -122,14 +130,14 @@ export class CloudCallback {
           body,
           signal: AbortSignal.timeout(TIMEOUT_MS),
         })
-        if (res.ok) return true
+        if (res.ok) return (await res.json().catch(() => ({}))) as { gone?: string[] }
         log.warn({ status: res.status }, "cloud callback rejected")
         // A client error will not fix itself within seconds; the next tick tries again.
-        if (res.status < 500 && res.status !== 429) return false
+        if (res.status < 500 && res.status !== 429) return null
       } catch (err) {
         log.warn({ err: (err as Error).message }, "cloud callback failed")
       }
     }
-    return false
+    return null
   }
 }

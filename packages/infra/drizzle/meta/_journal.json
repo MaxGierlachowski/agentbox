@@ -15,6 +15,13 @@
       "when": 1797529569913,
       "tag": "0001_cloud_claim",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798174070986,
+      "tag": "0002_polite_la_nuit",
+      "breakpoints": true
     }
   ]
 }

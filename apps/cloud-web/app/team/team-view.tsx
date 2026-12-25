@@ -261,7 +261,7 @@ function Remove({ member, me, onClose }: { member: Member; me: Me; onClose: () =
       description={
         you
           ? "You can no longer open the boxes of this team. An admin can invite you again."
-          : "They can no longer open your boxes, within a minute. Phones and computers they paired stay connected until you remove them on the box under Devices."
+          : "They can no longer open your boxes, within a minute. Phones and computers they paired are disconnected within a few minutes."
       }
       confirmLabel={you ? "Leave team" : "Remove"}
       onConfirm={async () => {

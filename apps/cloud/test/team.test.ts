@@ -5,6 +5,7 @@ import { TEAM_HEADER } from "@workspace/cloud-contract/constants"
 import { boxes, users } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
 import { decodeJwt } from "jose"
+import { sha256Hex } from "../src/lib/crypto"
 import { customerWithBox, mailEnv, type TestOptions } from "./helpers"
 
 const EDGE_KEY = "PdPA3OMak6K7sQFtXYwHtcZ0Ln0dWBLMNvFaB0upYQg"
@@ -153,7 +154,31 @@ describe("roles", () => {
     expect(await bob.rpc<Box[]>("boxes/list")).toHaveLength(1)
     expect(await edge()).toBe(200)
 
+    // The box reports who paired a device and learns who may no longer use it.
+    const token = "known-callback-token"
+    await t.db
+      .update(boxes)
+      .set({ callbackTokenHash: await sha256Hex(token) })
+      .where(eq(boxes.id, box.id))
+    const gone = async () => {
+      const res = await t.browser().request("/api/box/callback", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          box_id: box.id,
+          version: "1.2.3",
+          healthy: true,
+          onboarding_complete: true,
+          endpoint_id: "ep1",
+          members: [bobId, "usr_stranger"],
+        }),
+      })
+      return ((await res.json()) as { gone: string[] }).gone
+    }
+    expect(await gone()).toEqual(["usr_stranger"])
+
     await limit([])
+    expect(await gone()).toEqual([bobId, "usr_stranger"])
     await alice.rpc("team/setRole", { userId: bobId, role: "admin" })
     expect(await edge()).toBe(200)
     await alice.rpc("team/setRole", { userId: bobId, role: "member" })
