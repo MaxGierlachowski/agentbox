@@ -1,5 +1,6 @@
 # Installs agentbox end to end on a fresh GitHub-hosted Ubuntu 24.04 x64 VM (real systemd):
 # install.sh → agentbox up → health of every service → claim → idempotent re-run → doctor.
+# "image" does the same on a server that `agentbox prepare-image` made ready before, like a new hosted box.
 # Companions are installed from their pinned releases (what ships).
 name: E2E install (x64)
 
@@ -18,6 +19,11 @@ jobs:
   install:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [plain, image]
+    name: install${{ matrix.from == 'image' && ' (prepared image)' || '' }}
     steps:
       - uses: actions/checkout@v4
         with: { path: agentbox }
@@ -39,6 +45,13 @@ jobs:
           sudo cp agentbox/apps/agentbox/dist/release/* /artifacts/
           sudo cp /artifacts/agentbox-linux-x64 /artifacts/SHA256SUMS /srv/rel/v$V/
           echo "V=$V" >> "$GITHUB_ENV"
+      - name: Prepare the image
+        if: matrix.from == 'image'
+        run: |
+          curl -fsSL file:///artifacts/install.sh | sudo AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_VERSION=$V sh
+          sudo agentbox prepare-image
+          # What the first boot of a clone does.
+          sudo systemd-machine-id-setup
       - name: Install and up
         run: |
           curl -fsSL file:///artifacts/install.sh | sudo AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_VERSION=$V \

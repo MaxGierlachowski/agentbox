@@ -15,6 +15,8 @@ export interface NewVm {
   memoryMb: number
   labels: Labels
   seedUrl: string
+  /** VM id of the template to clone. */
+  template: number
 }
 
 const DISK_SIZE = "40G"
@@ -66,14 +68,20 @@ export class Proxmox {
     throw new Error(`proxmox ${method} ${path}: timed out`)
   }
 
-  async list(): Promise<Vm[]> {
-    const all = await this.call<{ vmid: number; pool?: string }[]>(
+  private async pool() {
+    const all = await this.call<{ vmid: number; pool?: string; template?: number }[]>(
       "GET",
       "/cluster/resources?type=vm",
     )
-    const mine = all.filter(
-      (vm) => vm.pool === this.cfg.PROXMOX_POOL && vm.vmid !== this.cfg.PROXMOX_TEMPLATE_ID,
-    )
+    return all.filter((vm) => vm.pool === this.cfg.PROXMOX_POOL)
+  }
+
+  async isTemplate(id: number) {
+    return (await this.pool()).some((vm) => vm.vmid === id && vm.template === 1)
+  }
+
+  async list(): Promise<Vm[]> {
+    const mine = (await this.pool()).filter((vm) => vm.template !== 1)
     const vms = await Promise.all(
       mine.map((vm) =>
         this.read(vm.vmid).catch((err: Error) => {
@@ -112,7 +120,7 @@ export class Proxmox {
 
   async create(input: NewVm): Promise<Vm> {
     const id = await this.freeId()
-    await this.task("POST", `${this.qemu}/${this.cfg.PROXMOX_TEMPLATE_ID}/clone`, {
+    await this.task("POST", `${this.qemu}/${input.template}/clone`, {
       newid: String(id),
       name: input.name,
       pool: this.cfg.PROXMOX_POOL,

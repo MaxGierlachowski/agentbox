@@ -1,5 +1,14 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs"
-import { copyFile, mkdir, mkdtemp, readlink, rm, symlink, writeFile } from "node:fs/promises"
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readlink,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises"
 import { hostname, tmpdir } from "node:os"
 import { join } from "node:path"
 import { type Artifact, CADDYFILE, COMPONENTS, HELPERS, SCRIPTS, UNITS } from "@workspace/providers"
@@ -181,27 +190,71 @@ export interface UpOptions {
   trustedDevice: string | null
 }
 
-export async function up(opts: UpOptions) {
-  if (process.getuid?.() !== 0) throw new Error("Run as root: sudo agentbox up")
-  const cloud = readCloudConfig(CLOUD_TOML)
-  if (opts.claimToken && !cloudMode(cloud))
-    throw new Error(`--claim-token needs ${CLOUD_TOML} with [cloud] enabled = true`)
-  if (cloudMode(cloud) && opts.listen === "lan")
-    throw new Error("A hosted box has no LAN listener (ADR 0016); use --listen local or auto")
-  const os = osRelease()
-  if (os.id !== "ubuntu" || os.version !== "24.04")
-    throw new Error(`agentbox supports Ubuntu 24.04 (this is ${os.pretty || "unknown"})`)
-  if (!existsSync("/run/systemd/system")) throw new Error("systemd is required")
-  const arch = debArch()
-  const ctx: Ctx = {
-    arch,
+async function newCtx(cloud: CloudConfig | null): Promise<Ctx> {
+  return {
+    arch: debArch(),
     work: await mkdtemp(join(tmpdir(), "agentbox-up-")),
     state: loadState(),
     changed: [],
     verbose: process.env.AGENTBOX_VERBOSE === "1",
     cloud,
   }
-  console.log(`\n${pc.bold("agentbox up")} ${pkg.version} · ${os.pretty} · ${arch}\n`)
+}
+
+function checkHost() {
+  if (process.getuid?.() !== 0) throw new Error("Run as root (sudo)")
+  const os = osRelease()
+  if (os.id !== "ubuntu" || os.version !== "24.04")
+    throw new Error(`agentbox supports Ubuntu 24.04 (this is ${os.pretty || "unknown"})`)
+  if (!existsSync("/run/systemd/system")) throw new Error("systemd is required")
+  return os
+}
+
+/**
+ * Turns a fresh server into an image for new boxes: everything is installed, nothing is configured,
+ * and whatever must differ from box to box is removed. Power off and take the snapshot afterwards.
+ */
+export async function prepareImage() {
+  const os = checkHost()
+  if (existsSync(`${ETC}/config.toml`) || existsSync(CLOUD_TOML))
+    throw new Error("This server is already a box. Prepare an image on a fresh one.")
+  const ctx = await newCtx(null)
+  console.log(
+    `\n${pc.bold("agentbox prepare-image")} ${pkg.version} · ${os.pretty} · ${ctx.arch}\n`,
+  )
+  try {
+    await install(ctx)
+    await step(ctx, "Remove what is unique to a box", async () => {
+      // The KasmVNC script writes a key and a password: it runs again on every new box.
+      delete ctx.state.kasmvnc
+      await saveState(ctx.state)
+      const keep = ["config.json"]
+      const paseo = (await readdir(PASEO_HOME)).filter((f) => !keep.includes(f))
+      const own = [
+        ...paseo.map((f) => join(PASEO_HOME, f)),
+        ...["install_id", "log_hash_salt"].map((f) => join(HERMES_HOME, f)),
+        ...[".vnc", ".kasmpasswd"].map((f) => join(SVC_HOME, f)),
+      ]
+      for (const path of own) await rm(path, { recursive: true, force: true })
+      await execOk(["apt-get", "clean"])
+      // The next boot is a first boot: new host keys, new machine id, its own user data.
+      await execOk(["cloud-init", "clean", "--logs", "--machine-id"])
+      return "changed"
+    })
+  } finally {
+    await rm(ctx.work, { recursive: true, force: true })
+  }
+}
+
+export async function up(opts: UpOptions) {
+  const os = checkHost()
+  const cloud = readCloudConfig(CLOUD_TOML)
+  if (opts.claimToken && !cloudMode(cloud))
+    throw new Error(`--claim-token needs ${CLOUD_TOML} with [cloud] enabled = true`)
+  if (cloudMode(cloud) && opts.listen === "lan")
+    throw new Error("A hosted box has no LAN listener (ADR 0016); use --listen local or auto")
+  const ctx = await newCtx(cloud)
+  console.log(`\n${pc.bold("agentbox up")} ${pkg.version} · ${os.pretty} · ${ctx.arch}\n`)
   try {
     if (!opts.skipInstall) await install(ctx)
     const net = await configure(ctx, opts.listen)

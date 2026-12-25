@@ -51,6 +51,7 @@ export class HetznerProvider implements BoxProvider {
     private readonly http: Fetch = (input, init) => fetch(input, init),
     private readonly api: string = HETZNER_API,
     environment?: string,
+    private readonly image: string = BASE_IMAGE,
   ) {
     this.own = environment ? { [ENV_LABEL]: environment } : {}
   }
@@ -89,7 +90,8 @@ export class HetznerProvider implements BoxProvider {
       name: `ab-${input.name}-${suffix}`,
       server_type: SERVER_TYPES[input.size],
       location: input.location,
-      image: BASE_IMAGE,
+      // The API takes names as text and snapshot ids as numbers.
+      image: /^\d+$/.test(this.image) ? Number(this.image) : this.image,
       user_data: input.userData,
       labels: { ...boxLabels(input.boxId), ...this.own },
       start_after_create: true,

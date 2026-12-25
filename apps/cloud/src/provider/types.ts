@@ -73,5 +73,5 @@ export const SERVER_TYPES: Record<BoxSize, string> = {
   lite: "cx23",
 }
 
-/** Base image until release snapshots exist (cloud.md §4: plain image plus install.sh). */
+/** Without a prepared image (`BOX_IMAGE`): plain Ubuntu, the installer brings the rest. */
 export const BASE_IMAGE = "ubuntu-24.04"
