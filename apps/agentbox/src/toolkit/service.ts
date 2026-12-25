@@ -148,6 +148,11 @@ export class ToolkitService {
     const ids = this.d.catalog
       .withRequirements(add.filter(known))
       .filter((id) => !CORE.has(id) && (add.includes(id) || !installed.has(id)))
+    // Its group is as good as root, so the assistant (the CLI identity) cannot give it to itself.
+    const hasDocker =
+      installed.has(DOCKER) || this.job?.current === DOCKER || this.job?.queue.includes(DOCKER)
+    if (actor === "cli" && ids.includes(DOCKER) && !hasDocker)
+      throw new Error("Docker gives full control of the box. The owner can add it in Settings.")
     const removing = remove.filter((id) => known(id) && !CORE.has(id))
     if (this.job && !this.d.runs.isStopping(this.job.runId)) {
       this.join(this.job, ids, removing, env)

@@ -46,9 +46,11 @@ const items = [
   cli("jq"),
   cli("rg"),
   cli("bad"),
+  cli("docker"),
   mcp("docs"),
   mcp("wiki"),
   mcp("needsbad", { requires: ["cli.bad"] }),
+  mcp("needsdocker", { requires: ["cli.docker"] }),
   mcp("keyed", {
     auth: { type: "api_key" },
     env: [{ name: "KEYED_TOKEN", secret: true, required: true }],
@@ -239,6 +241,15 @@ test("a tool unticked during the install is not installed", async () => {
   expect(clis).toContain("cli.jq")
   expect(mcps).toContain("mcp.wiki")
   expect(mcps).not.toContain("mcp.docs")
+})
+
+test("only the owner can add Docker, the assistant can keep it", async () => {
+  for (const id of ["cli.docker", "mcp.needsdocker"])
+    await expect(toolkit.apply([id], [], "cli")).rejects.toThrow("Docker gives full control")
+  expect(calls).toEqual([])
+  await runs.wait((await toolkit.apply(["cli.docker"], [], "me@example.org")).id)
+  const again = await toolkit.apply(["cli.docker", "cli.jq"], [], "cli")
+  expect(await runs.wait(again.id)).toBe("succeeded")
 })
 
 test("a connector counts as connected only with a stored token", () => {
