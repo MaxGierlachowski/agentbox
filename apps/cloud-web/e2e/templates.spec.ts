@@ -58,6 +58,29 @@ test("customize a ready made template and order a box with it", async ({ page, c
   await expect(page.getByText("None yet.", { exact: false })).toBeVisible()
 })
 
+test("another team saves a template from a link", async ({ page, browser, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await signUp(page)
+  await page.goto("/templates")
+  await page.getByRole("button", { name: "Customize Finance" }).click()
+  await page.getByLabel("Name", { exact: true }).fill("Büro")
+  await page.getByRole("button", { name: "Add a routine" }).click()
+  await page.getByLabel("Name of routine 1").fill("Cash overview")
+  await page.getByLabel("What should Ace do?").fill("List what is overdue.")
+  await page.getByRole("button", { name: "Save template" }).click()
+  await page.getByRole("button", { name: "Copy a link to Büro" }).click()
+  const link = await page.evaluate(() => navigator.clipboard.readText())
+
+  const other = await (await browser.newContext()).newPage()
+  await signUp(other)
+  await other.goto(link)
+  await expect(other.getByText("This template came with a link.", { exact: false })).toBeVisible()
+  await expect(other.getByLabel("Name", { exact: true })).toHaveValue("Büro")
+  await expect(other.getByLabel("What should Ace do?")).toHaveValue("List what is overdue.")
+  await other.getByRole("button", { name: "Save template" }).click()
+  await expect(other.getByRole("button", { name: "Edit Büro" })).toBeVisible()
+})
+
 test("a box opens the editor with what it does", async ({ page }) => {
   const box = {
     roles: ["data", "unknown"],

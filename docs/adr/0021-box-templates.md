@@ -33,6 +33,12 @@ again and again, and people who come for one job (finance, support) want a box t
 after one yes from the owner and without removing anything. The control plane gets no way to change a
 running box, and a link that carries instructions into a box does not exist.
 
+## Sharing with other teams
+
+"Copy link" puts the whole template into the fragment of `/templates#draft=<base64url JSON>`. Whoever
+opens it signs in, reads it in the editor with a note that it came with a link, and saves an own copy.
+There is no public list and nothing to revoke: changing the template later does not change the link.
+
 ## Saving a running box as a template
 
 Settings on a hosted box links to the panel's template editor with the box's kinds of work, the

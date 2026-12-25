@@ -1,6 +1,8 @@
 import {
   MAX_ASSISTANTS,
+  MAX_ROUTINES,
   REPEATS,
+  type Repeat,
   type Routine,
   TEMPLATE_ROLES,
   type TemplateRole,
@@ -52,17 +54,39 @@ export function keepDraft() {
 export const keptDraft = () => readDraft(sessionStorage.getItem(DRAFT_KEY) ?? "")
 export const dropDraft = () => sessionStorage.removeItem(DRAFT_KEY)
 
-/** A box's "Save as a template" link: `#draft=<base64url JSON>`. Null without one or when broken. */
+/** A link that opens the editor with this template, for anybody. The text is in the link itself. */
+export function shareLink(t: TemplateText) {
+  const { name, description, roles, instructions, assistants, routines, firstTask } = t
+  const text = { name, description, roles, instructions, assistants, routines, firstTask }
+  const bytes = new TextEncoder().encode(JSON.stringify(text))
+  const encoded = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "")
+  return `${location.origin}/templates#draft=${encoded}`
+}
+
+/** Reads `#draft=<base64url JSON>` of a shared template or a box. Null without one or when broken. */
 export function readDraft(hash: string): TemplateText | null {
   const encoded = hash.match(/^#draft=([\w-]+)$/)?.[1]
   if (!encoded) return null
   try {
     const bytes = atob(encoded.replaceAll("-", "+").replaceAll("_", "/"))
     const json = new TextDecoder().decode(Uint8Array.from(bytes, (c) => c.charCodeAt(0)))
-    const { roles, instructions, assistants, firstTask } = JSON.parse(json)
+    // A box sends no name, description or routines.
+    const {
+      name = "",
+      description = "",
+      roles,
+      instructions,
+      assistants,
+      routines = [],
+      firstTask,
+    } = JSON.parse(json)
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions()
     return {
-      name: "",
-      description: "",
+      name: String(name).slice(0, 40),
+      description: String(description).slice(0, 120),
       roles: (roles as TemplateRole[])
         .filter((id) => Object.hasOwn(TEMPLATE_ROLES, id))
         .slice(0, 3),
@@ -70,7 +94,14 @@ export function readDraft(hash: string): TemplateText | null {
       assistants: (assistants as TemplateText["assistants"])
         .slice(0, MAX_ASSISTANTS)
         .map((a) => ({ name: a.name.slice(0, 40), purpose: a.purpose.slice(0, 300) })),
-      routines: [],
+      // The reader's own time zone: "at 08:00" means their morning.
+      routines: (routines as Routine[]).slice(0, MAX_ROUTINES).map((r) => ({
+        name: r.name.slice(0, 40),
+        prompt: r.prompt.slice(0, 500),
+        repeat: Object.hasOwn(REPEATS, r.repeat) ? r.repeat : ("weekly" satisfies Repeat),
+        time: /^\d\d:\d\d$/.test(r.time) ? r.time : "08:00",
+        timezone: timeZone,
+      })),
       firstTask: String(firstTask).slice(0, 500),
     }
   } catch {

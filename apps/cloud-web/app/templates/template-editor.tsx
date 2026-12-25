@@ -27,7 +27,16 @@ export type Draft = TemplateText & { id?: string }
 const ROLES = Object.entries(TEMPLATE_ROLES) as [TemplateRole, string][]
 const MAX_ROLES = 3
 
-export function TemplateEditor({ draft, onClose }: { draft: Draft; onClose: () => void }) {
+export function TemplateEditor({
+  draft,
+  shared,
+  onClose,
+}: {
+  draft: Draft
+  /** Came with a link somebody sent. */
+  shared: boolean
+  onClose: () => void
+}) {
   const queryClient = useQueryClient()
   const [value, setValue] = useState(draft)
   const [touched, setTouched] = useState(false)
@@ -59,6 +68,12 @@ export function TemplateEditor({ draft, onClose }: { draft: Draft; onClose: () =
       title={draft.id ? "Edit template" : "New template"}
       description="A new box starts with this. You can still change everything on the box."
     >
+      {shared && (
+        <Notice>
+          This template came with a link. Read it before you save it: Ace will work by it on your
+          boxes.
+        </Notice>
+      )}
       <form noValidate onSubmit={submit} className="flex max-w-2xl flex-col gap-5">
         <Field
           label="Name"

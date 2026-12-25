@@ -21,6 +21,7 @@ import {
   keptDraft,
   messageForAce,
   READY_TEMPLATES,
+  shareLink,
   type TemplateText,
 } from "@/lib/templates"
 import { type Draft, TemplateEditor } from "./template-editor"
@@ -52,17 +53,18 @@ export function TemplatesView() {
 
 function Templates({ me }: { me: Me }) {
   const manage = canManage(me)
-  // A box opens this page with what it does ("Save this box as a template").
-  const [fromBox] = useState(keptDraft)
-  const [draft, setDraft] = useState<Draft | null>(manage ? fromBox : null)
+  // "Save this box as a template" on a box, or a link somebody shared.
+  const [received] = useState(keptDraft)
+  const [draft, setDraft] = useState<Draft | null>(manage ? received : null)
   useEffect(dropDraft, [])
-  if (draft) return <TemplateEditor draft={draft} onClose={() => setDraft(null)} />
+  if (draft) {
+    const shared = draft === received && draft.name !== ""
+    return <TemplateEditor draft={draft} shared={shared} onClose={() => setDraft(null)} />
+  }
   return (
     <div className="flex flex-col gap-[18px]">
-      {fromBox && !manage && (
-        <Notice>
-          Only admins of {me.team.name} can save a box as a template. Ask one of them.
-        </Notice>
+      {received && !manage && (
+        <Notice>Only admins of {me.team.name} can save this template. Ask one of them.</Notice>
       )}
       <Own me={me} manage={manage} onEdit={setDraft} />
       <Section title="Ready made" description="Use one as it is, or make it fit your company.">
@@ -106,22 +108,37 @@ const UseLink = ({ template }: { template: { id: string; name: string } }) => (
   </Link>
 )
 
-/** A running box takes a template over in the chat: Ace knows its box and asks when something is unclear. */
-function CopyForAce({ template }: { template: TemplateText }) {
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(messageForAce(template))
-      toast.success("Copied. Paste it into the chat with Ace on your box.")
-    } catch {
-      toast.error("Copying did not work. Allow it in your browser and try again.")
-    }
+async function copy(text: string, done: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    toast.success(done)
+  } catch {
+    toast.error("Copying did not work. Allow it in your browser and try again.")
   }
-  return (
-    <TextButton aria-label={`Copy for a running box: ${template.name}`} onClick={copy}>
-      Copy for a running box
-    </TextButton>
-  )
 }
+
+/** A running box takes a template over in the chat: Ace knows its box and asks when something is unclear. */
+const CopyForAce = ({ template }: { template: TemplateText }) => (
+  <TextButton
+    aria-label={`Copy for a running box: ${template.name}`}
+    onClick={() =>
+      copy(messageForAce(template), "Copied. Paste it into the chat with Ace on your box.")
+    }
+  >
+    Copy for a running box
+  </TextButton>
+)
+
+const ShareLink = ({ template }: { template: TemplateText }) => (
+  <TextButton
+    aria-label={`Copy a link to ${template.name}`}
+    onClick={() =>
+      copy(shareLink(template), "Link copied. Whoever opens it can read and save the template.")
+    }
+  >
+    Copy link
+  </TextButton>
+)
 
 function Own({ me, manage, onEdit }: { me: Me; manage: boolean; onEdit: (draft: Draft) => void }) {
   const queryClient = useQueryClient()
@@ -157,6 +174,7 @@ function Own({ me, manage, onEdit }: { me: Me; manage: boolean; onEdit: (draft: 
                   <span className="flex flex-wrap items-center gap-x-5">
                     {manage && <UseLink template={t} />}
                     <CopyForAce template={t} />
+                    <ShareLink template={t} />
                     {manage && (
                       <>
                         <TextButton aria-label={`Edit ${t.name}`} onClick={() => onEdit(t)}>
