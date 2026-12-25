@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite"
 import { expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, rm, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { loadConfig } from "../config"
@@ -18,6 +18,7 @@ test("the download holds work, assistants and chats, and no keys", async () => {
     ".hermes/profiles/reviewer/memories/MEMORY.md",
   ]
   for (const file of files) await Bun.write(join(home, file), "x")
+  await symlink("index.ts", join(home, "work/app/link.ts"))
   const db = new Database(join(home, ".hermes/state.db"))
   db.run("CREATE TABLE messages (content TEXT)")
   db.close()
@@ -33,6 +34,9 @@ test("the download holds work, assistants and chats, and no keys", async () => {
     "agentbox/profiles/reviewer/memories/MEMORY.md",
     "agentbox/skills/mine/SKILL.md",
     "agentbox/work/app/index.ts",
+    "agentbox/work/app/link.ts",
   ])
+  const details = Bun.spawnSync(["tar", "-tvzf", archive]).stdout.toString()
+  expect(details).toContain("agentbox/work/app/link.ts -> index.ts")
   await rm(home, { recursive: true, force: true })
 })

@@ -36,7 +36,8 @@ export async function downloadStream(config: Config, signal: AbortSignal) {
       "tar",
       "-cz",
       ...LEFT_OUT.map((name) => `--exclude=${name}`),
-      "--transform=s,^,agentbox/,",
+      // S: links keep pointing where they did.
+      "--transform=s,^,agentbox/,S",
       ...["-C", dir, ...(await readdir(dir))],
       ...["-C", hermesHome, ...assistants],
       ...(existsSync(work) ? ["-C", join(work, ".."), "work"] : []),
