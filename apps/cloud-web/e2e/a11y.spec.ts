@@ -27,7 +27,14 @@ test("panel pages have no axe violations", async ({ page }) => {
   const { boxId } = await saveBox(page)
   await settle(page)
   await expectNoAxeViolations(page)
-  for (const path of ["/boxes", "/billing", "/account", `/boxes/provisioning?id=${boxId}`]) {
+  for (const path of [
+    "/boxes",
+    "/templates",
+    "/team",
+    "/billing",
+    "/account",
+    `/boxes/provisioning?id=${boxId}`,
+  ]) {
     await page.goto(path)
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
     await settle(page)

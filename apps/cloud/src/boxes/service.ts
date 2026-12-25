@@ -10,6 +10,7 @@ import {
   type Me,
   SIZES,
   type SubscriptionStatus,
+  type Template,
 } from "@workspace/cloud-contract"
 import { boxEvents, boxes, jobs, subscriptions } from "@workspace/cloud-db"
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
@@ -55,7 +56,12 @@ function toApiSubscription(box: BoxRow, sub: SubscriptionRow | null): BoxSubscri
   }
 }
 
+/** The copy of the template a box was ordered with. */
+export const boxTemplate = (row: BoxRow): Template | null =>
+  row.template === null ? null : JSON.parse(row.template)
+
 export async function toApiBox(ctx: Ctx, row: BoxRow): Promise<Box> {
+  const template = boxTemplate(row)
   return {
     id: row.id,
     name: row.name,
@@ -81,7 +87,9 @@ export async function toApiBox(ctx: Ctx, row: BoxRow): Promise<Box> {
       row.desiredState === "running" &&
       row.edgeTrusted &&
       row.endpointId !== null,
+    backups: ctx.provider().hasBackups && row.readyAt !== null && row.providerServerId !== null,
     subscription: toApiSubscription(row, await subscriptionForBox(ctx, row.id)),
+    template: template && { id: template.id, name: template.name },
   }
 }
 
@@ -243,11 +251,12 @@ async function orNameTaken<T>(write: Promise<T>): Promise<T> {
 export async function createBox(
   ctx: Ctx,
   customer: CustomerRow,
-  input: { name: string; location: Location; size: BoxSize },
+  input: { name: string; location: Location; size: BoxSize; template: Template | null },
 ): Promise<BoxRow> {
   if (!SIZES[input.size].available)
     throw new UserError("BAD_REQUEST", "This box size is not available yet.")
   const { name, location, size } = input
+  const template = input.template && JSON.stringify(input.template)
   const unpaid = await unpaidBox(ctx, customer.id)
   const { reason } = await checkName(ctx, customer.id, name, unpaid?.id)
   if (reason) throw new UserError("CONFLICT", reason)
@@ -256,7 +265,7 @@ export async function createBox(
     const [row] = await orNameTaken(
       ctx.db
         .update(boxes)
-        .set({ name, location, size, updatedAt: now })
+        .set({ name, location, size, template, updatedAt: now })
         .where(eq(boxes.id, unpaid.id))
         .returning(),
     )
@@ -271,6 +280,7 @@ export async function createBox(
         name,
         location,
         size,
+        template,
         state: "requested",
         desiredState: "running",
         createdAt: now,
@@ -404,6 +414,49 @@ export async function retryBox(ctx: Ctx, box: BoxRow, confirmName?: string): Pro
   return { ...box, ...patch, state: "requested" }
 }
 
+const RESTORABLE: BoxState[] = ["booting", "converging", "ready", "stopped"]
+
+export async function listBackups(ctx: Ctx, box: BoxRow) {
+  const { backups } = await toApiBox(ctx, box)
+  if (!backups || !box.providerServerId) return []
+  return ctx.provider().listBackups(box.providerServerId)
+}
+
+/** Brings back an earlier day: the box keeps its address, its owner and its server. */
+export async function restoreBox(
+  ctx: Ctx,
+  box: BoxRow,
+  input: { backupId: string; confirmName: string },
+): Promise<BoxRow> {
+  if (input.confirmName !== box.name)
+    throw new UserError("BAD_REQUEST", "Type the box name to confirm.")
+  const paid = entitlement(await subscriptionForBox(ctx, box.id), ctx.now()) === "run"
+  if (!paid || box.desiredState === "deleted" || !RESTORABLE.includes(box.state as BoxState))
+    throw new UserError("CONFLICT", "This box cannot be restored right now.")
+  // Only backups of this very server: the id comes from the browser.
+  const backup = (await listBackups(ctx, box)).find((b) => b.id === input.backupId)
+  if (!backup || !box.providerServerId)
+    throw new UserError("NOT_FOUND", "This backup is gone. Choose another one.")
+  await cancelOpenJob(ctx, box.id, ["start", "stop"])
+  const patch = { desiredState: "running", healthy: false, stateChangedAt: ctx.now(), error: null }
+  if (!(await setBoxState(ctx, box, "booting", patch)))
+    throw new UserError("CONFLICT", "This box changed meanwhile. Look at it again in a minute.")
+  try {
+    await ctx.provider().restore(box.providerServerId, backup.id)
+  } catch (err) {
+    console.error("restore failed", (err as Error).message.slice(0, 200))
+    const { state, desiredState, healthy, stateChangedAt } = box
+    const before = { desiredState, healthy, stateChangedAt }
+    await setBoxState(ctx, { ...box, state: "booting" }, state as BoxState, before)
+    throw new UserError(
+      "CONFLICT",
+      "The backup could not be restored right now. Try again in a few minutes.",
+    )
+  }
+  await ctx.boxEvent(box.id, "restore", new Date(backup.createdAt).toISOString())
+  return { ...box, ...patch, state: "booting" }
+}
+
 export async function boxProgress(ctx: Ctx, box: BoxRow): Promise<BoxProgress> {
   const events = await ctx.db
     .select()
@@ -443,7 +496,8 @@ export async function boxProgress(ctx: Ctx, box: BoxRow): Promise<BoxProgress> {
   }
 }
 
-export async function openUrl(ctx: Ctx, box: BoxRow, userId: string) {
+/** A box knows only its owner, so everybody in the team opens it as the owner. */
+export async function openUrl(ctx: Ctx, box: BoxRow, customer: CustomerRow, userId: string) {
   const { openable, host } = await toApiBox(ctx, box)
   const key = await ctx.claimKey()
   if (!openable || !box.endpointId || !key)
@@ -453,7 +507,9 @@ export async function openUrl(ctx: Ctx, box: BoxRow, userId: string) {
     )
   const path = box.onboardingComplete ? "/hermes/" : "/onboarding"
   const { id: boxId, endpointId } = box
-  return { url: await openLink(ctx, key, host, { sub: userId, boxId, endpointId, path }) }
+  const sub = customer.userId
+  const member = userId === sub ? undefined : userId
+  return { url: await openLink(ctx, key, host, { sub, member, boxId, endpointId, path }) }
 }
 
 const BUILDING: BoxState[] = ["provisioning", "booting", "converging"]

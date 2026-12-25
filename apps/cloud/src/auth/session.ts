@@ -1,4 +1,5 @@
-import { customers, sessions, users } from "@workspace/cloud-db"
+import type { TeamRole } from "@workspace/cloud-contract"
+import { customers, sessions, teamMembers, users } from "@workspace/cloud-db"
 import { and, eq, gt } from "drizzle-orm"
 import type { Context } from "hono"
 import { deleteCookie, getCookie, setCookie } from "hono/cookie"
@@ -15,7 +16,9 @@ export type CustomerRow = typeof customers.$inferSelect
 export interface SessionInfo {
   id: string
   user: UserRow
+  /** The team this browser works in: the user's own, or one they are a member of. */
   customer: CustomerRow
+  role: TeamRole
   /** The expiry just moved: send the cookie again, or the browser drops it after 30 days. */
   refreshed: boolean
 }
@@ -64,7 +67,20 @@ export async function readSession(
       .set({ lastSeenAt: now, expiresAt: now + SESSION_TTL_MS })
       .where(eq(sessions.id, row.session.id))
   }
-  return { id: row.session.id, user: row.user, customer: row.customer, refreshed }
+  const { id, teamId } = row.session
+  const team = teamId ? await memberTeam(ctx, row.user.id, teamId) : undefined
+  return { id, user: row.user, customer: row.customer, role: "owner", ...team, refreshed }
+}
+
+/** Somebody else's team, only as long as the user is in it. */
+async function memberTeam(ctx: Ctx, userId: string, customerId: string) {
+  const [row] = await ctx.db
+    .select({ customer: customers, role: teamMembers.role })
+    .from(teamMembers)
+    .innerJoin(customers, eq(customers.id, teamMembers.customerId))
+    .where(and(eq(teamMembers.userId, userId), eq(teamMembers.customerId, customerId)))
+    .limit(1)
+  return row
 }
 
 export function setSessionCookie(c: Context, ctx: Ctx, token: string) {

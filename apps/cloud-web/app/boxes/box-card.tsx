@@ -35,6 +35,7 @@ import { errorMessage } from "@/lib/errors"
 import { eur, locationLabel, since, sizeLabel } from "@/lib/format"
 import { client, orpc } from "@/lib/orpc"
 import { SIZES } from "@/lib/plans"
+import { RestoreDialog } from "./restore-dialog"
 
 const CHECKS = [
   { key: "claimed", label: "Box linked to your account" },
@@ -42,10 +43,20 @@ const CHECKS = [
   { key: "onboardingComplete", label: "Tell Ace what you work on" },
 ] as const
 
-export function BoxCard({ box, trialAvailable }: { box: Box; trialAvailable: boolean }) {
+export function BoxCard({
+  box,
+  trialAvailable,
+  manage,
+}: {
+  box: Box
+  trialAvailable: boolean
+  /** May pay for the box and delete it. */
+  manage: boolean
+}) {
   const queryClient = useQueryClient()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [confirmStop, setConfirmStop] = useState(false)
+  const [showBackups, setShowBackups] = useState(false)
   const refresh = () => queryClient.invalidateQueries({ queryKey: orpc.boxes.key() })
 
   const open = useOpenBox(box.id)
@@ -91,7 +102,7 @@ export function BoxCard({ box, trialAvailable }: { box: Box; trialAvailable: boo
           <Kv label="Up for" value={box.upSince && ready ? since(box.upSince) : "–"} />
         </dl>
 
-        {!deleting && <Notes box={box} />}
+        {!deleting && <Notes box={box} manage={manage} />}
 
         {isBuilding(box) && <BuildStatus id={box.id} />}
 
@@ -101,6 +112,7 @@ export function BoxCard({ box, trialAvailable }: { box: Box; trialAvailable: boo
           <PrimaryAction
             box={box}
             trialAvailable={trialAvailable}
+            manage={manage}
             ready={ready}
             setupDone={setupDone}
             open={() => open.mutate()}
@@ -111,13 +123,19 @@ export function BoxCard({ box, trialAvailable }: { box: Box; trialAvailable: boo
           {!deleting && (
             <div className="flex flex-wrap gap-x-6 sm:mr-auto">
               {canStop && <TextButton onClick={() => setConfirmStop(true)}>Stop box</TextButton>}
-              <TextButton danger onClick={() => setConfirmDelete(true)}>
-                Delete box
-              </TextButton>
+              {manage && box.backups && (
+                <TextButton onClick={() => setShowBackups(true)}>Backups</TextButton>
+              )}
+              {manage && (
+                <TextButton danger onClick={() => setConfirmDelete(true)}>
+                  Delete box
+                </TextButton>
+              )}
             </div>
           )}
         </div>
       </article>
+      {showBackups && <RestoreDialog box={box} onClose={() => setShowBackups(false)} />}
       <ConfirmDialog
         open={confirmStop}
         onOpenChange={setConfirmStop}
@@ -229,7 +247,7 @@ const deleteText = ({ subscription: sub }: Box) =>
     .join(" ")
 
 /** What the owner should know or do about this box: its payment, and what we are still fixing. */
-function Notes({ box }: { box: Box }) {
+function Notes({ box, manage }: { box: Box; manage: boolean }) {
   const portal = usePortal()
   const checkout = useCheckout(box.id)
   const keep = useKeepSubscription(box)
@@ -242,7 +260,12 @@ function Notes({ box }: { box: Box }) {
           {box.error}
         </Notice>
       )}
-      {(needsCard(sub) || ended || canKeep(sub)) && (
+      {!manage && (needsCard(sub) || ended) && (
+        <Notice role="status" tone="caution">
+          This box is off or about to go off because of its payment. Tell an admin of your team.
+        </Notice>
+      )}
+      {manage && (needsCard(sub) || ended || canKeep(sub)) && (
         <Notice
           role="status"
           tone="caution"
@@ -277,6 +300,7 @@ function Notes({ box }: { box: Box }) {
 function PrimaryAction({
   box,
   trialAvailable,
+  manage,
   ready,
   setupDone,
   open,
@@ -286,6 +310,7 @@ function PrimaryAction({
 }: {
   box: Box
   trialAvailable: boolean
+  manage: boolean
   ready: boolean
   setupDone: boolean
   open: () => void
@@ -326,7 +351,7 @@ function PrimaryAction({
         </Link>
       </ShimmerButton>
     )
-  if (box.state === "requested" && !isPaid(box.subscription))
+  if (manage && box.state === "requested" && !isPaid(box.subscription))
     return (
       <ShimmerButton asChild arrow size="lg">
         <Link href={`/new?box=${encodeURIComponent(box.id)}`}>

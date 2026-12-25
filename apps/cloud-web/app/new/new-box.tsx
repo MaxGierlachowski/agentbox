@@ -9,7 +9,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { CreditCard } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useQueryState } from "nuqs"
+import { parseAsString, useQueryState } from "nuqs"
 import { useEffect, useRef, useState } from "react"
 import { Field, Notice } from "@/components/field"
 import { FlowBar } from "@/components/flow-bar"
@@ -22,7 +22,8 @@ import { eur, locationLabel, nextMonth, shortDate, trialDates } from "@/lib/form
 import { randomBoxName } from "@/lib/names"
 import { client, orpc } from "@/lib/orpc"
 import { BOX_SLUG, SIZES } from "@/lib/plans"
-import { useMe } from "@/lib/session"
+import { canManage, useMe } from "@/lib/session"
+import { READY_TEMPLATES, whenRoutine } from "@/lib/templates"
 import { useConfig } from "@/lib/use-config"
 
 /** One size for now, and one data center per country. */
@@ -45,6 +46,8 @@ function useDebounced<T>(value: T, ms = 300) {
 }
 
 const FORM_ID = "new-box"
+/** No template: the box asks what it is for. */
+const EMPTY = "empty"
 
 export function NewBoxBar() {
   const [boxId] = useQueryState("box")
@@ -98,7 +101,12 @@ export function NewBox() {
         <PageLoading label="Loading your box" />
       </div>
     )
-  const reason = boxId ? null : blockedReason(boxes.data)
+  const member = !canManage(me.data)
+  const reason = member
+    ? `Only admins of ${me.data.team.name} can order boxes.`
+    : boxId
+      ? null
+      : blockedReason(boxes.data)
   if (reason) return <Blocked reason={reason} />
   return (
     <Configure
@@ -154,6 +162,11 @@ function Configure({
   useEffect(() => {
     if (initial && document.activeElement === document.body) savedNotice.current?.focus()
   }, [initial])
+  // Comes with the link from the templates page, or from the saved box.
+  const [templateId, setTemplateId] = useQueryState(
+    "template",
+    parseAsString.withDefault(initial?.template?.id ?? EMPTY),
+  )
   const slug = name.trim().toLowerCase()
   const debounced = useDebounced(slug)
   const valid = BOX_SLUG.test(slug)
@@ -182,8 +195,14 @@ function Configure({
             : null
 
   const save = async () => {
-    if (initial && ownName && location === initial.location) return initial
-    const box = await client.boxes.create({ name: slug, location, size: SIZE })
+    const sameTemplate = templateId === (initial?.template?.id ?? EMPTY)
+    if (initial && ownName && location === initial.location && sameTemplate) return initial
+    const box = await client.boxes.create({
+      name: slug,
+      location,
+      size: SIZE,
+      templateId: templateId === EMPTY ? null : templateId,
+    })
     onSaved(box.id)
     return box
   }
@@ -286,6 +305,7 @@ function Configure({
           </p>
         )}
 
+        <TemplateChoice value={templateId} onChange={setTemplateId} />
         <LocationChoice value={location} onChange={setLocation} />
       </form>
 
@@ -363,6 +383,49 @@ function Configure({
         </BeamCard>
       </aside>
     </>
+  )
+}
+
+/** What the box is set up for: visible at a glance, so nobody has to know templates exist. */
+function TemplateChoice({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const own = useQuery(orpc.templates.list.queryOptions())
+  const templates = [
+    { id: EMPTY, name: "Not sure yet", description: "Ace asks what you work on.", routines: [] },
+    ...(own.data ?? []),
+    ...READY_TEMPLATES,
+  ]
+  const chosen = templates.find((t) => t.id === value)
+  return (
+    <fieldset>
+      <legend className="mb-2.5 font-medium text-[13.5px]">What is it for?</legend>
+      {/* One row to swipe on a phone, so the order button stays on the first screen. */}
+      <div className="-mx-1 flex gap-2 overflow-x-auto p-1 sm:flex-wrap">
+        {templates.map((t) => (
+          <label
+            key={t.id}
+            className="flex min-h-11 max-w-64 shrink-0 cursor-pointer items-center rounded-full border border-hairline-strong px-3.5 text-[13.5px] text-ink-muted transition-colors hover:text-ink has-checked:border-brand has-checked:bg-brand-soft has-checked:text-ink has-focus-visible:shadow-[0_0_0_4px_rgba(124,122,255,.12)] sm:min-h-9"
+          >
+            <input
+              type="radio"
+              name="template"
+              checked={t.id === value}
+              onChange={() => onChange(t.id)}
+              className="sr-only"
+            />
+            <span className="truncate">{t.name}</span>
+          </label>
+        ))}
+      </div>
+      <p aria-live="polite" className="mt-1.5 truncate text-[13px] text-ink-muted">
+        {chosen?.description || (chosen || own.isPending ? "" : "This template was deleted.")}
+      </p>
+      {chosen && chosen.routines.length > 0 && (
+        <p className="mt-1 text-[13px] text-ink-muted">
+          Runs on its own after the setup:{" "}
+          {chosen.routines.map((r) => `${r.name} (${whenRoutine(r)})`).join(", ")}
+        </p>
+      )}
+    </fieldset>
   )
 }
 

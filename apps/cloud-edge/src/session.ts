@@ -8,7 +8,12 @@ export const SESSION_COOKIE = "__Host-agentbox_edge"
 export const SESSION_TTL_SECONDS = 12 * 60 * 60
 const SESSION_TYP = "edge-session"
 
-const Session = z.object({ sub: z.string(), boxId: z.string(), endpointId: z.string() })
+const Session = z.object({
+  sub: z.string(),
+  member: z.string().optional(),
+  boxId: z.string(),
+  endpointId: z.string(),
+})
 export type Session = z.infer<typeof Session>
 
 /** Null for a token that is not valid; other errors are bugs and pass through. */
@@ -48,8 +53,8 @@ export function ticketReader(cfg: Config) {
 
 export function sessions(key: Uint8Array) {
   return {
-    create: ({ sub, boxId, endpointId }: Session, host: string) =>
-      new SignJWT({ boxId, endpointId })
+    create: ({ sub, member, boxId, endpointId }: Session, host: string) =>
+      new SignJWT({ member, boxId, endpointId })
         .setProtectedHeader({ alg: "HS256", typ: SESSION_TYP })
         .setSubject(sub)
         .setAudience(host)

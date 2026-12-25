@@ -1,8 +1,8 @@
 import { implement, ORPCError } from "@orpc/server"
-import { cloudContract } from "@workspace/cloud-contract"
-import { sessions, users } from "@workspace/cloud-db"
+import { cloudContract, type Me } from "@workspace/cloud-contract"
+import { customers, sessions, users } from "@workspace/cloud-db"
 import { and, desc, eq, ne } from "drizzle-orm"
-import { deleteLocalAccount, releaseAccount } from "../auth/account"
+import { customerOf, deleteLocalAccount, releaseAccount } from "../auth/account"
 import { deleteLogtoUser, OidcError, updateLogtoName } from "../auth/oidc"
 import type { SessionInfo } from "../auth/session"
 import {
@@ -18,10 +18,12 @@ import {
   boxProgress,
   checkName,
   createBox,
+  listBackups,
   listBoxes,
   nextStep,
   openUrl,
   ownedBox,
+  restoreBox,
   retryBox,
   setDesired,
   toApiBox,
@@ -30,11 +32,25 @@ import {
 } from "../boxes/service"
 import type { Ctx } from "../ctx"
 import { hit, type LimitName } from "../lib/rate-limit"
+import {
+  acceptInvite,
+  declineInvite,
+  invite,
+  myTeams,
+  people,
+  removeMember,
+  revokeInvite,
+  setRole,
+  switchTeam,
+} from "../team/service"
+import { deleteTemplate, findTemplate, listTemplates, saveTemplate } from "../templates/service"
 
 export interface RpcContext {
   ctx: Ctx
   session: SessionInfo | null
   ip: string
+  /** The team the page was showing (`TEAM_HEADER`). */
+  team?: string
 }
 
 const os = implement(cloudContract).$context<RpcContext>()
@@ -43,6 +59,18 @@ const os = implement(cloudContract).$context<RpcContext>()
 const authed = os.middleware(({ context, next }) => {
   if (!context.session) throw new ORPCError("UNAUTHORIZED", { message: "Sign in to continue." })
   return next({ context: { session: context.session } })
+})
+
+/** Ordering, billing and people: not for plain members of a team. */
+const adminOnly = authed.concat(({ context, next }) => {
+  if (context.session.role === "member")
+    throw new ORPCError("FORBIDDEN", { message: "Ask an admin of the team to do this." })
+  // Switched in another tab: never order or change billing for a team the page does not show.
+  if (context.team && context.team !== context.session.customer.id)
+    throw new ORPCError("CONFLICT", {
+      message: "You switched to another team in this browser. Reload this page first.",
+    })
+  return next()
 })
 
 /** User errors keep their message; anything else becomes a generic 500 without internals. */
@@ -72,14 +100,26 @@ async function limit(ctx: Ctx, name: LimitName, session: SessionInfo) {
     throw new ORPCError("TOO_MANY_REQUESTS", { message: "Slow down a little." })
 }
 
+/** Invited people and members have nothing to order: they start at the team or its boxes. */
+function firstStep(
+  step: Pick<Me, "next" | "boxId">,
+  { team, invites }: Pick<Me, "team" | "invites">,
+): Pick<Me, "next" | "boxId"> {
+  if (step.next === "new-box" && invites.length > 0) return { next: "team", boxId: null }
+  if (step.next !== "boxes" && team.role === "member") return { next: "boxes", boxId: null }
+  return step
+}
+
 const iso = (ms: number) => new Date(ms).toISOString()
 
 export const router = (() => {
   const a = os.use(authed)
+  const admin = os.use(adminOnly)
   return os.router({
     me: a.me.handler(({ context: { ctx, session } }) =>
       guard(async () => {
-        const { next, boxId } = await nextStep(ctx, session.customer.id)
+        const step = await nextStep(ctx, session.customer.id)
+        const teams = await myTeams(ctx, session)
         const u = session.user
         return {
           user: {
@@ -89,9 +129,9 @@ export const router = (() => {
             emailVerified: u.emailVerified,
             createdAt: iso(u.createdAt),
           },
+          ...teams,
           billing: await getBilling(ctx, session.customer),
-          next,
-          boxId,
+          ...firstStep(step, teams),
         }
       }),
     ),
@@ -157,9 +197,81 @@ export const router = (() => {
               "Account deletion is not available yet. Write to support and we delete it for you.",
             )
           // Stripe first: a failure there must not leave a paid subscription without an account.
-          await releaseAccount(ctx, session.customer)
+          await releaseAccount(ctx, await customerOf(ctx, user.id))
           if (user.logtoSub && logto) await deleteLogtoUser(ctx, logto, user.logtoSub)
           await deleteLocalAccount(ctx, user, "user")
+          return { ok: true }
+        }),
+      ),
+    },
+
+    team: {
+      people: a.team.people.handler(({ context: { ctx, session } }) =>
+        guard(() => people(ctx, session)),
+      ),
+      rename: admin.team.rename.handler(({ input, context: { ctx, session } }) =>
+        guard(async () => {
+          await ctx.db
+            .update(customers)
+            .set({ teamName: input.name })
+            .where(eq(customers.id, session.customer.id))
+          return { ok: true }
+        }),
+      ),
+      invite: admin.team.invite.handler(({ input, context: { ctx, session } }) =>
+        guard(async () => {
+          await limit(ctx, "invite", session)
+          return invite(ctx, session, input)
+        }),
+      ),
+      revokeInvite: admin.team.revokeInvite.handler(({ input, context: { ctx, session } }) =>
+        guard(async () => {
+          await revokeInvite(ctx, session.customer.id, input.id)
+          return { ok: true }
+        }),
+      ),
+      setRole: admin.team.setRole.handler(({ input, context: { ctx, session } }) =>
+        guard(async () => {
+          await setRole(ctx, session, input)
+          return { ok: true }
+        }),
+      ),
+      remove: a.team.remove.handler(({ input, context: { ctx, session } }) =>
+        guard(async () => {
+          await removeMember(ctx, session, input.userId)
+          return { ok: true }
+        }),
+      ),
+      switch: a.team.switch.handler(({ input, context: { ctx, session } }) =>
+        guard(async () => {
+          await switchTeam(ctx, session, input.id)
+          return { ok: true }
+        }),
+      ),
+      accept: a.team.accept.handler(({ input, context: { ctx, session } }) =>
+        guard(async () => {
+          await acceptInvite(ctx, session, input.id)
+          return { ok: true }
+        }),
+      ),
+      decline: a.team.decline.handler(({ input, context: { ctx, session } }) =>
+        guard(async () => {
+          await declineInvite(ctx, session.user, input.id)
+          return { ok: true }
+        }),
+      ),
+    },
+
+    templates: {
+      list: a.templates.list.handler(({ context: { ctx, session } }) =>
+        guard(() => listTemplates(ctx, session.customer.id)),
+      ),
+      save: admin.templates.save.handler(({ input, context: { ctx, session } }) =>
+        guard(() => saveTemplate(ctx, session.customer.id, input)),
+      ),
+      delete: admin.templates.delete.handler(({ input, context: { ctx, session } }) =>
+        guard(async () => {
+          await deleteTemplate(ctx, session.customer.id, input.id)
           return { ok: true }
         }),
       ),
@@ -188,11 +300,15 @@ export const router = (() => {
           return checkName(ctx, session.customer.id, input.name.trim().toLowerCase(), own?.id)
         }),
       ),
-      create: a.boxes.create.handler(({ input, context: { ctx, session } }) =>
+      create: admin.boxes.create.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
           await limit(ctx, "createBox", session)
           await closeOpenOrder(ctx, session.customer)
-          const box = await createBox(ctx, session.customer, input)
+          const { templateId, ...order } = input
+          const template = templateId
+            ? await findTemplate(ctx, session.customer.id, templateId)
+            : null
+          const box = await createBox(ctx, session.customer, { ...order, template })
           await ctx.audit("box.created", session.user.id, box.id)
           return toApiBox(ctx, box)
         }),
@@ -209,13 +325,28 @@ export const router = (() => {
           return toApiBox(ctx, await setDesired(ctx, box, "stopped"))
         }),
       ),
-      retry: a.boxes.retry.handler(({ input, context: { ctx, session } }) =>
+      backups: admin.boxes.backups.handler(({ input, context: { ctx, session } }) =>
+        guard(async () => {
+          const box = await ownedBox(ctx, session.customer.id, input.id)
+          const backups = await listBackups(ctx, box)
+          return backups.map((b) => ({ id: b.id, createdAt: iso(b.createdAt) }))
+        }),
+      ),
+      restore: admin.boxes.restore.handler(({ input, context: { ctx, session } }) =>
+        guard(async () => {
+          const box = await ownedBox(ctx, session.customer.id, input.id)
+          const restored = await restoreBox(ctx, box, input)
+          await ctx.audit("box.restored", session.user.id, box.id)
+          return toApiBox(ctx, restored)
+        }),
+      ),
+      retry: admin.boxes.retry.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
           const box = await ownedBox(ctx, session.customer.id, input.id)
           return toApiBox(ctx, await retryBox(ctx, box, input.confirmName))
         }),
       ),
-      delete: a.boxes.delete.handler(({ input, context: { ctx, session } }) =>
+      delete: admin.boxes.delete.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
           const box = await ownedBox(ctx, session.customer.id, input.id)
           await deleteBox(ctx, box, input.confirmName)
@@ -226,25 +357,26 @@ export const router = (() => {
       openUrl: a.boxes.openUrl.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
           const box = await ownedBox(ctx, session.customer.id, input.id)
-          return openUrl(ctx, box, session.user.id)
+          await ctx.audit("box.opened", session.user.id, box.id)
+          return openUrl(ctx, box, session.customer, session.user.id)
         }),
       ),
     },
 
     billing: {
-      get: a.billing.get.handler(({ context: { ctx, session } }) =>
+      get: admin.billing.get.handler(({ context: { ctx, session } }) =>
         guard(() => getBilling(ctx, session.customer)),
       ),
-      checkout: a.billing.checkout.handler(({ input, context: { ctx, session } }) =>
+      checkout: admin.billing.checkout.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
           await limit(ctx, "checkout", session)
           return createCheckout(ctx, session.user, session.customer, input.boxId)
         }),
       ),
-      portal: a.billing.portal.handler(({ input, context: { ctx, session } }) =>
+      portal: admin.billing.portal.handler(({ input, context: { ctx, session } }) =>
         guard(() => createPortal(ctx, session.customer, input)),
       ),
-      keep: a.billing.keep.handler(({ input, context: { ctx, session } }) =>
+      keep: admin.billing.keep.handler(({ input, context: { ctx, session } }) =>
         guard(async () =>
           toApiBox(ctx, await keepSubscription(ctx, session.customer, input.boxId)),
         ),

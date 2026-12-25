@@ -1,6 +1,6 @@
 ---
 name: agentbox-onboard
-description: Set up or re-run the setup of this Agentbox by chatting instead of using the setup wizard. Use when the user wants to (re)configure the box, says "set up my box", "onboard me", "change my role/toolkit", or a fresh box has no toolkit yet. Picks a role bundle, installs skills/MCP servers/CLIs, connects accounts and repos, and drafts agents, all through the local agentbox API.
+description: Set up or re-run the setup of this Agentbox by chatting instead of using the setup wizard. Use when the user wants to (re)configure the box, says "set up my box", "set up this box with the template", "onboard me", "change my role/toolkit", or a fresh box has no toolkit yet. Picks a role bundle, installs skills/MCP servers/CLIs, connects accounts and repos, and drafts agents, all through the local agentbox API.
 license: MIT
 compatibility: Runs on an Agentbox host. Needs the `agentbox` CLI on PATH.
 metadata:
@@ -73,6 +73,22 @@ the user in one sentence and stop that step. Procedures without input take `--js
 
 9. **First task.** Suggest the bundle's `first_task` and its three alternatives, and ask which
    one to start with.
+
+## With a template
+
+The message names a template, kinds of work, instructions, extra assistants, routines and a first task. Do not run the steps above:
+
+1. Show in three lines what will change and ask for one yes.
+2. `onboarding.get`, then `catalog.suggest` with the kinds of work as `roles`. Install what is missing
+   from its `selection` (step 4). Remove nothing.
+3. Save the instructions: read `soul.get`, put them into the section `# Your purpose` of `markdown`
+   (add the section at the end when there is none, keep what the user wrote there), and send the whole
+   text back with `soul.save {"markdown": "…"}`. They apply from the next chat on.
+4. `onboarding.save` with the old and new `roles` together and the new `firstTask`.
+5. Extra assistants, if the message names some: create them with the `agentbox-make-agent` skill.
+6. Routines, if the message names some: schedule each with `hermes cron create`, in the time zone of
+   the message. Skip one whose name exists already.
+7. Report what was added in two or three lines and offer the first task.
 
 ## Done when
 

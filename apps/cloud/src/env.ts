@@ -1,6 +1,7 @@
 import type { D1Database } from "@cloudflare/workers-types"
 import { normalizeEmail } from "./lib/disposable"
 import { HETZNER_API } from "./provider/hetzner"
+import { BASE_IMAGE } from "./provider/types"
 
 /** Worker bindings, vars (wrangler.jsonc) and secrets (`wrangler secret put`). Secrets are optional. */
 export interface Env {
@@ -37,6 +38,11 @@ export interface Env {
   HCLOUD_TOKEN?: string
   /** Another server with the Hetzner API, e.g. apps/box-runner on staging. */
   HCLOUD_API_URL?: string
+  /**
+   * Image with agentbox preinstalled (`agentbox prepare-image`): a snapshot id at Hetzner, a template
+   * id at the box runner. Empty: plain Ubuntu, and every box installs everything.
+   */
+  BOX_IMAGE?: string
   /** Emails to customers go through Resend; without the key and the sender none are sent. */
   RESEND_API_KEY?: string
   /** Sender, e.g. `Agentbox <no-reply@example.com>` (its domain verified in Resend). */
@@ -67,6 +73,7 @@ export interface Config {
   claimSigningKey: string | null
   edgePublicKey: string | null
   hcloudToken: string | null
+  boxImage: string
   hcloudApiUrl: string
   mail: { apiKey: string; from: string } | null
   /** null: everybody. */
@@ -172,6 +179,7 @@ export function loadConfig(env: Env): Config {
     claimSigningKey: filled(env.CLAIM_SIGNING_KEY),
     edgePublicKey: filled(env.EDGE_PUBLIC_KEY),
     hcloudToken: filled(env.HCLOUD_TOKEN),
+    boxImage: filled(env.BOX_IMAGE) ?? BASE_IMAGE,
     hcloudApiUrl: filled(env.HCLOUD_API_URL) ?? HETZNER_API,
     mail: mailKey && mailFrom ? { apiKey: mailKey, from: mailFrom } : null,
     allowedEmails:

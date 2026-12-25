@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import { type Box, type BoxProgress, MAX_BOXES, type Me } from "@workspace/cloud-contract"
+import {
+  type Backup,
+  type Box,
+  type BoxProgress,
+  MAX_BOXES,
+  type Me,
+} from "@workspace/cloud-contract"
 import { boxes, customers, jobs, stripeEvents, subscriptions } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
 import { tick } from "../src/boxes/reconcile"
@@ -550,5 +556,47 @@ describe("operations", () => {
     const b = await t.signUp("jürgen@example.com")
     expect((await b.rpc<Me>("me")).user.email).toBe("jürgen@example.com")
     expect(await b.rpcStatus("account/update", { name: "   " })).toBe(400)
+  })
+})
+
+describe("backups", () => {
+  test("every box is backed up daily and goes back to an earlier day", async () => {
+    const { t, b, box, makeReady, getBox } = await customerWithBox()
+    expect((await getBox()).backups).toBe(false)
+    await makeReady()
+    expect((await getBox()).backups).toBe(true)
+    await t.advance(3 * DAY, 3600)
+    expect(t.provider.withBackups.size).toBe(1)
+    const backups = await b.rpc<Backup[]>("boxes/backups", { id: box.id })
+    expect(backups).toHaveLength(4)
+    const input = { id: box.id, backupId: backups[2]?.id, confirmName: box.name }
+    expect(await b.rpcStatus("boxes/restore", { ...input, confirmName: "other" })).toBe(400)
+    expect(await b.rpcStatus("boxes/restore", { ...input, backupId: "srv_other-0" })).toBe(404)
+    const before = await t.db.query.boxes.findFirst({ where: eq(boxes.id, box.id) })
+    expect((await b.rpc<Box>("boxes/restore", input)).state).toBe("booting")
+    await t.advance(60)
+    expect((await getBox()).state).toBe("ready")
+    // Same server, same address: devices and links keep working.
+    const after = await t.db.query.boxes.findFirst({ where: eq(boxes.id, box.id) })
+    expect(after?.providerServerId).toBe(before?.providerServerId as string)
+    expect(after?.readyAt).toBe(before?.readyAt as number)
+  })
+
+  test("a stopped box starts from its backup, a refused restore leaves the box usable", async () => {
+    const { t, b, box, makeReady, getBox } = await customerWithBox()
+    await makeReady()
+    const [backup] = await b.rpc<Backup[]>("boxes/backups", { id: box.id })
+    const input = { id: box.id, backupId: backup?.id, confirmName: box.name }
+    t.provider.failNext.restore = 1
+    expect(await b.rpcStatus("boxes/restore", input)).toBe(409)
+    expect((await getBox()).state).toBe("ready")
+    await b.rpc("boxes/stop", { id: box.id })
+    await t.advance(20)
+    t.provider.failNext.restore = 1
+    expect(await b.rpcStatus("boxes/restore", input)).toBe(409)
+    expect(await getBox()).toMatchObject({ state: "stopped", desiredState: "stopped" })
+    await b.rpc("boxes/restore", input)
+    await t.advance(60)
+    expect(await getBox()).toMatchObject({ state: "ready", desiredState: "running" })
   })
 })

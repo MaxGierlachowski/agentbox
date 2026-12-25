@@ -32,7 +32,8 @@ export function compose(
     templates["box-facts"],
     templates[`role-${role}`] ?? templates["role-orchestrator"],
   ]
-  if (purpose) parts.push(`# Your purpose\n${purpose.trim()}`)
+  // Its own headings go one level down, so the section ends where the purpose ends.
+  if (purpose) parts.push(`# Your purpose\n${purpose.trim().replace(/^# /gm, "## ")}`)
   return `${SOUL_MARKER}\n${parts
     .filter(Boolean)
     .map((p) => render(p as string, values).trim())
@@ -82,6 +83,8 @@ export class SoulService {
       values: () => Promise<SoulValues>
       /** Role template for the default profile. */
       role: () => string
+      /** What the box is for, for a SOUL composed from scratch. */
+      purpose?: string
     },
   ) {}
 
@@ -115,7 +118,9 @@ export class SoulService {
     const generated = generatedBlock(this.deps.templates, values)
     // A foreign SOUL is shown as it is, so saving from the editor keeps the user's text.
     const markdown =
-      this.ours() ?? this.foreign() ?? compose(this.deps.templates, this.deps.role(), values)
+      this.ours() ??
+      this.foreign() ??
+      compose(this.deps.templates, this.deps.role(), values, this.deps.purpose)
     return { markdown, generated }
   }
 
@@ -150,7 +155,12 @@ export class SoulService {
   }
 
   private async composed() {
-    return compose(this.deps.templates, this.deps.role(), await this.deps.values())
+    return compose(
+      this.deps.templates,
+      this.deps.role(),
+      await this.deps.values(),
+      this.deps.purpose,
+    )
   }
 
   /** Keeps Hermes' stock text as SOUL.md.hermes-default, everything else as SOUL.md.before-agentbox. */

@@ -1,0 +1,100 @@
+---
+// One page per ready made template: everything a box starts with, before anybody signs up.
+import { READY_TEMPLATES, TEMPLATE_ROLES } from "@workspace/cloud-contract/ready-templates"
+import CtaBand from "@/components/pricing/CtaBand.astro"
+import FeatureCheck from "@/components/sales/FeatureCheck.astro"
+import ShimmerButton from "@/components/sales/ShimmerButton.astro"
+import Layout from "@/layouts/Layout.astro"
+import { DEMO_URL, templateSignup } from "@/lib/site"
+
+export const getStaticPaths = () =>
+  READY_TEMPLATES.map((template) => ({ params: { id: template.id }, props: { template } }))
+
+const { template } = Astro.props
+const { id, name, description, roles, instructions, assistants, firstTask } = template
+const rules = instructions
+  .split("\n")
+  .filter((line) => line.startsWith("- "))
+  .map((line) => line.slice(2))
+
+const bundles = import.meta.glob<string>("../../../../../catalog/bundles/*.yaml", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+})
+const tools = roles.map((role) => ({
+  role: TEMPLATE_ROLES[role],
+  text: bundles[`../../../../../catalog/bundles/${role}.yaml`].match(/^description: (.+)$/m)?.[1],
+}))
+const others = READY_TEMPLATES.filter((t) => t.id !== id)
+---
+
+<Layout
+  title={`${name} · an AI box that knows the job · Agentbox`}
+  description={`${description} An AI operator on its own private server that starts with the tools, working rules and a first task for the job. 7 days free.`}
+  active="usecases"
+>
+  <section class="wrap flex flex-col items-start gap-5 pt-14 pb-12 md:pt-[72px]">
+    <p class="kicker">Template</p>
+    <h1 class="text-[clamp(38px,7vw,64px)] leading-[1.04] font-[680] tracking-[-0.035em] text-balance">{name}</h1>
+    <p class="sub max-w-[660px]">{description} Your box starts with all of this in place. Change anything later.</p>
+    <div class="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+      <ShimmerButton href={templateSignup(id)} size="lg">Start with this box</ShimmerButton>
+      <ShimmerButton href={DEMO_URL} tone="ghost" size="lg" arrow={false}>Try the live demo</ShimmerButton>
+    </div>
+  </section>
+
+  <div class="wrap grid gap-4 pb-16 md:grid-cols-2">
+    <section class="card md:col-span-2">
+      <h2>Your first task is ready to send</h2>
+      <p class="bubble">{firstTask}</p>
+    </section>
+    <section class="card">
+      <h2>How Ace works here</h2>
+      <ul>{rules.map((rule) => <FeatureCheck label={rule} />)}</ul>
+    </section>
+    <div class="flex flex-col gap-4">
+      {assistants.map((a) => (
+        <section class="card">
+          <h2>{a.name}</h2>
+          <p class="text-dim">An extra assistant next to Ace. {a.purpose}</p>
+        </section>
+      ))}
+      <section class="card grow">
+        <h2>Skills and tools for</h2>
+        <dl>
+          {tools.map((t) => (
+            <div><dt>{t.role}</dt><dd class="text-dim">{t.text}</dd></div>
+          ))}
+        </dl>
+      </section>
+    </div>
+  </div>
+
+  <nav class="wrap pb-16" aria-label="Other templates">
+    <h2 class="mb-4 text-[20px] font-semibold">Other boxes that know their job</h2>
+    <ul class="flex flex-wrap gap-2">
+      {others.map((t) => <li><a href={`/use-cases/${t.id}/`} class="chip">{t.name}</a></li>)}
+    </ul>
+  </nav>
+  <CtaBand title="Try it for a week, on us." sub="Nothing charged for 7 days. Cancel in two clicks." />
+</Layout>
+
+<style>
+  .card {
+    display: flex; flex-direction: column; gap: 14px; padding: 24px 26px; border-radius: 22px;
+    border: 1px solid var(--color-border-strong); background: var(--color-surface); font-size: 15px;
+  }
+  .card h2 { font-size: 18px; font-weight: 600; }
+  .card ul, .card dl { display: flex; flex-direction: column; gap: 12px; }
+  .card dt { font-weight: 500; }
+  .bubble {
+    align-self: flex-start; max-width: 720px; padding: 14px 18px; border-radius: 18px 18px 18px 4px;
+    background: var(--color-accent-solid); color: var(--color-on-accent); line-height: 1.5;
+  }
+  .chip {
+    display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 999px;
+    border: 1px solid var(--color-border-strong); font-size: 14px; color: var(--color-muted);
+  }
+  .chip:hover { color: var(--color-fg); border-color: var(--color-zinc); }
+</style>

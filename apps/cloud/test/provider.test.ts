@@ -13,6 +13,7 @@ const base = {
   edgeEndpointId: "",
   edgePublicKey: "",
   planForAce: false,
+  template: null,
 }
 
 describe("cloud-init", () => {
@@ -61,10 +62,12 @@ describe("install progress", () => {
 
   test("reads the lines `agentbox up` really prints", async () => {
     const up = await Bun.file(new URL("../../agentbox/src/host/up.ts", import.meta.url)).text()
-    const glyph = up.match(/write\(` {2}\$\{pc\.dim\("(.)"\)\} \$\{label\}`\)/)?.[1]
+    const glyph = up.match(/write\(`\\r {2}\$\{pc\.dim\("(.)"\)\} \$\{label\}/)?.[1]
     expect(glyph).toBeTruthy()
-    const log = `boot\n  ${glyph} Base packages\r  ✔ Base packages done (30s)\n  ${glyph} Google Chrome`
+    // Steps run side by side: once one ends, `up` names another that still runs.
+    const log = `boot\n\r  ${glyph} Ace\r  ${glyph} Google Chrome\r  ✔ Google Chrome done (30s)\n`
     expect(await latestStep(log)).toBe("Google Chrome")
+    expect(await latestStep(`${log}\r  ${glyph} Ace`)).toBe("Ace")
   })
 
   test("says that the installer downloads before `agentbox up` runs", async () => {
@@ -106,7 +109,7 @@ describe("HetznerProvider", () => {
       size: "standard",
       userData: "#cloud-config",
     })
-    expect(server).toEqual({ id: "42", status: "initializing", labels: {} })
+    expect(server).toEqual({ id: "42", status: "initializing", labels: {}, backups: false })
     const body = JSON.parse(String(calls[0]?.init?.body))
     expect(body).toMatchObject({
       server_type: "cx33",
@@ -124,6 +127,23 @@ describe("HetznerProvider", () => {
     const list = await p.listByLabel({ "agentbox-role": "box" })
     expect(list[0]?.id).toBe("7")
     expect(calls.at(-1)?.url).toContain("label_selector=agentbox-role%3Dbox")
+  })
+  test("backups: turned on per server, listed by server, restored by a rebuild", async () => {
+    const requests: string[] = []
+    const h = new HetznerProvider("t", async (url, init) => {
+      requests.push(`${init?.method} ${String(url).split("/v1")[1]} ${init?.body ?? ""}`.trim())
+      return Response.json({ images: [{ id: 9, created: "2026-12-20T03:00:00+00:00" }] })
+    })
+    await h.enableBackups("42")
+    expect(await h.listBackups("42")).toEqual([{ id: "9", createdAt: Date.UTC(2026, 11, 20, 3) }])
+    await h.restore("42", "9")
+    expect(requests).toEqual([
+      "POST /servers/42/actions/enable_backup",
+      "GET /images?type=backup&status=available&sort=created:desc&bound_to=42",
+      'POST /servers/42/actions/rebuild {"image":9}',
+    ])
+    expect(h.hasBackups).toBe(true)
+    expect(new HetznerProvider("t", fetch, "https://runner.example.com/v1").hasBackups).toBe(false)
   })
   test("a 404 that is not the API's own answer is an error, not a missing server", async () => {
     const proxy = new HetznerProvider("t", async () => new Response("no route", { status: 404 }))

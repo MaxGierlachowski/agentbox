@@ -1,5 +1,6 @@
 import { EDGE_OPEN_PATH, type EdgeIdentity } from "@workspace/cloud-contract"
 import type { Server, WebSocketHandler } from "bun"
+import { ACCESS_CHECK_MS, type AccessCheck, accessCheck } from "./access"
 import type { BoxClient, Connect } from "./boxes"
 import type { Config } from "./config"
 import { requestHeaders, responseHeaders, sameOrigin } from "./headers"
@@ -13,6 +14,8 @@ import {
 } from "./session"
 
 export interface SocketData {
+  user: Session
+  recheck?: ReturnType<typeof setInterval>
   box: BoxClient
   path: string
   headers: Headers
@@ -34,7 +37,12 @@ const readCookie = (req: Request) =>
 /** 1005, 1006 and 1015 are reported by the browser API but may not be sent. */
 const closeCode = (code: number) => ([1005, 1006, 1015].includes(code) ? 1000 : code)
 
-export function createEdge(cfg: Config, keys: Keys, connect: Connect) {
+export function createEdge(
+  cfg: Config,
+  keys: Keys,
+  connect: Connect,
+  mayOpen: AccessCheck = accessCheck(cfg.APP_URL),
+) {
   const readTicket = ticketReader(cfg)
   const session = sessions(keys.session)
   const boxesPage = `${cfg.APP_URL}/boxes`
@@ -74,6 +82,18 @@ export function createEdge(cfg: Config, keys: Keys, connect: Connect) {
     return headers
   }
 
+  /** Ends a long answer (a chat that streams) once the member lost access. */
+  function untilRemoved(body: ReadableStream<Uint8Array>, user: Session, gone: AbortSignal) {
+    const removed = new AbortController()
+    const timer = setInterval(async () => {
+      if (!(await mayOpen(user))) removed.abort()
+    }, ACCESS_CHECK_MS)
+    const stop = () => clearInterval(timer)
+    const signal = AbortSignal.any([gone, removed.signal])
+    signal.addEventListener("abort", stop)
+    return body.pipeThrough(new TransformStream({ flush: stop }), { signal })
+  }
+
   async function forward(req: Request, path: string, user: Session) {
     const send = async () => {
       const box = await connect(user)
@@ -87,7 +107,8 @@ export function createEdge(cfg: Config, keys: Keys, connect: Connect) {
       if (canRepeat && !req.signal.aborted) return send()
       throw err
     })
-    return new Response(res.body, { status: res.status, headers: responseHeaders(res.headers) })
+    const body = user.member && res.body ? untilRemoved(res.body, user, req.signal) : res.body
+    return new Response(body, { status: res.status, headers: responseHeaders(res.headers) })
   }
 
   async function upgrade(req: Request, path: string, user: Session, server: Server<SocketData>) {
@@ -96,6 +117,7 @@ export function createEdge(cfg: Config, keys: Keys, connect: Connect) {
       .map((p) => p.trim())
       .filter(Boolean)
     const data: SocketData = {
+      user,
       box: await connect(user),
       path,
       headers: await headersFor(req, user),
@@ -115,7 +137,7 @@ export function createEdge(cfg: Config, keys: Keys, connect: Connect) {
     if (url.pathname === EDGE_OPEN_PATH) return open(url, host)
 
     const user = await session.read(readCookie(req) ?? "", host)
-    if (!user) return signIn(req)
+    if (!user || !(await mayOpen(user))) return signIn(req)
     const isWebSocket = req.headers.get("upgrade")?.toLowerCase() === "websocket"
     if (!sameOrigin(req, host, isWebSocket))
       return new Response("Cross-origin request refused", { status: 403 })
@@ -137,7 +159,7 @@ export function createEdge(cfg: Config, keys: Keys, connect: Connect) {
 
   const websocket: WebSocketHandler<SocketData> = {
     open(ws) {
-      const { box, path, headers, protocols, queue } = ws.data
+      const { box, path, headers, protocols, queue, user } = ws.data
       const remote = box.websocket(path, { protocols, headers })
       remote.binaryType = "arraybuffer"
       ws.data.remote = remote
@@ -148,6 +170,10 @@ export function createEdge(cfg: Config, keys: Keys, connect: Connect) {
         ws.send(typeof data === "string" ? data : new Uint8Array(data))
       remote.onclose = ({ code, reason }) => ws.close(closeCode(code), reason)
       remote.onerror = () => ws.close(1011, "box not reachable")
+      if (user.member)
+        ws.data.recheck = setInterval(async () => {
+          if (!(await mayOpen(user))) ws.close(1008, "no access")
+        }, ACCESS_CHECK_MS)
     },
     message(ws, message) {
       const { remote, queue } = ws.data
@@ -155,6 +181,7 @@ export function createEdge(cfg: Config, keys: Keys, connect: Connect) {
       else if (queue.push(message) > MAX_QUEUED) ws.close(1013, "box not ready")
     },
     close(ws) {
+      clearInterval(ws.data.recheck)
       ws.data.remote?.close()
     },
   }

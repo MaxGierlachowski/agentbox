@@ -11,6 +11,8 @@ const BOX_PROCEDURES: [string, (id: string) => object][] = [
   ["boxes/start", (id) => ({ id })],
   ["boxes/stop", (id) => ({ id })],
   ["boxes/retry", (id) => ({ id })],
+  ["boxes/backups", (id) => ({ id })],
+  ["boxes/restore", (id) => ({ id, backupId: "x", confirmName: "alice-box" })],
   ["boxes/delete", (id) => ({ id, confirmName: "alice-box" })],
   ["boxes/openUrl", (id) => ({ id })],
   ["billing/checkout", (id) => ({ boxId: id })],

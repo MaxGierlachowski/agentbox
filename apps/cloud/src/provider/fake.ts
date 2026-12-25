@@ -14,7 +14,9 @@ import {
 /** Seconds after creation at which a fake server reaches each boot phase. */
 export const FAKE_BOOT = { starting: 8, running: 15 }
 
-export type FakeOperation = "create" | "start" | "stop" | "destroy"
+const DAY_MS = 24 * 60 * 60_000
+
+export type FakeOperation = "create" | "start" | "stop" | "destroy" | "restore"
 
 /**
  * A provider without a cloud: servers live in D1 (so they survive Worker invocations) and boot
@@ -26,6 +28,8 @@ export class FakeProvider implements BoxProvider {
   ignoreShutdown = false
   /** How many servers fit. */
   places = Number.POSITIVE_INFINITY
+  readonly hasBackups = true
+  readonly withBackups = new Set<string>()
   readonly failNext: Partial<Record<FakeOperation, number>> = {}
 
   constructor(
@@ -50,7 +54,12 @@ export class FakeProvider implements BoxProvider {
   }
 
   private toServer(row: typeof fakeServers.$inferSelect): Server {
-    return { id: row.id, status: this.status(row), labels: JSON.parse(row.labels) }
+    return {
+      id: row.id,
+      status: this.status(row),
+      labels: JSON.parse(row.labels),
+      backups: this.withBackups.has(row.id),
+    }
   }
 
   async freePlaces() {
@@ -104,6 +113,29 @@ export class FakeProvider implements BoxProvider {
   async destroy(id: string) {
     this.maybeFail("destroy")
     await this.db.delete(fakeServers).where(eq(fakeServers.id, id))
+  }
+
+  async enableBackups(id: string) {
+    this.withBackups.add(id)
+  }
+
+  /** One right after the first boot, then one a day, the last seven. */
+  async listBackups(id: string) {
+    const row = await this.db.query.fakeServers.findFirst({ where: eq(fakeServers.id, id) })
+    if (!row) return []
+    const first = row.createdAt + FAKE_BOOT.running * 1000
+    const days = Math.floor((this.now() - first) / DAY_MS)
+    return Array.from({ length: days + 1 }, (_, day) => ({
+      id: `${id}-${day}`,
+      createdAt: first + day * DAY_MS,
+    }))
+      .reverse()
+      .slice(0, 7)
+  }
+
+  async restore(id: string) {
+    this.maybeFail("restore")
+    await this.setPower(id, "running")
   }
 
   async listByLabel(labels: Record<string, string>) {

@@ -2,7 +2,15 @@ import AxeBuilder from "@axe-core/playwright"
 import { expect, type Page, test } from "@playwright/test"
 import { INSTALL_COMMAND, LOGIN_URL, SIGNUP_URL } from "../src/lib/site"
 
-const PAGES = ["/", "/pricing/", "/compare/", "/use-cases/", "/self-host/", "/legal/"]
+const PAGES = [
+  "/",
+  "/pricing/",
+  "/compare/",
+  "/use-cases/",
+  "/use-cases/finance/",
+  "/self-host/",
+  "/legal/",
+]
 const WIDTHS = [360, 390, 768, 1024, 1440]
 const ORIGIN = `http://127.0.0.1:${process.env.LANDING_PORT ?? 4410}`
 
@@ -282,4 +290,23 @@ test.describe("home hero orb", () => {
     await expect(typed).toHaveText(text ?? "")
     await expect(state).toHaveText("Planning")
   })
+})
+
+test("the live demo opens from the home page without an account", async ({ page }) => {
+  const seen = watch(page)
+  await page.goto("/")
+  await page.getByRole("link", { name: "Try the live demo" }).click()
+  await expect(page.getByText("Allow once").filter({ visible: true }).first()).toBeVisible()
+  await expect(page.getByText("Demo").first()).toBeVisible()
+  expect(seen.foreign, "requests to other origins").toEqual([])
+  await expect(page.getByRole("link", { name: "Start free trial" })).toHaveAttribute(
+    "href",
+    SIGNUP_URL,
+  )
+  // A reload starts the demo again instead of asking for a box.
+  await page.reload()
+  await expect(page.getByText("New chat").first()).toBeVisible()
+  // Leaving it leads back to the site, not to the app's pairing screen.
+  await page.getByText("Demo", { exact: true }).first().click()
+  await page.waitForURL("/")
 })

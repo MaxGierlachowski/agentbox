@@ -1,7 +1,7 @@
 ---
 import HermesOrb from "@/components/sales/HermesOrb.astro"
 import ShimmerButton from "@/components/sales/ShimmerButton.astro"
-import { SIGNUP_URL } from "@/lib/site"
+import { DEMO_URL, SIGNUP_URL } from "@/lib/site"
 ---
 
 <section class="pt-10 pb-20 md:pb-28" aria-labelledby="cta-title">
@@ -12,7 +12,10 @@ import { SIGNUP_URL } from "@/lib/site"
         <HermesOrb size="lg" />
         <h2 id="cta-title" class="text-[clamp(34px,6vw,52px)] leading-[1.06] font-[680] tracking-[-0.035em] text-balance">Hand off your first task today.</h2>
         <p class="sub">Seven days free. Running in two minutes. Cancel in two clicks.</p>
-        <ShimmerButton href={SIGNUP_URL} size="lg">Start your free trial</ShimmerButton>
+        <div class="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+          <ShimmerButton href={SIGNUP_URL} size="lg">Start your free trial</ShimmerButton>
+          <ShimmerButton href={DEMO_URL} tone="ghost" size="lg" arrow={false}>Look around first</ShimmerButton>
+        </div>
       </div>
     </div>
   </div>

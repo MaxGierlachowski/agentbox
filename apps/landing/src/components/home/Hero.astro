@@ -3,7 +3,7 @@
 // Copy left, particle animation right; below 1024px the animation sits above the copy.
 import LivePill from "@/components/sales/LivePill.astro"
 import ShimmerButton from "@/components/sales/ShimmerButton.astro"
-import { SIGNUP_URL } from "@/lib/site"
+import { DEMO_URL, SIGNUP_URL } from "@/lib/site"
 
 const helpers = [
   { label: "Plans the fix", dot: "bg-brand-ink" },
@@ -33,7 +33,7 @@ const helpers = [
       </p>
       <div class="mt-1.5 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
         <ShimmerButton href={SIGNUP_URL} size="lg">Start your 7 day free trial</ShimmerButton>
-        <ShimmerButton href="#how" tone="ghost" size="lg" arrow={false}>See how it works</ShimmerButton>
+        <ShimmerButton href={DEMO_URL} tone="ghost" size="lg" arrow={false}>Try the live demo</ShimmerButton>
       </div>
       <ul class="flex flex-wrap justify-center gap-x-[14px] gap-y-1 text-[12.5px] text-zinc lg:justify-start lg:text-[13px] lg:text-dim" role="list">
         <li>Nothing charged for 7 days</li>

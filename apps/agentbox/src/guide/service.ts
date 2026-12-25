@@ -24,6 +24,8 @@ export interface GuideDeps {
   /** Hermes' API server key (from its .env); null while Hermes is not set up. */
   apiKey: () => string | null
   owner: () => { name: string; language: string }
+  /** Name of the template the box was ordered with. */
+  template?: string
   /** Current setup facts for the prompt (see describeState). */
   describe: (greeting: string) => Promise<string>
   baseUrl?: string
@@ -131,7 +133,7 @@ export class GuideService {
     const first = this.state.items[0]
     if (first?.kind === "assistant") return first.text
     const { name, language } = this.deps.owner()
-    return greet(name, language)
+    return greet(name, language, this.deps.template)
   }
 
   private push(item: GuideItem) {
@@ -322,8 +324,12 @@ const RAW_ERROR = /^\s*(API call failed|Error:|HTTP \d{3})/i
 
 const newSession = () => `agentbox-setup-${randomUUID()}`
 
-function greet(name: string, language: string) {
+function greet(name: string, language: string, template?: string) {
   const first = name.trim().split(/\s+/)[0]
+  if (template)
+    return language === "German"
+      ? `Hi${first ? ` ${first}` : ""}, ich bin Ace! Deine Box ist für "${template}" vorbereitet, die passenden Werkzeuge installiere ich gerade. Du kannst gleich loslegen. Oder erzähl mir mehr über deine Arbeit, dann passe ich alles an.`
+      : `Hi${first ? ` ${first}` : ""}, I'm Ace! Your box is prepared for "${template}", and I'm installing the right tools now. You can start right away. Or tell me more about your work, and I adjust everything.`
   if (language === "German")
     return `Hi${first ? ` ${first}` : ""}, ich bin Ace! Ich bin dein Assistent auf dieser Box. Woran arbeitest du? Ein Satz reicht, dann richte ich dir die passenden Werkzeuge ein.`
   return `Hi${first ? ` ${first}` : ""}, I'm Ace! I'm your assistant on this box. What do you work on? One sentence is enough, and I set up the right tools for you.`

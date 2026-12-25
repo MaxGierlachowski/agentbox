@@ -1,15 +1,16 @@
 "use client"
 
-import type { Billing, Me } from "@workspace/cloud-contract"
+import type { Me } from "@workspace/cloud-contract"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import Link from "next/link"
+import { Notice } from "@/components/field"
 import { ConnectionLost, PageError, PageLoading } from "@/components/loading"
 import { PanelShell } from "@/components/panel-shell"
 import { blockedReason, useBoxes } from "@/lib/boxes"
 import { errorMessage } from "@/lib/errors"
 import { eur } from "@/lib/format"
 import { SIZES, TRIAL_DAYS } from "@/lib/plans"
-import { useMe } from "@/lib/session"
+import { canManage, useMe } from "@/lib/session"
 import { BoxCard } from "./box-card"
 
 export function BoxesView() {
@@ -26,7 +27,9 @@ export function BoxesView() {
 }
 
 function Description() {
-  const trial = useMe().data?.billing.status === "trialing"
+  const me = useMe().data
+  if (me && !canManage(me)) return `Boxes of ${me.team.name}.`
+  const trial = me?.billing.status === "trialing"
   return trial
     ? "One box during the trial, up to three after it."
     : "One per project or client keeps agents, accounts and secrets apart."
@@ -34,9 +37,10 @@ function Description() {
 
 /** "New box" in the heading; disabled with its reason while another box is not possible. */
 function NewBoxAction() {
+  const me = useMe().data
   const boxes = useBoxes().data
   // Without a box, the empty state has the button.
-  if (!boxes?.length) return null
+  if (!boxes?.length || !canManage(me)) return null
   const reason = blockedReason(boxes)
   if (reason)
     return (
@@ -69,12 +73,16 @@ function Boxes({ me }: { me: Me }) {
         <>
           {boxes.isError && <ConnectionLost className="mb-[18px]" />}
           {boxes.data.length === 0 ? (
-            <EmptyState billing={me.billing} />
+            <EmptyState me={me} />
           ) : (
             <ul className="flex flex-col gap-[18px]">
               {boxes.data.map((b) => (
                 <li key={b.id}>
-                  <BoxCard box={b} trialAvailable={me.billing.trialAvailable} />
+                  <BoxCard
+                    box={b}
+                    trialAvailable={me.billing.trialAvailable}
+                    manage={canManage(me)}
+                  />
                 </li>
               ))}
             </ul>
@@ -85,7 +93,10 @@ function Boxes({ me }: { me: Me }) {
   )
 }
 
-function EmptyState({ billing }: { billing: Billing }) {
+function EmptyState({ me }: { me: Me }) {
+  const { billing, team } = me
+  if (!canManage(me))
+    return <Notice>{team.name} has no box yet. An admin of the team can create one.</Notice>
   return (
     <div className="flex flex-col items-start gap-4 rounded-3xl border border-hairline bg-surface-raised p-8">
       <h2 className="font-[650] text-xl tracking-[-0.02em]">No box yet</h2>

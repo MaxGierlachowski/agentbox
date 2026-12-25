@@ -5,7 +5,8 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
-    "./constants": "./src/constants.ts"
+    "./constants": "./src/constants.ts",
+    "./ready-templates": "./src/ready-templates.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

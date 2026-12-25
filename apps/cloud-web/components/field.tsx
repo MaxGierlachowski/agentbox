@@ -69,6 +69,33 @@ export function Field({
   )
 }
 
+/** Like Field, for longer text. */
+export function TextField({
+  label,
+  hint,
+  ...props
+}: ComponentProps<"textarea"> & { label: ReactNode; hint?: ReactNode }) {
+  const id = useId()
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={id} className="font-medium text-[13.5px]">
+        {label}
+      </label>
+      <textarea
+        id={id}
+        aria-describedby={hint ? `${id}-hint` : undefined}
+        className="field-sizing-content min-h-24 rounded-xl border border-hairline-strong bg-surface-sunken px-4 py-3 text-[15px] text-ink leading-relaxed outline-none placeholder:text-ink-faint focus-visible:border-brand focus-visible:shadow-[0_0_0_4px_rgba(124,122,255,.12)]"
+        {...props}
+      />
+      {hint && (
+        <p id={`${id}-hint`} className="text-[12.5px] text-ink-faint">
+          {hint}
+        </p>
+      )}
+    </div>
+  )
+}
+
 /** Inline notice for errors and hints that are not tied to one field. */
 export function Notice({
   tone = "muted",

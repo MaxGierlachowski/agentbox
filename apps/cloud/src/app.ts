@@ -1,5 +1,6 @@
 import { RPCHandler } from "@orpc/server/fetch"
 import { BoxReport, DevStartTrialRequest, type PublicConfig } from "@workspace/cloud-contract"
+import { TEAM_HEADER } from "@workspace/cloud-contract/constants"
 import { boxes } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
 import { type Context, Hono } from "hono"
@@ -27,6 +28,7 @@ import {
   setBaseHeaders,
 } from "./lib/http"
 import { router } from "./rpc/router"
+import { mayOpen } from "./team/service"
 
 export const VERSION = "0.1.0"
 
@@ -116,7 +118,7 @@ export function createApp(opts: AppOptions = {}) {
   app.get("/api/billing/return", async (c) => {
     const ctx = c.get("ctx")
     const session = await readSession(ctx, sessionToken(c, ctx))
-    if (!session) return c.redirect("/boxes", 303)
+    if (!session || session.role === "member") return c.redirect("/boxes", 303)
     // Not their box: just show what they have.
     const page = await returnFromStripe(ctx, session.customer, c.req.query()).catch(() => "/boxes")
     await kickReconcile(c)
@@ -176,6 +178,12 @@ export function createApp(opts: AppOptions = {}) {
     return exists ? c.body(null, 200) : c.json({ error: "Not found." }, 404)
   })
 
+  // Asked by the edge while a team member uses a box: 200 until they are removed.
+  app.get("/api/edge/access", async (c) => {
+    const allowed = await mayOpen(c.get("ctx"), c.req.query("box") ?? "", c.req.query("user") ?? "")
+    return allowed ? c.body(null, 200) : c.json({ error: "No access." }, 403)
+  })
+
   app.use("/api/rpc/*", bodyLimit({ maxSize: 64 * 1024 }), async (c, next) => {
     // Procedures answer GET (reads) and POST (everything else) only.
     if (c.req.method !== "GET" && c.req.method !== "POST")
@@ -186,7 +194,7 @@ export function createApp(opts: AppOptions = {}) {
     if (session?.refreshed && token) setSessionCookie(c, ctx, token)
     const { matched, response } = await rpc.handle(c.req.raw, {
       prefix: "/api/rpc",
-      context: { ctx, session, ip: clientIp(c) },
+      context: { ctx, session, ip: clientIp(c), team: c.req.header(TEAM_HEADER) },
     })
     if (!matched) return next()
     if (response.ok && BOX_ACTION.test(c.req.path)) await kickReconcile(c)

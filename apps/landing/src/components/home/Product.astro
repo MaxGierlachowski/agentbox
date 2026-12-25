@@ -1,0 +1,53 @@
+---
+// The real app (pictures from scripts/shoot.ts). A click opens the same view in the live demo.
+import { getImage } from "astro:assets"
+import desktop from "@/assets/app-desktop.png"
+import phone from "@/assets/app-phone.png"
+import SectionHead from "@/components/sales/SectionHead.astro"
+import { DEMO_URL } from "@/lib/site"
+
+const large = await getImage({ src: desktop, widths: [1100, 1600, 2400], format: "webp" })
+const small = await getImage({ src: phone, format: "webp" })
+---
+
+<section class="pt-20 md:pt-28" aria-labelledby="app-title">
+  <div class="wrap">
+    <SectionHead
+      id="app-title"
+      kicker="The app"
+      title="See what every agent is doing."
+      sub="One board for all work. Ace asks before anything risky, and you answer from your desk or your phone."
+    />
+    <a href={DEMO_URL} class="shot">
+      <picture>
+        <source media="(max-width: 640px)" srcset={small.src} width="780" height="1560" />
+        <img
+          src={large.src}
+          srcset={large.srcSet.attribute}
+          sizes="(max-width: 1200px) 94vw, 1160px"
+          width="2880"
+          height="1720"
+          loading="lazy"
+          decoding="async"
+          alt="The Agentbox app: a board with tasks and a chat in which Ace asks to approve a command"
+        />
+      </picture>
+      <span class="open">Click around in the live demo</span>
+    </a>
+  </div>
+</section>
+
+<style>
+  .shot {
+    position: relative; display: block; width: fit-content; margin: 48px auto 0; overflow: hidden;
+    border-radius: 22px; border: 1px solid var(--color-border-strong);
+    box-shadow: 0 30px 120px -40px var(--color-accent-glow); transition: border-color 0.15s;
+  }
+  .shot:hover { border-color: var(--color-accent); }
+  .shot img { display: block; width: 100%; height: auto; }
+  .open {
+    display: block; padding: 14px 20px; border-top: 1px solid var(--color-border-strong);
+    background: var(--color-surface); text-align: center; font-size: 15px; font-weight: 500;
+  }
+  @media (max-width: 640px) { .shot { max-width: 360px; } }
+</style>

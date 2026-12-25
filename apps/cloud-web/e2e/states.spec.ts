@@ -40,7 +40,9 @@ const box = (over: Partial<Box> = {}): Box => ({
   setup: { claimed: true, aiConnected: true, onboardingComplete: true },
   error: null,
   openable: true,
+  backups: true,
   subscription: ACTIVE,
+  template: null,
   ...over,
 })
 const building = (over: Partial<Box> = {}) =>
@@ -69,6 +71,7 @@ const steps = (
   }))
 
 type Scenario = {
+  role?: "owner" | "member"
   id: string
   path?: string
   boxes?: Box[]
@@ -98,8 +101,10 @@ async function mockApi(page: Page, s: Scenario) {
     emailVerified: true,
     createdAt: days(-9),
   }
+  const team = { id: "c1", name: "Ada team", role: s.role ?? "owner" }
   const answers: Record<string, unknown> = {
-    me: { user, billing, next: "boxes", boxId: null },
+    me: { user, team, teams: [team], invites: [], billing, next: "boxes", boxId: null },
+    "templates/list": [],
     "boxes/list": boxes,
     "boxes/get": first,
     "boxes/progress": {
@@ -233,6 +238,15 @@ const SCENARIOS: Scenario[] = [
     boxes: [box({ state: "suspended", subscription: CANCELED })],
     see: ["Powered off", /are deleted on .* unless you reactivate it/, "Reactivate for €29/month"],
   },
+  {
+    id: "member",
+    role: "member",
+    boxes: [box({ subscription: PAST_DUE })],
+    see: ["Boxes of Ada team.", "Open", "Stop box", "Tell an admin of your team"],
+    not: ["Billing", "New box", "Delete box", "Update card"],
+  },
+  { id: "member-empty", role: "member", see: ["An admin of the team can create one"] },
+  { id: "member-new", role: "member", path: "/new", see: ["Only admins of Ada team"] },
   { id: "deleting", boxes: [box({ desiredState: "deleted" })], see: ["Deleting"] },
 
   {

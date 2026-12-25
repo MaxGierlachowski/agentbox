@@ -30,8 +30,21 @@ async function guard<T>(fn: () => T | Promise<T>): Promise<T> {
   }
 }
 
+interface ToolkitChange {
+  add: string[]
+  remove: string[]
+  env: Record<string, Record<string, string>>
+}
+
 export function createRouter(s: Services) {
   const a = os.use(authed)
+  /** Installs what is given, or everything in the saved selection. */
+  const install = async (actor: string, input: Partial<ToolkitChange> = {}) => {
+    const add = input.add ?? Object.values(s.onboarding.get().selection).flat()
+    const run = await s.toolkit.apply(add, input.remove ?? [], actor, input.env)
+    s.onboarding.installing(run.id)
+    return run
+  }
   return os.router({
     system: {
       info: a.system.info.handler(() => s.system.info()),
@@ -87,16 +100,25 @@ export function createRouter(s: Services) {
           // Our SOUL gets fresh box facts and a missing / stock SOUL is replaced; a SOUL the user
           // brought (imported Hermes home) is never touched.
           await s.soul.ensure()
+          const { finishedAt } = s.onboarding.get()
+          // Only the first time: the owner may have changed or removed them since.
+          if (!finishedAt) void s.startRoutines()
           return s.onboarding.complete()
         }),
       ),
     },
     guide: {
       get: a.guide.get.handler(() => s.guide.get()),
-      start: a.guide.start.handler(() =>
-        guard(() => {
+      start: a.guide.start.handler(({ context }) =>
+        guard(async () => {
           // The assistant should know its name before the first answer; the greeting does not wait.
           void s.soul.ensure().catch(() => undefined)
+          const { onboarding, catalog } = s
+          if (onboarding.applyTemplate((roles) => catalog.suggest({ roles, refine: false }))) {
+            if (onboarding.template) void s.profiles.createFrom(onboarding.template)
+            // The last screen of the setup shows a failed install and offers it again.
+            await install(context.identity.login).catch(() => undefined)
+          }
           return s.guide.start()
         }),
       ),
@@ -147,12 +169,7 @@ export function createRouter(s: Services) {
     toolkit: {
       get: a.toolkit.get.handler(() => guard(() => s.toolkit.get())),
       apply: a.toolkit.apply.handler(({ input, context }) =>
-        guard(async () => {
-          const add = input.add ?? Object.values(s.onboarding.get().selection).flat()
-          const run = await s.toolkit.apply(add, input.remove, context.identity.login, input.env)
-          s.onboarding.installing(run.id)
-          return run
-        }),
+        guard(() => install(context.identity.login, input)),
       ),
       connect: a.toolkit.connect.handler(({ input }) => guard(() => s.toolkit.connect(input.id))),
     },
@@ -160,6 +177,7 @@ export function createRouter(s: Services) {
       get: a.soul.get.handler(() => guard(() => s.soul.get())),
       save: a.soul.save.handler(({ input }) => guard(() => s.soul.save(input.markdown))),
       regenerate: a.soul.regenerate.handler(() => guard(() => s.soul.regenerate())),
+      templateUrl: a.soul.templateUrl.handler(() => guard(() => s.templateUrl())),
     },
     clis: {
       status: a.clis.status.handler(() => guard(() => s.clis.status())),

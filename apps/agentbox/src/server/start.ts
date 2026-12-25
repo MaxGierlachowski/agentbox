@@ -10,6 +10,7 @@ import { BrowserService } from "../browser/service"
 import { CATALOG, CatalogService } from "../catalog/service"
 import { CloudCallback } from "../cloud/callback"
 import { cloudMode } from "../cloud/config"
+import { readPurpose, templateLink } from "../cloud/template-link"
 import { type Config, paths } from "../config"
 import { DeviceService } from "../devices/service"
 import { FlowRegistry } from "../flows/flows"
@@ -22,6 +23,7 @@ import { HermesFiles } from "../hermes/config"
 import { Hermes } from "../hermes/hermes"
 import { boxWiring, wireProfile } from "../hermes/profiles"
 import { HermesRestart } from "../hermes/restart"
+import { createRoutines } from "../hermes/routines"
 import { Kv } from "../kv"
 import { log } from "../log"
 import { localeOf, OnboardingService } from "../onboarding/service"
@@ -81,7 +83,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     },
   })
 
-  const onboarding = new OnboardingService(kv)
+  const onboarding = new OnboardingService(kv, config.cloud?.template)
   const files = new HermesFiles(p.hermesHome)
   const git = new GitService({ home: config.home, work: p.work, runs, clis, kv })
   // Late-bound so the catalog can ask the toolkit what is installed.
@@ -132,6 +134,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     templates: CATALOG.soul,
     values: soulValues,
     role: () => "orchestrator",
+    purpose: config.cloud?.template?.instructions,
   })
   const profiles = new ProfileService({
     hermes,
@@ -155,6 +158,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     },
   })
   const guide = new GuideService({
+    template: config.cloud?.template?.name,
     kv,
     apiKey: () => files.env("API_SERVER_KEY"),
     owner: () => ({
@@ -186,6 +190,7 @@ export async function startServer(config: Config, webRoot: string | null) {
           .filter(waits)
           .map((id) => ({ id, name: catalog.item(id)?.name ?? id })),
         greeting,
+        template: config.cloud?.template?.name ?? null,
       })
     },
     redact: (text) => runs.redactText(text),
@@ -218,6 +223,19 @@ export async function startServer(config: Config, webRoot: string | null) {
     catalog,
     toolkit,
     soul,
+    startRoutines: () => createRoutines(hermes, config.cloud?.template?.routines ?? []),
+    templateUrl: async () => {
+      if (!config.cloud || !cloudMode(config.cloud)) return null
+      const { roles, firstTask } = onboarding.get()
+      const instructions = readPurpose((await soul.get()).markdown).slice(0, 2000)
+      const assistants = profiles
+        .list()
+        .filter((p) => !p.isDefault)
+        .slice(0, 3)
+        .map(({ name, purpose }) => ({ name, purpose }))
+      const draft = { roles, instructions, assistants, firstTask }
+      return templateLink(config.cloud.controlPlane, draft)
+    },
     git,
     profiles,
     system: new SystemService(config, new Date()),

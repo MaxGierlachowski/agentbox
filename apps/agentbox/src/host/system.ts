@@ -7,6 +7,22 @@ import { type ExecOptions, exec, execOk } from "../exec"
 /** Serializes host changes (apt/dpkg) between `agentbox up` and `agentbox host apply`. */
 export const HOST_LOCK = "/run/lock/agentbox-host.lock"
 
+/** One `agentbox up` at a time: its install scripts share HOST_LOCK among themselves. */
+const UP_LOCK = "/run/lock/agentbox-up.lock"
+
+/** Waits for another `up` to end. The lock ends with this process, however it ends. */
+export async function lockUp() {
+  const holder = Bun.spawn(["flock", "-w", "1800", UP_LOCK, "sh", "-c", "echo locked; exec cat"], {
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "ignore",
+  })
+  holder.unref()
+  const { value } = await holder.stdout.getReader().read()
+  if (!value) throw new Error("Another agentbox up is still running. Try again later.")
+  return () => void holder.stdin.end()
+}
+
 export const SVC_USER = "agentbox"
 export const SVC_HOME = "/home/agentbox"
 

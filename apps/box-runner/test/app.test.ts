@@ -17,12 +17,14 @@ const cfg = loadConfig({
 interface FakeVm {
   pool: string
   status: string
+  template?: boolean
   config: Record<string, string>
 }
 
 /** Just enough Proxmox: VM 100 is somebody else's, 9001 is taken outside the pool. */
 let vms: Map<number, FakeVm>
 let failStart = false
+let clonedFrom = 0
 /** Destroyed between the list and the read. */
 let vanished: number | null = null
 let brokenConfig = false
@@ -33,7 +35,9 @@ const proxmox = async (url: string, init?: RequestInit) => {
   const params = Object.fromEntries((init?.body as URLSearchParams | undefined) ?? [])
   const ok = (data: unknown) => Response.json({ data })
   if (path === "/cluster/resources")
-    return ok([...vms].map(([vmid, vm]) => ({ vmid, pool: vm.pool })))
+    return ok(
+      [...vms].map(([vmid, { pool, template }]) => ({ vmid, pool, template: template ? 1 : 0 })),
+    )
   if (path === "/cluster/nextid") {
     const id = Number(searchParams.get("vmid"))
     return vms.has(id) ? new Response("", { status: 400 }) : ok(String(id))
@@ -48,6 +52,7 @@ const proxmox = async (url: string, init?: RequestInit) => {
       statusText: `Configuration file 'nodes/proxmox/qemu-server/${id}.conf' does not exist`,
     })
   if (brokenConfig && action === "config") return new Response("", { status: 500 })
+  if (action === "clone") clonedFrom = Number(id)
   if (action === "clone")
     vms.set(Number(params.newid), {
       pool: params.pool as string,
@@ -76,7 +81,7 @@ beforeEach(() => {
   brokenConfig = false
   vms = new Map([
     [100, { pool: "", status: "running", config: {} }],
-    [9000, { pool: cfg.PROXMOX_POOL, status: "stopped", config: {} }],
+    [9000, { pool: cfg.PROXMOX_POOL, status: "stopped", template: true, config: {} }],
     [9001, { pool: "", status: "running", config: {} }],
   ])
   app = createApp(cfg, proxmox)
@@ -117,6 +122,24 @@ describe("box runner behind the control plane's Hetzner client", () => {
 
     await provider.destroy(server.id)
     expect(await provider.get(server.id)).toBeNull()
+  })
+
+  test("clones a prepared image, but only a template of the pool", async () => {
+    vms.set(9100, { pool: cfg.PROXMOX_POOL, status: "stopped", template: true, config: {} })
+    const withImage = (image: string) =>
+      new HetznerProvider(
+        token,
+        async (url, init) => app.request(String(url), init),
+        "https://runner.test/v1",
+        undefined,
+        image,
+      )
+    expect(withImage("100").create(input)).rejects.toThrow("invalid_input")
+    const server = await withImage("9100").create(input)
+    expect(clonedFrom).toBe(9100)
+    await provider.destroy(server.id)
+    await withImage("ubuntu-24.04").create(input)
+    expect(clonedFrom).toBe(9000)
   })
 
   test("serves the seed the VM points to", async () => {

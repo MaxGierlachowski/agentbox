@@ -1,0 +1,10 @@
+# Pages inside the live demo exist only while it runs: a reload or a shared link starts it again.
+/app/agents/* /app/demo/ 302
+/app/artifacts/* /app/demo/ 302
+/app/plugin/* /app/demo/ 302
+/app/plugins/* /app/demo/ 302
+/app/settings/* /app/demo/ 302
+/app/thread/* /app/demo/ 302
+/app/new /app/demo/ 302
+/app/search /app/demo/ 302
+/app/settings /app/demo/ 302

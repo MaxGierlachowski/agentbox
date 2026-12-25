@@ -60,6 +60,16 @@ program
   })
 
 program
+  .command("prepare-image")
+  .description(
+    "Install everything on a fresh server and clean it up, to take an image for new boxes",
+  )
+  .action(async () => {
+    const { prepareImage } = await import("./host/up")
+    await prepareImage().catch(fail)
+  })
+
+program
   .command("serve")
   .description("Run the agentbox API and config UI in the foreground (systemd runs this)")
   .action(() => serve("production"))

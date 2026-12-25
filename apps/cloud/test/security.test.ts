@@ -241,6 +241,7 @@ describe("cloud-init", () => {
       edgeEndpointId: "",
       edgePublicKey: "",
       planForAce: false,
+      template: null,
     })
     const toml = yaml.slice(yaml.indexOf("path: /etc/agentbox/cloud.toml"))
     expect(toml).toMatch(

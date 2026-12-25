@@ -211,6 +211,8 @@ export const contract = {
     save: oc.input(z.object({ markdown: z.string().max(100_000) })).output(Soul),
     /** Reset: keeps the current file as a backup and composes a new one from the templates. */
     regenerate: oc.output(Soul),
+    /** Hosted box: opens the panel's template editor with this box's purpose. Null when self hosted. */
+    templateUrl: get().output(z.string().nullable()),
   },
   clis: {
     status: get().output(z.array(CliStatus)),

@@ -2,6 +2,11 @@
 export const APP_URL = "https://app.agentbox.mxgi.io"
 export const SIGNUP_URL = `${APP_URL}/signup`
 export const LOGIN_URL = `${APP_URL}/login`
+/** Signs up and opens the order form with a ready made template. */
+export const templateSignup = (id: string) =>
+  `${SIGNUP_URL}?next=${encodeURIComponent(`/new?template=${id}`)}`
+/** The real app with made-up data, built by scripts/demo.ts. It starts in a task that waits for an approval. */
+export const DEMO_URL = "/app/demo/?thread=demo-site&paseo=on"
 export const GITHUB_URL = "https://github.com/MaxGierlachowski/agentbox"
 export const DOCS_URL = "https://maxgierlachowski.github.io/agentbox/docs/"
 export const INSTALL_COMMAND =

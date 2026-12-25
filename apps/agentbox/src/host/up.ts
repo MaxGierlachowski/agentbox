@@ -1,5 +1,14 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs"
-import { copyFile, mkdir, mkdtemp, readlink, rm, symlink, writeFile } from "node:fs/promises"
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readlink,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises"
 import { hostname, tmpdir } from "node:os"
 import { join } from "node:path"
 import { type Artifact, CADDYFILE, COMPONENTS, HELPERS, SCRIPTS, UNITS } from "@workspace/providers"
@@ -20,6 +29,7 @@ import {
   asUserOk,
   debArch,
   HOST_LOCK,
+  lockUp,
   networkFacts,
   osRelease,
   persistentSecret,
@@ -38,6 +48,19 @@ const PASEO_MCP_PORT = 6790
 const BRIDGE_PORT = 8645
 const HERMES_API_PORT = 8642
 
+/** Fixed Ace settings: the box's browser, loopback only, and no updates or metrics on its own. */
+const HERMES_SETTINGS: [string, string | number | boolean][] = [
+  ["browser.cdp_url", "http://127.0.0.1:9333"],
+  ["platforms.webhook.extra.host", "127.0.0.1"],
+  ["updates.check", false],
+  ["plugins.auto_update_check_hours", 0],
+  ["plugins.auto_apply", false],
+  ["telemetry.shared_metrics.enabled", false],
+  ["telemetry.shared_metrics.send", false],
+]
+
+const PASEO_MCP_BRIDGE_TOKEN = `${ETC}/secrets/paseo-mcp-bridge`
+
 /** Standard Webhooks secret shared by paseo-mcp and the bridge (whsec_ + base64). */
 async function bridgeWebhookSecret() {
   const raw = await persistentSecret(`${ETC}/secrets/bridge-webhook`, 32)
@@ -49,6 +72,7 @@ type Outcome = "noop" | "changed"
 interface Ctx {
   arch: Arch
   work: string
+  unlock: () => void
   state: Record<string, string>
   changed: string[]
   verbose: boolean
@@ -64,24 +88,52 @@ function loadState(): Record<string, string> {
   }
 }
 
-async function saveState(state: Record<string, string>) {
-  await writeIfChanged(STATE_FILE, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 })
+let saving = Promise.resolve()
+/** One write after the other: steps that run side by side save the same file. */
+function saveState(state: Record<string, string>) {
+  saving = saving.then(async () => {
+    await writeIfChanged(STATE_FILE, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 })
+  })
+  return saving
 }
+
+/** Steps under way: several during a parallel install. */
+const running = new Set<string>()
+const clearLine = process.stdout.isTTY ? "\x1b[K" : ""
+/** The line of a running step. The panel reads the latest one from the log (cloud-init.ts). */
+const showRunning = (label: string) =>
+  process.stdout.write(`\r  ${pc.dim("…")} ${label}${clearLine}`)
 
 async function step(ctx: Ctx, label: string, fn: () => Promise<Outcome>) {
   const started = Date.now()
-  process.stdout.write(`  ${pc.dim("…")} ${label}`)
+  running.add(label)
+  showRunning(label)
+  const finish = (line: string) => {
+    running.delete(label)
+    process.stdout.write(`\r  ${line}${clearLine}\n`)
+    const [next] = running
+    if (next) showRunning(next)
+  }
   try {
     const outcome = await fn()
     const secs = Math.round((Date.now() - started) / 1000)
     const note =
       outcome === "noop" ? pc.dim("noop") : pc.green(`done${secs >= 2 ? ` (${secs}s)` : ""}`)
-    process.stdout.write(`\r  ${pc.green("✔")} ${label.padEnd(44)} ${note}\n`)
+    finish(`${pc.green("✔")} ${label.padEnd(44)} ${note}`)
     if (outcome === "changed") ctx.changed.push(label)
   } catch (err) {
-    process.stdout.write(`\r  ${pc.red("✖")} ${label}\n`)
+    finish(`${pc.red("✖")} ${label}`)
     throw err
   }
+}
+
+/** Runs independent install lanes side by side; a failure surfaces once the others have ended. */
+async function parallel(lanes: (() => Promise<void>)[]) {
+  const results = await Promise.allSettled(lanes.map((lane) => lane()))
+  const errors = results.flatMap((r) =>
+    r.status === "rejected" ? [(r.reason as Error).message] : [],
+  )
+  if (errors.length) throw new Error(errors.join("\n"))
 }
 
 /** Runs an embedded install script once per input set (stamp), unless its check fails. */
@@ -98,7 +150,8 @@ async function script(
   const file = join(ctx.work, `${name}.sh`)
   await writeFile(file, SCRIPTS[name], { mode: 0o700 })
   const lines: string[] = []
-  const r = await exec(["flock", "-w", "1800", HOST_LOCK, "bash", file, ...args], {
+  // Shared: the lanes of one `up` run together, `host apply` (exclusive) waits for them.
+  const r = await exec(["flock", "-s", "-w", "1800", HOST_LOCK, "bash", file, ...args], {
     env: { ...env, DEBIAN_FRONTEND: "noninteractive" },
     timeoutMs: 45 * 60_000,
     onLine: (l) => {
@@ -143,27 +196,88 @@ export interface UpOptions {
   trustedDevice: string | null
 }
 
-export async function up(opts: UpOptions) {
-  if (process.getuid?.() !== 0) throw new Error("Run as root: sudo agentbox up")
-  const cloud = readCloudConfig(CLOUD_TOML)
-  if (opts.claimToken && !cloudMode(cloud))
-    throw new Error(`--claim-token needs ${CLOUD_TOML} with [cloud] enabled = true`)
-  if (cloudMode(cloud) && opts.listen === "lan")
-    throw new Error("A hosted box has no LAN listener (ADR 0016); use --listen local or auto")
-  const os = osRelease()
-  if (os.id !== "ubuntu" || os.version !== "24.04")
-    throw new Error(`agentbox supports Ubuntu 24.04 (this is ${os.pretty || "unknown"})`)
-  if (!existsSync("/run/systemd/system")) throw new Error("systemd is required")
-  const arch = debArch()
-  const ctx: Ctx = {
-    arch,
+async function newCtx(cloud: CloudConfig | null): Promise<Ctx> {
+  const unlock = await lockUp()
+  return {
+    unlock,
+    arch: debArch(),
     work: await mkdtemp(join(tmpdir(), "agentbox-up-")),
     state: loadState(),
     changed: [],
     verbose: process.env.AGENTBOX_VERBOSE === "1",
     cloud,
   }
-  console.log(`\n${pc.bold("agentbox up")} ${pkg.version} · ${os.pretty} · ${arch}\n`)
+}
+
+function checkHost() {
+  if (process.getuid?.() !== 0) throw new Error("Run as root (sudo)")
+  const os = osRelease()
+  if (os.id !== "ubuntu" || os.version !== "24.04")
+    throw new Error(`agentbox supports Ubuntu 24.04 (this is ${os.pretty || "unknown"})`)
+  if (!existsSync("/run/systemd/system")) throw new Error("systemd is required")
+  return os
+}
+
+/**
+ * Turns a fresh server into an image for new boxes: everything is installed, nothing is configured,
+ * and whatever must differ from box to box is removed. Power off and take the snapshot afterwards.
+ */
+export async function prepareImage() {
+  const os = checkHost()
+  if (existsSync(`${ETC}/config.toml`) || existsSync(CLOUD_TOML))
+    throw new Error("This server is already a box. Prepare an image on a fresh one.")
+  const ctx = await newCtx(null)
+  console.log(
+    `\n${pc.bold("agentbox prepare-image")} ${pkg.version} · ${os.pretty} · ${ctx.arch}\n`,
+  )
+  try {
+    await install(ctx)
+    const bridge = artifact("hermes-paseo-bridge")
+    if (bridge)
+      await step(ctx, "Ace's link to the coding agents", async () =>
+        (await installBridge(ctx, bridge)) ? "changed" : "noop",
+      )
+    await step(ctx, "Remove what is unique to a box", async () => {
+      // The KasmVNC script writes a key and a password: it runs again on every new box.
+      delete ctx.state.kasmvnc
+      await saveState(ctx.state)
+      const keep = ["config.json"]
+      const paseo = (await readdir(PASEO_HOME)).filter((f) => !keep.includes(f))
+      const homes = ["/root", ...(await readdir("/home")).map((name) => join("/home", name))]
+      const own = [
+        // Whoever built the image must not have a way into the boxes made from it.
+        ...homes.flatMap((home) =>
+          [".ssh/authorized_keys", ".bash_history"].map((f) => join(home, f)),
+        ),
+        // Made again by the KasmVNC script.
+        "/etc/ssl/private/ssl-cert-snakeoil.key",
+        "/etc/ssl/certs/ssl-cert-snakeoil.pem",
+        ...paseo.map((f) => join(PASEO_HOME, f)),
+        ...["install_id", "log_hash_salt"].map((f) => join(HERMES_HOME, f)),
+        ...[".vnc", ".kasmpasswd"].map((f) => join(SVC_HOME, f)),
+      ]
+      for (const path of own) await rm(path, { recursive: true, force: true })
+      await execOk(["passwd", "-l", "root"])
+      await execOk(["apt-get", "clean"])
+      // The next boot is a first boot: new host keys, new machine id, its own user data.
+      await execOk(["cloud-init", "clean", "--logs", "--machine-id"])
+      return "changed"
+    })
+  } finally {
+    await rm(ctx.work, { recursive: true, force: true })
+    ctx.unlock()
+  }
+}
+
+export async function up(opts: UpOptions) {
+  const os = checkHost()
+  const cloud = readCloudConfig(CLOUD_TOML)
+  if (opts.claimToken && !cloudMode(cloud))
+    throw new Error(`--claim-token needs ${CLOUD_TOML} with [cloud] enabled = true`)
+  if (cloudMode(cloud) && opts.listen === "lan")
+    throw new Error("A hosted box has no LAN listener (ADR 0016); use --listen local or auto")
+  const ctx = await newCtx(cloud)
+  console.log(`\n${pc.bold("agentbox up")} ${pkg.version} · ${os.pretty} · ${ctx.arch}\n`)
   try {
     if (!opts.skipInstall) await install(ctx)
     const net = await configure(ctx, opts.listen)
@@ -172,6 +286,7 @@ export async function up(opts: UpOptions) {
     else await finish(ctx, net)
   } finally {
     await rm(ctx.work, { recursive: true, force: true })
+    ctx.unlock()
   }
 }
 
@@ -186,53 +301,62 @@ async function install(ctx: Ctx) {
       binOk(["/usr/local/bin/node", "--version"], new RegExp(C.node.version)),
     ),
   )
-  await step(ctx, `Coding agents ${C.paseo.version}`, () =>
-    script(ctx, "paseo", "paseo", [C.paseo.version, "agentbox", PASEO_HOME], () =>
-      binOk(["/usr/local/bin/paseo", "--version"]),
-    ),
-  )
-  await step(ctx, `Claude Code ${C.claude.version}`, () =>
-    script(ctx, "claude", "claude", [C.claude.version], () =>
-      binOk(["/usr/local/bin/claude", "--version"], new RegExp(C.claude.version)),
-    ),
-  )
-  for (const cli of ["gh", "glab"] as const) {
-    const c = C[cli]
-    await step(ctx, `${cli} ${c.version}`, () =>
-      script(ctx, cli, "deb", [cli, c.version, c.url(ctx.arch), c.sha256[ctx.arch]]),
-    )
-  }
-  await step(ctx, `Caddy ${C.caddy.version}`, () =>
-    script(ctx, "caddy", "caddy", [], () => binOk(["/usr/local/bin/caddy", "version"])),
-  )
-  await step(ctx, `iroh gateway ${C.iroh.version}`, () =>
-    script(ctx, "iroh", "iroh", [], () => binOk(["/usr/local/bin/iroh-gateway", "--version"])),
-  )
-  await step(ctx, `KasmVNC ${C.kasmvnc.version} (browser stream)`, () =>
-    script(ctx, "kasmvnc", "kasmvnc", []),
-  )
-  await step(ctx, "Google Chrome", () =>
-    script(ctx, "browser", "browser", [], () =>
-      binOk(["/usr/local/bin/agentbox-chrome", "--version"]),
-    ),
-  )
-  await step(ctx, `Ace ${C.hermes.version} (takes a few minutes)`, () =>
-    script(
-      ctx,
-      "hermes",
-      "hermes",
-      [C.hermes.version, "agentbox", HERMES_HOME],
-      () => binOk(["/usr/local/bin/hermes", "--version"]),
-      { HERMES_COMMIT: C.hermes.commit },
-    ),
-  )
-  // hermes-ui is agentbox-ui's component id on the box (legacy name); the log shows the product.
-  for (const a of releaseArtifacts())
-    await step(ctx, `${a.name === "hermes-ui" ? "agentbox-ui" : a.name} ${a.version}`, () =>
-      script(ctx, `artifact.${a.name}`, "tarball", [a.name, a.version, a.url, a.sha256], () =>
-        Promise.resolve(existsSync(artifactDir(a))),
-      ),
-    )
+  // Ace takes the longest, so everything else runs next to it. Only the second lane uses apt.
+  await parallel([
+    async () => {
+      await step(ctx, `Ace ${C.hermes.version} (takes a few minutes)`, () =>
+        script(
+          ctx,
+          "hermes",
+          "hermes",
+          [C.hermes.version, "agentbox", HERMES_HOME],
+          () => binOk(["/usr/local/bin/hermes", "--version"]),
+          { HERMES_COMMIT: C.hermes.commit },
+        ),
+      )
+    },
+    async () => {
+      for (const cli of ["gh", "glab"] as const) {
+        const c = C[cli]
+        await step(ctx, `${cli} ${c.version}`, () =>
+          script(ctx, cli, "deb", [cli, c.version, c.url(ctx.arch), c.sha256[ctx.arch]]),
+        )
+      }
+      await step(ctx, `KasmVNC ${C.kasmvnc.version} (browser stream)`, () =>
+        script(ctx, "kasmvnc", "kasmvnc", []),
+      )
+      await step(ctx, "Google Chrome", () =>
+        script(ctx, "browser", "browser", [], () =>
+          binOk(["/usr/local/bin/agentbox-chrome", "--version"]),
+        ),
+      )
+    },
+    async () => {
+      await step(ctx, `Coding agents ${C.paseo.version}`, () =>
+        script(ctx, "paseo", "paseo", [C.paseo.version, "agentbox", PASEO_HOME], () =>
+          binOk(["/usr/local/bin/paseo", "--version"]),
+        ),
+      )
+      await step(ctx, `Claude Code ${C.claude.version}`, () =>
+        script(ctx, "claude", "claude", [C.claude.version], () =>
+          binOk(["/usr/local/bin/claude", "--version"], new RegExp(C.claude.version)),
+        ),
+      )
+      await step(ctx, `Caddy ${C.caddy.version}`, () =>
+        script(ctx, "caddy", "caddy", [], () => binOk(["/usr/local/bin/caddy", "version"])),
+      )
+      await step(ctx, `iroh gateway ${C.iroh.version}`, () =>
+        script(ctx, "iroh", "iroh", [], () => binOk(["/usr/local/bin/iroh-gateway", "--version"])),
+      )
+      // hermes-ui is agentbox-ui's component id on the box (legacy name); the log shows the product.
+      for (const a of releaseArtifacts())
+        await step(ctx, `${a.name === "hermes-ui" ? "agentbox-ui" : a.name} ${a.version}`, () =>
+          script(ctx, `artifact.${a.name}`, "tarball", [a.name, a.version, a.url, a.sha256], () =>
+            Promise.resolve(existsSync(artifactDir(a))),
+          ),
+        )
+    },
+  ])
   await step(ctx, "Helpers", async () => {
     let changed = false
     for (const [file, content] of Object.entries(HELPERS))
@@ -546,83 +670,92 @@ async function start(ctx: Ctx) {
     return changed ? "changed" : "noop"
   })
 
-  await step(ctx, "Coding agents (service and plugins)", async () => {
-    let changed = false
-    // Plugins must be enabled before the daemon starts (a running daemon needs a restart).
-    const p = await asUser([
-      "/usr/local/bin/paseo",
-      "daemon",
-      "config",
-      "get",
-      "pluginsEnabled",
-      "--home",
-      PASEO_HOME,
-    ])
-    if (!/true/.test(p.stdout)) {
-      await asUserOk([
-        "/usr/local/bin/paseo",
-        "daemon",
-        "config",
-        "set",
-        "pluginsEnabled",
-        "true",
-        "--home",
-        PASEO_HOME,
-        "-q",
-      ])
-      ctx.state["unit.agentbox-paseo.service"] = "restart"
-      changed = true
-    }
-    changed = (await restartIfChanged(ctx, "agentbox-paseo.service")) || changed
-    await waitFor("Coding agents", httpOk("http://127.0.0.1:6767/api/health"))
-    await waitFor("Coding agents service", async () =>
-      /running/.test(
-        (await asUser(["/usr/local/bin/paseo", "daemon", "status", "--home", PASEO_HOME])).stdout,
-      ),
-    )
-    for (const [a, id] of [
-      [paseoMcp, "paseo-mcp"],
-      [accounts, "claude-accounts-usage"],
-    ] as const) {
-      if (!a) continue
-      const key = `plugin.${id}`
-      if (ctx.state[key] === a.sha256) continue
-      await asUser(["/usr/local/bin/paseo", "plugin", "remove", id, "--home", PASEO_HOME])
-      await asUserOk([
-        "/usr/local/bin/paseo",
-        "plugin",
-        "install",
-        artifactDir(a),
-        "--home",
-        PASEO_HOME,
-      ])
-      ctx.state[key] = a.sha256
-      await saveState(ctx.state)
-      changed = true
-    }
-    if (paseoMcp) changed = (await configurePaseoMcp(ctx, paseoMcp)) || changed
-    return changed ? "changed" : "noop"
-  })
+  // Made before the lanes that read them side by side.
+  await persistentSecret(PASEO_MCP_BRIDGE_TOKEN)
+  await bridgeWebhookSecret()
+  await agentboxUiNotifyToken()
 
-  await step(ctx, "Ace (settings, connectors, skills)", async () => {
-    let changed = false
-    // Hermes reads config.yaml and .env at start: a change needs a restart on an existing box too.
-    if (paseoMcp && (await configureHermes(ctx, bridge))) {
-      ctx.state["unit.agentbox-hermes.service"] = "restart"
-      changed = true
-    }
-    changed = (await restartIfChanged(ctx, "agentbox-hermes.service")) || changed
+  await parallel([
+    () =>
+      step(ctx, "Coding agents (service and plugins)", async () => {
+        let changed = false
+        // Plugins must be enabled before the daemon starts (a running daemon needs a restart).
+        const p = await asUser([
+          "/usr/local/bin/paseo",
+          "daemon",
+          "config",
+          "get",
+          "pluginsEnabled",
+          "--home",
+          PASEO_HOME,
+        ])
+        if (!/true/.test(p.stdout)) {
+          await asUserOk([
+            "/usr/local/bin/paseo",
+            "daemon",
+            "config",
+            "set",
+            "pluginsEnabled",
+            "true",
+            "--home",
+            PASEO_HOME,
+            "-q",
+          ])
+          ctx.state["unit.agentbox-paseo.service"] = "restart"
+          changed = true
+        }
+        changed = (await restartIfChanged(ctx, "agentbox-paseo.service")) || changed
+        await waitFor("Coding agents", httpOk("http://127.0.0.1:6767/api/health"))
+        await waitFor("Coding agents service", async () =>
+          /running/.test(
+            (await asUser(["/usr/local/bin/paseo", "daemon", "status", "--home", PASEO_HOME]))
+              .stdout,
+          ),
+        )
+        for (const [a, id] of [
+          [paseoMcp, "paseo-mcp"],
+          [accounts, "claude-accounts-usage"],
+        ] as const) {
+          if (!a) continue
+          const key = `plugin.${id}`
+          if (ctx.state[key] === a.sha256) continue
+          await asUser(["/usr/local/bin/paseo", "plugin", "remove", id, "--home", PASEO_HOME])
+          await asUserOk([
+            "/usr/local/bin/paseo",
+            "plugin",
+            "install",
+            artifactDir(a),
+            "--home",
+            PASEO_HOME,
+          ])
+          ctx.state[key] = a.sha256
+          await saveState(ctx.state)
+          changed = true
+        }
+        if (paseoMcp) changed = (await configurePaseoMcp(ctx, paseoMcp)) || changed
+        return changed ? "changed" : "noop"
+      }),
+    () =>
+      step(ctx, "Ace (settings, connectors, skills)", async () =>
+        paseoMcp && (await configureHermes(ctx, bridge)) ? "changed" : "noop",
+      ),
+    () =>
+      step(ctx, "Browser (KasmVNC + Chrome)", async () => {
+        let changed = false
+        for (const u of ["agentbox-kasmvnc.service", "agentbox-chrome.service"])
+          changed = (await restartIfChanged(ctx, u)) || changed
+        await waitFor("Chrome CDP", httpOk("http://127.0.0.1:9333/json/version"), 120_000)
+        return changed ? "changed" : "noop"
+      }),
+  ])
+
+  // After the coding agents, so that Ace finds their tools when it starts.
+  await step(ctx, "Ace", async () => {
+    await execOk(["chown", "-R", "agentbox:agentbox", `${SVC_HOME}/.claude`, `${SVC_HOME}/.config`])
+    const changed = await restartIfChanged(ctx, "agentbox-hermes.service")
     // Any answer means the API server listens (the setup guide chats through it).
     if (paseoMcp)
       await waitFor("Ace", httpOk(`http://127.0.0.1:${HERMES_API_PORT}/health`, true), 120_000)
-    return changed ? "changed" : "noop"
-  })
-
-  await step(ctx, "Browser (KasmVNC + Chrome)", async () => {
-    let changed = false
-    for (const u of ["agentbox-kasmvnc.service", "agentbox-chrome.service"])
-      changed = (await restartIfChanged(ctx, u)) || changed
-    await waitFor("Chrome CDP", httpOk("http://127.0.0.1:9333/json/version"), 120_000)
     return changed ? "changed" : "noop"
   })
 
@@ -684,7 +817,7 @@ async function configurePaseoMcp(ctx: Ctx, a: Artifact) {
       stdin: token,
     })
   ).stdout.trim()
-  const bridgeToken = await persistentSecret(`${ETC}/secrets/paseo-mcp-bridge`)
+  const bridgeToken = await persistentSecret(PASEO_MCP_BRIDGE_TOKEN)
   const bridgeHash = (
     await asUserOk(["/usr/local/bin/node", `${artifactDir(a)}/dist/admin.js`, "hash"], {
       stdin: bridgeToken,
@@ -750,6 +883,42 @@ async function configurePaseoMcp(ctx: Ctx, a: Artifact) {
   return changed
 }
 
+/** Hermes' CLI as the service user, who must own what was written as root (atomic renames). */
+async function hermes(args: string[]) {
+  const written = ["config.yaml", ".env", "plugins", "profiles"]
+    .map((name) => join(HERMES_HOME, name))
+    .filter(existsSync)
+  if (written.length) await execOk(["chown", "-R", "agentbox:agentbox", ...written])
+  return asUser(["/usr/local/bin/hermes", ...args], { env: { HERMES_HOME } })
+}
+
+/** Installs the bridge as a Hermes plugin; its Python deps make this the slow part of a first start. */
+async function installBridge(ctx: Ctx, bridge: Artifact) {
+  let changed = false
+  const dest = `${HERMES_HOME}/plugins/hermes-paseo-bridge`
+  if (ctx.state["bridge"] !== bridge.sha256) {
+    await rm(dest, { recursive: true, force: true })
+    await mkdir(`${HERMES_HOME}/plugins`, { recursive: true })
+    await execOk(["cp", "-r", artifactDir(bridge), dest])
+    ctx.state["bridge"] = bridge.sha256
+    changed = true
+  }
+  // Checked on every run: enabling installs the plugin's Python deps and can fail.
+  const enabled = async () =>
+    /^enabled\s+\S+\s+\S+\s+hermes-paseo-bridge\s*$/m.test(
+      (await hermes(["plugins", "list", "--plain", "--no-bundled"])).stdout,
+    )
+  if (!(await enabled())) {
+    const r = await hermes(["plugins", "enable", "hermes-paseo-bridge"])
+    if (!(await enabled()))
+      throw new Error(
+        `could not enable hermes-paseo-bridge: ${(r.stderr || r.stdout).trim().split("\n").slice(-4).join(" ")}`,
+      )
+    changed = true
+  }
+  return changed
+}
+
 /** Hermes: the paseo MCP server and the bridge in every profile, browser CDP and the agentbox skills. */
 async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
   let changed = false
@@ -759,48 +928,12 @@ async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
     await files.setMcpServer("paseo", wiring.paseoServer)
     changed = true
   }
-  // Files written here as root (atomic renames) must belong to the service user before Hermes
-  // reads them.
-  const ownHermes = () => execOk(["chown", "-R", "agentbox:agentbox", HERMES_HOME])
-  const hermes = async (args: string[]) => {
-    await ownHermes()
-    return asUser(["/usr/local/bin/hermes", ...args], { env: { HERMES_HOME } })
-  }
-  const settings: [string, string][] = [
-    ["browser.cdp_url", "http://127.0.0.1:9333"],
-    ["platforms.webhook.extra.host", "127.0.0.1"],
-  ]
-  for (const [k, v] of settings) {
-    const cur = (await hermes(["config", "get", k])).stdout.trim()
-    if (cur !== v) {
-      const r = await hermes(["config", "set", k, v])
-      if (r.code !== 0) await hermes(["config", "set", "--force", k, v])
-      changed = true
-    }
-  }
+  // Written directly: every CLI call starts Python and costs seconds on a new box.
+  if (await files.setValues(HERMES_SETTINGS)) changed = true
+  // Once for everything: a `sudo hermes` may have left files that the service user cannot write.
+  await execOk(["chown", "-R", "agentbox:agentbox", HERMES_HOME])
   if (bridge) {
-    const dest = `${HERMES_HOME}/plugins/hermes-paseo-bridge`
-    if (ctx.state["bridge"] !== bridge.sha256) {
-      await rm(dest, { recursive: true, force: true })
-      await mkdir(`${HERMES_HOME}/plugins`, { recursive: true })
-      await execOk(["cp", "-r", artifactDir(bridge), dest])
-      await execOk(["chown", "-R", "agentbox:agentbox", `${HERMES_HOME}/plugins`])
-      ctx.state["bridge"] = bridge.sha256
-      changed = true
-    }
-    // Checked on every run: enabling installs the plugin's Python deps and can fail.
-    const enabled = async () =>
-      /^enabled\s+\S+\s+\S+\s+hermes-paseo-bridge\s*$/m.test(
-        (await hermes(["plugins", "list", "--plain", "--no-bundled"])).stdout,
-      )
-    if (!(await enabled())) {
-      const r = await hermes(["plugins", "enable", "hermes-paseo-bridge"])
-      if (!(await enabled()))
-        throw new Error(
-          `could not enable hermes-paseo-bridge: ${(r.stderr || r.stdout).trim().split("\n").slice(-4).join(" ")}`,
-        )
-      changed = true
-    }
+    changed = (await installBridge(ctx, bridge)) || changed
     const settings = {
       allow_gateway_injection: true,
       settings: {
@@ -819,10 +952,7 @@ async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
     }
     const env: Record<string, string> = {
       HERMES_PASEO_BRIDGE_SECRET: await bridgeWebhookSecret(),
-      HERMES_PASEO_BRIDGE_PASEO_MCP_TOKEN: readFileSync(
-        `${ETC}/secrets/paseo-mcp-bridge`,
-        "utf8",
-      ).trim(),
+      HERMES_PASEO_BRIDGE_PASEO_MCP_TOKEN: await persistentSecret(PASEO_MCP_BRIDGE_TOKEN),
     }
     const current = existsSync(files.envPath) ? readFileSync(files.envPath, "utf8") : ""
     // agentbox-ui notify for scripts Hermes runs (cron jobs): only added when missing, an existing
@@ -867,14 +997,8 @@ async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
           (await writeIfChanged(join(root, rel), content, { mode: 0o644, owner: "agentbox" })) ||
           changed
   }
-  await execOk([
-    "chown",
-    "-R",
-    "agentbox:agentbox",
-    HERMES_HOME,
-    `${SVC_HOME}/.claude`,
-    `${SVC_HOME}/.config`,
-  ])
+  await execOk(["chown", "-R", "agentbox:agentbox", HERMES_HOME])
+  // Hermes reads config.yaml and .env at start: a change needs a restart on an existing box too.
   if (changed) ctx.state["unit.agentbox-hermes.service"] = "restart"
   return changed
 }

@@ -12,6 +12,8 @@ export {
   BOX_SLUG,
   LOCATIONS,
   MAX_BOXES,
+  MAX_TEAM_MEMBERS,
+  MAX_TEMPLATES,
   MAX_TRIAL_BOXES,
   SIZES,
   TRIAL_DAYS,
@@ -94,6 +96,9 @@ export const BoxSubscription = z.object({
 })
 export type BoxSubscription = z.infer<typeof BoxSubscription>
 
+export const Backup = z.object({ id: z.string(), createdAt: z.iso.datetime() })
+export type Backup = z.infer<typeof Backup>
+
 export const Box = z.object({
   id: z.string(),
   name: BoxSlug,
@@ -116,7 +121,11 @@ export const Box = z.object({
   error: z.string().nullable(),
   /** The box runs and can be opened from the panel. */
   openable: z.boolean(),
+  /** The provider saves this box every day and can bring back an earlier day. */
+  backups: z.boolean(),
   subscription: BoxSubscription,
+  /** What the box was set up from; null for an empty one. */
+  template: z.object({ id: z.string(), name: z.string() }).nullable(),
 })
 export type Box = z.infer<typeof Box>
 
@@ -147,10 +156,69 @@ export const Session = z.object({
 })
 
 /** Where the panel sends a signed-in user (frame flow: account, box, checkout, provisioning, panel). */
-export const NextStep = z.enum(["verify-email", "new-box", "checkout", "provisioning", "boxes"])
+export const NextStep = z.enum([
+  "verify-email",
+  "new-box",
+  "checkout",
+  "provisioning",
+  "boxes",
+  "team",
+])
+
+/**
+ * What somebody may do in a team. member: open, start and stop boxes. admin: also order and delete
+ * boxes, billing and people. owner: the account that pays; there is exactly one.
+ */
+export const TeamRole = z.enum(["owner", "admin", "member"])
+export type TeamRole = z.infer<typeof TeamRole>
+/** The roles that can be given to somebody. */
+export const MemberRole = TeamRole.exclude(["owner"])
+export type MemberRole = z.infer<typeof MemberRole>
+
+/** It goes into emails to people who do not know us yet, so it cannot look like a link. */
+export const TeamName = z
+  .string()
+  .trim()
+  .min(1, "Enter a name.")
+  .max(40, "Use up to 40 characters.")
+  .regex(/^[^/\\<>@:]*$/, "Use letters, numbers and spaces.")
+
+export const Team = z.object({ id: z.string(), name: z.string(), role: TeamRole })
+export type Team = z.infer<typeof Team>
+
+export const TeamPeople = z.object({
+  /** The owner first. */
+  members: z.array(
+    z.object({
+      userId: z.string(),
+      name: z.string(),
+      email: z.string(),
+      role: TeamRole,
+      you: z.boolean(),
+    }),
+  ),
+  /** Empty for members, who cannot invite. */
+  invites: z.array(
+    z.object({
+      id: z.string(),
+      email: z.string(),
+      role: MemberRole,
+      expiresAt: z.iso.datetime(),
+    }),
+  ),
+})
+export type TeamPeople = z.infer<typeof TeamPeople>
 
 export const Me = z.object({
   user: User,
+  /** The team this browser works in: boxes and billing are those of this team. */
+  team: Team,
+  /** Every team of the user, their own first. */
+  teams: z.array(Team),
+  /** Open invitations to other teams. */
+  invites: z.array(
+    z.object({ id: z.string(), team: z.string(), invitedBy: z.string(), role: MemberRole }),
+  ),
   billing: Billing,
   next: NextStep,
   /** Box id for next = checkout | provisioning. */

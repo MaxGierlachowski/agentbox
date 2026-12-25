@@ -17,6 +17,8 @@ const CreateServer = z.object({
   server_type: z.string().refine((type) => type in SIZES, "unknown server type"),
   user_data: z.string().max(32 * 1024),
   labels: z.record(z.string(), z.string()),
+  /** A number is a template in our pool (a prepared image), a name the default template. */
+  image: z.union([z.string(), z.number()]).optional(),
 })
 
 const toServer = (vm: Vm) => ({ id: vm.id, status: vm.status, labels: vm.labels })
@@ -74,12 +76,15 @@ export function createApp(cfg: Config, http: Fetch) {
   app.post("/v1/servers", async (c) => {
     const input = CreateServer.safeParse(await c.req.json().catch(() => null))
     if (!input.success) return c.json({ error: { code: "invalid_input" } }, 422)
-    const { name, server_type, user_data, labels } = input.data
+    const { name, server_type, user_data, labels, image } = input.data
+    const template = typeof image === "number" ? image : cfg.PROXMOX_TEMPLATE_ID
+    if (!(await proxmox.isTemplate(template)))
+      return c.json({ error: { code: "invalid_input" } }, 422)
     const size = SIZES[server_type] as (typeof SIZES)[string]
     const create = async () => {
       if ((await proxmox.list()).length >= cfg.MAX_BOXES) return null
       const seedUrl = `${cfg.PUBLIC_URL.replace(/\/$/, "")}/seed/${seeds.add(user_data)}/`
-      return proxmox.create({ name, labels, seedUrl, ...size })
+      return proxmox.create({ name, labels, seedUrl, template, ...size })
     }
     // One at a time, or two requests would both see room for one more box.
     const turn = creating.then(create)

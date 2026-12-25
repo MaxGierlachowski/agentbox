@@ -1,0 +1,6 @@
+#cloud-config
+# Turns a clone of the plain Ubuntu template into a prepared image and powers it off (README.md).
+runcmd:
+  - [sh, -c, "apt-get update -q && apt-get install -yq qemu-guest-agent"]
+  - [sh, -c, "curl -fsSL --retry 5 https://maxgierlachowski.github.io/agentbox/install.sh | sh"]
+  - [sh, -c, "agentbox prepare-image && poweroff"]

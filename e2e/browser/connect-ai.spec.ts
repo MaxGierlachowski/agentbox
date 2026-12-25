@@ -176,4 +176,8 @@ test("Settings: an owner without a password sees how they sign in", async ({ pag
   await open(page, "onboarded", "/settings/", { cloudOwner: true })
   await expect(page.getByText("You sign in through your Agentbox account.")).toBeVisible()
   await expect(page.getByLabel("Current password")).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "Open the template" })).toHaveAttribute(
+    "href",
+    /\/templates#draft=/,
+  )
 })

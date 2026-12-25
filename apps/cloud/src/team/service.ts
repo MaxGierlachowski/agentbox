@@ -1,0 +1,267 @@
+import {
+  MAX_TEAM_MEMBERS,
+  type Me,
+  type MemberRole,
+  type Team,
+  type TeamPeople,
+} from "@workspace/cloud-contract"
+import { boxes, customers, sessions, teamInvites, teamMembers, users } from "@workspace/cloud-db"
+import { and, asc, eq, gt, isNull, or } from "drizzle-orm"
+import type { CustomerRow, SessionInfo, UserRow } from "../auth/session"
+import { UserError } from "../boxes/service"
+import type { Ctx } from "../ctx"
+import { newId } from "../lib/crypto"
+import { normalizeEmail } from "../lib/disposable"
+import { sendMailTo } from "../lib/mail"
+
+const INVITE_TTL_MS = 14 * 24 * 60 * 60_000
+
+/** Goes into emails to strangers, so a personal name follows the rules of `TeamName` too. */
+const teamName = (customer: CustomerRow, owner: UserRow) =>
+  customer.teamName ??
+  `${
+    owner.name
+      .replace(/[/\\<>@:]/g, "")
+      .trim()
+      .slice(0, 35) || "My"
+  } team`
+
+/** An invitation counts only for an address the user proved to own. */
+const invitesFor = (ctx: Ctx, user: UserRow) =>
+  and(eq(teamInvites.email, user.email), gt(teamInvites.expiresAt, ctx.now()))
+
+const membership = (customerId: string, userId: string) =>
+  and(eq(teamMembers.customerId, customerId), eq(teamMembers.userId, userId))
+
+/** The teams of a user and what they are invited to. */
+export async function myTeams(
+  ctx: Ctx,
+  { user, customer }: SessionInfo,
+): Promise<Pick<Me, "team" | "teams" | "invites">> {
+  const own = await ctx.db.query.customers.findFirst({ where: eq(customers.userId, user.id) })
+  if (!own) throw new Error("customer row missing")
+  const joined = await ctx.db
+    .select({ customer: customers, owner: users, role: teamMembers.role })
+    .from(teamMembers)
+    .innerJoin(customers, eq(customers.id, teamMembers.customerId))
+    .innerJoin(users, eq(users.id, customers.userId))
+    .where(eq(teamMembers.userId, user.id))
+    .orderBy(asc(teamMembers.createdAt))
+  const invites = user.emailVerified
+    ? await ctx.db
+        .select({ invite: teamInvites, customer: customers, owner: users })
+        .from(teamInvites)
+        .innerJoin(customers, eq(customers.id, teamInvites.customerId))
+        .innerJoin(users, eq(users.id, customers.userId))
+        .where(invitesFor(ctx, user))
+        .orderBy(asc(teamInvites.createdAt))
+    : []
+  const ownTeam: Team = { id: own.id, name: teamName(own, user), role: "owner" }
+  const teams = [
+    ownTeam,
+    ...joined.map((t) => ({
+      id: t.customer.id,
+      name: teamName(t.customer, t.owner),
+      role: t.role,
+    })),
+  ]
+  return {
+    team: teams.find((t) => t.id === customer.id) ?? ownTeam,
+    teams,
+    invites: invites.map(({ invite, customer, owner }) => ({
+      id: invite.id,
+      team: teamName(customer, owner),
+      invitedBy: owner.email,
+      role: invite.role,
+    })),
+  }
+}
+
+const membersOf = (ctx: Ctx, customerId: string) =>
+  ctx.db
+    .select({ user: users, role: teamMembers.role })
+    .from(teamMembers)
+    .innerJoin(users, eq(users.id, teamMembers.userId))
+    .where(eq(teamMembers.customerId, customerId))
+    .orderBy(asc(teamMembers.createdAt))
+
+const openInvites = (ctx: Ctx, customerId: string) =>
+  ctx.db
+    .select()
+    .from(teamInvites)
+    .where(and(eq(teamInvites.customerId, customerId), gt(teamInvites.expiresAt, ctx.now())))
+    .orderBy(asc(teamInvites.createdAt))
+
+export async function people(ctx: Ctx, { user, customer, role }: SessionInfo): Promise<TeamPeople> {
+  const owner = await ctx.db.query.users.findFirst({ where: eq(users.id, customer.userId) })
+  if (!owner) throw new Error("owner row missing")
+  const members = [{ user: owner, role: "owner" as const }, ...(await membersOf(ctx, customer.id))]
+  const invites = role === "member" ? [] : await openInvites(ctx, customer.id)
+  return {
+    members: members.map((m) => ({
+      userId: m.user.id,
+      name: m.user.name,
+      email: m.user.email,
+      role: m.role,
+      you: m.user.id === user.id,
+    })),
+    invites: invites.map((i) => ({
+      id: i.id,
+      email: i.email,
+      role: i.role,
+      expiresAt: new Date(i.expiresAt).toISOString(),
+    })),
+  }
+}
+
+export async function invite(
+  ctx: Ctx,
+  { user, customer }: SessionInfo,
+  input: { email: string; role: MemberRole },
+) {
+  const email = normalizeEmail(input.email)
+  const owner = await ctx.db.query.users.findFirst({ where: eq(users.id, customer.userId) })
+  if (!owner) throw new Error("owner row missing")
+  const members = await membersOf(ctx, customer.id)
+  if (email === owner.email || members.some((m) => m.user.email === email))
+    throw new UserError("CONFLICT", "This person is already in the team.")
+  const others = (await openInvites(ctx, customer.id)).filter((i) => i.email !== email)
+  if (members.length + others.length >= MAX_TEAM_MEMBERS)
+    throw new UserError(
+      "PRECONDITION_FAILED",
+      `A team can have up to ${MAX_TEAM_MEMBERS} people besides the owner.`,
+    )
+  const now = ctx.now()
+  const values = { role: input.role, invitedBy: user.id, expiresAt: now + INVITE_TTL_MS }
+  await ctx.db
+    .insert(teamInvites)
+    .values({ id: newId("inv"), customerId: customer.id, email, createdAt: now, ...values })
+    .onConflictDoUpdate({ target: [teamInvites.customerId, teamInvites.email], set: values })
+  await ctx.audit("team.invited", user.id, customer.id, input.role)
+  const name = teamName(customer, owner)
+  const emailed = await sendMailTo(ctx, email, `invite-${customer.id}-${now}`, {
+    subject: `Join ${name} on Agentbox`,
+    text: [
+      `${user.email} invited you to the team "${name}" on Agentbox.`,
+      `Sign in or sign up with this email address (${email}) to join:`,
+      `${ctx.cfg.appUrl}/team`,
+      "The invitation is valid for 14 days. If you do not know the sender, ignore this email.",
+    ],
+  })
+  return { emailed }
+}
+
+export async function revokeInvite(ctx: Ctx, customerId: string, id: string) {
+  const res = await ctx.db
+    .delete(teamInvites)
+    .where(and(eq(teamInvites.id, id), eq(teamInvites.customerId, customerId)))
+    .run()
+  if (res.meta.changes === 0) throw new UserError("NOT_FOUND", "Invitation not found")
+}
+
+export async function setRole(
+  ctx: Ctx,
+  { user, customer }: SessionInfo,
+  input: { userId: string; role: MemberRole },
+) {
+  const res = await ctx.db
+    .update(teamMembers)
+    .set({ role: input.role })
+    .where(membership(customer.id, input.userId))
+    .run()
+  if (res.meta.changes === 0) throw new UserError("NOT_FOUND", "Person not found")
+  if (input.role === "member") await endInvitesBy(ctx, customer.id, input.userId)
+  await ctx.audit("team.role", user.id, input.userId, input.role)
+}
+
+/** Without the rights of an admin, their open invitations end too: one could be their own way back. */
+const endInvitesBy = (ctx: Ctx, customerId: string, userId: string) =>
+  ctx.db
+    .delete(teamInvites)
+    .where(and(eq(teamInvites.customerId, customerId), eq(teamInvites.invitedBy, userId)))
+
+/** Everybody may leave; removing others takes an admin. The owner is not in the table. */
+export async function removeMember(
+  ctx: Ctx,
+  { user, customer, role }: SessionInfo,
+  userId: string,
+) {
+  if (userId !== user.id && role === "member")
+    throw new UserError("FORBIDDEN", "Ask an admin of the team to do this.")
+  const res = await ctx.db.delete(teamMembers).where(membership(customer.id, userId)).run()
+  if (res.meta.changes === 0) throw new UserError("NOT_FOUND", "Person not found")
+  await endInvitesBy(ctx, customer.id, userId)
+  await ctx.audit("team.removed", user.id, userId, customer.id)
+}
+
+const useTeam = (ctx: Ctx, sessionId: string, teamId: string) =>
+  ctx.db.update(sessions).set({ teamId }).where(eq(sessions.id, sessionId))
+
+export async function switchTeam(ctx: Ctx, session: SessionInfo, id: string) {
+  const { teams } = await myTeams(ctx, session)
+  if (!teams.some((t) => t.id === id)) throw new UserError("NOT_FOUND", "Team not found")
+  await useTeam(ctx, session.id, id)
+}
+
+async function myInvite(ctx: Ctx, user: UserRow, id: string) {
+  const row = user.emailVerified
+    ? await ctx.db.query.teamInvites.findFirst({
+        where: and(eq(teamInvites.id, id), invitesFor(ctx, user)),
+      })
+    : undefined
+  if (!row) throw new UserError("NOT_FOUND", "This invitation is no longer valid.")
+  return row
+}
+
+const endInvite = (ctx: Ctx, id: string) => ctx.db.delete(teamInvites).where(eq(teamInvites.id, id))
+
+export async function acceptInvite(ctx: Ctx, { id: sessionId, user }: SessionInfo, id: string) {
+  const { customerId, role } = await myInvite(ctx, user, id)
+  await ctx.db.batch([
+    ctx.db
+      .insert(teamMembers)
+      .values({ customerId, userId: user.id, role, createdAt: ctx.now() })
+      .onConflictDoNothing(),
+    endInvite(ctx, id),
+  ])
+  await useTeam(ctx, sessionId, customerId)
+  await ctx.audit("team.joined", user.id, customerId, role)
+}
+
+export async function declineInvite(ctx: Ctx, user: UserRow, id: string) {
+  await endInvite(ctx, (await myInvite(ctx, user, id)).id)
+}
+
+/** Whether somebody may open a box: its owner, or a member of the owner's team. */
+export async function mayOpen(ctx: Ctx, boxId: string, userId: string) {
+  const [row] = await ctx.db
+    .select({ ownerId: customers.userId, memberId: teamMembers.userId })
+    .from(boxes)
+    .innerJoin(customers, eq(customers.id, boxes.customerId))
+    .leftJoin(
+      teamMembers,
+      and(eq(teamMembers.customerId, customers.id), eq(teamMembers.userId, userId)),
+    )
+    .where(and(eq(boxes.id, boxId), isNull(boxes.deletedAt)))
+    .limit(1)
+  return row !== undefined && (row.ownerId === userId || row.memberId === userId)
+}
+
+/** Account deletion: the user leaves every team, and their own team ends. */
+export async function deleteTeamsOf(ctx: Ctx, user: UserRow, customerId: string) {
+  await ctx.db.batch([
+    ctx.db
+      .delete(teamMembers)
+      .where(or(eq(teamMembers.userId, user.id), eq(teamMembers.customerId, customerId))),
+    ctx.db
+      .delete(teamInvites)
+      .where(
+        or(
+          eq(teamInvites.customerId, customerId),
+          eq(teamInvites.invitedBy, user.id),
+          eq(teamInvites.email, user.email),
+        ),
+      ),
+    ctx.db.update(customers).set({ teamName: null }).where(eq(customers.id, customerId)),
+  ])
+}

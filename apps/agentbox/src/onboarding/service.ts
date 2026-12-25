@@ -3,7 +3,10 @@ import {
   type OnboardingPatch,
   type OnboardingState,
   type OnboardingStep,
+  type RoleId,
+  type Suggestion,
 } from "@workspace/contract"
+import type { BoxTemplate } from "../cloud/config"
 import type { Kv } from "../kv"
 
 const KEY = "onboarding"
@@ -45,7 +48,10 @@ export function nextStep(completed: OnboardingStep[], skipped: OnboardingStep[])
 }
 
 export class OnboardingService {
-  constructor(private readonly kv: Kv) {}
+  constructor(
+    private readonly kv: Kv,
+    readonly template: BoxTemplate | null = null,
+  ) {}
 
   get(): OnboardingState {
     const state = { ...defaultOnboarding(), ...(this.kv.get<OnboardingState>(KEY) ?? {}) }
@@ -67,6 +73,24 @@ export class OnboardingService {
     if (!patch.step) next.step = nextStep(next.completed, next.skipped)
     this.kv.set(KEY, next)
     return next
+  }
+
+  /** Answers the question about the owner's work with the template; false when there is nothing to do. */
+  applyTemplate(suggest: (roles: RoleId[]) => Suggestion) {
+    const state = this.get()
+    if (!this.template?.roles.length || state.completed.includes("role") || state.finishedAt)
+      return false
+    const { roles } = this.template
+    const { selection, firstTask, firstTaskAlternatives, suggestedSites } = suggest(roles)
+    this.save({
+      roles,
+      selection,
+      firstTask: this.template.firstTask || firstTask,
+      firstTaskAlternatives,
+      suggestedSites,
+      completed: ["role"],
+    })
+    return true
   }
 
   /** Remembers a toolkit install started during setup, whoever started it. */

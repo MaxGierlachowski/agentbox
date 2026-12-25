@@ -54,6 +54,7 @@ export function createCtx(env: Env, opts: AppOptions = {}): Ctx {
           http,
           cfg.hcloudApiUrl,
           new URL(cfg.appUrl).hostname,
+          cfg.boxImage,
         )
       } else provider = new FakeProvider(db, now)
       return provider

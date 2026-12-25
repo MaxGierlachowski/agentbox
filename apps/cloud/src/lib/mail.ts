@@ -17,10 +17,9 @@ export async function sendMail(
   customerId: string,
   /** The same key within a day sends nothing twice. */
   key: string,
-  { subject, text }: Mail,
+  mail: Mail,
 ): Promise<boolean> {
-  const { mail } = ctx.cfg
-  if (!mail) return false
+  if (!ctx.cfg.mail) return false
   try {
     const [user] = await ctx.db
       .select({ email: users.email })
@@ -28,7 +27,18 @@ export async function sendMail(
       .innerJoin(users, eq(users.id, customers.userId))
       .where(and(eq(customers.id, customerId), isNull(users.deletedAt)))
       .limit(1)
-    if (!user) return false
+    return user ? await sendMailTo(ctx, user.email, key, mail) : false
+  } catch (err) {
+    console.warn("mail failed", err instanceof Error ? err.name : "unknown")
+    return false
+  }
+}
+
+/** Emails any address. Returns whether Resend took it. */
+export async function sendMailTo(ctx: Ctx, to: string, key: string, { subject, text }: Mail) {
+  const { mail } = ctx.cfg
+  if (!mail) return false
+  try {
     const res = await ctx.http("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -39,7 +49,7 @@ export async function sendMail(
       },
       body: JSON.stringify({
         from: mail.from,
-        to: [user.email],
+        to: [to],
         subject,
         text: [...text, "Agentbox"].join("\n\n"),
       }),

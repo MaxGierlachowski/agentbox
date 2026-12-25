@@ -26,6 +26,13 @@ export const SIZES: Record<
 export const TRIAL_DAYS = 7
 export const MAX_BOXES = 3
 export const MAX_TRIAL_BOXES = 1
+/** People besides the owner, open invitations included. */
+export const MAX_TEAM_MEMBERS = 10
+/** Own templates of a team. */
+export const MAX_TEMPLATES = 30
 
 /** Box names become `<slug>.box.<domain>`: lowercase, 3 to 32 chars, no leading or trailing dash. */
 export const BOX_SLUG = /^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$/
+
+/** Header with the id of the team a panel page shows; orders for another one are refused. */
+export const TEAM_HEADER = "x-agentbox-team"

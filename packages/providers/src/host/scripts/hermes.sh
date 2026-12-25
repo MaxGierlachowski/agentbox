@@ -152,18 +152,7 @@ EOF
 chmod 0755 /usr/local/bin/hermes.new
 mv -f /usr/local/bin/hermes.new /usr/local/bin/hermes
 
-# ---------------------------------------------------------------- pin-holding defaults
+# Settings (no update checks, no metrics, the box's browser) are written by `agentbox up`.
 as_user() { runuser -u "$SVC_USER" -- env HOME="$(getent passwd "$SVC_USER" | cut -d: -f6)" HERMES_HOME="$HERMES_HOME" "$@"; }
-set_if() { # key value: only write when different (keeps config.yaml untouched on re-runs)
-  cur="$(cd / && as_user /usr/local/bin/hermes config get "$1" 2>/dev/null </dev/null || true)"
-  # `config get` prints booleans as False (written) or false (default): compare case-insensitively
-  [ "${cur,,}" = "${2,,}" ] || (cd /&& as_user /usr/local/bin/hermes config set "$1" "$2" </dev/null >/dev/null)
-}
-set_if updates.check false                    # no passive update/banner checks (hermes --version phoned GitHub)
-set_if plugins.auto_update_check_hours 0      # no gateway plugin update checks
-set_if plugins.auto_apply false               # never apply plugin updates unattended
-set_if telemetry.shared_metrics.enabled false # default already false; make it explicit
-set_if telemetry.shared_metrics.send false
-
 ver="$(cd / && as_user /usr/local/bin/hermes --version </dev/null | head -1)"
 log "ok: $ver"

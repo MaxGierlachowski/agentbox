@@ -1,0 +1,21 @@
+<style>
+  body { display: flex; flex-direction: column; }
+  body > #root { height: auto; min-height: 0; }
+  #demo-bar { display: flex; flex: none; align-items: center; justify-content: center; gap: 12px; padding: max(8px, env(safe-area-inset-top)) 12px 8px; background: #5b5bf6; color: #fff; font: 500 13px/20px system-ui, sans-serif; }
+  #demo-bar a { flex: none; padding: 4px 12px; border-radius: 999px; background: #fff; color: #18181b; text-decoration: none; }
+  #demo-bar a:focus-visible { outline: 2px solid #18181b; outline-offset: 2px; }
+</style>
+<section id="demo-bar" aria-label="Live demo">
+  <span>Live demo with made-up data</span>
+  <a href="__SIGNUP_URL__">Start free trial</a>
+</section>
+<script>
+  // Leaving the demo opens the app's pairing screen, which is of no use here: back to the site instead.
+  for (const name of ["pushState", "replaceState"]) {
+    const change = history[name].bind(history)
+    history[name] = (state, title, url) => {
+      if (String(url).endsWith("/pair")) location.href = "/"
+      else change(state, title, url)
+    }
+  }
+</script>

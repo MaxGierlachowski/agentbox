@@ -1,6 +1,20 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
-import { Billing, Box, BoxProgress, BoxSize, BoxSlug, Location, Me, Session } from "./domain"
+import {
+  Backup,
+  Billing,
+  Box,
+  BoxProgress,
+  BoxSize,
+  BoxSlug,
+  Location,
+  Me,
+  MemberRole,
+  Session,
+  TeamName,
+  TeamPeople,
+} from "./domain"
+import { Template, TemplateInput } from "./templates"
 
 const Ok = z.object({ ok: z.boolean() })
 const Id = z.object({ id: z.string() })
@@ -19,6 +33,7 @@ const get = () => oc.route({ method: "GET" })
  * - `POST /api/stripe/webhook`                        Stripe signature
  * - `GET  /api/billing/return?box=&session_id=&flow=`  back from Stripe, applies it, redirects to the panel
  * - `POST /api/box/callback`                          per box bearer token
+ * - `GET  /api/edge/access?box=&user=`               asked by the edge: may this user still open the box
  * - `GET  /api/healthz`
  * - `GET  /api/config`                                public settings (PublicConfig)
  *
@@ -37,6 +52,30 @@ export const cloudContract = {
      */
     delete: oc.input(z.object({ confirmEmail: z.string() })).output(Ok),
   },
+  team: {
+    people: get().output(TeamPeople),
+    rename: oc.input(z.object({ name: TeamName })).output(Ok),
+    /** Inviting an address again renews the invitation. `emailed` is false when we sent nothing. */
+    invite: oc
+      .input(z.object({ email: z.email("Enter a valid email address."), role: MemberRole }))
+      .output(z.object({ emailed: z.boolean() })),
+    revokeInvite: oc.input(Id).output(Ok),
+    setRole: oc.input(z.object({ userId: z.string(), role: MemberRole })).output(Ok),
+    /** Removes somebody, or yourself to leave the team. */
+    remove: oc.input(z.object({ userId: z.string() })).output(Ok),
+    /** Works in another team of the user from now on, in this browser. */
+    switch: oc.input(Id).output(Ok),
+    /** Joins the team and switches to it. */
+    accept: oc.input(Id).output(Ok),
+    decline: oc.input(Id).output(Ok),
+  },
+  /** The team's own templates; the ready made ones are in `READY_TEMPLATES`. */
+  templates: {
+    list: get().output(z.array(Template)),
+    /** With an id it changes that template. Boxes keep the copy they were built with. */
+    save: oc.input(TemplateInput.extend({ id: z.string().optional() })).output(Template),
+    delete: oc.input(Id).output(Ok),
+  },
   boxes: {
     list: get().output(z.array(Box)),
     get: get().input(Id).output(Box),
@@ -51,7 +90,17 @@ export const cloudContract = {
         }),
       ),
     /** Creates the box in state requested. Provisioning starts once the subscription is trialing or active. */
-    create: oc.input(z.object({ name: BoxSlug, location: Location, size: BoxSize })).output(Box),
+    create: oc
+      .input(
+        z.object({
+          name: BoxSlug,
+          location: Location,
+          size: BoxSize,
+          /** A ready made template or one of the team; null for an empty box. */
+          templateId: z.string().nullable().default(null),
+        }),
+      )
+      .output(Box),
     start: oc.input(Id).output(Box),
     stop: oc.input(Id).output(Box),
     /**
@@ -59,6 +108,10 @@ export const cloudContract = {
      * disk that way, so it needs the typed name.
      */
     retry: oc.input(Id.extend({ confirmName: z.string().optional() })).output(Box),
+    /** Daily backups of the whole disk, newest first. */
+    backups: get().input(Id).output(z.array(Backup)),
+    /** Overwrites the disk with a backup and starts the box. Needs the typed name. */
+    restore: oc.input(Id.extend({ backupId: z.string(), confirmName: z.string() })).output(Box),
     /** Also ends the subscription of the box right away. */
     delete: oc.input(Id.extend({ confirmName: z.string() })).output(Ok),
     /** URL of the box onboarding ("Finish setup") or the box itself ("Open"). */

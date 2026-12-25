@@ -11,7 +11,14 @@ import { DeviceService } from "../devices/service"
 import { createApp } from "../server/app"
 import { createRouter } from "../server/router"
 import type { Services } from "../services"
-import { type BoxReport, CloudCallback, REPORT_EVERY_MS } from "./callback"
+import {
+  type BoxReport,
+  CHECK_EVERY_MS,
+  CHECK_STARTING_MS,
+  CloudCallback,
+  REPORT_EVERY_MS,
+  STARTING_FOR_MS,
+} from "./callback"
 import { ClaimError, verifyClaimToken } from "./claim"
 import { type CloudConfig, readCloudConfig } from "./config"
 
@@ -41,6 +48,7 @@ const cloud: CloudConfig = {
   publicKey: CONTROL.x,
   edge: { publicKey: "", endpointId: "" },
   planForAce: false,
+  template: null,
   callback: { url: `${ISS}/api/box/callback`, token: "callback-token-0123456789" },
 }
 
@@ -331,6 +339,41 @@ test("cloud.toml as written by cloud-init is read; a malformed one fails loudly"
   expect(() => readCloudConfig(file)).toThrow(/control_plane|public_key/)
 })
 
+test("the template of the order is read; an unreadable one is ignored", async () => {
+  const file = join(dir, "cloud-template.toml")
+  const read = async (value: string) => {
+    await writeFile(
+      file,
+      `[cloud]\nbox_id = "b"\ncontrol_plane = "${ISS}"\npublic_key = "${CONTROL.x}"\ntemplate = "${value}"\n`,
+    )
+    return readCloudConfig(file)?.template
+  }
+  const routine = {
+    name: "Week",
+    prompt: "Plan my week.",
+    repeat: "weekly" as const,
+    time: "08:00",
+    timezone: "Europe/Vienna",
+  }
+  const template = {
+    name: "Büro",
+    roles: ["data", "astronaut"],
+    instructions: 'Say "hello".\n- Never pay.',
+    assistants: [{ name: "Planner", purpose: "Plans." }],
+    routines: [routine, { ...routine, repeat: "hourly" }],
+    first_task: "Plan my week.",
+  }
+  expect(await read(Buffer.from(JSON.stringify(template)).toString("base64url"))).toEqual({
+    name: "Büro",
+    roles: ["data"],
+    instructions: template.instructions,
+    assistants: template.assistants,
+    routines: [routine],
+    firstTask: "Plan my week.",
+  })
+  expect(await read("bm90IGpzb24")).toBeNull()
+})
+
 // ---- callback ----------------------------------------------------------------------------------
 
 function reporter(responses: number[]) {
@@ -403,6 +446,25 @@ test("the callback reports on change and every 5 minutes, not in between", async
   r.advance(REPORT_EVERY_MS)
   expect(await r.cb.tick()).toBe(true)
   expect(r.calls).toHaveLength(3)
+})
+
+test("the callback looks every 5 seconds until the box can be opened, but not forever", async () => {
+  const r = reporter([])
+  r.set({ healthy: false, edge_trusted: false })
+  await r.cb.tick()
+  expect(r.cb.nextCheckMs()).toBe(CHECK_STARTING_MS)
+  r.set({ healthy: true })
+  await r.cb.tick()
+  expect(r.cb.nextCheckMs()).toBe(CHECK_STARTING_MS)
+  r.set({ edge_trusted: true })
+  await r.cb.tick()
+  expect(r.cb.nextCheckMs()).toBe(CHECK_EVERY_MS)
+
+  const refused = reporter([401])
+  await refused.cb.tick()
+  expect(refused.cb.nextCheckMs()).toBe(CHECK_STARTING_MS)
+  refused.advance(STARTING_FOR_MS)
+  expect(refused.cb.nextCheckMs()).toBe(CHECK_EVERY_MS)
 })
 
 test("the callback retries server errors with jitter and gives up on client errors", async () => {

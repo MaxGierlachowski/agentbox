@@ -18,6 +18,20 @@ Worker (staging) ──HTTPS──► box-runner (Dokploy) ──LAN──► Pr
   control plane asks before it opens a checkout, so deploy the runner before a control plane that asks.
 - Shutdown answers before the guest is off; the control plane polls the status.
 
+## Prepared image
+
+With a plain template every box installs everything itself. A prepared image already has it, so a new
+box only configures and starts. For every agentbox release:
+
+1. Clone template 9000 (into the pool, exactly 40 GB of disk, boxes cannot get less than their image) and point its serial number at the seed
+   in `image/`: `ds=nocloud;s=https://raw.githubusercontent.com/MaxGierlachowski/agentbox/main/apps/box-runner/image/`
+2. Start it. It installs the latest release, runs `agentbox prepare-image` and powers itself off. If it
+   stays on, something failed: read `/var/log/cloud-init-output.log`.
+3. Convert it to a template and set its id as `BOX_IMAGE` of the control plane.
+
+A box from an older image still gets the latest release: the installer replaces what changed. At Hetzner
+the same works with a server and a snapshot, `BOX_IMAGE` is then the snapshot id.
+
 Environment: `src/config.ts`. Required: `PUBLIC_URL`, `RUNNER_TOKEN` (the Worker's `HCLOUD_TOKEN`),
 `PROXMOX_URL`, `PROXMOX_TOKEN`, and `PROXMOX_CA` while Proxmox uses its own certificate.
 

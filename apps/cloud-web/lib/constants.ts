@@ -9,6 +9,8 @@ export const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? "support@m
 export const SUPPORT_URL = `mailto:${SUPPORT_EMAIL}`
 
 export const WEBSITE_URL = "https://agentbox.mxgi.io"
+/** The app with made-up data, in a task that waits for an approval. */
+export const DEMO_URL = `${WEBSITE_URL}/app/demo/?thread=demo-site&paseo=on`
 
 /** The legal pages live below this address, for example `<LEGAL_URL>/terms`. Unset: no links. */
 export const LEGAL_URL = process.env.NEXT_PUBLIC_LEGAL_URL?.replace(/\/$/, "")

@@ -188,3 +188,23 @@ ${SOUL_GENERATED_END}
   await b.soul.ensure()
   expect(await readFile(b.file, "utf8")).toContain("# Notes about Ada\nI sail on Fridays.")
 })
+
+test("the purpose of the box is written once and then belongs to the owner", async () => {
+  const { mkdtemp } = await import("node:fs/promises")
+  const { tmpdir } = await import("node:os")
+  const { join } = await import("node:path")
+  const { SoulService } = await import("./service")
+  const soul = new SoulService({
+    hermesHome: await mkdtemp(join(tmpdir(), "soul-")),
+    templates: CATALOG.soul,
+    values: async () => values,
+    role: () => "orchestrator",
+    purpose: "# Rules\n- Never pay.",
+  })
+  const { markdown } = await soul.ensure()
+  expect(markdown).toContain("# Your purpose\n## Rules\n- Never pay.")
+  await soul.save(markdown.replace("- Never pay.", "- Ask before you pay."))
+  expect((await soul.ensure()).markdown).toContain(
+    "# Your purpose\n## Rules\n- Ask before you pay.",
+  )
+})
