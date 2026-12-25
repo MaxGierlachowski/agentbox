@@ -224,7 +224,7 @@ await expect(dialog.locator("svg[data-slot=qr-code]")).toBeVisible({ timeout: 30
 highlight("qr")
 await pause(4500)
 endHighlight()
-await click(dialog.getByRole("tab", { name: "Laptop" }))
+await click(dialog.getByRole("tab", { name: "Command line" }))
 await pause(3500)
 chapter("end")
 
