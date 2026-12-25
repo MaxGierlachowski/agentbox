@@ -17,6 +17,7 @@ import { FlowRegistry } from "../flows/flows"
 import { writeFileAtomic } from "../fs"
 import { CliService } from "../git/clis"
 import { GitService } from "../git/git"
+import { defaultPlan } from "../guide/plan"
 import { GuideService } from "../guide/service"
 import { describeState } from "../guide/state"
 import { HermesFiles } from "../hermes/config"
@@ -80,16 +81,32 @@ export async function startServer(config: Config, webRoot: string | null) {
     flows,
     runs,
     home: config.home,
-    // The GitHub sign-in also names the commits and finishes the connectors that wait for it.
+    // A sign-in also names the commits, finishes the connectors that wait for it and adds the SSH key.
     onSignedIn: async (cli, host) => {
       if (cli === "gh" && host === "github.com") await git.adoptGithubIdentity()
       await toolkit?.signedIn(cli)
+      if (host === "github.com" || host === "gitlab.com") {
+        await git.sshGenerate()
+        await git.sshRegister(host)
+      }
     },
   })
 
   const onboarding = new OnboardingService(kv, config.cloud?.template)
   const files = new HermesFiles(p.hermesHome)
-  const git = new GitService({ home: config.home, work: p.work, runs, clis, kv })
+  const git = new GitService({
+    home: config.home,
+    work: p.work,
+    runs,
+    clis,
+    kv,
+    onCloned: (name, dir) =>
+      hermes
+        .addProject(name, dir)
+        .catch((err) =>
+          log.warn({ name, err: (err as Error).message.slice(0, 200) }, "project not created"),
+        ),
+  })
   // Late-bound so the catalog can ask the toolkit what is installed.
   let toolkit: ToolkitService | null = null
   const installed = () => toolkit?.installed() ?? new Set<string>()
@@ -181,6 +198,7 @@ export async function startServer(config: Config, webRoot: string | null) {
       name: realName(auth.owner()),
       language: localeOf(onboarding.get()).language,
     }),
+    defaultPlan: () => defaultPlan(onboarding.get()),
     describe: async (greeting) => {
       const state = onboarding.get()
       const have = installed()
@@ -205,6 +223,8 @@ export async function startServer(config: Config, webRoot: string | null) {
         needsSignIn: [...skills, ...mcps, ...tools]
           .filter(waits)
           .map((id) => ({ id, name: catalog.item(id)?.name ?? id })),
+        signedIn: signedIn.map((c) => `${c.id === "gh" ? "GitHub" : "GitLab"} as ${c.user}`),
+        repos: git.listLocal().map((r) => r.fullName),
         greeting,
         template: config.cloud?.template?.name ?? null,
       })

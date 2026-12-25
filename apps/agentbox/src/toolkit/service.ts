@@ -432,7 +432,7 @@ export class ToolkitService {
       const ref = secretRef(item.id, v.name)
       if (this.d.secrets.has(ref)) env[v.name] = this.d.secrets.reveal(ref)
       else if (v.required)
-        throw new NeedsSetup(`${item.name} needs ${v.name}. Add it under Connect accounts.`)
+        throw new NeedsSetup(`${item.name} needs ${v.name}. Add it under Apps and services.`)
     }
     for (const cli of ["gh", "glab"] as const) {
       if (!values.some((x) => x.includes(`\${${cli}.token}`))) continue

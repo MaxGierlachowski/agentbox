@@ -56,6 +56,11 @@ export class Hermes {
     return existsSync(HERMES_BIN)
   }
 
+  /** Agentbox shows it as a project; chats in it work in `folder`. */
+  addProject(name: string, folder: string) {
+    return this.runOk(["project", "create", "--", name, folder], { timeoutMs: 60_000 })
+  }
+
   configSet(key: string, value: string) {
     return this.runOk(["config", "set", key, value], { timeoutMs: 60_000 })
   }

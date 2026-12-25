@@ -58,7 +58,7 @@ export function StageRail({ state, now }: { state: FirstRun; now: string }) {
   const hints = {
     ai: model ?? "One key or sign in",
     role: state.about || state.template || "One sentence is enough",
-    apply: "All optional",
+    apply: "See what is set up",
   }
   return (
     <SetupRail heading="Your setup" className="sticky top-24">

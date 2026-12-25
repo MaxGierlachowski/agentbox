@@ -83,8 +83,8 @@ export function CliLoginCard({ cli }: { cli: "gh" | "glab" }) {
   useEffect(() => {
     if (!flowDone) return
     // The sign-in also sets the git identity and finishes connectors that waited for it.
-    for (const queryKey of [orpc.clis.key(), orpc.git.key(), orpc.toolkit.key(), orpc.repos.key()])
-      void queryClient.invalidateQueries({ queryKey })
+    for (const { key } of [orpc.clis, orpc.git, orpc.ssh, orpc.toolkit, orpc.repos])
+      void queryClient.invalidateQueries({ queryKey: key() })
   }, [flowDone, queryClient])
 
   let state: DeviceFlowState = "idle"
@@ -491,9 +491,9 @@ export function GitIdentityCard({ identity }: { identity: ReturnType<typeof useG
           <GitBranchIcon className="size-4" aria-hidden />
         </div>
         <div>
-          <h3 id="git-identity" className="font-medium leading-tight">
+          <h2 id="git-identity" className="font-medium leading-tight">
             Git identity
-          </h3>
+          </h2>
           <p className="mt-0.5 text-muted-foreground text-sm">
             Name and email on commits made by your agents.
           </p>

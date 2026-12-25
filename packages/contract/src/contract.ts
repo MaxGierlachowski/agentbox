@@ -21,11 +21,13 @@ import {
   OnboardingState,
   OnboardingStep,
   PairingWindow,
+  PlannedStep,
   Profile,
   ProfileDraft,
   RemoteRepo,
   RoleId,
   ServiceStatus,
+  SetupArea,
   Soul,
   SshStatus,
   Suggestion,
@@ -83,6 +85,8 @@ export const contract = {
     save: oc.input(OnboardingPatch).output(OnboardingState),
     /** Marks onboarding finished; returns where to send the user (agentbox-ui with composer prefilled). */
     complete: oc.output(z.object({ redirect: z.string() })),
+    /** What is set up and what is still open (the setup's end, both settings, agentbox-ui's board). */
+    overview: get().output(z.array(SetupArea)),
     /** Tasks to start with that fit the owner's work (a new chat in agentbox-ui offers them). */
     ideas: get().output(z.object({ ideas: z.array(z.string()) })),
   },
@@ -99,6 +103,18 @@ export const contract = {
       .input(z.object({ text: z.string().min(1).max(8000), note: z.boolean().default(false) }))
       .output(GuideState),
     show: oc.input(z.object({ step: OnboardingStep })).output(Ok),
+    /** Asks the owner something with answers to tap. */
+    ask: oc
+      .input(
+        z.object({
+          text: z.string().min(1).max(300),
+          options: z.array(z.string().min(1).max(60)).min(2).max(6),
+          multi: z.boolean().default(false),
+        }),
+      )
+      .output(Ok),
+    /** Opens these screens one after the other; each follows as soon as the last one is closed. */
+    plan: oc.input(z.object({ steps: z.array(PlannedStep).min(1).max(4) })).output(Ok),
     /** Marks a step screen in the chat as done and tells the guide what happened (`note`). */
     close: oc
       .input(z.object({ id: z.string(), note: z.string().min(1).max(2000) }))
@@ -236,6 +252,8 @@ export const contract = {
     status: get().output(SshStatus),
     generate: oc.output(SshStatus),
     register: oc.input(z.object({ host: GitHost })).output(SshStatus),
+    /** Whether the host accepts the box's key, which the owner added there by hand. */
+    check: oc.input(z.object({ host: z.literal("bitbucket.org") })).output(SshStatus),
   },
   repos: {
     list: get()

@@ -16,14 +16,13 @@ import { toast } from "@workspace/ui/components/sonner"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { PageHeader } from "@workspace/ui/composites/page-header"
 import { StatusBadge } from "@workspace/ui/composites/status-badge"
-import { ChevronRightIcon, RefreshCwIcon } from "lucide-react"
-import Link from "next/link"
+import { RefreshCwIcon } from "lucide-react"
 import { type FormEvent, useState } from "react"
 import { ApiKeysCard, ClaudeAccountsCard, HermesModelCard } from "@/components/ai-settings"
 import { PasswordInput, PasswordMeter } from "@/components/password-field"
 import { QueryError } from "@/components/query-error"
+import { SetupList } from "@/components/setup-list"
 import { errorMessage } from "@/lib/errors"
-import { STEPS } from "@/lib/onboarding"
 import { orpc } from "@/lib/orpc"
 import { passwordStrength } from "@/lib/password"
 import { DataCards } from "./data-section"
@@ -35,6 +34,13 @@ export function SettingsView() {
         title="Settings"
         description="Your account, AI providers and the health of the box."
       />
+      <Section id="setup" title="Set up your Agentbox">
+        <Card className="py-3">
+          <CardContent className="px-3">
+            <SetupList />
+          </CardContent>
+        </Card>
+      </Section>
       <Section id="ai" title="AI">
         <div className="grid gap-4 xl:grid-cols-2">
           <ClaudeAccountsCard />
@@ -42,14 +48,9 @@ export function SettingsView() {
         </div>
         <HermesModelCard />
       </Section>
-      <div className="grid gap-6 xl:grid-cols-2">
-        <Section id="onboarding" title="Setup steps">
-          <OnboardingSteps />
-        </Section>
-        <Section id="account" title="Account">
-          <Account />
-        </Section>
-      </div>
+      <Section id="account" title="Account">
+        <Account />
+      </Section>
       <TemplateSection />
       <Section id="data" title="Your data">
         <DataCards />
@@ -106,41 +107,6 @@ function TemplateSection() {
         </CardHeader>
       </Card>
     </Section>
-  )
-}
-
-function OnboardingSteps() {
-  const onboarding = useQuery(orpc.onboarding.get.queryOptions())
-  return (
-    <Card className="py-2">
-      <CardContent className="px-2">
-        <ul>
-          {STEPS.map((s) => {
-            const done = onboarding.data?.completed.includes(s.id)
-            const skipped = onboarding.data?.skipped.includes(s.id)
-            return (
-              <li key={s.id}>
-                <Link
-                  href={`/onboarding/?step=${s.id}`}
-                  className="flex items-center gap-3 rounded-lg px-3 py-2 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-medium text-sm">{s.title}</span>
-                    <span className="block text-muted-foreground text-xs">{s.description}</span>
-                  </span>
-                  {done ? (
-                    <StatusBadge status="ok" label="Done" />
-                  ) : skipped ? (
-                    <StatusBadge status="pending" label="Skipped" />
-                  ) : null}
-                  <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden />
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
-      </CardContent>
-    </Card>
   )
 }
 

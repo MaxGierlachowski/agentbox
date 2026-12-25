@@ -1,6 +1,7 @@
 import { implement, ORPCError, withEventMeta } from "@orpc/server"
 import { contract, type Identity } from "@workspace/contract"
 import type { Via } from "../auth/auth"
+import { setupOverview } from "../onboarding/overview"
 import type { Services } from "../services"
 
 export interface RpcContext {
@@ -115,6 +116,7 @@ export function createRouter(s: Services) {
           return done
         }),
       ),
+      overview: a.onboarding.overview.handler(() => guard(() => setupOverview(s))),
       ideas: a.onboarding.ideas.handler(() => ({
         ideas: s.onboarding.ideas((roles) => s.catalog.suggest({ roles, refine: false })),
       })),
@@ -136,6 +138,8 @@ export function createRouter(s: Services) {
       ),
       send: a.guide.send.handler(({ input }) => guard(() => s.guide.send(input.text, input.note))),
       show: a.guide.show.handler(({ input }) => guard(() => s.guide.show(input.step))),
+      ask: a.guide.ask.handler(({ input }) => guard(() => s.guide.ask(input))),
+      plan: a.guide.plan.handler(({ input }) => guard(() => s.guide.plan(input.steps))),
       close: a.guide.close.handler(({ input }) => guard(() => s.guide.close(input.id, input.note))),
       approve: a.guide.approve.handler(({ input }) =>
         guard(() => s.guide.approve(input.id, input.choice)),
@@ -209,6 +213,7 @@ export function createRouter(s: Services) {
       status: a.ssh.status.handler(() => guard(() => s.git.sshStatus())),
       generate: a.ssh.generate.handler(() => guard(() => s.git.sshGenerate())),
       register: a.ssh.register.handler(({ input }) => guard(() => s.git.sshRegister(input.host))),
+      check: a.ssh.check.handler(({ input }) => guard(() => s.git.sshCheck(input.host))),
     },
     repos: {
       list: a.repos.list.handler(({ input }) => guard(() => s.git.listRemote(input.host))),

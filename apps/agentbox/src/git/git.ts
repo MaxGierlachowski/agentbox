@@ -9,6 +9,7 @@ import type { JobContext, RunService } from "../runs/service"
 import type { CliService } from "./clis"
 
 type GitHost = "github.com" | "gitlab.com"
+type Registered = SshStatus["registered"]
 
 /** `git@github.com:owner/repo.git` or `https://host/owner/repo(.git)` → host + owner/repo. */
 export function parseRepoUrl(url: string) {
@@ -36,7 +37,9 @@ export function cloneUrl(
   target: { host: string; fullName: string },
   authed: string[],
 ) {
-  return authed.includes(target.host) ? `https://${target.host}/${target.fullName}.git` : url
+  if (authed.includes(target.host)) return `https://${target.host}/${target.fullName}.git`
+  // Bitbucket knows the box by its SSH key only, whatever address was copied.
+  return target.host === "bitbucket.org" ? `git@${target.host}:${target.fullName}.git` : url
 }
 
 export class GitService {
@@ -47,6 +50,8 @@ export class GitService {
       runs: RunService
       clis: CliService
       kv: Kv
+      /** A repository arrived on the box. */
+      onCloned?: (name: string, dir: string) => Promise<unknown>
     },
   ) {}
 
@@ -94,9 +99,11 @@ export class GitService {
       const r = await exec(["ssh-keygen", "-lf", pubPath])
       fingerprint = r.stdout.split(" ")[1] ?? null
     }
-    const registered = this.deps.kv.get<Record<GitHost, boolean>>("ssh.registered") ?? {
+    const registered: Registered = {
       "github.com": false,
       "gitlab.com": false,
+      "bitbucket.org": false,
+      ...this.deps.kv.get<Partial<Registered>>("ssh.registered"),
     }
     return { publicKey, fingerprint, registered }
   }
@@ -145,6 +152,19 @@ export class GitService {
     if (r.code !== 0 && !/already|exists|taken/i.test(r.stdout + r.stderr))
       throw new Error(`Could not add the key: ${(r.stderr || r.stdout).trim().slice(0, 300)}`)
     this.deps.kv.set("ssh.registered", { ...status.registered, [host]: true })
+    return this.sshStatus()
+  }
+
+  /** Bitbucket has no CLI here: its SSH server says whether it knows the key. */
+  async sshCheck(host: "bitbucket.org") {
+    const { registered } = await this.sshGenerate()
+    const r = await exec(["ssh", "-T", "-o", "BatchMode=yes", `git@${host}`], {
+      env: this.env(),
+      timeoutMs: 20_000,
+    })
+    if (r.code !== 0)
+      throw new Error("Bitbucket does not know this key yet. Add it there, then check again.")
+    this.deps.kv.set("ssh.registered", { ...registered, [host]: true })
     return this.sshStatus()
   }
 
@@ -275,5 +295,6 @@ export class GitService {
     }
     await mkdir(join(dir, ".."), { recursive: true })
     await execOk(["git", "clone", "--progress", url, dir], opts)
+    await this.deps.onCloned?.(target.fullName.split("/").at(-1) ?? target.fullName, dir)
   }
 }

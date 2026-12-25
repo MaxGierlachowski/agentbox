@@ -123,6 +123,8 @@ export const OnboardingState = z.object({
   finishedAt: z.iso.datetime().nullable(),
   /** Hosted box: name of the template it was ordered with. */
   template: z.string().nullable(),
+  /** The introduction of Agentbox (agentbox-ui's /onboarding) was opened once. */
+  introSeen: z.boolean(),
 })
 export type OnboardingState = z.infer<typeof OnboardingState>
 
@@ -247,6 +249,14 @@ export const ToolkitState = z.object({
 })
 export type ToolkitState = z.infer<typeof ToolkitState>
 
+/** One row of "Set up your Agentbox": what is there already, as names (accounts, repositories …). */
+export const SetupArea = z.object({
+  id: z.enum(["ai", "repos", "accounts", "toolkit", "soul", "agents", "browser", "devices"]),
+  done: z.boolean(),
+  names: z.array(z.string()),
+})
+export type SetupArea = z.infer<typeof SetupArea>
+
 export const Suggestion = z.object({
   selection: Selection,
   reasons: z.record(z.string(), z.string()),
@@ -278,7 +288,12 @@ export const GitHost = z.enum(["github.com", "gitlab.com"])
 export const SshStatus = z.object({
   publicKey: z.string().nullable(),
   fingerprint: z.string().nullable(),
-  registered: z.object({ "github.com": z.boolean(), "gitlab.com": z.boolean() }),
+  /** Bitbucket has no sign-in here: true once it accepted the key (`ssh.check`). */
+  registered: z.object({
+    "github.com": z.boolean(),
+    "gitlab.com": z.boolean(),
+    "bitbucket.org": z.boolean(),
+  }),
 })
 export type SshStatus = z.infer<typeof SshStatus>
 
@@ -385,6 +400,14 @@ export const GuideItem = z.discriminatedUnion("kind", [
   }),
   /** A step screen the guide opened in the chat; `done` once the user finished or skipped it. */
   GuideBase.extend({ kind: z.literal("panel"), step: OnboardingStep, done: z.boolean() }),
+  /** A question with answers to tap; writing something else answers it too. */
+  GuideBase.extend({
+    kind: z.literal("question"),
+    text: z.string(),
+    options: z.array(z.string()),
+    multi: z.boolean(),
+    answer: z.string().nullable(),
+  }),
   /** Hermes asks before a command it considers risky. */
   GuideBase.extend({
     kind: z.literal("approval"),
@@ -398,8 +421,17 @@ export const GuideItem = z.discriminatedUnion("kind", [
 ])
 export type GuideItem = z.infer<typeof GuideItem>
 
+/** A setup screen Ace opens in the chat, with the sentence that leads to it. */
+export const PlannedStep = z.object({
+  step: OnboardingStep.extract(["repos", "accounts", "soul", "agents", "browser"]),
+  say: z.string().min(1).max(500),
+})
+export type PlannedStep = z.infer<typeof PlannedStep>
+
 export const GuideState = z.object({
   items: z.array(GuideItem),
+  /** Planned screens that are not finished yet, the open one included. */
+  left: z.number().int(),
   /** Hermes is working on a turn. */
   busy: z.boolean(),
   /** Hermes is restarting (new tools); the turn goes on by itself once it is back. */

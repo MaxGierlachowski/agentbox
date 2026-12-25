@@ -5,10 +5,9 @@ import { createContext, useContext } from "react"
 
 /** What is picked on the last screen; kept while another form is open. */
 export interface LastAnswers {
-  repos: string[]
-  /** Null until changed: the rules Ace already has. */
-  rules: string[] | null
   task: string
+  /** The latest copy of repositories to the box. */
+  cloneRunId: string | null
 }
 
 export interface WizardApi {

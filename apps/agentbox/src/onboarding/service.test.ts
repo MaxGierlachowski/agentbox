@@ -89,3 +89,12 @@ test("ideas for a new chat follow the chosen work", () => {
   expect(founder[0]).toContain("competitors")
   expect(founder).not.toEqual(everybody)
 })
+
+test("a skipped setup still opens with the introduction, once", () => {
+  const s = service()
+  s.save({ firstTask: "Sort my mails" })
+  expect(s.complete().redirect).toBe("/hermes/onboarding")
+  const seen = service()
+  seen.save({ introSeen: true, firstTask: "Sort my mails" })
+  expect(seen.complete().redirect).toBe("/hermes/?compose=Sort%20my%20mails")
+})

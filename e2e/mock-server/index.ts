@@ -162,6 +162,12 @@ const server = Bun.serve({
     if (path.startsWith("/api/")) return json({ error: "not found" }, 404)
 
     // ---- stand-ins for the apps that share the origin ----
+    if (path === "/hermes/onboarding")
+      return page(
+        "Introduction (mock)",
+        `<main><h1>Meet Agentbox</h1><p>Mock stand-in for the animated introduction.</p>
+<p><a href="${url.searchParams.has("setup") ? "/onboarding/" : "/hermes/"}">Get started</a></p></main>`,
+      )
     if (path.startsWith("/hermes")) {
       const compose = url.searchParams.get("compose") ?? ""
       return page(

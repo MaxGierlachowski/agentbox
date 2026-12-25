@@ -40,6 +40,7 @@ export function defaultOnboarding(): OnboardingState {
     mode: "guide",
     finishedAt: null,
     template: null,
+    introSeen: false,
   }
 }
 
@@ -114,6 +115,8 @@ export class OnboardingService {
     const state = this.get()
     // A later re-run from Settings starts with a fresh install log.
     this.kv.set(KEY, { ...state, applyRunId: null, finishedAt: new Date().toISOString() })
+    // Whoever skipped the setup still gets to know Agentbox first.
+    if (!state.finishedAt && !state.introSeen) return { redirect: "/hermes/onboarding" }
     const compose = state.firstTask.trim()
     return { redirect: compose ? `/hermes/?compose=${encodeURIComponent(compose)}` : "/hermes/" }
   }
