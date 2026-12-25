@@ -94,6 +94,7 @@ export function createRouter(s: Services) {
       save: a.onboarding.save.handler(({ input }) =>
         guard(async () => {
           const state = s.onboarding.save(input)
+          if (input.timezone) await s.applyTimezone()
           // Answers changed after the setup reach the instructions right away.
           const facts = [input.about, input.roles, input.language, input.timezone]
           if (state.finishedAt && facts.some((f) => f !== undefined))
@@ -109,7 +110,9 @@ export function createRouter(s: Services) {
           const { finishedAt } = s.onboarding.get()
           // Only the first time: the owner may have changed or removed them since.
           if (!finishedAt) void s.startRoutines()
-          return s.onboarding.complete()
+          const done = s.onboarding.complete()
+          await s.applyTimezone()
+          return done
         }),
       ),
       ideas: a.onboarding.ideas.handler(() => ({

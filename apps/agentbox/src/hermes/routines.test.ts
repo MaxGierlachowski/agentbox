@@ -42,13 +42,13 @@ test("one that fails does not stop the others, and text never becomes an option"
 
 test("reads the routines a template can hold", async () => {
   const home = await mkdtemp(join(tmpdir(), "routines-"))
-  expect(await readRoutines(home)).toEqual([])
+  expect(await readRoutines(home, "Europe/Berlin")).toEqual([])
   const job = {
     name: "Report",
     prompt: 'Routine "Report": Send the numbers.',
     enabled: true,
     schedule: { kind: "cron", expr: "5 8 * * 1-5" },
-    timezone: "Europe/Vienna",
+    timezone: null,
   }
   const jobs = [
     { ...job, enabled: false },
@@ -58,13 +58,13 @@ test("reads the routines a template can hold", async () => {
     job,
   ]
   await Bun.write(join(home, "cron", "jobs.json"), JSON.stringify({ jobs }))
-  expect(await readRoutines(home)).toEqual([
+  expect(await readRoutines(home, "Europe/Berlin")).toEqual([
     {
       name: "Report",
       prompt: "Send the numbers.",
       repeat: "weekdays",
       time: "08:05",
-      timezone: "Europe/Vienna",
+      timezone: "Europe/Berlin",
     },
   ])
 })

@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { HermesFiles } from "./config"
-import { namedProfiles, wireProfile } from "./profiles"
+import { namedProfiles, setTimezone, wireProfile } from "./profiles"
 
 let dir: string
 beforeEach(async () => {
@@ -44,4 +44,12 @@ test("a named profile gets the paseo MCP server and an enabled bridge, once", as
   expect(config.plugins.entries["hermes-paseo-bridge"]?.allow_gateway_injection).toBe(true)
 
   expect(await wireProfile(home, "reviewer", wiring, run)).toBe(false)
+})
+
+test("every assistant gets the owner's timezone, once", async () => {
+  await mkdir(join(dir, "profiles", "reviewer"), { recursive: true })
+  expect(await setTimezone(dir, "Europe/Vienna")).toBe(true)
+  for (const home of [dir, join(dir, "profiles", "reviewer")])
+    expect(new HermesFiles(home).readConfig().timezone).toBe("Europe/Vienna")
+  expect(await setTimezone(dir, "Europe/Vienna")).toBe(false)
 })

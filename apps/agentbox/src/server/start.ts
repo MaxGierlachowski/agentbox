@@ -21,7 +21,7 @@ import { GuideService } from "../guide/service"
 import { describeState } from "../guide/state"
 import { HermesFiles } from "../hermes/config"
 import { Hermes } from "../hermes/hermes"
-import { boxWiring, wireProfile } from "../hermes/profiles"
+import { boxWiring, setTimezone, wireProfile } from "../hermes/profiles"
 import { HermesRestart } from "../hermes/restart"
 import { createRoutines, readRoutines } from "../hermes/routines"
 import { hostApply } from "../host/helper"
@@ -140,6 +140,17 @@ export async function startServer(config: Config, webRoot: string | null) {
     role: () => "orchestrator",
     purpose: config.cloud?.template?.instructions,
   })
+  const applyTimezone = async () => {
+    const { timezone, finishedAt } = onboarding.get()
+    if (!timezone || !hermes.installed()) return
+    const changed = await setTimezone(hermes.home, timezone).catch((err) => {
+      log.warn({ err: (err as Error).message.slice(0, 200) }, "could not set the timezone")
+      return false
+    })
+    if (changed) restart.needed()
+    // The setup restarts Ace for the AI account anyway; what is still due then comes at its end.
+    if (finishedAt) void restart.whenIdle()
+  }
   const profiles = new ProfileService({
     hermes,
     kv,
@@ -153,6 +164,7 @@ export async function startServer(config: Config, webRoot: string | null) {
       }
     },
     wire: async (slug) => {
+      await applyTimezone()
       const wiring = boxWiring()
       if (!wiring || !hermes.installed()) return
       const run = (args: string[]) => hermes.run(args, { timeoutMs: 120_000 })
@@ -234,6 +246,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     catalog,
     toolkit,
     soul,
+    applyTimezone,
     startRoutines: () => createRoutines(hermes, config.cloud?.template?.routines ?? []),
     templateUrl: async () => {
       if (!config.cloud || !cloudMode(config.cloud)) return null
@@ -244,7 +257,7 @@ export async function startServer(config: Config, webRoot: string | null) {
         .filter((p) => !p.isDefault)
         .slice(0, 3)
         .map(({ name, purpose }) => ({ name, purpose }))
-      const routines = await readRoutines(hermes.home)
+      const routines = await readRoutines(hermes.home, localeOf(onboarding.get()).timezone)
       const draft = { roles, instructions, assistants, routines, firstTask }
       return templateLink(config.cloud.controlPlane, draft)
     },
@@ -332,8 +345,8 @@ export async function startServer(config: Config, webRoot: string | null) {
   void toolkit
     .refreshOwnSkills(pkg.version)
     .catch((err) => log.warn({ err: (err as Error).message }, "could not refresh the box skills"))
-  // A restart that was due when this process last stopped.
-  void restart.whenIdle()
+  // Boxes set up before Ace knew the timezone, and a restart that was due when this process last stopped.
+  void applyTimezone().then(() => restart.whenIdle())
 
   const stop = async () => {
     callback?.stop()

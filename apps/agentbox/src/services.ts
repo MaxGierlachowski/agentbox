@@ -31,6 +31,8 @@ export interface Services {
   /** Where the panel opens this box as a new template; null when self hosted. */
   /** Schedules what the box's template does on its own. */
   startRoutines: () => Promise<void>
+  /** Gives the assistants the owner's timezone; after the setup they restart for it once idle. */
+  applyTimezone: () => Promise<void>
   templateUrl: () => Promise<string | null>
   clis: CliService
   git: GitService

@@ -44,6 +44,17 @@ export function namedProfiles(home: string) {
     .filter((name) => !existsSync(join(dir, ".deleted", name)))
 }
 
+/**
+ * The clock of Ace and the other assistants. A hosted box runs in UTC, so without it "every day at 8"
+ * comes at the wrong hour. Returns whether anything changed; Hermes reads it at its start.
+ */
+export async function setTimezone(home: string, timezone: string) {
+  let changed = false
+  for (const dir of [home, ...namedProfiles(home).map((name) => join(home, "profiles", name))])
+    if (await new HermesFiles(dir).setValues([["timezone", timezone]])) changed = true
+  return changed
+}
+
 const sameFile = (a: string, b: string) =>
   existsSync(a) && existsSync(b) && readFileSync(a, "utf8") === readFileSync(b, "utf8")
 
