@@ -4,6 +4,7 @@ self-hosting and for the hosted offer that is being built.
 Changes since rc.11:
 - **Agentbox 0.26.0:** Settings → Usage shows this month's cost, and you can set an amount at which you get a notice.
   Settings opened by a link or after a reload load reliably.
+- **No silent failures without an AI:** when the setup was skipped, the app says that Ace has no AI yet and opens the setup.
 - **More stable under load:** a box gets 4 GB of swap when it has none, so a big build does not kill Ace or the browser.
 - **Faster first start:** the coding agents load their plugins while they start.
 - **Save a box as a template** now takes its routines along.

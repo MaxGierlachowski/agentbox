@@ -136,6 +136,7 @@ export function createRouter(s: Services) {
     },
     ai: {
       status: a.ai.status.handler(() => guard(() => s.ai.status())),
+      connected: a.ai.connected.handler(() => ({ connected: s.ai.connected() })),
       accountLoginStart: a.ai.accountLoginStart.handler(({ input }) =>
         guard(() => s.ai.accountLoginStart(input.label)),
       ),

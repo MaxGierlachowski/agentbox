@@ -7,6 +7,7 @@ import type { SecretStore } from "@workspace/infra/secrets"
 import { exec } from "../exec"
 import type { FlowRegistry } from "../flows/flows"
 import { claudeParser, hermesClaudeParser } from "../flows/parsers"
+import { HermesFiles } from "../hermes/config"
 import type { Hermes, HermesCredential } from "../hermes/hermes"
 import type { Kv } from "../kv"
 import { log } from "../log"
@@ -166,6 +167,13 @@ export class AiService {
       defaultModels: Object.fromEntries(lists.map(([p, list]) => [p, defaultModel(p, list)])),
       planForAce: this.deps.planForAce,
     }
+  }
+
+  /** Chosen in the setup, or a model somebody set on the command line of a box that never used it. */
+  connected() {
+    if (this.choice) return true
+    const { model } = new HermesFiles(this.deps.hermes.home).readConfig()
+    return Boolean(model) && !this.deps.kv.get<boolean>("ai.answered")
   }
 
   async accountLoginStart(label: string): Promise<LoginFlow> {
