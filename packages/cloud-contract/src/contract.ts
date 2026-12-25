@@ -118,8 +118,9 @@ export const cloudContract = {
     /** Also ends the subscription of the box right away. */
     delete: oc.input(Id.extend({ confirmName: z.string() })).output(Ok),
     /** URL of the box onboarding ("Finish setup") or the box itself ("Open"). */
+    /** With `update` the box opens where its owner starts the update. */
     openUrl: get()
-      .input(Id)
+      .input(Id.extend({ update: z.boolean().optional() }))
       .output(z.object({ url: z.string() })),
   },
   billing: {

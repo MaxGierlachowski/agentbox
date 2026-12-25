@@ -33,6 +33,7 @@ const box = (over: Partial<Box> = {}): Box => ({
   state: "ready",
   desiredState: "running",
   version: "0.4.0",
+  update: null,
   createdAt: days(-2),
   readyAt: days(-2),
   upSince: days(-2),
@@ -525,6 +526,19 @@ test("the tab and a notification say when the box is ready", async ({ page }) =>
   const request = page.waitForRequest("**/api/rpc/boxes/openUrl**")
   await page.getByRole("button", { name: "Open" }).click()
   await request
+})
+
+test("a box with a newer release opens where the update starts", async ({ page }) => {
+  await mockApi(page, {
+    id: "update",
+    boxes: [box({ update: "0.5.0", version: "0.4.0" })],
+    see: [],
+  })
+  await page.goto("/boxes")
+  const request = page.waitForRequest("**/api/rpc/boxes/openUrl**")
+  await shot(page, "box-update.png")
+  await page.getByRole("button", { name: "Update to 0.5.0" }).click()
+  expect((await request).postData()).toContain('"update":true')
 })
 
 test("an error of the checkout stays on the page after the box was saved", async ({ page }) => {

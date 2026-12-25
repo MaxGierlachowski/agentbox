@@ -328,7 +328,7 @@ function OpenBox({ box }: { box: Box }) {
         arrow
         loading={open.isPending || open.isSuccess}
         disabled={!box.openable}
-        onClick={() => open.mutate()}
+        onClick={() => open.mutate(false)}
       >
         {box.setup.onboardingComplete ? "Open" : "Start setup"}
       </ShimmerButton>

@@ -108,6 +108,8 @@ export const Box = z.object({
   state: BoxState,
   desiredState: z.enum(["running", "stopped", "deleted"]),
   version: z.string().nullable(),
+  /** A newer release this box can update to. */
+  update: z.string().nullable(),
   createdAt: z.iso.datetime(),
   readyAt: z.iso.datetime().nullable(),
   /** Since when the box runs without a break; null while it does not. */

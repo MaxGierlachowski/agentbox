@@ -175,7 +175,7 @@ export const useBuild = (id: string | null, enabled = true) =>
 /** Opens the box: its setup until that is done, the box itself after that. */
 export const useOpenBox = (id: string) =>
   useMutation({
-    mutationFn: () => client.boxes.openUrl({ id }),
+    mutationFn: (update: boolean) => client.boxes.openUrl({ id, update }),
     onSuccess: ({ url }) => window.location.assign(url),
     onError: (err) => toast.error(errorMessage(err)),
   })
