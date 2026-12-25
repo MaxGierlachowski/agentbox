@@ -3,7 +3,7 @@
 import FeatureCheck from "@/components/sales/FeatureCheck.astro"
 import PriceCard from "@/components/sales/PriceCard.astro"
 import ShimmerButton from "@/components/sales/ShimmerButton.astro"
-import { GITHUB_URL, SIGNUP_URL } from "@/lib/site"
+import { CONTACT_URL, SIGNUP_URL } from "@/lib/site"
 ---
 
 <section class="hero relative overflow-hidden" aria-labelledby="pricing-title">
@@ -56,19 +56,19 @@ import { GITHUB_URL, SIGNUP_URL } from "@/lib/site"
       </Fragment>
     </PriceCard>
     <PriceCard
-      name="Teams"
+      name="Company"
       tag="Coming soon"
       price="Talk to us"
       per=""
-      desc="For organizations that want shared agent profiles and one invoice."
+      desc="For more than ten people or three boxes, with one invoice."
       headingLevel={2}
       class="md:col-span-2 lg:col-span-1"
     >
-      <ShimmerButton slot="cta" href={`${GITHUB_URL}/issues`} tone="ghost" arrow={false}>Join the waitlist</ShimmerButton>
+      <ShimmerButton slot="cta" href={`${CONTACT_URL}?subject=Agentbox%20for%20companies`} tone="ghost" arrow={false}>Write to us</ShimmerButton>
       <Fragment slot="features">
         <FeatureCheck label="Everything in Cloud" />
-        <FeatureCheck label="Profiles and skills shared across the team" />
-        <FeatureCheck label="Roles, central billing, EU VAT" />
+        <FeatureCheck label="More boxes and more people" />
+        <FeatureCheck label="One invoice, EU VAT handled" />
         <FeatureCheck label="Onboarding call" />
       </Fragment>
     </PriceCard>
