@@ -232,6 +232,11 @@ export async function prepareImage() {
   )
   try {
     await install(ctx)
+    const bridge = artifact("hermes-paseo-bridge")
+    if (bridge)
+      await step(ctx, "Ace's link to the coding agents", async () =>
+        (await installBridge(ctx, bridge)) ? "changed" : "noop",
+      )
     await step(ctx, "Remove what is unique to a box", async () => {
       // The KasmVNC script writes a key and a password: it runs again on every new box.
       delete ctx.state.kasmvnc
@@ -878,6 +883,42 @@ async function configurePaseoMcp(ctx: Ctx, a: Artifact) {
   return changed
 }
 
+/** Hermes' CLI as the service user, who must own what was written as root (atomic renames). */
+async function hermes(args: string[]) {
+  const written = ["config.yaml", ".env", "plugins", "profiles"]
+    .map((name) => join(HERMES_HOME, name))
+    .filter(existsSync)
+  if (written.length) await execOk(["chown", "-R", "agentbox:agentbox", ...written])
+  return asUser(["/usr/local/bin/hermes", ...args], { env: { HERMES_HOME } })
+}
+
+/** Installs the bridge as a Hermes plugin; its Python deps make this the slow part of a first start. */
+async function installBridge(ctx: Ctx, bridge: Artifact) {
+  let changed = false
+  const dest = `${HERMES_HOME}/plugins/hermes-paseo-bridge`
+  if (ctx.state["bridge"] !== bridge.sha256) {
+    await rm(dest, { recursive: true, force: true })
+    await mkdir(`${HERMES_HOME}/plugins`, { recursive: true })
+    await execOk(["cp", "-r", artifactDir(bridge), dest])
+    ctx.state["bridge"] = bridge.sha256
+    changed = true
+  }
+  // Checked on every run: enabling installs the plugin's Python deps and can fail.
+  const enabled = async () =>
+    /^enabled\s+\S+\s+\S+\s+hermes-paseo-bridge\s*$/m.test(
+      (await hermes(["plugins", "list", "--plain", "--no-bundled"])).stdout,
+    )
+  if (!(await enabled())) {
+    const r = await hermes(["plugins", "enable", "hermes-paseo-bridge"])
+    if (!(await enabled()))
+      throw new Error(
+        `could not enable hermes-paseo-bridge: ${(r.stderr || r.stdout).trim().split("\n").slice(-4).join(" ")}`,
+      )
+    changed = true
+  }
+  return changed
+}
+
 /** Hermes: the paseo MCP server and the bridge in every profile, browser CDP and the agentbox skills. */
 async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
   let changed = false
@@ -887,48 +928,12 @@ async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
     await files.setMcpServer("paseo", wiring.paseoServer)
     changed = true
   }
-  // Files written here as root (atomic renames) must belong to the service user before Hermes
-  // reads them.
-  const ownHermes = () =>
-    execOk([
-      "chown",
-      "-R",
-      "agentbox:agentbox",
-      ...["config.yaml", ".env", "plugins", "profiles"]
-        .map((name) => join(HERMES_HOME, name))
-        .filter(existsSync),
-    ])
-  const hermes = async (args: string[]) => {
-    await ownHermes()
-    return asUser(["/usr/local/bin/hermes", ...args], { env: { HERMES_HOME } })
-  }
   // Written directly: every CLI call starts Python and costs seconds on a new box.
   if (await files.setValues(HERMES_SETTINGS)) changed = true
   // Once for everything: a `sudo hermes` may have left files that the service user cannot write.
   await execOk(["chown", "-R", "agentbox:agentbox", HERMES_HOME])
   if (bridge) {
-    const dest = `${HERMES_HOME}/plugins/hermes-paseo-bridge`
-    if (ctx.state["bridge"] !== bridge.sha256) {
-      await rm(dest, { recursive: true, force: true })
-      await mkdir(`${HERMES_HOME}/plugins`, { recursive: true })
-      await execOk(["cp", "-r", artifactDir(bridge), dest])
-      await execOk(["chown", "-R", "agentbox:agentbox", `${HERMES_HOME}/plugins`])
-      ctx.state["bridge"] = bridge.sha256
-      changed = true
-    }
-    // Checked on every run: enabling installs the plugin's Python deps and can fail.
-    const enabled = async () =>
-      /^enabled\s+\S+\s+\S+\s+hermes-paseo-bridge\s*$/m.test(
-        (await hermes(["plugins", "list", "--plain", "--no-bundled"])).stdout,
-      )
-    if (!(await enabled())) {
-      const r = await hermes(["plugins", "enable", "hermes-paseo-bridge"])
-      if (!(await enabled()))
-        throw new Error(
-          `could not enable hermes-paseo-bridge: ${(r.stderr || r.stdout).trim().split("\n").slice(-4).join(" ")}`,
-        )
-      changed = true
-    }
+    changed = (await installBridge(ctx, bridge)) || changed
     const settings = {
       allow_gateway_injection: true,
       settings: {
