@@ -64,10 +64,20 @@ export function BrowserFrame({ className }: { className?: string }) {
   const phone = useIsMobile()
   if (phone)
     return (
-      <p className="flex items-center gap-3 rounded-xl border bg-card p-4 text-sm">
+      <div className="flex items-start gap-3 rounded-xl border bg-card p-4 text-sm">
         <LaptopIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-        Signing in is easier on a computer. You can do this later under Browser.
-      </p>
+        <div className="space-y-2">
+          <p>Signing in works best on a computer. Open this page there.</p>
+          <a
+            href={path}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-block py-1 text-muted-foreground underline underline-offset-4 hover:text-foreground"
+          >
+            Open anyway
+          </a>
+        </div>
+      </div>
     )
   return (
     <div
