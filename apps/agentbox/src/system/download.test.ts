@@ -34,6 +34,7 @@ test("a download holds work, assistants and chats but no keys, and comes back on
     ".hermes/.env",
     ".hermes/auth.json",
     ".hermes/skills/mine/SKILL.md",
+    ".hermes/skills/agentbox/agentbox-help/SKILL.md",
     ".hermes/profiles/reviewer/memories/MEMORY.md",
   ]
   for (const file of files) await Bun.write(join(home, file), "x")
@@ -53,6 +54,7 @@ test("a download holds work, assistants and chats but no keys, and comes back on
     "agentbox/chats.db",
     "agentbox/profiles/reviewer/chats.db",
     "agentbox/profiles/reviewer/memories/MEMORY.md",
+    "agentbox/skills/agentbox/agentbox-help/SKILL.md",
     "agentbox/skills/mine/SKILL.md",
     "agentbox/work/app/index.ts",
     "agentbox/work/app/link.ts",
@@ -63,6 +65,8 @@ test("a download holds work, assistants and chats but no keys, and comes back on
   // On a new box, with chats and a file of its own.
   const box = await mkdtemp(join(tmpdir(), "restore-"))
   await Bun.write(join(box, "work/notes.md"), "new")
+  const help = join(box, ".hermes/skills/agentbox/agentbox-help/SKILL.md")
+  await Bun.write(help, "newer")
   chats(join(box, ".hermes"), "from the new box")
   await Bun.write(join(box, ".hermes/state.db-wal"), "old log")
   const steps: string[] = []
@@ -84,6 +88,8 @@ test("a download holds work, assistants and chats but no keys, and comes back on
   expect(read(join(box, ".hermes"))).toBe("from Ace")
   expect(read(join(box, ".hermes/profiles/reviewer"))).toBe("from the reviewer")
   expect(await Bun.file(join(box, "work/app/link.ts")).text()).toBe("x")
+  expect(await Bun.file(join(box, ".hermes/skills/mine/SKILL.md")).text()).toBe("x")
+  expect(await Bun.file(help).text()).toBe("newer")
   expect(await Bun.file(join(box, "work/notes.md")).text()).toBe("new")
   expect((await readdir(box)).filter((name) => name.includes("restore"))).toEqual([])
 

@@ -46,6 +46,8 @@ export async function restore(
     const known = namedProfiles(hermesHome).map((slug) => `profiles/${slug}`)
     for (const home of ["", ...known]) {
       const [from, to] = [join(dir, home), join(hermesHome, home)]
+      // The box's own skills fit its version; the archive may come from an older box.
+      await rm(join(from, "skills/agentbox"), { recursive: true, force: true })
       for (const part of ASSISTANT) await copyOver(join(from, part), join(to, part))
       for (const [file, name] of Object.entries(DATABASES)) {
         if (!existsSync(join(from, name))) continue
