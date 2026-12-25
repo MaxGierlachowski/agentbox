@@ -152,7 +152,8 @@
 /*
  * BeamCard (Magic UI border-beam, CSS only). A large conic gradient rotates behind the card
  * (transform only, so the compositor animates it off the main thread); ::after covers all but a
- * 1.5px ring at the edge. Card children sit above both.
+ * 1.5px ring at the edge. Card children sit above both. `clip`, not `hidden`: the gradient is larger
+ * than the card, and focusing a button would scroll the card's content out of view.
  */
 @keyframes stage-beam {
   to {
@@ -160,7 +161,7 @@
   }
 }
 .stage-beam {
-  overflow: hidden;
+  overflow: clip;
   isolation: isolate;
 }
 .stage-beam::before {
