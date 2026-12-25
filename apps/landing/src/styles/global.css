@@ -135,7 +135,8 @@
   src: url("/fonts/geist-latin.woff2") format("woff2");
   font-weight: 100 900;
   font-style: normal;
-  font-display: swap;
+  /* Preloaded. When it is late the fallback stays, a swap would move the page. */
+  font-display: optional;
 }
 
 @layer base {
