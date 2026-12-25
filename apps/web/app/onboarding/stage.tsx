@@ -49,7 +49,7 @@ export function useBoxCrumb(label: string) {
   return info.data ? `${info.data.hostname} · ${label}` : label
 }
 
-type FirstRun = Pick<OnboardingState, "completed" | "skipped" | "about">
+type FirstRun = Pick<OnboardingState, "completed" | "skipped" | "about" | "template">
 
 /** The three screens of the first run, left of the content. */
 export function StageRail({ state, now }: { state: FirstRun; now: string }) {
@@ -57,7 +57,7 @@ export function StageRail({ state, now }: { state: FirstRun; now: string }) {
   const model = ai.data?.hermes.ready ? ai.data.hermes.model : null
   const hints = {
     ai: model ?? "One key or sign in",
-    role: state.about || "One sentence is enough",
+    role: state.about || state.template || "One sentence is enough",
     apply: "Ace starts working",
   }
   return (

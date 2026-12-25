@@ -301,7 +301,7 @@ const SCENARIOS: Scenario[] = [
     see: [
       "Trial started",
       "About 4 minutes left",
-      "Usually 8 to 10 minutes",
+      "Usually about 2 minutes",
       "we email you when it is ready",
     ],
   },

@@ -116,10 +116,12 @@ export const OnboardingState = z.object({
   /** Older boxes may have "steps" stored; the setup no longer has two modes. */
   mode: z.enum(["guide", "steps"]),
   finishedAt: z.iso.datetime().nullable(),
+  /** Hosted box: name of the template it was ordered with. */
+  template: z.string().nullable(),
 })
 export type OnboardingState = z.infer<typeof OnboardingState>
 
-export const OnboardingPatch = OnboardingState.omit({ finishedAt: true }).partial()
+export const OnboardingPatch = OnboardingState.omit({ finishedAt: true, template: true }).partial()
 export type OnboardingPatch = z.infer<typeof OnboardingPatch>
 
 // ---------------------------------------------------------------------------------------------

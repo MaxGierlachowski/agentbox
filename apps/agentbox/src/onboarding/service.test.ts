@@ -63,6 +63,7 @@ test("a template answers the question about the work, once", () => {
     firstTask: "Sort my bookings.",
   }
   const s = new OnboardingService(new Kv(openDb(":memory:")), template)
+  expect(s.get().template).toBe("Finance")
   expect(s.applyTemplate(suggest)).toBe(true)
   const state = s.get()
   expect(state).toMatchObject({

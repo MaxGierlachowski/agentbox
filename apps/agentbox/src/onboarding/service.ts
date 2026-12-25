@@ -39,6 +39,7 @@ export function defaultOnboarding(): OnboardingState {
     applyRunId: null,
     mode: "guide",
     finishedAt: null,
+    template: null,
   }
 }
 
@@ -54,7 +55,11 @@ export class OnboardingService {
   ) {}
 
   get(): OnboardingState {
-    const state = { ...defaultOnboarding(), ...(this.kv.get<OnboardingState>(KEY) ?? {}) }
+    const state = {
+      ...defaultOnboarding(),
+      ...(this.kv.get<OnboardingState>(KEY) ?? {}),
+      template: this.template?.name ?? null,
+    }
     // A box left midway through the older nine step setup continues on one of the three screens.
     const firstRun: readonly OnboardingStep[] = FIRST_RUN_STEPS
     return firstRun.includes(state.step)

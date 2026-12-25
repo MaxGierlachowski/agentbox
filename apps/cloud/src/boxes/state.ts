@@ -167,8 +167,8 @@ export function callbackState(state: BoxState, healthy: boolean): BoxState {
 type Step = BoxProgress["steps"][number]
 
 const STEP_ORDER: BoxState[] = ["requested", "provisioning", "booting", "converging", "ready"]
-/** A whole build, from the order to ready: usually 8 to 10 minutes. */
-export const BUILD_SECONDS = 9 * 60
+/** A whole build from a prepared image (`BOX_IMAGE`), from the order to ready. Without one: 9 minutes. */
+export const BUILD_SECONDS = 2 * 60
 
 /** What a box installs, in the customer's words: they never meet the parts behind Ace. */
 export function installLabel(step: string) {

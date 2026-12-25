@@ -15,5 +15,5 @@ export const DEMO_URL = `${WEBSITE_URL}/app/demo/?thread=demo-site&paseo=on`
 /** The legal pages live below this address, for example `<LEGAL_URL>/terms`. Unset: no links. */
 export const LEGAL_URL = process.env.NEXT_PUBLIC_LEGAL_URL?.replace(/\/$/, "")
 
-/** How long a build takes, for every place that promises it. */
-export const BUILD_TIME = "8 to 10 minutes"
+/** How long a build from a prepared image takes, for every place that promises it. */
+export const BUILD_TIME = "about 2 minutes"

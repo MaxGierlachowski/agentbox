@@ -33,7 +33,7 @@ import { useConfig } from "@/lib/use-config"
 import { NotifyWhenReady } from "./notify-when-ready"
 
 /** When we admit that a build takes longer than usual, in seconds. */
-const SLOW_AFTER = 12 * 60
+const SLOW_AFTER = 6 * 60
 /** Stripe's webhook normally lands within seconds; after this we offer a way out. */
 const PAYMENT_WAIT = 2 * 60
 
