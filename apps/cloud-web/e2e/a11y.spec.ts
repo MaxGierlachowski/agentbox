@@ -29,6 +29,7 @@ test("panel pages have no axe violations", async ({ page }) => {
   await expectNoAxeViolations(page)
   for (const path of [
     "/boxes",
+    "/templates",
     "/team",
     "/billing",
     "/account",

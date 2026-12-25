@@ -9,7 +9,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { CreditCard } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useQueryState } from "nuqs"
+import { parseAsString, useQueryState } from "nuqs"
 import { useEffect, useRef, useState } from "react"
 import { Field, Notice } from "@/components/field"
 import { FlowBar } from "@/components/flow-bar"
@@ -23,6 +23,7 @@ import { randomBoxName } from "@/lib/names"
 import { client, orpc } from "@/lib/orpc"
 import { BOX_SLUG, SIZES } from "@/lib/plans"
 import { canManage, useMe } from "@/lib/session"
+import { READY_TEMPLATES } from "@/lib/templates"
 import { useConfig } from "@/lib/use-config"
 
 /** One size for now, and one data center per country. */
@@ -45,6 +46,8 @@ function useDebounced<T>(value: T, ms = 300) {
 }
 
 const FORM_ID = "new-box"
+/** No template: the box asks what it is for. */
+const EMPTY = "empty"
 
 export function NewBoxBar() {
   const [boxId] = useQueryState("box")
@@ -159,6 +162,11 @@ function Configure({
   useEffect(() => {
     if (initial && document.activeElement === document.body) savedNotice.current?.focus()
   }, [initial])
+  // Comes with the link from the templates page, or from the saved box.
+  const [templateId, setTemplateId] = useQueryState(
+    "template",
+    parseAsString.withDefault(initial?.template?.id ?? EMPTY),
+  )
   const slug = name.trim().toLowerCase()
   const debounced = useDebounced(slug)
   const valid = BOX_SLUG.test(slug)
@@ -187,8 +195,14 @@ function Configure({
             : null
 
   const save = async () => {
-    if (initial && ownName && location === initial.location) return initial
-    const box = await client.boxes.create({ name: slug, location, size: SIZE })
+    const sameTemplate = templateId === (initial?.template?.id ?? EMPTY)
+    if (initial && ownName && location === initial.location && sameTemplate) return initial
+    const box = await client.boxes.create({
+      name: slug,
+      location,
+      size: SIZE,
+      templateId: templateId === EMPTY ? null : templateId,
+    })
     onSaved(box.id)
     return box
   }
@@ -286,6 +300,7 @@ function Configure({
           </p>
         )}
 
+        <TemplateChoice value={templateId} onChange={setTemplateId} />
         <LocationChoice value={location} onChange={setLocation} />
       </form>
 
@@ -363,6 +378,54 @@ function Configure({
         </BeamCard>
       </aside>
     </>
+  )
+}
+
+/** What the box is set up for. One quiet line until somebody wants to choose. */
+function TemplateChoice({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const [choosing, setChoosing] = useState(false)
+  const own = useQuery(orpc.templates.list.queryOptions())
+  const templates = [
+    { id: EMPTY, name: "Empty box", description: "Ace asks what you work on." },
+    ...(own.data ?? []),
+    ...READY_TEMPLATES,
+  ]
+  const chosen = templates.find((t) => t.id === value)
+  if (!choosing)
+    return (
+      <p className="flex items-center justify-between gap-3 text-[13.5px]">
+        <span>
+          <span className="font-medium">Set up for</span>
+          <span className="ml-3 text-ink-muted">
+            {chosen?.name ?? (own.isPending ? "Loading…" : "A deleted template")}
+          </span>
+        </span>
+        <TextButton
+          className="text-brand-ink"
+          aria-label="Choose a template"
+          onClick={() => setChoosing(true)}
+        >
+          Choose a template
+        </TextButton>
+      </p>
+    )
+  return (
+    <fieldset>
+      <legend className="mb-2.5 font-medium text-[13.5px]">Set up for</legend>
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        {templates.map((t) => (
+          <Option
+            key={t.id}
+            name="template"
+            checked={t.id === value}
+            onChange={() => onChange(t.id)}
+          >
+            <b className="wrap-anywhere font-[550] text-sm">{t.name}</b>
+            <small className="wrap-anywhere text-[12.5px] text-ink-muted">{t.description}</small>
+          </Option>
+        ))}
+      </div>
+    </fieldset>
   )
 }
 

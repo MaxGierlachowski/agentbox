@@ -116,6 +116,21 @@ export const teamInvites = sqliteTable(
   ],
 )
 
+/** A team's own box templates. */
+export const templates = sqliteTable(
+  "templates",
+  {
+    id: text("id").primaryKey(),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    /** TemplateInput as JSON. */
+    content: text("content").notNull(),
+    updatedAt: time("updated_at").notNull(),
+  },
+  (t) => [index("templates_customer_idx").on(t.customerId)],
+)
+
 /** One Stripe subscription per box (client_reference_id / metadata box_id). */
 export const subscriptions = sqliteTable(
   "subscriptions",
@@ -170,6 +185,8 @@ export const boxes = sqliteTable(
     /** The open Stripe Checkout, if any. */
     checkoutSessionId: text("checkout_session_id"),
     error: text("error"),
+    /** Copy of the chosen template as JSON (Template), so later changes to it do not matter. */
+    template: text("template"),
     createdAt: time("created_at").notNull(),
     updatedAt: time("updated_at").notNull(),
     stateChangedAt: time("state_changed_at").notNull(),

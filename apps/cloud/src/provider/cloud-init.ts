@@ -1,3 +1,6 @@
+import type { TemplateInput } from "@workspace/cloud-contract"
+import { base64url } from "jose"
+
 /** Installer for boxes until release snapshots exist (docs/HANDOFF.md). */
 export const INSTALL_URL = "https://maxgierlachowski.github.io/agentbox/install.sh"
 
@@ -19,6 +22,7 @@ export interface CloudInitInput {
   edgeEndpointId: string
   edgePublicKey: string
   planForAce: boolean
+  template: TemplateInput | null
   installUrl?: string
 }
 
@@ -35,6 +39,10 @@ const indent = (text: string, spaces: number) =>
     .split("\n")
     .map((line) => (line ? " ".repeat(spaces) + line : line))
     .join("\n")
+
+/** Free text cannot break out of TOML or YAML as base64url. Keys: docs/cloud-box.md. */
+const encodeTemplate = ({ name, roles, instructions, firstTask }: TemplateInput) =>
+  base64url.encode(JSON.stringify({ name, roles, instructions, first_task: firstTask }))
 
 /**
  * User data for a new box (cloud.md §6.1): writes `/etc/agentbox/cloud.toml` and
@@ -60,6 +68,8 @@ export function buildCloudInit(input: CloudInitInput): string {
     `public_key = "${publicKey}"`,
     // Only when on: releases before rc.9 do not need to know the key.
     ...(input.planForAce ? ["plan_for_ace = true"] : []),
+    // Releases before rc.10 ignore it.
+    ...(input.template ? [`template = "${encodeTemplate(input.template)}"`] : []),
     "",
     "[edge]",
     `public_key = "${edgeKey}"`,

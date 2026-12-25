@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test"
+import type { RoleId } from "@workspace/contract"
 import { openDb } from "@workspace/infra/db"
+import { CatalogService } from "../catalog/service"
 import { Kv } from "../kv"
 import { localeOf, OnboardingService } from "./service"
 
@@ -47,4 +49,30 @@ test("a box midway through the older setup lands on one of the three screens", (
   }
   expect(at({ step: "repos", completed: ["ai", "role", "toolkit"], mode: "steps" })).toBe("apply")
   expect(at({ step: "toolkit", completed: ["ai"], skipped: [] })).toBe("role")
+})
+
+test("a template answers the question about the work, once", () => {
+  const template = {
+    name: "Finance",
+    roles: ["data" as const],
+    instructions: "Never pay.",
+    firstTask: "Sort my bookings.",
+  }
+  const suggest = (roles: RoleId[]) =>
+    new CatalogService(kv, () => new Set()).suggest({ roles, refine: false })
+  const kv = new Kv(openDb(":memory:"))
+  const s = new OnboardingService(kv, template)
+  expect(s.applyTemplate(suggest)).toBe(true)
+  const state = s.get()
+  expect(state).toMatchObject({
+    roles: ["data"],
+    firstTask: "Sort my bookings.",
+    completed: ["role"],
+  })
+  expect(state.selection.mcps).toContain("mcp.duckdb")
+  // What the owner changes afterwards stays.
+  s.save({ firstTask: "Mine" })
+  expect(s.applyTemplate(suggest)).toBe(false)
+  expect(s.get().firstTask).toBe("Mine")
+  expect(service().applyTemplate(suggest)).toBe(false)
 })

@@ -41,6 +41,7 @@ const box = (over: Partial<Box> = {}): Box => ({
   error: null,
   openable: true,
   subscription: ACTIVE,
+  template: null,
   ...over,
 })
 const building = (over: Partial<Box> = {}) =>
@@ -102,6 +103,7 @@ async function mockApi(page: Page, s: Scenario) {
   const team = { id: "c1", name: "Ada team", role: s.role ?? "owner" }
   const answers: Record<string, unknown> = {
     me: { user, team, teams: [team], invites: [], billing, next: "boxes", boxId: null },
+    "templates/list": [],
     "boxes/list": boxes,
     "boxes/get": first,
     "boxes/progress": {

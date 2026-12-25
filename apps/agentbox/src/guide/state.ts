@@ -11,6 +11,8 @@ export interface SetupFacts {
   needsSignIn: { id: string; name: string }[]
   /** What the chat opened with; the model did not write it itself. */
   greeting: string
+  /** Name of the template the box was ordered with. */
+  template: string | null
 }
 
 const list = (values: readonly string[]) => values.join(", ") || "none"
@@ -38,5 +40,10 @@ export function describeState(f: SetupFacts) {
     `- Install: ${f.run ? INSTALL[f.run.status] : "not started"}.`,
     `- Waiting for a sign-in or key: ${list(f.needsSignIn.map((i) => `${i.name} (${i.id})`))}.`,
     `- First task: ${o.firstTask || "none yet"}`,
+    ...(f.template
+      ? [
+          `- The box was ordered for "${f.template}": roles, tools and first task are in place. Do not ask what the owner works on; adjust them to what the owner adds.`,
+        ]
+      : []),
   ].join("\n")
 }

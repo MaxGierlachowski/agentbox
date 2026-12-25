@@ -32,7 +32,7 @@ import {
   type ServerStatus,
 } from "../provider/types"
 import { releaseBox } from "./delete"
-import { REBUILD, setBoxState, subscriptionForBox } from "./service"
+import { boxTemplate, REBUILD, setBoxState, subscriptionForBox } from "./service"
 import {
   type BoxRow,
   CANCELED_RETENTION_MS,
@@ -217,6 +217,7 @@ async function runCreate(ctx: Ctx, box: BoxRow) {
     edgeEndpointId: edge.endpointId,
     edgePublicKey: edge.publicKey,
     planForAce: ctx.cfg.planForAce,
+    template: boxTemplate(box),
   })
   const server = await provider.create({
     boxId: box.id,

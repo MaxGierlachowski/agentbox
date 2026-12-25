@@ -8,6 +8,7 @@ import type { Ctx } from "../ctx"
 import { newId } from "../lib/crypto"
 import { isDisposableEmail, normalizeEmail } from "../lib/disposable"
 import { deleteTeamsOf } from "../team/service"
+import { deleteTemplatesOf } from "../templates/service"
 import type { IdClaims } from "./oidc"
 import { type CustomerRow, isInvited, type UserRow } from "./session"
 
@@ -108,6 +109,7 @@ export async function deleteLocalAccount(ctx: Ctx, user: UserRow, reason: string
   await releaseAccount(ctx, customer)
   await deleteStripeCustomer(ctx, customer)
   await deleteTeamsOf(ctx, user, customer.id)
+  await deleteTemplatesOf(ctx, customer.id)
   await ctx.db.delete(sessions).where(eq(sessions.userId, user.id))
   await ctx.db
     .update(users)

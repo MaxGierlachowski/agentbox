@@ -35,6 +35,7 @@ import {
   setRole,
   switchTeam,
 } from "../team/service"
+import { deleteTemplate, findTemplate, listTemplates, saveTemplate } from "../templates/service"
 
 export interface RpcContext {
   ctx: Ctx
@@ -246,6 +247,21 @@ export const router = (() => {
       ),
     },
 
+    templates: {
+      list: a.templates.list.handler(({ context: { ctx, session } }) =>
+        guard(() => listTemplates(ctx, session.customer.id)),
+      ),
+      save: admin.templates.save.handler(({ input, context: { ctx, session } }) =>
+        guard(() => saveTemplate(ctx, session.customer.id, input)),
+      ),
+      delete: admin.templates.delete.handler(({ input, context: { ctx, session } }) =>
+        guard(async () => {
+          await deleteTemplate(ctx, session.customer.id, input.id)
+          return { ok: true }
+        }),
+      ),
+    },
+
     boxes: {
       list: a.boxes.list.handler(({ context: { ctx, session } }) =>
         guard(async () =>
@@ -273,7 +289,11 @@ export const router = (() => {
         guard(async () => {
           await limit(ctx, "createBox", session)
           await closeOpenOrder(ctx, session.customer)
-          const box = await createBox(ctx, session.customer, input)
+          const { templateId, ...order } = input
+          const template = templateId
+            ? await findTemplate(ctx, session.customer.id, templateId)
+            : null
+          const box = await createBox(ctx, session.customer, { ...order, template })
           await ctx.audit("box.created", session.user.id, box.id)
           return toApiBox(ctx, box)
         }),

@@ -1,5 +1,15 @@
 import { existsSync, readFileSync } from "node:fs"
+import { RoleId } from "@workspace/contract"
 import { z } from "zod"
+
+/** What the box was ordered for: a start for the setup, everything can be changed later. */
+export interface BoxTemplate {
+  name: string
+  roles: RoleId[]
+  /** How Ace works on this box; becomes a section of its instructions. */
+  instructions: string
+  firstTask: string
+}
 
 /** Hosted box settings from `/etc/agentbox/cloud.toml`, written by cloud-init (ADR 0016). */
 export interface CloudConfig {
@@ -14,6 +24,7 @@ export interface CloudConfig {
   callback: { url: string; token: string } | null
   /** One Claude sign in may run Ace too. Off for customers until Anthropic agrees in writing. */
   planForAce: boolean
+  template: BoxTemplate | null
 }
 
 /** https, or http on loopback for a local control plane in development. */
@@ -29,12 +40,36 @@ const File = z.object({
     control_plane: Url,
     public_key: z.string().regex(/^[A-Za-z0-9_-]{43}$/, "must be a base64url Ed25519 key"),
     plan_for_ace: z.boolean().default(false),
+    /** JSON as base64url. */
+    template: z.string().default(""),
   }),
   edge: z
     .object({ public_key: z.string().default(""), endpoint_id: z.string().default("") })
     .default({ public_key: "", endpoint_id: "" }),
   callback: z.object({ url: Url, token: z.string().min(16).max(512) }).optional(),
 })
+
+const Template = z.object({
+  name: z.string().min(1).max(40),
+  // Skips roles a newer control plane may know.
+  roles: z
+    .array(z.string())
+    .transform((ids) => ids.filter((id): id is RoleId => RoleId.safeParse(id).success)),
+  instructions: z.string().max(2000),
+  first_task: z.string().max(500),
+})
+
+/** Null for an empty or unreadable one: the setup then asks as usual. */
+function readTemplate(encoded: string): BoxTemplate | null {
+  if (!encoded) return null
+  try {
+    const json = Buffer.from(encoded, "base64url").toString("utf8")
+    const { first_task, ...rest } = Template.parse(JSON.parse(json))
+    return { ...rest, firstTask: first_task }
+  } catch {
+    return null
+  }
+}
 
 /** Null when the file is missing (self-hosted). Throws on a malformed file instead of guessing. */
 export function readCloudConfig(file: string): CloudConfig | null {
@@ -53,6 +88,7 @@ export function readCloudConfig(file: string): CloudConfig | null {
     edge: { publicKey: edge.public_key, endpointId: edge.endpoint_id },
     callback: callback ?? null,
     planForAce: cloud.plan_for_ace,
+    template: readTemplate(cloud.template),
   }
 }
 

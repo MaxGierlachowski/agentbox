@@ -13,6 +13,7 @@ const base = {
   edgeEndpointId: "",
   edgePublicKey: "",
   planForAce: false,
+  template: null,
 }
 
 describe("cloud-init", () => {

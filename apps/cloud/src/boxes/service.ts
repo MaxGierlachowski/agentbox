@@ -10,6 +10,7 @@ import {
   type Me,
   SIZES,
   type SubscriptionStatus,
+  type Template,
 } from "@workspace/cloud-contract"
 import { boxEvents, boxes, jobs, subscriptions } from "@workspace/cloud-db"
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
@@ -55,7 +56,12 @@ function toApiSubscription(box: BoxRow, sub: SubscriptionRow | null): BoxSubscri
   }
 }
 
+/** The copy of the template a box was ordered with. */
+export const boxTemplate = (row: BoxRow): Template | null =>
+  row.template === null ? null : JSON.parse(row.template)
+
 export async function toApiBox(ctx: Ctx, row: BoxRow): Promise<Box> {
+  const template = boxTemplate(row)
   return {
     id: row.id,
     name: row.name,
@@ -82,6 +88,7 @@ export async function toApiBox(ctx: Ctx, row: BoxRow): Promise<Box> {
       row.edgeTrusted &&
       row.endpointId !== null,
     subscription: toApiSubscription(row, await subscriptionForBox(ctx, row.id)),
+    template: template && { id: template.id, name: template.name },
   }
 }
 
@@ -243,11 +250,12 @@ async function orNameTaken<T>(write: Promise<T>): Promise<T> {
 export async function createBox(
   ctx: Ctx,
   customer: CustomerRow,
-  input: { name: string; location: Location; size: BoxSize },
+  input: { name: string; location: Location; size: BoxSize; template: Template | null },
 ): Promise<BoxRow> {
   if (!SIZES[input.size].available)
     throw new UserError("BAD_REQUEST", "This box size is not available yet.")
   const { name, location, size } = input
+  const template = input.template && JSON.stringify(input.template)
   const unpaid = await unpaidBox(ctx, customer.id)
   const { reason } = await checkName(ctx, customer.id, name, unpaid?.id)
   if (reason) throw new UserError("CONFLICT", reason)
@@ -256,7 +264,7 @@ export async function createBox(
     const [row] = await orNameTaken(
       ctx.db
         .update(boxes)
-        .set({ name, location, size, updatedAt: now })
+        .set({ name, location, size, template, updatedAt: now })
         .where(eq(boxes.id, unpaid.id))
         .returning(),
     )
@@ -271,6 +279,7 @@ export async function createBox(
         name,
         location,
         size,
+        template,
         state: "requested",
         desiredState: "running",
         createdAt: now,

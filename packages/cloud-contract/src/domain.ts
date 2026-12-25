@@ -13,6 +13,7 @@ export {
   LOCATIONS,
   MAX_BOXES,
   MAX_TEAM_MEMBERS,
+  MAX_TEMPLATES,
   MAX_TRIAL_BOXES,
   SIZES,
   TRIAL_DAYS,
@@ -118,6 +119,8 @@ export const Box = z.object({
   /** The box runs and can be opened from the panel. */
   openable: z.boolean(),
   subscription: BoxSubscription,
+  /** What the box was set up from; null for an empty one. */
+  template: z.object({ id: z.string(), name: z.string() }).nullable(),
 })
 export type Box = z.infer<typeof Box>
 

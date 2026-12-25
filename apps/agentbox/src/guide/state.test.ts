@@ -17,6 +17,7 @@ test("the model sees what is done, what is missing and what waits for a sign-in"
     run: { status: "running" },
     needsSignIn: [{ id: "cli.gh", name: "GitHub CLI" }],
     greeting: "Hi Ada!",
+    template: null,
   })
   expect(text).toContain("Language: German")
   expect(text).toContain("Completed: ai, role. Skipped: none.")

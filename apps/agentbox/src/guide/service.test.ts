@@ -69,6 +69,19 @@ test("says hello at once in the owner's language, without asking the model", asy
   expect(requests[0]?.messages[1]).toBe("Ich baue Web Apps")
 })
 
+test("a box ordered with a template is greeted as prepared, not asked", () => {
+  const guide = new GuideService({
+    kv: new Kv(openDb(":memory:")),
+    apiKey: () => null,
+    owner: () => ({ name: "Ada", language: "English" }),
+    describe: async () => "",
+    template: "Finance",
+  })
+  const [hello] = guide.start().items as { text: string }[]
+  expect(hello?.text).toContain('prepared for "Finance"')
+  expect(hello?.text).not.toContain("?")
+})
+
 test("streams the answer, tool lines and an opened screen into the transcript", async () => {
   const { guide, requests } = fakeHermes([
     (g) => {

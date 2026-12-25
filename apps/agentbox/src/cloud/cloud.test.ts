@@ -41,6 +41,7 @@ const cloud: CloudConfig = {
   publicKey: CONTROL.x,
   edge: { publicKey: "", endpointId: "" },
   planForAce: false,
+  template: null,
   callback: { url: `${ISS}/api/box/callback`, token: "callback-token-0123456789" },
 }
 
@@ -328,6 +329,30 @@ test("cloud.toml as written by cloud-init is read; a malformed one fails loudly"
   expect(loadConfig("production", { etcDir: dir }).cloud).toEqual(cloud)
   await writeFile(file, '[cloud]\nenabled = true\nbox_id = "b"\ncontrol_plane = "http://x.test"\n')
   expect(() => readCloudConfig(file)).toThrow(/control_plane|public_key/)
+})
+
+test("the template of the order is read; an unreadable one is ignored", async () => {
+  const file = join(dir, "cloud-template.toml")
+  const read = async (value: string) => {
+    await writeFile(
+      file,
+      `[cloud]\nbox_id = "b"\ncontrol_plane = "${ISS}"\npublic_key = "${CONTROL.x}"\ntemplate = "${value}"\n`,
+    )
+    return readCloudConfig(file)?.template
+  }
+  const template = {
+    name: "Büro",
+    roles: ["data", "astronaut"],
+    instructions: 'Say "hello".\n- Never pay.',
+    first_task: "Plan my week.",
+  }
+  expect(await read(Buffer.from(JSON.stringify(template)).toString("base64url"))).toEqual({
+    name: "Büro",
+    roles: ["data"],
+    instructions: template.instructions,
+    firstTask: "Plan my week.",
+  })
+  expect(await read("bm90IGpzb24")).toBeNull()
 })
 
 // ---- callback ----------------------------------------------------------------------------------

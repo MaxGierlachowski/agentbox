@@ -80,7 +80,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     },
   })
 
-  const onboarding = new OnboardingService(kv)
+  const onboarding = new OnboardingService(kv, config.cloud?.template)
   const files = new HermesFiles(p.hermesHome)
   const git = new GitService({ home: config.home, work: p.work, runs, clis, kv })
   // Late-bound so the catalog can ask the toolkit what is installed.
@@ -131,6 +131,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     templates: CATALOG.soul,
     values: soulValues,
     role: () => "orchestrator",
+    purpose: config.cloud?.template?.instructions,
   })
   const profiles = new ProfileService({
     hermes,
@@ -153,6 +154,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     },
   })
   const guide = new GuideService({
+    template: config.cloud?.template?.name,
     kv,
     apiKey: () => files.env("API_SERVER_KEY"),
     owner: () => ({
@@ -184,6 +186,7 @@ export async function startServer(config: Config, webRoot: string | null) {
           .filter(waits)
           .map((id) => ({ id, name: catalog.item(id)?.name ?? id })),
         greeting,
+        template: config.cloud?.template?.name ?? null,
       })
     },
     redact: (text) => runs.redactText(text),

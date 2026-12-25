@@ -22,6 +22,7 @@ import { TeamSwitch } from "./team-switch"
 
 const TABS = [
   { href: "/boxes", label: "Boxes" },
+  { href: "/templates", label: "Templates" },
   { href: "/team", label: "Team" },
   { href: "/billing", label: "Billing" },
   { href: "/account", label: "Account" },

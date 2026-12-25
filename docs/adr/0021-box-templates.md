@@ -1,0 +1,25 @@
+# 0021 – Templates for new boxes
+
+- Status: accepted
+- Date: 2026-12-25
+
+## Context
+
+A new box asks its owner what it is for. Companies that order several boxes answer the same questions
+again and again, and people who come for one job (finance, support) want a box that already knows it.
+
+## Decision
+
+- A template is a name, a description, up to three roles, instructions for Ace and a first task. It
+  never contains secrets, accounts or files. The roles pick the tools from the catalog of the box.
+- Six ready made templates live in code (`packages/cloud-contract/src/ready-templates.ts`), own ones
+  in the table `templates` and belong to the team (ADR 0020). Admins change them, everybody sees them.
+- An order stores a copy in `boxes.template`. The box gets it once, in `cloud.toml`
+  (`docs/cloud-box.md`), as a start for its setup.
+- `/new?template=<id>` opens the order form with a template, so a landing page can link to it.
+
+## Consequences
+
+- Changing or deleting a template never changes a running box.
+- Boxes with a release before rc.10 ignore the template.
+- Turning a running box into a template and moving files or connected accounts are not part of this.

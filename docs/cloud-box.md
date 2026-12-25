@@ -10,6 +10,11 @@ no `/etc/agentbox/cloud.toml` and behave exactly as before.
   Read by `apps/agentbox/src/cloud/config.ts` (path override: `AGENTBOX_CLOUD_CONFIG`); a malformed
   file stops the service instead of falling back to self-hosted. `agentbox up` makes it
   `root:agentbox 0640` so the service can read the callback settings.
+- `[cloud] template` (optional): what the box was ordered for, JSON as base64url:
+  `{ name, roles, instructions, first_task }`. It answers the setup's question about the owner's work: roles, tools (installed right away) and the
+  first task are in place when the chat opens;
+  the instructions become the section "Your purpose" of Ace's instructions when they are first written
+  and belong to the owner from then on. Unknown roles are skipped, an unreadable value is ignored.
 - `/run/agentbox/claim.jwt`, passed as `agentbox up --claim-token /run/agentbox/claim.jwt`. The token
   is only ever a file path on the command line.
 
