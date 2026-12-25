@@ -22,13 +22,13 @@ export interface CatalogSearchProps<T extends CatalogEntry> {
 
 /**
  * Library autocomplete: debounced search, keyboard navigation (cmdk), tier badges and an
- * "unverified" toggle that hides T3 entries by default.
+ * toggle for the T3 entries, which are hidden by default.
  */
 export function CatalogSearch<T extends CatalogEntry>({
   search,
   selected,
   onToggle,
-  placeholder = "Search skills, connectors and CLIs…",
+  placeholder = "Search tools and apps…",
   debounceMs = 250,
   className,
 }: CatalogSearchProps<T>) {
@@ -126,7 +126,7 @@ export function CatalogSearch<T extends CatalogEntry>({
           onCheckedChange={setShowUnverified}
         />
         <Label htmlFor={toggleId} className="font-normal text-muted-foreground text-xs">
-          Show unverified entries{hidden > 0 && !showUnverified ? ` (${hidden} hidden)` : ""}
+          Show tools we have not checked{hidden > 0 && !showUnverified ? ` (${hidden} hidden)` : ""}
         </Label>
       </div>
     </div>
