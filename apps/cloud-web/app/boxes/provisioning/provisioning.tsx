@@ -24,7 +24,7 @@ import {
   useBuild,
   useOpenBox,
 } from "@/lib/boxes"
-import { BUILD_TIME, SUPPORT_URL } from "@/lib/constants"
+import { BUILD_TIME, DEMO_URL, SUPPORT_URL } from "@/lib/constants"
 import { errorMessage, isUnauthorized } from "@/lib/errors"
 import { clock, dateTime, eur, locationLabel, longDate } from "@/lib/format"
 import { client, orpc } from "@/lib/orpc"
@@ -475,6 +475,18 @@ function WhileYouWait({ elapsed, etaSeconds }: { elapsed: number; etaSeconds: nu
           Claude Console
         </a>
         .
+        <p className="mt-2.5">
+          Curious?{" "}
+          <a
+            href={DEMO_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="text-brand-ink underline underline-offset-4"
+          >
+            Look around the live demo
+          </a>
+          . Your box looks the same.
+        </p>
       </div>
     </div>
   )
