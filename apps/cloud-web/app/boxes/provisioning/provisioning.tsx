@@ -443,6 +443,7 @@ function failedBilling({ subscription: sub }: Box) {
 }
 
 function WhileYouWait({ elapsed, etaSeconds }: { elapsed: number; etaSeconds: number | null }) {
+  const planForAce = useConfig()?.planForAce
   const slow = elapsed > SLOW_AFTER
   const percent =
     etaSeconds === null ? 95 : Math.min(95, Math.round((elapsed / (elapsed + etaSeconds)) * 100))
@@ -486,16 +487,22 @@ function WhileYouWait({ elapsed, etaSeconds }: { elapsed: number; etaSeconds: nu
       </div>
       <div className="rounded-2xl border border-hairline-strong border-dashed p-4 text-[13px] text-ink-muted leading-[1.55]">
         <b className="mb-1 block font-semibold text-ink">While you wait</b>
-        Have your AI key ready. Connecting it is the first step. No key yet? Create one in the{" "}
-        <a
-          href="https://console.anthropic.com/settings/keys"
-          target="_blank"
-          rel="noreferrer"
-          className="text-brand-ink underline underline-offset-4"
-        >
-          Claude Console
-        </a>
-        .
+        {planForAce ? (
+          "Have your Claude account ready. Signing in with it is the first step."
+        ) : (
+          <>
+            Have your AI key ready. Connecting it is the first step. No key yet? Create one in the{" "}
+            <a
+              href="https://console.anthropic.com/settings/keys"
+              target="_blank"
+              rel="noreferrer"
+              className="text-brand-ink underline underline-offset-4"
+            >
+              Claude Console
+            </a>
+            .
+          </>
+        )}
         <p className="mt-2.5">
           Curious?{" "}
           <a

@@ -83,6 +83,7 @@ type Scenario = {
   installing?: string
   eta?: number
   emails?: boolean
+  planForAce?: boolean
   see: (string | RegExp)[]
   not?: (string | RegExp)[]
 }
@@ -133,6 +134,7 @@ async function mockApi(page: Page, s: Scenario) {
         environment: "development",
         boxDomain: "box.example.com",
         emailConfigured: s.emails ?? false,
+        planForAce: s.planForAce ?? false,
       },
     }),
   )
@@ -307,6 +309,7 @@ const SCENARIOS: Scenario[] = [
     steps: steps(2, 4),
     installing: "your browser",
     emails: true,
+    planForAce: true,
     eta: 230,
     see: [
       "Trial started",
@@ -316,8 +319,9 @@ const SCENARIOS: Scenario[] = [
       "What is happening",
       "Your private computer is reserved",
       "Right now: your browser.",
+      "Have your Claude account ready.",
     ],
-    not: ["Build log"],
+    not: ["Build log", "AI key"],
   },
   {
     id: "build-ready",
@@ -342,7 +346,12 @@ const SCENARIOS: Scenario[] = [
       }),
     ],
     steps: steps(2, 14),
-    see: ["Payment confirmed", "Taking longer than usual", "We keep trying"],
+    see: [
+      "Payment confirmed",
+      "Taking longer than usual",
+      "We keep trying",
+      "Have your AI key ready",
+    ],
     not: ["we email you"],
   },
   {
