@@ -109,7 +109,7 @@ export function BoxCard({ box, trialAvailable }: { box: Box; trialAvailable: boo
             starting={start.isPending}
           />
           {!deleting && (
-            <div className="flex flex-wrap gap-x-6">
+            <div className="flex flex-wrap gap-x-6 sm:mr-auto">
               {canStop && <TextButton onClick={() => setConfirmStop(true)}>Stop box</TextButton>}
               <TextButton danger onClick={() => setConfirmDelete(true)}>
                 Delete box
