@@ -26,7 +26,7 @@ owner (ADR 0016), and all access to a hosted box goes through the edge.
 - Everybody in a team has full access to a box, its files and the accounts connected on it. The panel
   says so where people are invited; separate things belong on separate boxes.
 - A box cannot tell people apart, so its history shows only the owner. The audit log of the control
-  plane records who opened it.
+  plane records who opened it; admins see the entries of their team under "Activity".
 - Removing somebody ends their access through the edge within a minute. Devices they paired directly
   with a box stay paired until removed on the box.
 - The Worker, its migration `0006_teams.sql` and the edge have to be deployed together.

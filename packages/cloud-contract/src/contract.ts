@@ -11,6 +11,7 @@ import {
   Me,
   MemberRole,
   Session,
+  TeamActivity,
   TeamName,
   TeamPeople,
 } from "./domain"
@@ -63,6 +64,8 @@ export const cloudContract = {
     setRole: oc.input(z.object({ userId: z.string(), role: MemberRole })).output(Ok),
     /** Removes somebody, or yourself to leave the team. */
     remove: oc.input(z.object({ userId: z.string() })).output(Ok),
+    /** Who did what lately. Admins only. */
+    activity: get().output(z.array(TeamActivity)),
     /** Works in another team of the user from now on, in this browser. */
     switch: oc.input(Id).output(Ok),
     /** Joins the team and switches to it. */

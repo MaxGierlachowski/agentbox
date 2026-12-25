@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { Box, Me, TeamPeople } from "@workspace/cloud-contract"
+import type { Box, Me, TeamActivity, TeamPeople } from "@workspace/cloud-contract"
 import { MAX_TEAM_MEMBERS } from "@workspace/cloud-contract"
 import { TEAM_HEADER } from "@workspace/cloud-contract/constants"
 import { boxes, users } from "@workspace/cloud-db"
@@ -242,5 +242,36 @@ describe("leaving", () => {
     expect(me.teams).toHaveLength(1)
     expect(me.team.role).toBe("owner")
     expect(await bob.rpc<Box[]>("boxes/list")).toEqual([])
+  })
+})
+
+describe("activity", () => {
+  const story = (list: TeamActivity[]) =>
+    list.map((a) => [a.by, a.action, a.target, a.detail].filter(Boolean).join(" "))
+
+  test("admins see who did what, repeats count once, other teams see nothing", async () => {
+    const { alice, bob, bobId, box, makeReady } = await withMember("member")
+    await makeReady()
+    await bob.rpc("boxes/stop", { id: box.id })
+    await bob.rpc("boxes/stop", { id: box.id })
+    await alice.rpc("team/setRole", { userId: bobId, role: "admin" })
+    const seen = await bob.rpc<TeamActivity[]>("team/activity")
+    expect(story(seen).slice(0, 4)).toEqual([
+      "Test User team.role Bob admin",
+      "Bob box.stopped alice-box",
+      "Bob team.joined member",
+      "Test User team.invited member",
+    ])
+    await alice.rpc("team/remove", { userId: bobId })
+    expect(story(await alice.rpc<TeamActivity[]>("team/activity"))[0]).toBe(
+      "Test User team.removed Bob",
+    )
+    // Back in his own team, where nothing happened.
+    expect(await bob.rpc<TeamActivity[]>("team/activity")).toEqual([])
+  })
+
+  test("members do not see it", async () => {
+    const { bob } = await withMember("member")
+    expect(await bob.rpcStatus("team/activity")).toBe(403)
   })
 })

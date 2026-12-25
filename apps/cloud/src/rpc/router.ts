@@ -34,6 +34,7 @@ import type { Ctx } from "../ctx"
 import { hit, type LimitName } from "../lib/rate-limit"
 import {
   acceptInvite,
+  activity,
   declineInvite,
   invite,
   myTeams,
@@ -242,6 +243,9 @@ export const router = (() => {
           return { ok: true }
         }),
       ),
+      activity: admin.team.activity.handler(({ context: { ctx, session } }) =>
+        guard(() => activity(ctx, session.customer.id)),
+      ),
       switch: a.team.switch.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
           await switchTeam(ctx, session, input.id)
@@ -309,20 +313,24 @@ export const router = (() => {
             ? await findTemplate(ctx, session.customer.id, templateId)
             : null
           const box = await createBox(ctx, session.customer, { ...order, template })
-          await ctx.audit("box.created", session.user.id, box.id)
+          await ctx.teamAudit(session.customer.id, "box.created", session.user.id, box.id)
           return toApiBox(ctx, box)
         }),
       ),
       start: a.boxes.start.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
           const box = await ownedBox(ctx, session.customer.id, input.id)
-          return toApiBox(ctx, await setDesired(ctx, box, "running"))
+          const next = await setDesired(ctx, box, "running")
+          await ctx.teamAudit(session.customer.id, "box.started", session.user.id, box.id)
+          return toApiBox(ctx, next)
         }),
       ),
       stop: a.boxes.stop.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
           const box = await ownedBox(ctx, session.customer.id, input.id)
-          return toApiBox(ctx, await setDesired(ctx, box, "stopped"))
+          const next = await setDesired(ctx, box, "stopped")
+          await ctx.teamAudit(session.customer.id, "box.stopped", session.user.id, box.id)
+          return toApiBox(ctx, next)
         }),
       ),
       backups: admin.boxes.backups.handler(({ input, context: { ctx, session } }) =>
@@ -336,7 +344,7 @@ export const router = (() => {
         guard(async () => {
           const box = await ownedBox(ctx, session.customer.id, input.id)
           const restored = await restoreBox(ctx, box, input)
-          await ctx.audit("box.restored", session.user.id, box.id)
+          await ctx.teamAudit(session.customer.id, "box.restored", session.user.id, box.id)
           return toApiBox(ctx, restored)
         }),
       ),
@@ -350,15 +358,16 @@ export const router = (() => {
         guard(async () => {
           const box = await ownedBox(ctx, session.customer.id, input.id)
           await deleteBox(ctx, box, input.confirmName)
-          await ctx.audit("box.deleted", session.user.id, box.id)
+          await ctx.teamAudit(session.customer.id, "box.deleted", session.user.id, box.id)
           return { ok: true }
         }),
       ),
       openUrl: a.boxes.openUrl.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
           const box = await ownedBox(ctx, session.customer.id, input.id)
-          await ctx.audit("box.opened", session.user.id, box.id)
-          return openUrl(ctx, box, session.customer, session.user.id)
+          const opened = await openUrl(ctx, box, session.customer, session.user.id)
+          await ctx.teamAudit(session.customer.id, "box.opened", session.user.id, box.id)
+          return opened
         }),
       ),
     },

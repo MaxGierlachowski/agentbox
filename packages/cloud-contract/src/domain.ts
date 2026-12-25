@@ -209,6 +209,33 @@ export const TeamPeople = z.object({
 })
 export type TeamPeople = z.infer<typeof TeamPeople>
 
+export const TeamAction = z.enum([
+  "box.created",
+  "box.opened",
+  "box.started",
+  "box.stopped",
+  "box.restored",
+  "box.deleted",
+  "team.invited",
+  "team.joined",
+  "team.role",
+  "team.removed",
+])
+export type TeamAction = z.infer<typeof TeamAction>
+
+export const TeamActivity = z.object({
+  id: z.number(),
+  at: z.iso.datetime(),
+  /** Name or address of who did it. */
+  by: z.string(),
+  action: TeamAction,
+  /** Name of the box or person. */
+  target: z.string().nullable(),
+  /** The role, for invitations and role changes. */
+  detail: z.string().nullable(),
+})
+export type TeamActivity = z.infer<typeof TeamActivity>
+
 export const Me = z.object({
   user: User,
   /** The team this browser works in: boxes and billing are those of this team. */

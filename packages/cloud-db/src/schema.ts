@@ -266,8 +266,10 @@ export const auditLog = sqliteTable(
     action: text("action").notNull(),
     target: text("target"),
     detail: text("detail"),
+    /** Customer id: the admins of this team see the entry. */
+    teamId: text("team_id"),
   },
-  (t) => [index("audit_log_user_idx").on(t.userId)],
+  (t) => [index("audit_log_user_idx").on(t.userId), index("audit_log_team_idx").on(t.teamId, t.id)],
 )
 
 /** Small key/value store for operational state (last cron run, last janitor run). */

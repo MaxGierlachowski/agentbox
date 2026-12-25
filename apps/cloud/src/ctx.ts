@@ -1,3 +1,4 @@
+import type { TeamAction } from "@workspace/cloud-contract"
 import { auditLog, boxEvents, createDb, type Db } from "@workspace/cloud-db"
 import { type ClaimKey, generateClaimKey, loadClaimKey } from "./claim"
 import { type Config, type Env, loadConfig } from "./env"
@@ -24,6 +25,14 @@ export interface Ctx {
   provider: () => BoxProvider
   claimKey: () => Promise<ClaimKey | null>
   audit: (action: string, userId: string | null, target?: string, detail?: string) => Promise<void>
+  /** An audit entry the admins of the team see too; `target` is a box or a person. */
+  teamAudit: (
+    teamId: string,
+    action: TeamAction,
+    userId: string,
+    target?: string,
+    detail?: string,
+  ) => Promise<void>
   boxEvent: (boxId: string, kind: string, message: string) => Promise<void>
 }
 
@@ -69,6 +78,9 @@ export function createCtx(env: Env, opts: AppOptions = {}): Ctx {
     },
     audit: async (action, userId, target, detail) => {
       await db.insert(auditLog).values({ at: now(), userId, action, target, detail })
+    },
+    teamAudit: async (teamId, action, userId, target, detail) => {
+      await db.insert(auditLog).values({ at: now(), teamId, userId, action, target, detail })
     },
     boxEvent: async (boxId, kind, message) => {
       await db.insert(boxEvents).values({ boxId, at: now(), kind, message })
