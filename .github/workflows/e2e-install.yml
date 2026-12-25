@@ -1,6 +1,7 @@
 # Installs agentbox end to end on a fresh GitHub-hosted Ubuntu 24.04 x64 VM (real systemd):
 # install.sh → agentbox up → health of every service → claim → idempotent re-run → doctor.
 # "image" does the same on a server that `agentbox prepare-image` made ready before, like a new hosted box.
+# "release" updates the last published release first, like the boxes of customers.
 # Companions are installed from their pinned releases (what ships).
 name: E2E install (x64)
 
@@ -22,8 +23,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        from: [plain, image]
-    name: install${{ matrix.from == 'image' && ' (prepared image)' || '' }}
+        from: [plain, image, release]
+    name: install${{ matrix.from == 'image' && ' (prepared image)' || matrix.from == 'release' && ' (update)' || '' }}
     steps:
       - uses: actions/checkout@v4
         with: { path: agentbox }
@@ -52,6 +53,10 @@ jobs:
           sudo agentbox prepare-image
           # What the first boot of a clone does.
           sudo systemd-machine-id-setup
+      - name: Install the last release, to update it
+        if: matrix.from == 'release'
+        run: |
+          curl -fsSL https://maxgierlachowski.github.io/agentbox/install.sh | sudo AGENTBOX_UP=1 AGENTBOX_LISTEN=lan sh
       - name: Install and up
         run: |
           curl -fsSL file:///artifacts/install.sh | sudo AGENTBOX_BASE_URL=file:///srv/rel AGENTBOX_VERSION=$V \
@@ -76,6 +81,8 @@ jobs:
           test "$(curl -sk -o /dev/null -w '%{http_code}' "https://$IP:8443/setup/")" = 404
           test "$(curl -sk -b jar -o /dev/null -w '%{http_code}' "https://$IP:8443/hermes/")" = 200
           curl -sk -b jar "https://$IP:8443/api/rpc/system/services" | jq .
+          # The edge runs with the config of this version.
+          curl -fsk -b jar "https://$IP:8443/hermes/api/box/update" | jq -e '.json.auto == false'
       - name: Idempotent re-run
         run: sudo agentbox up | tee up2.log && grep -q noop up2.log
       - name: Update restarts agentbox on the new binary and Caddy on its new config
