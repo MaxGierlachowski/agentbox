@@ -46,10 +46,10 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
-                <SidebarMenuButton asChild tooltip="Chat with Ace" className="font-medium">
+                <SidebarMenuButton asChild tooltip="Chat in Agentbox" className="font-medium">
                   <a href="/hermes/">
                     <MessageSquareIcon />
-                    <span>Chat with Ace</span>
+                    <span>Chat in Agentbox</span>
                     <ArrowUpRightIcon className="ml-auto size-3.5 opacity-60" />
                   </a>
                 </SidebarMenuButton>

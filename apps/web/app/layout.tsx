@@ -2,6 +2,7 @@ import { GeistMono } from "geist/font/mono"
 import { GeistSans } from "geist/font/sans"
 import type { Metadata } from "next"
 import "@workspace/ui/globals.css"
+import "./touch.css"
 import { cn } from "@workspace/ui/lib/utils"
 import { Providers } from "./providers"
 

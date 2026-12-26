@@ -20,7 +20,7 @@ export function RunsTable({ runs }: { runs: RunSummary[] }) {
         <TableRow>
           <TableHead>Run</TableHead>
           <TableHead>Status</TableHead>
-          <TableHead>Actor</TableHead>
+          <TableHead className="hidden lg:table-cell">Actor</TableHead>
           <TableHead className="text-right">Started</TableHead>
         </TableRow>
       </TableHeader>
@@ -34,12 +34,16 @@ export function RunsTable({ runs }: { runs: RunSummary[] }) {
               >
                 {run.title}
               </Link>
-              <span className="ml-2 font-mono text-muted-foreground text-xs">{run.kind}</span>
+              <span className="ml-2 hidden font-mono text-muted-foreground text-xs lg:inline">
+                {run.kind}
+              </span>
             </TableCell>
             <TableCell>
               <StatusBadge status={run.status} />
             </TableCell>
-            <TableCell className="text-muted-foreground">{run.actor}</TableCell>
+            <TableCell className="hidden text-muted-foreground lg:table-cell">
+              {run.actor}
+            </TableCell>
             <TableCell className="text-right text-muted-foreground">
               {formatDistanceToNow(new Date(run.startedAt), { addSuffix: true })}
             </TableCell>
