@@ -42,17 +42,19 @@ test("an address with a token inside is refused without repeating it", () => {
 async function box() {
   const home = await realpath(await mkdtemp(join(tmpdir(), "git-")))
   const removed: string[] = []
+  const agents: { id: string; name: string; cwd: string }[] = []
   const git = new GitService({
     home,
     work: join(home, "work"),
     kv: new Kv(openDb(":memory:")),
     clis: { user: async () => null },
+    agents: async () => agents,
     onRemoved: async (dir: string) => removed.push(dir),
   } as never)
   await git.setIdentity({ name: "Ada", email: "ada@example.com" })
   const run = (cwd: string, ...args: string[]) =>
     execOk(["git", "-C", cwd, ...args], { env: { HOME: home } })
-  return { home, git, removed, run }
+  return { home, git, removed, agents, run }
 }
 
 /** A clone at work/github.com/ada/web with everything pushed. */
@@ -72,7 +74,14 @@ async function clone({ home, run }: Awaited<ReturnType<typeof box>>) {
 test("a clone is deleted on the second call only, and its project goes too", async () => {
   const b = await box()
   const dir = await clone(b)
-  const nothing = { changedFiles: 0, unpushedCommits: 0, stashes: 0, ignored: [], worktrees: [] }
+  const nothing = {
+    changedFiles: 0,
+    unpushedCommits: 0,
+    stashes: 0,
+    ignored: [],
+    worktrees: [],
+    agents: [],
+  }
   const first = await b.git.remove(dir)
   expect(first).toEqual({ done: false, confirm: expect.any(String), ...nothing })
   expect(existsSync(dir)).toBe(true)
@@ -119,6 +128,25 @@ test("everything that is only on the box is counted, and newer work asks again",
   expect(existsSync(dir)).toBe(true)
   expect((await b.git.remove(dir, now.confirm ?? "")).done).toBe(true)
   expect([existsSync(dir), existsSync(tree)]).toEqual([false, false])
+})
+
+test("an agent at work in the project is named, and one that starts later asks again", async () => {
+  const b = await box()
+  const dir = await clone(b)
+  b.agents.push({ id: "1", name: "Next door", cwd: `${dir}-2` })
+  const quiet = await b.git.remove(dir)
+  expect(quiet.agents).toEqual([])
+  b.agents.push({ id: "2", name: "Fix login", cwd: join(dir, "src") })
+  const busy = await b.git.remove(dir, quiet.confirm ?? "")
+  expect(busy).toMatchObject({ done: false, agents: ["Fix login"] })
+  expect((await b.git.remove(dir, busy.confirm ?? "")).done).toBe(true)
+})
+
+test("an unknown answer about agents is not a no", async () => {
+  const b = await box()
+  const dir = await clone(b)
+  const git = new GitService({ ...b.git["deps"], agents: () => Promise.reject(new Error("down")) })
+  expect(await git.remove(dir)).toMatchObject({ done: false, agents: null })
 })
 
 test("only a clone below the work folder can be deleted", async () => {

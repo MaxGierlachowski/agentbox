@@ -116,7 +116,7 @@ jobs:
           asbox git init -q "$dir"
           asbox hermes project create -- demo "$dir"
           asbox touch "$dir/only-here.txt"
-          confirm=$(post repos/remove "{\"path\":\"$dir\"}" | jq -er 'select(.json.done == false and .json.changedFiles == 1) | .json.confirm')
+          confirm=$(post repos/remove "{\"path\":\"$dir\"}" | jq -er 'select(.json.done == false and .json.changedFiles == 1 and .json.agents == []) | .json.confirm')
           sudo test -d "$dir"
           post repos/remove "{\"path\":\"$dir\",\"confirm\":\"$confirm\"}" | jq -e .json.done
           sudo test ! -e "$dir"
