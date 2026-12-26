@@ -216,7 +216,11 @@ test("errors of the AI plan are explained, raw provider text is not shown", asyn
   const failed = (error?: object) =>
     frame({ choices: [{ delta: {}, finish_reason: "error" }], ...(error ? { error } : {}) })
   const { guide } = fakeHermes([
-    answer(delta("API call failed: usage limit"), failed({ message: "HTTP 429: limit" }), DONE),
+    answer(
+      delta("Anthropic rate-limited all attempts, send /retry"),
+      failed({ message: "HTTP 429: limit" }),
+      DONE,
+    ),
     answer(failed(), DONE),
   ])
   guide.send("hi")
