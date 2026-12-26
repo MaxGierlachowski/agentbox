@@ -13,6 +13,7 @@ on:
       - 'apps/cloud/**'
       - 'apps/cloud-web/**'
       - 'packages/cloud-*/**'
+      - 'packages/ace/**'
       - 'packages/ui/**'
       - '.github/workflows/deploy-cloud.yml'
   workflow_dispatch:

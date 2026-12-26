@@ -16,6 +16,8 @@
       "!**/drizzle/meta",
       "!landing",
       "!**/.astro",
+      "!packages/ace/src",
+      "!packages/ace/source.json",
       "!apps/landing/public",
       "!apps/landing/src/components/ui",
       "!**/_site"

@@ -17,6 +17,7 @@ Continuing the project on a new machine or in a new session: start with `docs/HA
 - `catalog/` – curated skills/MCPs/CLIs, role bundles, agentbox skills, SOUL templates (embedded in the binary)
 - `e2e` – mock API server (`bun run --cwd e2e mock`), Playwright UI tests (`bun run --cwd e2e test`), VM acceptance harness (`e2e/vm/acceptance.sh`)
 - `packages/ui` – design system: `src/components` is vendored shadcn/ui (Radix), `src/composites` is ours
+- `packages/ace` – Ace's sphere and the introduction, drawing only; a copy of agentbox-ui `shared/ace` (`bun scripts/sync-ace.ts`, CI compares)
 - `packages/typescript-config` – shared tsconfig presets
 
 ## Commands
