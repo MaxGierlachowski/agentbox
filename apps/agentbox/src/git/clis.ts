@@ -9,6 +9,9 @@ type CliId = "gh" | "glab"
 
 const DEFAULT_HOST: Record<CliId, string> = { gh: "github.com", glab: "gitlab.com" }
 
+/** `workflow`: GitHub refuses pushes that change .github/workflows without it. */
+const GITHUB_SCOPES = "admin:public_key,workflow"
+
 const loginKey = (cli: CliId, host: string) => `${cli}@${host}`
 
 export function noreplyIdentity(u: { id: number; login: string; name?: string | null }) {
@@ -134,7 +137,7 @@ export class CliService {
             "ssh",
             "--skip-ssh-key",
             "--scopes",
-            "admin:public_key",
+            GITHUB_SCOPES,
             "-h",
             host,
           ]
