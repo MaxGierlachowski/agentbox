@@ -117,7 +117,9 @@ export function createRouter(s: Services) {
           return done
         }),
       ),
-      overview: a.onboarding.overview.handler(() => guard(() => setupOverview(s))),
+      overview: a.onboarding.overview.handler(({ input }) =>
+        guard(() => setupOverview(s, input?.all)),
+      ),
       dismiss: a.onboarding.dismiss.handler(({ input }) => s.onboarding.dismiss(input.id)),
       ideas: a.onboarding.ideas.handler(() => ({
         ideas: s.onboarding.ideas((roles) => s.catalog.suggest({ roles, refine: false })),

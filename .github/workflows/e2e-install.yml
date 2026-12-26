@@ -92,6 +92,9 @@ jobs:
             soul/rules profiles/list browser/status devices/list runs/list system/doctor auth/me; do
             curl -fsk -b jar "$box/$route" | jq -e 'has("json")' >/dev/null && echo "ok $route"
           done
+          # Installed older apps ask without a flag and must not meet parts they do not know.
+          curl -fsk -b jar "$box/setup" | jq -e '[.json[].id] == ["ai","repos","accounts","toolkit","soul","browser","devices"]'
+          curl -fsk -b jar -G "$box/setup" --data-urlencode 'data={"json":{"all":true}}' | jq -e '.json | length == 10'
           save() { curl -sk -b jar -H 'content-type: application/json' -H "origin: $1" "$box/soul/saveRules" -d '{"json":{"rules":["Ask first"]}}' "${@:2}"; }
           test "$(save https://example.com -o /dev/null -w '%{http_code}')" = 403
           save "https://$IP:8443" | jq -e '.json.rules == ["Ask first"]'

@@ -61,7 +61,7 @@ const hasForm = (area: SetupArea): area is SetupArea & { id: AreaId } => area.id
 
 export const useSetupAreas = () =>
   useQuery({
-    ...orpc.onboarding.overview.queryOptions(),
+    ...orpc.onboarding.overview.queryOptions({ input: { all: true } }),
     select: (areas) => areas.filter(hasForm),
   })
 
