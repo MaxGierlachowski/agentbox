@@ -291,6 +291,8 @@ export const Workflow = z.object({
   name: z.string().min(1).max(40),
   prompt: z.string().min(1).max(500),
   repeat: z.enum(["daily", "weekdays", "weekly", "monthly"]),
+  /** Weekday of a weekly one, 0 is Sunday. Left out: Monday. */
+  day: z.number().int().min(0).max(6).optional(),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   active: z.boolean(),
 })
@@ -348,6 +350,22 @@ export const SshStatus = z.object({
 })
 export type SshStatus = z.infer<typeof SshStatus>
 
+const KeyHost = z.enum(["github.com", "gitlab.com", "bitbucket.org"])
+
+/** Without the right `confirm` nothing was changed: warn with this, then send its `confirm`. */
+export const SshReplacement = z.object({
+  done: z.boolean(),
+  confirm: z.string().nullable(),
+  /** The box puts the new key there itself. */
+  automatic: z.array(KeyHost),
+  /** The owner has to add the new key there. */
+  manual: z.array(KeyHost),
+  /** The old key stays in these accounts until the owner deletes it. */
+  leftover: z.array(KeyHost),
+  ssh: SshStatus,
+})
+export type SshReplacement = z.infer<typeof SshReplacement>
+
 export const GitIdentity = z.object({ name: z.string(), email: z.string() })
 
 export const RemoteRepo = z.object({
@@ -362,6 +380,20 @@ export const RemoteRepo = z.object({
 export type RemoteRepo = z.infer<typeof RemoteRepo>
 
 export const LocalRepo = z.object({ path: z.string(), fullName: z.string(), host: z.string() })
+
+/** Like SshReplacement. Everything counted here exists on this box only and is gone afterwards. */
+export const RepoRemoval = z.object({
+  done: z.boolean(),
+  confirm: z.string().nullable(),
+  changedFiles: z.number().int(),
+  unpushedCommits: z.number().int(),
+  stashes: z.number().int(),
+  /** Files git leaves out, such as `.env`, single files first, at most 20. */
+  ignored: z.array(z.string()),
+  /** Further working copies of this project, e.g. of a coding agent. They go too. */
+  worktrees: z.array(z.string()),
+})
+export type RepoRemoval = z.infer<typeof RepoRemoval>
 
 // ---------------------------------------------------------------------------------------------
 // SOUL and agent profiles

@@ -1,8 +1,9 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs"
-import { mkdir, writeFile } from "node:fs/promises"
+import { createHash } from "node:crypto"
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import { mkdir, rename, rm, writeFile } from "node:fs/promises"
 import { hostname } from "node:os"
 import { join } from "node:path"
-import type { RemoteRepo, SshStatus } from "@workspace/contract"
+import type { RemoteRepo, RepoRemoval, SshReplacement, SshStatus } from "@workspace/contract"
 import { exec, execOk } from "../exec"
 import type { Kv } from "../kv"
 import type { JobContext, RunService } from "../runs/service"
@@ -10,6 +11,7 @@ import type { CliService } from "./clis"
 
 type GitHost = "github.com" | "gitlab.com"
 type Registered = SshStatus["registered"]
+type KeyHost = keyof Registered
 
 /** `git@github.com:owner/repo.git` or `https://host/owner/repo(.git)` → host + owner/repo. */
 export function parseRepoUrl(url: string) {
@@ -52,6 +54,8 @@ export class GitService {
       kv: Kv
       /** A repository arrived on the box. */
       onCloned?: (name: string, dir: string) => Promise<unknown>
+      /** A repository was deleted from the box. */
+      onRemoved?: (dir: string) => Promise<unknown>
     },
   ) {}
 
@@ -110,19 +114,7 @@ export class GitService {
 
   async sshGenerate() {
     await mkdir(this.sshDir, { recursive: true, mode: 0o700 })
-    if (!existsSync(this.keyPath)) {
-      await execOk([
-        "ssh-keygen",
-        "-t",
-        "ed25519",
-        "-N",
-        "",
-        "-C",
-        `agentbox@${hostname()}`,
-        "-f",
-        this.keyPath,
-      ])
-    }
+    if (!existsSync(this.keyPath)) await this.makeKey(this.keyPath)
     // First connection to a new host must not prompt (agents run unattended).
     const config = join(this.sshDir, "config")
     if (!existsSync(config))
@@ -136,11 +128,70 @@ export class GitService {
     return this.sshStatus()
   }
 
+  private makeKey(path: string) {
+    const comment = `agentbox@${hostname()}`
+    return execOk(["ssh-keygen", "-t", "ed25519", "-N", "", "-C", comment, "-f", path])
+  }
+
   async sshRegister(host: GitHost) {
     const status = await this.sshStatus()
     if (!status.publicKey) throw new Error("Generate a key first")
+    await this.addKey(host, `${this.keyPath}.pub`)
+    this.deps.kv.set("ssh.registered", { ...status.registered, [host]: true })
+    return this.sshStatus()
+  }
+
+  /** `confirm` is the fingerprint of the key that goes, so a second tap cannot replace the new one. */
+  async sshReplace(confirm?: string): Promise<SshReplacement> {
+    const old = await this.sshStatus()
+    if (!old.publicKey || !old.fingerprint) throw new Error("Generate a key first")
+    const known = (Object.keys(old.registered) as KeyHost[]).filter((h) => old.registered[h])
+    const automatic: GitHost[] = []
+    for (const host of ["github.com", "gitlab.com"] as const)
+      if (known.includes(host) && (await this.deps.clis.user(HOST_CLI[host]))) automatic.push(host)
+    const manual = known.filter((h) => !automatic.some((a) => a === h))
+    if (confirm !== old.fingerprint)
+      return {
+        done: false,
+        confirm: old.fingerprint,
+        automatic,
+        manual,
+        leftover: manual,
+        ssh: old,
+      }
+
+    const next = `${this.keyPath}.new`
+    await rm(next, { force: true })
+    await rm(`${next}.pub`, { force: true })
+    await this.makeKey(next)
+    await rename(next, this.keyPath)
+    await rename(`${next}.pub`, `${this.keyPath}.pub`)
+
+    const added: GitHost[] = []
+    const leftover: KeyHost[] = [...manual]
+    for (const host of automatic) {
+      if (
+        await this.addKey(host, `${this.keyPath}.pub`).then(
+          () => true,
+          () => false,
+        )
+      )
+        added.push(host)
+      if (!(await this.deleteKey(host, old.publicKey).catch(() => false))) leftover.push(host)
+    }
+    this.deps.kv.set("ssh.registered", Object.fromEntries(added.map((h) => [h, true])))
+    return {
+      done: true,
+      confirm: null,
+      automatic: added,
+      manual: known.filter((h) => !added.some((a) => a === h)),
+      leftover,
+      ssh: await this.sshStatus(),
+    }
+  }
+
+  private async addKey(host: GitHost, pub: string) {
     const title = `agentbox ${hostname()}`
-    const pub = `${this.keyPath}.pub`
     const argv =
       host === "github.com"
         ? ["gh", "ssh-key", "add", pub, "--title", title, "--type", "authentication"]
@@ -151,8 +202,6 @@ export class GitService {
     // "already exists" counts as registered.
     if (r.code !== 0 && !/already|exists|taken/i.test(r.stdout + r.stderr))
       throw new Error(`Could not add the key: ${(r.stderr || r.stdout).trim().slice(0, 300)}`)
-    this.deps.kv.set("ssh.registered", { ...status.registered, [host]: true })
-    return this.sshStatus()
   }
 
   /** Signs out and takes the box's key off the account. Returns what the owner still has to do. */
@@ -169,6 +218,12 @@ export class GitService {
   private async sshUnregister(host: GitHost) {
     const { publicKey, registered } = await this.sshStatus()
     if (!publicKey || !registered[host]) return true
+    if (!(await this.deleteKey(host, publicKey))) return false
+    this.deps.kv.set("ssh.registered", { ...registered, [host]: false })
+    return true
+  }
+
+  private async deleteKey(host: GitHost, publicKey: string) {
     const api = (args: string[]) =>
       exec([HOST_CLI[host], "api", ...args], { env: this.env(), timeoutMs: 20_000 })
     const list = await api(["user/keys?per_page=100"])
@@ -177,9 +232,7 @@ export class GitService {
     const own = publicKey.split(" ").slice(0, 2).join(" ")
     const keys = JSON.parse(list.stdout) as { id: number; key: string }[]
     const id = keys.find((k) => k.key.startsWith(own))?.id
-    if (id && (await api(["--method", "DELETE", `user/keys/${id}`])).code !== 0) return false
-    this.deps.kv.set("ssh.registered", { ...registered, [host]: false })
-    return true
+    return !id || (await api(["--method", "DELETE", `user/keys/${id}`])).code === 0
   }
 
   /** Bitbucket has no CLI here: its SSH server says whether it knows the key. */
@@ -270,6 +323,53 @@ export class GitService {
     }
     walk(this.deps.work, 0)
     return out
+  }
+
+  /** `confirm` stands for exactly what the owner was warned about: newer work asks again. */
+  async remove(path: string, confirm?: string): Promise<RepoRemoval> {
+    if (!this.listLocal().some((r) => r.path === path)) throw new Error("No such project here.")
+    if (!statSync(join(path, ".git")).isDirectory())
+      throw new Error("This is a working copy of another project. Remove that one.")
+    const { state, ...lost } = await this.onlyHere(path)
+    if (confirm !== state) return { done: false, confirm: state, ...lost }
+    for (const tree of lost.worktrees)
+      await execOk(["git", "-C", path, "worktree", "remove", "--force", tree], { env: this.env() })
+    await rm(path, { recursive: true, force: true })
+    await this.deps.onRemoved?.(path)
+    return { done: true, confirm: null, ...lost }
+  }
+
+  /** What no other place has. Any git error throws, so nothing is deleted unseen. */
+  private async onlyHere(dir: string) {
+    const git = async (cwd: string, ...args: string[]) =>
+      (await execOk(["git", "-C", cwd, ...args], { env: this.env() })).stdout
+    const worktrees = (await git(dir, "worktree", "list", "--porcelain", "-z"))
+      .split("\0")
+      .flatMap((l) => (l.startsWith("worktree ") ? [l.slice("worktree ".length)] : []))
+      .slice(1)
+      .filter((tree) => existsSync(tree))
+    const entries: string[] = []
+    for (const cwd of [dir, ...worktrees]) {
+      const args = ["--porcelain", "-z", "--no-renames", "--untracked-files=all"]
+      const out = await git(cwd, "status", ...args, "--ignored=matching")
+      entries.push(...out.split("\0").filter(Boolean))
+    }
+    const ignored = entries.filter((e) => e.startsWith("!! ")).map((e) => e.slice(3))
+    const stashes = await git(dir, "stash", "list")
+    const refs = ["--exclude=refs/stash", "--all", "--not", "--remotes"]
+    const commits = (await git(dir, "rev-list", ...refs)).split("\n").filter(Boolean)
+    return {
+      state: createHash("sha256")
+        .update(JSON.stringify([dir, worktrees, entries, stashes, commits]))
+        .digest("hex"),
+      changedFiles: entries.length - ignored.length,
+      unpushedCommits: commits.length,
+      stashes: stashes.split("\n").filter(Boolean).length,
+      ignored: ignored
+        .sort((a, b) => Number(a.endsWith("/")) - Number(b.endsWith("/")))
+        .slice(0, 20),
+      worktrees,
+    }
   }
 
   clone(urls: string[], actor: string) {

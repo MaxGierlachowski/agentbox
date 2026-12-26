@@ -86,7 +86,7 @@ test("ideas for a new chat follow the chosen work", () => {
   s.save({ roles: ["founder-ops"] })
   const founder = s.ideas(suggest)
   expect(founder).toHaveLength(3)
-  expect(founder[0]).toContain("competitors")
+  expect(founder[0]).toContain("my week")
   expect(founder).not.toEqual(everybody)
 })
 

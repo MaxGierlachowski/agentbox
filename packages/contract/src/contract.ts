@@ -26,11 +26,13 @@ import {
   Profile,
   ProfileDraft,
   RemoteRepo,
+  RepoRemoval,
   RoleId,
   ServiceStatus,
   SetupArea,
   SetupAreaId,
   Soul,
+  SshReplacement,
   SshStatus,
   Suggestion,
   SystemInfo,
@@ -277,6 +279,8 @@ export const contract = {
   ssh: {
     status: get().output(SshStatus),
     generate: oc.output(SshStatus),
+    /** Makes a new key and deletes the old one. The first call only says what that means. */
+    replace: oc.input(z.object({ confirm: z.string().optional() })).output(SshReplacement),
     register: oc.input(z.object({ host: GitHost })).output(SshStatus),
     /** Whether the host accepts the box's key, which the owner added there by hand. */
     check: oc.input(z.object({ host: z.literal("bitbucket.org") })).output(SshStatus),
@@ -287,6 +291,10 @@ export const contract = {
       .output(z.array(RemoteRepo)),
     local: get().output(z.array(LocalRepo)),
     clone: oc.input(z.object({ repos: z.array(z.string()).min(1) })).output(RunSummary),
+    /** Deletes a clone (`path` of `repos.local`). The first call only says what would be lost. */
+    remove: oc
+      .input(z.object({ path: z.string(), confirm: z.string().optional() }))
+      .output(RepoRemoval),
   },
   profiles: {
     list: get().output(z.array(Profile)),
