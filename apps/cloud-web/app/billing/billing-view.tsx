@@ -1,7 +1,7 @@
 "use client"
 
 import { useQuery } from "@tanstack/react-query"
-import type { Box } from "@workspace/cloud-contract"
+import type { BillingHistory, Box } from "@workspace/cloud-contract"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
 import Link from "next/link"
@@ -20,10 +20,12 @@ import {
   usePortal,
 } from "@/lib/boxes"
 import { errorMessage } from "@/lib/errors"
-import { eur } from "@/lib/format"
+import { eur, euros, longDate } from "@/lib/format"
 import { orpc } from "@/lib/orpc"
 import { SIZES, TRIAL_DAYS } from "@/lib/plans"
 import { canManage } from "@/lib/session"
+
+type Card = BillingHistory["cards"][number]
 
 export function BillingView() {
   return (
@@ -46,6 +48,7 @@ export function BillingView() {
 function BillingDetails() {
   const billing = useQuery(orpc.billing.get.queryOptions())
   const boxes = useBoxes()
+  const history = useQuery(orpc.billing.history.queryOptions())
   const portal = usePortal()
   const failed = [billing, boxes].find((q) => q.isLoadingError)
   if (failed)
@@ -77,14 +80,19 @@ function BillingDetails() {
         {subscribed.length > 0 && (
           <ul className="divide-y divide-hairline rounded-2xl border border-hairline">
             {subscribed.map((box) => (
-              <Subscription key={box.id} box={box} />
+              <Subscription
+                key={box.id}
+                box={box}
+                card={history.data?.cards.find((c) => c.boxId === box.id)}
+              />
             ))}
           </ul>
         )}
       </Section>
+      {known && b.configured && <Invoices />}
       <Section
-        title="Payment method and invoices"
-        description="Change your card and download invoices at Stripe."
+        title="Payment method and billing address"
+        description="Change your card, address and tax number at Stripe."
         action={
           known ? (
             <ShimmerButton
@@ -107,7 +115,7 @@ function BillingDetails() {
   )
 }
 
-function Subscription({ box }: { box: Box }) {
+function Subscription({ box, card }: { box: Box; card?: Card }) {
   const portal = usePortal()
   const keep = useKeepSubscription(box)
   const { label, tone, text } = subscriptionInfo(box)
@@ -121,6 +129,12 @@ function Subscription({ box }: { box: Box }) {
         </SignalPill>
       </div>
       <p className="text-[13.5px] text-ink-muted">{text}</p>
+      {card && (
+        <p className="text-[13.5px] text-ink-muted">
+          Paid with <span className="capitalize">{card.brand}</span> ending in {card.last4}, valid
+          until {card.expMonth}/{card.expYear}.
+        </p>
+      )}
       {needsCard(box.subscription) && (
         <TextButton
           className="self-start text-brand-ink underline"
@@ -157,6 +171,73 @@ function Subscription({ box }: { box: Box }) {
         >
           Reactivate on the Boxes page
         </Link>
+      )}
+    </li>
+  )
+}
+
+const INVOICE_STATUS = {
+  paid: { label: "Paid", tone: "live" },
+  open: { label: "Open", tone: "caution" },
+  uncollectible: { label: "Not paid", tone: "caution" },
+  void: { label: "Canceled", tone: "muted" },
+} as const
+
+function Invoices() {
+  const history = useQuery(orpc.billing.history.queryOptions())
+  if (history.isLoadingError)
+    return <PageError message={errorMessage(history.error)} onRetry={() => history.refetch()} />
+  if (!history.data) return <PageLoading label="Loading invoices" />
+  const { paidCents, invoices } = history.data
+  return (
+    <Section
+      title="Invoices"
+      description={
+        invoices.length > 0
+          ? "Open an invoice to download it as a PDF."
+          : "No invoices yet. The first one comes with your first payment."
+      }
+      action={
+        <p className="sm:text-right">
+          <span className="block text-ink-faint text-xs">Paid so far</span>
+          <span className="font-[650] text-xl tabular-nums">{euros(paidCents)}</span>
+        </p>
+      }
+    >
+      {invoices.length > 0 && (
+        <ul className="divide-y divide-hairline rounded-2xl border border-hairline">
+          {invoices.map((invoice) => (
+            <Invoice key={invoice.id} invoice={invoice} />
+          ))}
+        </ul>
+      )}
+    </Section>
+  )
+}
+
+function Invoice({ invoice }: { invoice: BillingHistory["invoices"][number] }) {
+  const { label, tone } = INVOICE_STATUS[invoice.status]
+  const date = longDate(invoice.createdAt)
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3.5 text-sm">
+      <div className="min-w-0 max-sm:basis-full sm:flex-1">
+        <p className="font-medium">{date}</p>
+        <p className="truncate text-[13px] text-ink-muted">
+          {[invoice.box, invoice.number].filter(Boolean).join(" · ")}
+        </p>
+      </div>
+      <SignalPill tone={tone}>{label}</SignalPill>
+      <span className="tabular-nums">{euros(invoice.totalCents)}</span>
+      {invoice.url && (
+        <a
+          href={invoice.url}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`Open invoice of ${date}`}
+          className="text-brand-ink underline underline-offset-4"
+        >
+          Open
+        </a>
       )}
     </li>
   )

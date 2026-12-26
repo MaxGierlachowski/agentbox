@@ -36,11 +36,13 @@ export function createApp(opts: AppOptions = {}) {
   const app = new Hono<HonoEnv>()
   const rpc = new RPCHandler(router)
 
-  app.use("/api/*", async (c, next) => {
-    c.set("ctx", createCtx(c.env, opts))
-    await next()
-  })
-  app.use("/api/*", apiHeaders)
+  for (const path of ["/api/*", "/from-box"]) {
+    app.use(path, async (c, next) => {
+      c.set("ctx", createCtx(c.env, opts))
+      await next()
+    })
+    app.use(path, apiHeaders)
+  }
   app.use("/api/*", originCheck)
 
   app.get("/api/healthz", async (c) => {
@@ -131,6 +133,28 @@ export function createApp(opts: AppOptions = {}) {
     const page = await returnFromStripe(ctx, session.customer, c.req.query()).catch(() => "/boxes")
     await kickReconcile(c)
     return c.redirect(page, 303)
+  })
+
+  // A box links here. The browser may work in another team, or be signed out.
+  app.get("/from-box", async (c) => {
+    const ctx = c.get("ctx")
+    const token = sessionToken(c, ctx)
+    let session = await readSession(ctx, token)
+    if (!session) {
+      const { pathname, search } = new URL(c.req.url)
+      return c.redirect(`/login?${new URLSearchParams({ next: `${pathname}${search}` })}`, 303)
+    }
+    const box = await ctx.db.query.boxes.findFirst({
+      where: eq(boxes.id, c.req.query("box") ?? ""),
+    })
+    if (box && box.customerId !== session.customer.id) {
+      await switchTeam(ctx, session, box.customerId).catch(() => {})
+      session = await readSession(ctx, token)
+    }
+    const to = c.req.query("to") ?? ""
+    const mayGo = ["billing", "new"].includes(to) && session && session.role !== "member"
+    // Somebody without access to the box must not take its links for their own billing.
+    return c.redirect(mayGo && box?.customerId === session?.customer.id ? `/${to}` : "/boxes", 303)
   })
 
   // Development only: start a trial without Stripe (replaces the panel e2e's database edit).

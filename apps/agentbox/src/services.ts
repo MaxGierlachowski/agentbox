@@ -1,3 +1,4 @@
+import type { CloudLinks } from "@workspace/contract"
 import type { SecretStore } from "@workspace/infra/secrets"
 import type { AiService } from "./ai/service"
 import type { Auth } from "./auth/auth"
@@ -28,11 +29,13 @@ export interface Services {
   catalog: CatalogService
   toolkit: ToolkitService
   soul: SoulService
-  /** Where the panel opens this box as a new template; null when self hosted. */
+  /** The dashboard of Agentbox Cloud; null when self hosted. */
+  cloudLinks: CloudLinks | null
   /** Schedules what the box's template does on its own. */
   startRoutines: () => Promise<void>
   /** Gives the assistants the owner's timezone; after the setup they restart for it once idle. */
   applyTimezone: () => Promise<void>
+  /** Where the panel opens this box as a new template; null when self hosted. */
   templateUrl: () => Promise<string | null>
   clis: CliService
   git: GitService
