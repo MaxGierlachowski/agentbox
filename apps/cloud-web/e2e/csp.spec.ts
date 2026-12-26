@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
-import { expect, test } from "@playwright/test"
+import { expect, type Page, test } from "@playwright/test"
 import { holdForward } from "./helpers"
+import { building, mockApi, steps } from "./mock-api"
 
 /**
  * The dev server does not apply out/_headers; Cloudflare does. Apply each page's CSP from
@@ -14,21 +15,45 @@ function cspFor(route: string) {
   return block?.match(/Content-Security-Policy: (.*)/)?.[1]
 }
 
+/** Serves the page with its policy; the returned list fills with violations. */
+async function enforce(page: Page, route: string, policy = "") {
+  const violations: string[] = []
+  page.on("console", (m) => {
+    if (/Content Security Policy|Refused to/.test(m.text())) violations.push(m.text())
+  })
+  await page.route(`**${route}*`, async (r) => {
+    const res = await r.fetch()
+    await r.fulfill({
+      response: res,
+      headers: { ...res.headers(), "content-security-policy": policy },
+    })
+  })
+  return violations
+}
+
+test("the introduction and the wait run under the CSP of /meet", async ({ page }) => {
+  const policy = cspFor("/meet")
+  expect(policy?.match(/script-src [^;]*/)?.[0]).not.toContain("unsafe-inline")
+  const violations = await enforce(page, "/meet", policy)
+  await mockApi(page, {
+    id: "csp",
+    journey: true,
+    boxes: [building({ setup: { claimed: true, aiConnected: false, onboardingComplete: false } })],
+    steps: steps(2, 1),
+    see: [],
+  })
+  await page.goto("/meet?id=b1")
+  await expect(page.getByRole("button", { name: "Let's go" })).toBeVisible()
+  await page.getByRole("button", { name: "Skip" }).click()
+  await expect(page.getByRole("heading", { name: "Ace is moving in" })).toBeVisible()
+  expect(violations).toEqual([])
+})
+
 for (const route of ["/login", "/signup", "/boxes", "/new", "/account"]) {
   test(`CSP of ${route} allows the page and nothing else`, async ({ page }) => {
     const policy = cspFor(route)
     expect(policy).toBeTruthy()
-    const violations: string[] = []
-    page.on("console", (m) => {
-      if (/Content Security Policy|Refused to/.test(m.text())) violations.push(m.text())
-    })
-    await page.route(`**${route}`, async (r) => {
-      const res = await r.fetch()
-      await r.fulfill({
-        response: res,
-        headers: { ...res.headers(), "content-security-policy": policy ?? "" },
-      })
-    })
+    const violations = await enforce(page, route, policy)
     await holdForward(page)
     await page.goto(route)
     await page.waitForLoadState("networkidle")

@@ -493,8 +493,10 @@ test("the order goes on while the name is still being checked", async ({ page })
 
 test("on a phone the order button is on the first screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await mockApi(page, { id: "phone", emails: true, see: [] })
+  await mockApi(page, { id: "phone", journey: true, emails: true, see: [] })
   await page.goto("/new")
+  // The tallest state: before the settings arrive, this line and its height are missing.
+  await expect(page.getByText("We email you a reminder")).toBeVisible()
   await expect(page.getByRole("button", { name: "Continue to secure checkout" })).toBeInViewport({
     ratio: 1,
   })
