@@ -54,10 +54,13 @@ export const setupStatusQuery = {
   staleTime: 60_000,
 }
 
-/** Only same-origin absolute paths; never `//host` or a scheme. */
+/** A path on this box, as the browser itself reads it; anything else is null. */
 export function safeNext(next: string | null | undefined): string | null {
-  if (!next?.startsWith("/") || next.startsWith("//") || next.includes("\\")) return null
-  return next
+  if (!next?.startsWith("/") || !URL.canParse(next, location.origin)) return null
+  const url = new URL(next, location.origin)
+  // `/.//host` stays on this origin, but its path alone would lead to `host`.
+  if (url.origin !== location.origin || url.pathname.startsWith("//")) return null
+  return url.pathname + url.search + url.hash
 }
 
 /** Paths served by other apps on this origin need a full page load. */
