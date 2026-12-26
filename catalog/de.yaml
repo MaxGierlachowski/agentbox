@@ -54,7 +54,7 @@ items:
   skill.agentbox-ssh: { name: "Agentbox: SSH Schlüssel", summary: "Erstellt den SSH Schlüssel der Box und trägt ihn bei GitHub oder GitLab ein." }
   skill.agentbox-repo-setup: { name: "Agentbox: Projekt vorbereiten", summary: "Holt Projekte nach ~/work, installiert, was sie brauchen, startet Tests und schreibt AGENTS.md." }
   skill.agentbox-make-agent: { name: "Agentbox: Agent erstellen", summary: "Erstellt einen weiteren Assistenten mit eigenen Anweisungen und Werkzeugen." }
-  skill.agentbox-help: { name: "Agentbox: Hilfe", summary: "Weiß, wo alles ist: Updates, Kosten, Geräte, Sicherungen, Team und Abrechnung." }
+  skill.agentbox-help: { name: "Agentbox: Hilfe", summary: "Weiß, wo alles ist: Updates, Kosten, Geräte und Sicherungen." }
   skill.agentbox-doctor: { name: "Agentbox prüfen", summary: "Findet und behebt Probleme mit Diensten, Verbindungen, Anmeldungen, SSH, Browser und Speicher." }
   skill.agentbox-browser: { name: "Agentbox: gemeinsamer Browser", summary: "Nutzt den Browser, in dem du angemeldet bist: nur eigene Tabs, und nur wenn er frei ist." }
   skill.frontend-design: { name: "Oberflächen gestalten", summary: "Eigenständige, ausgereifte Oberflächen statt beliebiger Layouts." }
