@@ -53,6 +53,8 @@ jobs:
           sudo agentbox prepare-image
           # What the first boot of a clone does.
           sudo systemd-machine-id-setup
+          # The journal is kept per machine id.
+          sudo systemctl restart systemd-journald
       - name: Install the last release, to update it
         if: matrix.from == 'release'
         run: |
