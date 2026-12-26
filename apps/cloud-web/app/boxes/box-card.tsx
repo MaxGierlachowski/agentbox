@@ -8,7 +8,7 @@ import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
 import { AgentboxMark } from "@workspace/ui/composites/stage/stage-top-bar"
 import { cn } from "@workspace/ui/lib/utils"
-import { Check } from "lucide-react"
+import { ArrowRight, Check } from "lucide-react"
 import Link from "next/link"
 import { type ReactNode, useState } from "react"
 import { AceWaiting } from "@/components/ace-waiting"
@@ -22,6 +22,7 @@ import {
   isBuilding,
   isDeleting,
   isPaid,
+  meetUrl,
   needsCard,
   subscriptionInfo,
   timeLeft,
@@ -156,7 +157,7 @@ export function BoxCard({
             manage={manage}
             ready={ready}
             setupDone={setupDone}
-            hint={journey ? null : "Three short steps"}
+            journey={journey}
             open={() => open.mutate(undefined)}
             opening={open.isPending || open.isSuccess}
             start={() => start.mutate()}
@@ -409,7 +410,7 @@ function PrimaryAction({
   manage,
   ready,
   setupDone,
-  hint,
+  journey,
   open,
   opening,
   start,
@@ -420,12 +421,22 @@ function PrimaryAction({
   manage: boolean
   ready: boolean
   setupDone: boolean
-  hint: string | null
+  journey: boolean
   open: () => void
   opening: boolean
   start: () => void
   starting: boolean
 }) {
+  // The introduction plays first if this browser has not seen it, then the chat opens.
+  if (ready && journey && !setupDone)
+    return (
+      <ShimmerButton asChild arrow size="lg">
+        <Link href={meetUrl(box.id)}>
+          Finish setup
+          <ArrowRight aria-hidden className="size-4" />
+        </Link>
+      </ShimmerButton>
+    )
   if (ready)
     return (
       <div className="flex flex-col items-stretch gap-2 text-center sm:items-end sm:text-right">
@@ -441,7 +452,7 @@ function PrimaryAction({
           {setupDone ? "Open" : "Finish setup"}
         </ShimmerButton>
         <span id={`open-hint-${box.id}`} className="text-[12.5px] text-ink-faint empty:hidden">
-          {!box.openable ? "Getting the connection ready" : setupDone ? null : hint}
+          {!box.openable ? "Getting the connection ready" : setupDone ? null : "Three short steps"}
         </span>
       </div>
     )
