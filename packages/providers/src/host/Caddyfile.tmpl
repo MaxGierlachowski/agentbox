@@ -65,9 +65,10 @@
 		uri /api/auth/check
 		copy_headers X-Agentbox-User X-Agentbox-Member
 	}
-	# agentbox-ui reaches these agentbox procedures only: the box update (Settings → About), the
-	# links to Agentbox Cloud, the ideas in a new chat, whether Ace has an AI to answer with and
-	# what is set up.
+	# agentbox-ui reaches these agentbox procedures only, each one named here; the same list is in
+	# packages/contract/src/box-routes.ts. First the short names released apps already use: the box
+	# update (Settings → About), the links to Agentbox Cloud, the ideas in a new chat, whether Ace
+	# has an AI to answer with and what is set up.
 	handle /hermes/api/box/update {
 		rewrite * /api/rpc/system/update
 		reverse_proxy 127.0.0.1:7777
@@ -99,6 +100,53 @@
 	handle /hermes/api/box/setup/dismiss {
 		rewrite * /api/rpc/onboarding/dismiss
 		reverse_proxy 127.0.0.1:7777
+	}
+	# The setup and the settings of the box in agentbox-ui. The path is the procedure's name.
+	@box {
+		path /hermes/api/box/auth/me /hermes/api/box/auth/changePassword
+		path /hermes/api/box/system/info /hermes/api/box/system/doctor /hermes/api/box/system/services
+		path /hermes/api/box/onboarding/get /hermes/api/box/onboarding/save /hermes/api/box/onboarding/complete
+		path /hermes/api/box/guide/get /hermes/api/box/guide/start /hermes/api/box/guide/send
+		path /hermes/api/box/guide/close /hermes/api/box/guide/approve /hermes/api/box/guide/retry
+		path /hermes/api/box/guide/reset
+		path /hermes/api/box/ai/status /hermes/api/box/ai/accountLoginStart /hermes/api/box/ai/accountLoginFinish
+		path /hermes/api/box/ai/hermesLoginStart /hermes/api/box/ai/accountRemove /hermes/api/box/ai/accountSetDefault
+		path /hermes/api/box/ai/setApiKey /hermes/api/box/ai/removeApiKey /hermes/api/box/ai/setHermesModel
+		path /hermes/api/box/ai/probe
+		path /hermes/api/box/flows/get /hermes/api/box/flows/cancel
+		path /hermes/api/box/catalog/search /hermes/api/box/catalog/get /hermes/api/box/catalog/suggest
+		path /hermes/api/box/toolkit/get /hermes/api/box/toolkit/apply /hermes/api/box/toolkit/connect
+		path /hermes/api/box/workflows/list /hermes/api/box/workflows/start /hermes/api/box/workflows/stop
+		path /hermes/api/box/soul/get /hermes/api/box/soul/save /hermes/api/box/soul/regenerate
+		path /hermes/api/box/soul/rules /hermes/api/box/soul/saveRules /hermes/api/box/soul/templateUrl
+		path /hermes/api/box/profiles/list /hermes/api/box/profiles/draft /hermes/api/box/profiles/create
+		path /hermes/api/box/profiles/remove
+		path /hermes/api/box/clis/status /hermes/api/box/clis/authStart /hermes/api/box/clis/setToken
+		path /hermes/api/box/clis/signOut
+		path /hermes/api/box/git/identity /hermes/api/box/git/setIdentity
+		path /hermes/api/box/ssh/status /hermes/api/box/ssh/generate /hermes/api/box/ssh/register
+		path /hermes/api/box/ssh/check
+		path /hermes/api/box/repos/list /hermes/api/box/repos/local /hermes/api/box/repos/clone
+		path /hermes/api/box/browser/status /hermes/api/box/browser/setLock /hermes/api/box/browser/open
+		path /hermes/api/box/devices/list /hermes/api/box/devices/pairStart /hermes/api/box/devices/rename
+		path /hermes/api/box/devices/revoke
+		path /hermes/api/box/runs/list /hermes/api/box/runs/get /hermes/api/box/runs/cancel
+		path /hermes/api/box/runs/events
+	}
+	handle @box {
+		uri replace /hermes/api/box/ /api/rpc/ 1
+		reverse_proxy 127.0.0.1:7777
+	}
+	handle /hermes/api/box/data/download {
+		rewrite * /api/download
+		reverse_proxy 127.0.0.1:7777
+	}
+	handle /hermes/api/box/data/restore {
+		rewrite * /api/restore
+		reverse_proxy 127.0.0.1:7777
+	}
+	handle /hermes/api/box/* {
+		respond "not found" 404
 	}
 	# Only agentbox itself has a use for the edge's identity.
 	handle_path /browser/* {

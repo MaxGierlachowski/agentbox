@@ -11,6 +11,8 @@ export const RoleId = z.enum([
   "devops",
   "support",
   "designer-marketer",
+  "finance",
+  "personal",
   "custom",
 ])
 export type RoleId = z.infer<typeof RoleId>
@@ -19,8 +21,11 @@ export const ListenMode = z.enum(["lan", "local"])
 
 /** Pages of the Agentbox Cloud dashboard about this box. */
 export const CloudLinks = z.object({
+  /** All boxes. */
   dashboard: z.string(),
+  access: z.string(),
   billing: z.string(),
+  account: z.string(),
   newBox: z.string(),
 })
 export type CloudLinks = z.infer<typeof CloudLinks>
@@ -110,10 +115,12 @@ export type Selection = z.infer<typeof Selection>
 
 export const SetupAreaId = z.enum([
   "ai",
+  "you",
   "repos",
   "accounts",
   "toolkit",
   "soul",
+  "routines",
   "agents",
   "browser",
   "devices",
@@ -125,6 +132,8 @@ export const OnboardingState = z.object({
   step: OnboardingStep,
   completed: z.array(OnboardingStep),
   skipped: z.array(OnboardingStep),
+  /** What Ace calls the owner; empty: the name of the account. */
+  name: z.string().trim().max(80),
   roles: z.array(RoleId),
   about: z.string(),
   /** IANA timezone; empty until the owner picks one (the UI suggests the browser's). */
@@ -147,6 +156,8 @@ export const OnboardingState = z.object({
   introSeen: z.boolean(),
   /** Open parts of the setup whose card the owner put away in Agentbox. */
   dismissed: z.array(SetupAreaId),
+  /** Parts the owner left for later in the chat with Ace; like `completed` it only grows. */
+  later: z.array(SetupAreaId),
 })
 export type OnboardingState = z.infer<typeof OnboardingState>
 
@@ -289,6 +300,8 @@ export type Workflow = z.infer<typeof Workflow>
 export const SetupArea = z.object({
   id: SetupAreaId,
   done: z.boolean(),
+  /** Left for later: the chat with Ace goes on with the next part. */
+  later: z.boolean(),
   /** Waits as a card in "New": open, useful for the owner's work and not put away. */
   card: z.boolean(),
   names: z.array(z.string()),

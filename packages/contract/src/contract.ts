@@ -49,6 +49,19 @@ const RunSummary = z.object({
   actor: z.string(),
 })
 
+/** One sentence each, in the order the owner sees them. */
+const Rules = z.object({
+  rules: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1)
+        .max(300)
+        .regex(/^[^\r\n]*$/),
+    )
+    .max(30),
+})
 const Ok = z.object({ ok: z.boolean(), message: z.string().nullable().optional() })
 const get = () => oc.route({ method: "GET" })
 
@@ -239,6 +252,10 @@ export const contract = {
     save: oc.input(z.object({ markdown: z.string().max(100_000) })).output(Soul),
     /** Reset: keeps the current file as a backup and composes a new one from the templates. */
     regenerate: oc.output(Soul),
+    /** The owner's rules for Ace: the list under one heading of the instructions. */
+    rules: get().output(Rules),
+    /** Replaces the list; the rest of the instructions stays as it is. */
+    saveRules: oc.input(Rules).output(Rules),
     /** Hosted box: opens the panel's template editor with this box's purpose. Null when self hosted. */
     templateUrl: get().output(z.string().nullable()),
   },
@@ -250,6 +267,8 @@ export const contract = {
     setToken: oc
       .input(z.object({ cli: CliId, host: z.string(), token: z.string().min(8) }))
       .output(CliStatus),
+    /** Signs out and takes the box's SSH key and the connectors that use this login away again. */
+    signOut: oc.input(z.object({ cli: CliId, host: z.string().optional() })).output(Ok),
   },
   git: {
     identity: get().output(GitIdentity.nullable()),
@@ -285,16 +304,20 @@ export const contract = {
     open: oc.input(z.object({ url: z.url() })).output(Ok),
   },
   workflows: {
-    /** Ready made for the owner's roles; nothing runs until it is started. */
+    /** Ready made for the owner's roles; nothing runs until it is started. A running one has its own time. */
     list: get().output(z.array(Workflow)),
-    /** Starts one, as offered or changed by the owner. */
+    /** Starts one, as offered or changed by the owner. It replaces the one with the same name. */
     start: oc.input(Workflow.omit({ active: true })).output(Ok),
+    stop: oc.input(Workflow.pick({ name: true })).output(Ok),
   },
   devices: {
     list: get().output(z.array(Device)),
     pairStart: oc
       .input(z.object({ kind: z.enum(["phone", "laptop", "other"]).default("phone") }))
       .output(PairingWindow),
+    rename: oc
+      .input(z.object({ id: z.string(), name: z.string().trim().min(1).max(100) }))
+      .output(Ok),
     revoke: oc.input(z.object({ id: z.string() })).output(Ok),
   },
   runs: {

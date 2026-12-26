@@ -5,8 +5,13 @@ const HOST_NAME = { gh: "GitHub", glab: "GitLab" } as const
 
 /** What is set up so far, in the order every surface lists it; the names are data, not sentences. */
 export async function setupOverview(s: Services): Promise<SetupArea[]> {
-  const { completed } = s.onboarding.get()
-  const [ai, clis, ssh] = await Promise.all([s.ai.status(), s.clis.status(), s.git.sshStatus()])
+  const { completed, later, name } = s.onboarding.get()
+  const [ai, clis, ssh, routines] = await Promise.all([
+    s.ai.status(),
+    s.clis.status(),
+    s.git.sshStatus(),
+    s.workflows.running(),
+  ])
   const { installed, connected } = s.toolkit.get()
   const nameOf = (id: string) => s.catalog.item(id)?.name ?? id
   const signedIn = clis.filter((c) => c.authed).map((c) => `${HOST_NAME[c.id]} @${c.user}`)
@@ -19,15 +24,26 @@ export async function setupOverview(s: Services): Promise<SetupArea[]> {
     .filter((p) => !p.isDefault)
     .map((p) => p.name)
   const devices = s.devices.list().map((d) => d.name)
-  const areas: Omit<SetupArea, "card">[] = [
+  const areas: Omit<SetupArea, "card" | "later">[] = [
     { id: "ai", done: ai.hermes.ready, names: ai.hermes.model ? [ai.hermes.model] : [] },
+    { id: "you", done: completed.includes("role"), names: name ? [name] : [] },
     { id: "repos", done: code.length > 0, names: code },
     { id: "accounts", done: services.length > 0, names: services },
-    { id: "toolkit", done: tools.length > 0, names: tools },
+    {
+      id: "toolkit",
+      // Every box comes with some tools, and connecting a service adds one: only skills count.
+      done: installed.skills.length > 0 || completed.includes("toolkit"),
+      names: tools,
+    },
     { id: "soul", done: completed.includes("soul"), names: [] },
+    { id: "routines", done: routines.length > 0, names: routines },
     { id: "agents", done: agents.length > 0, names: agents },
     { id: "browser", done: completed.includes("browser"), names: [] },
     { id: "devices", done: devices.length > 0, names: devices },
   ]
-  return areas.map((a) => ({ ...a, card: !a.done && s.onboarding.offers(a.id) }))
+  return areas.map((a) => ({
+    ...a,
+    later: !a.done && later.includes(a.id),
+    card: !a.done && s.onboarding.offers(a.id),
+  }))
 }

@@ -7,6 +7,7 @@ import type {
   RunEvent,
   RunSummary,
   Selection,
+  Workflow,
 } from "@workspace/contract"
 import { contract, FIRST_RUN_STEPS } from "@workspace/contract"
 import { BASE, BUNDLES, bundleIds, byId, CATALOG } from "./catalog"
@@ -44,6 +45,9 @@ function toSelection(ids: string[]): Selection {
 
 const SSH_KEY =
   "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHkx3m0YcN7v1Q8pZb2rT9uWqL4sD6fG0hJ2kL8mN4pQ agentbox@agentbox-demo"
+
+/** Like the server: work that has no use for code repositories. */
+const NO_CODE = ["manager", "founder-ops", "support", "designer-marketer", "finance", "personal"]
 
 const selectionIds = (s: Selection) => [...s.skills, ...s.mcps, ...s.clis]
 
@@ -322,6 +326,28 @@ export function createRouter(getState: () => MockState) {
     }).id
   }
 
+  /** The suggestions of the owner's bundles; one that runs keeps its own time. */
+  function workflows(): Workflow[] {
+    const crons = BUNDLES.filter((b) => b.roles.some((r) => s().onboarding.roles.includes(r)))
+      .flatMap((b) => b.suggested_crons)
+      .map(({ title, prompt, schedule }) => {
+        const [minute = "0", hour = "8", , , day] = schedule.split(" ")
+        return {
+          name: title,
+          prompt,
+          repeat:
+            day === "*"
+              ? ("daily" as const)
+              : day === "1-5"
+                ? ("weekdays" as const)
+                : ("weekly" as const),
+          time: `${hour.padStart(2, "0")}:${minute.padStart(2, "0")}`,
+          active: false,
+        }
+      })
+    return crons.map((w) => s().routines.get(w.name) ?? w)
+  }
+
   const cliFor = (id: "gh" | "glab"): CliStatus => s().clis[id]
 
   return os.router({
@@ -371,7 +397,9 @@ export function createRouter(getState: () => MockState) {
         s().cloudOwner
           ? {
               dashboard: "https://app.example.com/from-box?box=box_1&to=boxes",
+              access: "https://app.example.com/from-box?box=box_1&to=access",
               billing: "https://app.example.com/from-box?box=box_1&to=billing",
+              account: "https://app.example.com/from-box?box=box_1&to=account",
               newBox: "https://app.example.com/from-box?box=box_1&to=new",
             }
           : null,
@@ -425,6 +453,7 @@ export function createRouter(getState: () => MockState) {
         const st = s()
         const before = st.onboarding
         st.onboarding = { ...before, ...input }
+        st.onboarding.later = [...new Set([...before.later, ...(input.later ?? [])])]
         // Like the server: progress only grows and leads through the three first run screens.
         const o = st.onboarding
         o.completed = [...new Set([...before.completed, ...(input.completed ?? [])])]
@@ -440,7 +469,9 @@ export function createRouter(getState: () => MockState) {
       }),
       overview: a.onboarding.overview.handler(() => {
         const st = s()
-        const { completed, dismissed } = st.onboarding
+        const { completed, dismissed, later, name, roles } = st.onboarding
+        const worksWithCode = !roles.length || roles.some((r) => !NO_CODE.includes(r))
+        const routines = [...st.routines.keys()]
         const { gh, glab } = st.clis
         const code = [
           ...(gh.authed ? [`GitHub @${gh.user}`] : []),
@@ -456,17 +487,32 @@ export function createRouter(getState: () => MockState) {
         const { ready, model } = st.ai.hermes
         const areas = [
           { id: "ai" as const, done: ready, names: model ? [model] : [] },
+          {
+            id: "you" as const,
+            done: completed.includes("role"),
+            names: name ? [name] : [],
+          },
           { id: "repos" as const, done: code.length > 0, names: code },
           { id: "accounts" as const, done: services.length > 0, names: services },
-          { id: "toolkit" as const, done: tools.length > 0, names: tools },
+          {
+            id: "toolkit" as const,
+            done: st.installed.skills.length > 0 || completed.includes("toolkit"),
+            names: tools,
+          },
           { id: "soul" as const, done: completed.includes("soul"), names: [] },
+          { id: "routines" as const, done: routines.length > 0, names: routines },
           { id: "agents" as const, done: agents.length > 0, names: agents },
           { id: "browser" as const, done: completed.includes("browser"), names: [] },
           { id: "devices" as const, done: devices.length > 0, names: devices },
         ]
         return areas.map((x) => ({
           ...x,
-          card: !x.done && x.id !== "agents" && !dismissed.includes(x.id),
+          later: !x.done && later.includes(x.id),
+          card:
+            !x.done &&
+            x.id !== "agents" &&
+            (x.id !== "repos" || worksWithCode) &&
+            !dismissed.includes(x.id),
         }))
       }),
       dismiss: a.onboarding.dismiss.handler(({ input }) => {
@@ -856,6 +902,12 @@ export function createRouter(getState: () => MockState) {
         s().soulUser = soulUserDefault()
         return soul()
       }),
+      rules: a.soul.rules.handler(() => ({ rules: s().rules })),
+      saveRules: a.soul.saveRules.handler(({ input }) => {
+        s().rules = input.rules
+        s().onboarding.completed = [...new Set([...s().onboarding.completed, "soul" as const])]
+        return input
+      }),
       templateUrl: a.soul.templateUrl.handler(() => "https://app.example.com/templates#draft=e30"),
     },
     clis: {
@@ -893,6 +945,11 @@ export function createRouter(getState: () => MockState) {
         const cli = cliFor(input.cli)
         Object.assign(cli, { authed: true, user: "token-user", host: input.host })
         return cli
+      }),
+      signOut: a.clis.signOut.handler(({ input }) => {
+        Object.assign(cliFor(input.cli), { authed: false, user: null })
+        s().ssh.registered[input.cli === "gh" ? "github.com" : "gitlab.com"] = false
+        return { ok: true }
       }),
     },
     git: {
@@ -1023,8 +1080,15 @@ export function createRouter(getState: () => MockState) {
       open: a.browser.open.handler(() => ({ ok: true })),
     },
     workflows: {
-      list: a.workflows.list.handler(() => []),
-      start: a.workflows.start.handler(() => ({ ok: true })),
+      list: a.workflows.list.handler(() => workflows()),
+      start: a.workflows.start.handler(({ input }) => {
+        s().routines.set(input.name, { ...input, active: true })
+        return { ok: true }
+      }),
+      stop: a.workflows.stop.handler(({ input }) => {
+        s().routines.delete(input.name)
+        return { ok: true }
+      }),
     },
     devices: {
       list: a.devices.list.handler(() => s().devices),
@@ -1044,6 +1108,11 @@ export function createRouter(getState: () => MockState) {
         }
         void input
         return s().pairing as never
+      }),
+      rename: a.devices.rename.handler(({ input }) => {
+        const device = s().devices.find((d) => d.id === input.id)
+        if (device) device.name = input.name
+        return { ok: Boolean(device) }
       }),
       revoke: a.devices.revoke.handler(({ input }) => {
         s().devices = s().devices.filter((d) => d.id !== input.id)

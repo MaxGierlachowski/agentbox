@@ -110,3 +110,14 @@ test("open parts wait as cards that fit the work until they are put away", () =>
   s.save({ about: "Numbers" })
   expect(s.offers("browser")).toBe(false)
 })
+
+test("parts left for later are remembered for every device, one by one", () => {
+  const s = service()
+  s.save({ later: ["repos"], name: "Ada" })
+  expect(s.save({ later: ["routines"] }).later).toEqual(["repos", "routines"])
+  expect(s.get().name).toBe("Ada")
+  // Finance and private life have no use for repositories, but for everything else.
+  s.save({ roles: ["finance", "personal"] })
+  expect(s.offers("repos")).toBe(false)
+  expect(s.offers("you") && s.offers("routines")).toBe(true)
+})

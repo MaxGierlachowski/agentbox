@@ -21,7 +21,10 @@ import Link from "next/link"
 import { setupHref } from "@/lib/onboarding"
 import { orpc } from "@/lib/orpc"
 
-const AREAS: Record<SetupArea["id"], { title: string; hint: string; icon: LucideIcon }> = {
+/** The forms of this console; the rest of the setup is in Agentbox itself. */
+type AreaId = Exclude<SetupArea["id"], "you" | "routines">
+
+const AREAS: Record<AreaId, { title: string; hint: string; icon: LucideIcon }> = {
   ai: { title: "AI account", hint: "What Ace thinks with", icon: KeyRoundIcon },
   repos: {
     title: "Code and projects",
@@ -54,7 +57,13 @@ function summary(names: string[]) {
   return names.slice(0, 3).join(", ") + (more > 0 ? ` and ${more} more` : "")
 }
 
-export const useSetupAreas = () => useQuery(orpc.onboarding.overview.queryOptions())
+const hasForm = (area: SetupArea): area is SetupArea & { id: AreaId } => area.id in AREAS
+
+export const useSetupAreas = () =>
+  useQuery({
+    ...orpc.onboarding.overview.queryOptions(),
+    select: (areas) => areas.filter(hasForm),
+  })
 
 /** "Set up your Agentbox": every part of the setup with its state, each one tap away. */
 export function SetupList({ from, className }: { from?: "apply"; className?: string }) {

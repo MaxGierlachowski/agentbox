@@ -50,6 +50,18 @@ const ROLE_PROFILE: Record<
     purpose:
       "Triages alerts by impact, checks recent deploys first, proposes a rollback before a fix.",
   },
+  finance: {
+    slug: "bookkeeping",
+    name: "Bookkeeping",
+    role: "manager",
+    purpose: "Checks invoices for sums, tax and due dates and prepares the monthly numbers.",
+  },
+  personal: {
+    slug: "household",
+    name: "Household",
+    role: "manager",
+    purpose: "Plans trips, meals and errands and keeps an eye on letters and dates.",
+  },
   data: {
     slug: "analyst",
     name: "Analyst",

@@ -98,7 +98,7 @@ export function createRouter(s: Services) {
           const state = s.onboarding.save(input)
           if (input.timezone) await s.applyTimezone()
           // Answers changed after the setup reach the instructions right away.
-          const facts = [input.about, input.roles, input.language, input.timezone]
+          const facts = [input.name, input.about, input.roles, input.language, input.timezone]
           if (state.finishedAt && facts.some((f) => f !== undefined))
             await s.soul.refreshAll(s.profiles.slugs())
           return state
@@ -199,6 +199,14 @@ export function createRouter(s: Services) {
       get: a.soul.get.handler(() => guard(() => s.soul.get())),
       save: a.soul.save.handler(({ input }) => guard(() => s.soul.save(input.markdown))),
       regenerate: a.soul.regenerate.handler(() => guard(() => s.soul.regenerate())),
+      rules: a.soul.rules.handler(() => guard(() => s.soul.rules())),
+      saveRules: a.soul.saveRules.handler(({ input }) =>
+        guard(async () => {
+          const saved = await s.soul.saveRules(input.rules)
+          s.onboarding.save({ completed: ["soul"] })
+          return saved
+        }),
+      ),
       templateUrl: a.soul.templateUrl.handler(() => guard(() => s.templateUrl())),
     },
     clis: {
@@ -208,6 +216,18 @@ export function createRouter(s: Services) {
       ),
       setToken: a.clis.setToken.handler(({ input }) =>
         guard(() => s.clis.setToken(input.cli, input.host, input.token)),
+      ),
+      signOut: a.clis.signOut.handler(({ input, context }) =>
+        guard(async () => {
+          // They hold a copy of the login.
+          const remove = [...s.toolkit.installed()].filter(
+            (id) => s.catalog.item(id)?.auth.from === `cli.${input.cli}`,
+          )
+          if (remove.length) await s.toolkit.apply([], remove, context.identity.login)
+          const message = await s.git.signOut(input.cli, input.host)
+          await s.soul.refreshAll(s.profiles.slugs())
+          return { ok: true, message }
+        }),
       ),
     },
     git: {
@@ -248,12 +268,21 @@ export function createRouter(s: Services) {
           return { ok: true }
         }),
       ),
+      stop: a.workflows.stop.handler(({ input }) =>
+        guard(async () => {
+          await s.workflows.stop(input.name)
+          return { ok: true }
+        }),
+      ),
     },
     devices: {
       list: a.devices.list.handler(() => s.devices.list()),
       pairStart: a.devices.pairStart.handler(({ input, context }) =>
         guard(() => s.devices.pairStart(input.kind, context.identity)),
       ),
+      rename: a.devices.rename.handler(({ input }) => ({
+        ok: s.devices.rename(input.id, input.name),
+      })),
       revoke: a.devices.revoke.handler(({ input }) =>
         guard(async () => ({ ok: await s.devices.revoke(input.id) })),
       ),

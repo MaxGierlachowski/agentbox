@@ -7,5 +7,11 @@ export function cloudLinks({
   boxId,
 }: Pick<CloudConfig, "controlPlane" | "boxId">): CloudLinks {
   const link = (to: string) => `${controlPlane}/from-box?${new URLSearchParams({ box: boxId, to })}`
-  return { dashboard: link("boxes"), billing: link("billing"), newBox: link("new") }
+  return {
+    dashboard: link("boxes"),
+    access: link("access"),
+    billing: link("billing"),
+    account: link("account"),
+    newBox: link("new"),
+  }
 }
