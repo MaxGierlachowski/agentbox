@@ -281,9 +281,9 @@ export class GuideService {
     }
     const error = (json.error as { message?: string } | undefined)?.message
     if (error || choice?.finish_reason === "error") {
-      // Hermes also streams the raw provider error as if it were an answer.
+      // Hermes also streams its own error report as if it were an answer: explain() has better words.
       const raw = this.answer?.text ?? ""
-      if (RAW_ERROR.test(raw)) this.state.items = this.state.items.filter((i) => i !== this.answer)
+      this.state.items = this.state.items.filter((i) => i !== this.answer)
       throw new TurnFailed(error ?? raw)
     }
   }
@@ -291,8 +291,6 @@ export class GuideService {
 
 /** Hermes answered that the turn failed (as opposed to going away). */
 class TurnFailed extends Error {}
-
-const RAW_ERROR = /^\s*(API call failed|Error:|HTTP \d{3})/i
 
 const newSession = () => `agentbox-setup-${randomUUID()}`
 
