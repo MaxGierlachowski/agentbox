@@ -6,6 +6,8 @@ import { join } from "node:path"
 import type { RemoteRepo, RepoRemoval, SshReplacement, SshStatus } from "@workspace/contract"
 import { exec, execOk } from "../exec"
 import type { Kv } from "../kv"
+import { log } from "../log"
+import type { WorkingAgent } from "../paseo/agents"
 import type { JobContext, RunService } from "../runs/service"
 import type { CliService } from "./clis"
 
@@ -54,6 +56,8 @@ export class GitService {
       kv: Kv
       /** A repository arrived on the box. */
       onCloned?: (name: string, dir: string) => Promise<unknown>
+      /** Coding agents that work right now. */
+      agents: () => Promise<WorkingAgent[]>
       /** A repository was deleted from the box. */
       onRemoved?: (dir: string) => Promise<unknown>
     },
@@ -356,11 +360,12 @@ export class GitService {
     }
     const ignored = entries.filter((e) => e.startsWith("!! ")).map((e) => e.slice(3))
     const stashes = await git(dir, "stash", "list")
+    const agents = await this.agentsIn([dir, ...worktrees])
     const refs = ["--exclude=refs/stash", "--all", "--not", "--remotes"]
     const commits = (await git(dir, "rev-list", ...refs)).split("\n").filter(Boolean)
     return {
       state: createHash("sha256")
-        .update(JSON.stringify([dir, worktrees, entries, stashes, commits]))
+        .update(JSON.stringify([dir, worktrees, entries, stashes, commits, agents]))
         .digest("hex"),
       changedFiles: entries.length - ignored.length,
       unpushedCommits: commits.length,
@@ -369,6 +374,18 @@ export class GitService {
         .sort((a, b) => Number(a.endsWith("/")) - Number(b.endsWith("/")))
         .slice(0, 20),
       worktrees,
+      agents: agents?.map((a) => a.name) ?? null,
+    }
+  }
+
+  private async agentsIn(dirs: string[]) {
+    try {
+      return (await this.deps.agents()).filter(({ cwd }) =>
+        dirs.some((dir) => `${cwd}/`.startsWith(`${dir}/`)),
+      )
+    } catch (err) {
+      log.warn({ err: (err as Error).message.slice(0, 200) }, "could not list the agents")
+      return null
     }
   }
 

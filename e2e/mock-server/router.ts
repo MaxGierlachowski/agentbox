@@ -1086,6 +1086,7 @@ export function createRouter(getState: () => MockState) {
           stashes: own ? 1 : 0,
           ignored: own ? [".env"] : [],
           worktrees: [],
+          agents: own ? ["Tidy the shell setup"] : [],
         }
       }),
     },

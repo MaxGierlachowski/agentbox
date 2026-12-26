@@ -392,6 +392,8 @@ export const RepoRemoval = z.object({
   ignored: z.array(z.string()),
   /** Further working copies of this project, e.g. of a coding agent. They go too. */
   worktrees: z.array(z.string()),
+  /** Names of the coding agents that work in it right now. `null`: the box could not find out. */
+  agents: z.array(z.string()).nullable(),
 })
 export type RepoRemoval = z.infer<typeof RepoRemoval>
 

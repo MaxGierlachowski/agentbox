@@ -38,6 +38,7 @@ import { Kv } from "../kv"
 import { log } from "../log"
 import { localeOf, OnboardingService } from "../onboarding/service"
 import { PaseoConfig } from "../paseo/accounts"
+import { listWorkingAgents } from "../paseo/agents"
 import { ProfileService } from "../profiles/service"
 import { RunService } from "../runs/service"
 import type { Services } from "../services"
@@ -114,6 +115,7 @@ export async function startServer(config: Config, webRoot: string | null) {
         .catch((err) =>
           log.warn({ name, err: (err as Error).message.slice(0, 200) }, "project not created"),
         ),
+    agents: () => listWorkingAgents(config.home),
     onRemoved: (dir) =>
       hermes
         .removeProject(dir)
