@@ -17,7 +17,6 @@
     "@tanstack/react-query": "^5",
     "@workspace/contract": "workspace:*",
     "@workspace/ui": "workspace:*",
-    "date-fns": "^4.4.0",
     "geist": "^1",
     "lucide-react": "^1.48.0",
     "next": "16.3.3",

@@ -7,11 +7,10 @@ import { useEffect, useRef } from "react"
  * After a client side navigation, move focus to the new page's heading so keyboard and screen
  * reader users start at the top of the new page instead of on a button that no longer exists.
  * The first load is left alone (the browser starts at the document). Headings render after
- * data loads on some pages, so it waits briefly for one to appear. `watch` adds a value whose
- * change counts as a navigation too (the onboarding `?step=`).
+ * data loads on some pages, so it waits briefly for one to appear.
  */
-export function RouteFocus({ watch = "" }: { watch?: string }) {
-  const path = `${usePathname()}|${watch}`
+export function RouteFocus() {
+  const path = usePathname()
   const first = useRef(true)
   useEffect(() => {
     if (first.current) {

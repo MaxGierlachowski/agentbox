@@ -7,9 +7,9 @@ import { Checkbox } from "@workspace/ui/components/checkbox"
 import { Input } from "@workspace/ui/components/input"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { BeamCard } from "@workspace/ui/composites/onboarding/beam-card"
-import { HermesOrb } from "@workspace/ui/composites/onboarding/hermes-orb"
 import { ShimmerButton } from "@workspace/ui/composites/onboarding/shimmer-button"
 import { SignalPill } from "@workspace/ui/composites/onboarding/signal-pill"
+import { AceSphere } from "@workspace/ui/composites/stage/ace-sphere"
 import { cn } from "@workspace/ui/lib/utils"
 import { ArrowRightIcon, CircleAlertIcon } from "lucide-react"
 import Link from "next/link"
@@ -18,10 +18,10 @@ import { type FormEvent, type ReactNode, useEffect, useState } from "react"
 import { CertExplainer } from "@/components/cert-explainer"
 import { FullPageSpinner } from "@/components/gate"
 import { PasswordInput, PasswordMeter } from "@/components/password-field"
+import { Stage } from "@/components/stage"
 import { ApiError, api, setupStatusQuery } from "@/lib/api"
 import { passwordStrength } from "@/lib/password"
 import { useMounted } from "@/lib/use-mounted"
-import { Stage } from "../onboarding/stage"
 
 export function SetupForm() {
   const mounted = useMounted()
@@ -32,7 +32,7 @@ export function SetupForm() {
       <ClaimStage>
         <BeamCard beam={false} className="space-y-5 p-6 sm:p-8">
           <div className="space-y-2 text-center">
-            <HermesOrb size={32} className="mx-auto" />
+            <AceSphere size={32} className="mx-auto" />
             <h1 className="font-semibold text-2xl text-ob-ink tracking-tight">
               This box already has an owner
             </h1>
@@ -112,7 +112,7 @@ function ClaimForm() {
         remember,
       })
       await queryClient.invalidateQueries()
-      router.replace("/onboarding/")
+      router.replace("/")
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 404
@@ -135,7 +135,7 @@ function ClaimForm() {
       <BeamCard className="p-6 sm:p-8">
         <form onSubmit={onSubmit} noValidate className="space-y-5">
           <div className="space-y-2 text-center">
-            <HermesOrb size={30} className="mx-auto" />
+            <AceSphere size={30} className="mx-auto" />
             <h1 className="font-[680] text-[28px] text-ob-ink tracking-tight">Claim this box</h1>
             <p className="text-balance text-ob-ink-muted text-sm leading-relaxed">
               Whoever enters the code first becomes the only owner.

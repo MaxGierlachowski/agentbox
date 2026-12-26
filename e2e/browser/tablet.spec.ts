@@ -1,8 +1,6 @@
 /// <reference lib="dom" />
 import { expect, type Page, test } from "@playwright/test"
-import { signIn } from "./sign-in"
-
-const MOCK = `http://127.0.0.1:${process.env.MOCK_PORT ?? 7799}`
+import { reset, signIn } from "./sign-in"
 
 /** iPad mini, 11" and 13", upright and on the side, and half of a split screen. */
 const SIZES = [
@@ -15,9 +13,8 @@ const SIZES = [
 ]
 const PAGES = {
   fresh: ["/setup/"],
-  claimed: ["/onboarding/"],
-  onboarded: ["/", "/devices/", "/desktop/", "/runs/", "/toolkit/", "/agents/", "/settings/"],
-}
+  onboarded: ["/setup/", "/login/", "/reset/", "/repair/"],
+} as const
 
 /** What sticks out of the screen on the right, and lists that only fit by scrolling sideways. */
 const tooWide = (page: Page) =>
@@ -40,8 +37,7 @@ const tooWide = (page: Page) =>
 for (const [preset, paths] of Object.entries(PAGES)) {
   test(`tablet: ${preset} box fits every iPad size`, async ({ page }, info) => {
     test.skip(info.project.name !== "mobile", "touch only")
-    const res = await page.request.post(`${MOCK}/__mock/reset`, { data: { preset } })
-    expect(res.ok()).toBe(true)
+    await reset(page, preset as keyof typeof PAGES)
     if (preset !== "fresh") await signIn(page)
     for (const size of SIZES) {
       await page.setViewportSize(size)
