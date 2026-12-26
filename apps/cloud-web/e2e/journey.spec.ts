@@ -1,5 +1,13 @@
 import { expect, type Page, test } from "@playwright/test"
-import { completeMockLogto, freshContext, saveBox, shot, signUp, uniqueName } from "./helpers"
+import {
+  completeMockLogto,
+  freshContext,
+  saveBox,
+  shot,
+  signUp,
+  startTrial,
+  uniqueName,
+} from "./helpers"
 import {
   ACTIVE,
   box,
@@ -208,4 +216,42 @@ test("access: invite, limit a box, change the role and remove, against the real 
   await dialog.getByRole("button", { name: "Remove" }).click()
   await expect(page.getByLabel(`Role of ${colleague}`)).toHaveCount(0)
   await context.close()
+})
+
+test("a box: restore a backup, restart, stop and delete, against the real server", async ({
+  page,
+}) => {
+  test.setTimeout(240_000)
+  await journeyOn(page)
+  await signUp(page)
+  const { name, boxId } = await saveBox(page)
+  startTrial(boxId)
+  await page.goto("/boxes")
+  const card = page.getByRole("article", { name })
+  const ready = card.getByText("Ready for setup", { exact: true })
+  const dialog = page.getByRole("dialog")
+  await expect(ready).toBeVisible({ timeout: 120_000 })
+
+  await card.getByRole("button", { name: "Backups" }).click()
+  await dialog.getByRole("radio").first().check()
+  await dialog.getByLabel("Type the box name to confirm").fill(name)
+  await dialog.getByRole("button", { name: "Restore this backup" }).click()
+  await expect(page.getByText(`${name} is being restored.`)).toBeVisible()
+  await expect(ready).toBeVisible({ timeout: 60_000 })
+
+  await card.getByRole("button", { name: "Restart box" }).click()
+  await dialog.getByRole("button", { name: "Restart box" }).click()
+  await expect(card.getByText("Your box is restarting.")).toBeVisible()
+  await expect(card.getByText("Your box is restarting.")).toBeHidden({ timeout: 60_000 })
+  await expect(ready).toBeVisible({ timeout: 60_000 })
+
+  await card.getByRole("button", { name: "Stop box" }).click()
+  await dialog.getByRole("button", { name: "Stop box" }).click()
+  await card.getByRole("button", { name: "Start box" }).click({ timeout: 60_000 })
+  await expect(ready).toBeVisible({ timeout: 60_000 })
+
+  await card.getByRole("button", { name: "Delete box" }).click()
+  await dialog.getByLabel("Type the box name to confirm").fill(name)
+  await dialog.getByRole("button", { name: "Delete box" }).click()
+  await expect(page.getByRole("heading", { name: "No box yet" })).toBeVisible()
 })
