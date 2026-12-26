@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, type Page, test } from "@playwright/test"
 import {
   completeMockLogto,
   expectNoAxeViolations,
@@ -11,6 +11,10 @@ import {
 } from "./helpers"
 
 test.describe.configure({ mode: "serial" })
+
+/** `JOURNEY=1 bun run test:e2e` runs the same flow with the new journey. */
+const journey = process.env.JOURNEY === "1"
+const RUNNING = journey ? "Ready for setup" : "Running"
 
 test("signed out visitors land on /login", async ({ page }) => {
   await page.goto("/")
@@ -72,13 +76,14 @@ test("signup through Logto, box, trial, build, panel, account", async ({ page })
   // Ready: the setup starts right here (off in development, where a box cannot be opened)
   await expect(page.getByRole("heading", { name: /^Ready/ })).toBeVisible({ timeout: 120_000 })
   await expect(page).toHaveTitle(`Ready · ${box.name}`)
-  await expect(page.getByRole("button", { name: "Start setup" })).toBeVisible()
+  if (journey) await meetAce(page, box.name)
+  else await expect(page.getByRole("button", { name: "Start setup" })).toBeVisible()
 
   // Cloud 5: the panel
   await page.getByRole("link", { name: "Go to your boxes" }).click()
   await expect(page).toHaveTitle(/^Boxes|^Your boxes/)
   const card = page.getByRole("article", { name: box.name })
-  await expect(card.getByText("Running")).toBeVisible()
+  await expect(card.getByText(RUNNING)).toBeVisible()
   await expect(page.getByText(/days? left/)).toBeVisible()
   await expect(card.getByText("Box linked to your account")).toBeVisible()
   await shot(page, "cloud-5-boxes.png")
@@ -98,14 +103,14 @@ test("signup through Logto, box, trial, build, panel, account", async ({ page })
   await shot(page, "backups.png")
   await restore.click()
   await expect(page.getByText(`${box.name} is being restored.`)).toBeVisible()
-  await expect(card.getByText("Running")).toBeVisible({ timeout: 60_000 })
+  await expect(card.getByText(RUNNING)).toBeVisible({ timeout: 60_000 })
 
   // Off and on again
   await card.getByRole("button", { name: "Restart box" }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Restart box" }).click()
   await expect(card.getByText("Your box is restarting.")).toBeVisible()
   await expect(card.getByText("Your box is restarting.")).toBeHidden({ timeout: 60_000 })
-  await expect(card.getByText("Running")).toBeVisible({ timeout: 60_000 })
+  await expect(card.getByText(RUNNING)).toBeVisible({ timeout: 60_000 })
 
   // Stop (says what it means first), then delete with the typed name
   await card.getByRole("button", { name: "Stop box" }).click()
@@ -130,7 +135,9 @@ test("signup through Logto, box, trial, build, panel, account", async ({ page })
   await expect(page.getByRole("heading", { name: "Billing", level: 1 })).toBeVisible()
   await expect(page.getByText("No active subscription")).toBeVisible()
   await page.getByRole("link", { name: "Account", exact: true }).click()
-  await expect(page.getByRole("heading", { name: "Security" })).toBeVisible()
+  await expect(
+    page.getByRole("heading", { name: journey ? "Sign in" : "Security", exact: true }),
+  ).toBeVisible()
   await expect(page.getByRole("link", { name: "Manage sign in" })).toHaveAttribute(
     "href",
     /\/__mock-logto\/account\?redirect=http%3A%2F%2Flocalhost%3A\d+%2Faccount$/,
@@ -149,6 +156,17 @@ test("signup through Logto, box, trial, build, panel, account", async ({ page })
   await expect(page).toHaveURL(/\/new$/)
   await expect(page.getByLabel("Name", { exact: true })).toBeVisible()
 })
+
+/** The introduction, then the wait. A development box cannot be opened, so it ends there. */
+async function meetAce(page: Page, name: string) {
+  await page.getByRole("link", { name: "Meet Ace" }).click()
+  await page.getByRole("button", { name: "Skip" }).click()
+  await expect(page.getByRole("heading", { name: "Ace is moving in" })).toBeVisible()
+  await expect(page.getByText("Connected to your account")).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole("heading", { name: `Ready: ${name}` })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Go to Ace" })).toBeVisible()
+}
 
 test("sign in errors from the callback show on /login", async ({ page }) => {
   await page.goto("/login?error=expired")

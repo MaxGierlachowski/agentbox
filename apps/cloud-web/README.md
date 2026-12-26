@@ -9,6 +9,7 @@ bun run --cwd apps/cloud-web build      # next build + scripts/headers.ts (out/_
 bun run --cwd apps/cloud dev            # serves out/ with the API on http://localhost:8788
 bun run --cwd apps/cloud-web test       # unit (plan constants, headers)
 bun run --cwd apps/cloud-web test:e2e   # build + Playwright against the real dev API (port 8789)
+                                        # JOURNEY=1 in front: flow.spec walks the new journey
 ```
 
 - Pages: `/signup`, `/login`, `/new`, `/boxes/provisioning?id=`, `/boxes`, `/billing`, `/account`,

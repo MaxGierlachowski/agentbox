@@ -2,10 +2,11 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { Box, BoxProgress } from "@workspace/cloud-contract"
+import { AceSphere } from "@workspace/ui/composites/stage/ace-sphere"
 import { HermesOrb } from "@workspace/ui/composites/stage/hermes-orb"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { cn } from "@workspace/ui/lib/utils"
-import { Check, CreditCard, LoaderCircle, Package, Power, Server, X } from "lucide-react"
+import { ArrowRight, CreditCard, Package, Power, Server } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQueryState } from "nuqs"
@@ -15,30 +16,22 @@ import { Notice } from "@/components/field"
 import { FlowBar } from "@/components/flow-bar"
 import { ConnectionLost, PageError, PageLoading } from "@/components/loading"
 import { loginHere } from "@/lib/auth"
-import {
-  isDeleting,
-  isPaid,
-  isRestarting,
-  minutes,
-  timeLeft,
-  useBuild,
-  useOpenBox,
-} from "@/lib/boxes"
+import { isPaid, timeLeft, useBuild, useOpenBox } from "@/lib/boxes"
 import { BUILD_TIME, DEMO_URL, SUPPORT_URL } from "@/lib/constants"
 import { errorMessage, isUnauthorized } from "@/lib/errors"
 import { clock, eur, locationLabel, longDate } from "@/lib/format"
 import { client, orpc } from "@/lib/orpc"
 import { SIZES } from "@/lib/plans"
-import { useConfig } from "@/lib/use-config"
+import { useConfig, useJourney } from "@/lib/use-config"
+import { introSeen } from "../../meet/intro-step"
+import { betterPage, buildShare, SLOW_AFTER, tabTitle, useNow } from "./build"
 import { NotifyWhenReady } from "./notify-when-ready"
+import { BuildBar, type Status, StepIcon } from "./parts"
 
-/** When we admit that a build takes longer than usual, in seconds. */
-const SLOW_AFTER = 6 * 60
 /** Stripe's webhook normally lands within seconds; after this we offer a way out. */
 const PAYMENT_WAIT = 2 * 60
 
 type Step = BoxProgress["steps"][number]
-type Status = Step["status"]
 
 export function Provisioning() {
   const router = useRouter()
@@ -48,6 +41,7 @@ export function Provisioning() {
   const [checkoutSession] = useQueryState("session_id")
   const progress = useBuild(id)
   const emails = useConfig()?.emailConfigured
+  const journey = useJourney()
   const now = useNow()
   const [openedAt] = useState(() => Date.now())
   const box = progress.data?.box
@@ -97,7 +91,7 @@ export function Provisioning() {
       </Shell>
     )
 
-  const { steps, installing, etaSeconds } = progress.data
+  const { steps, installing } = progress.data
   const failed = box.state === "failed"
   const building = !failed && !ready && isPaid(box.subscription)
   const byId = Object.fromEntries(steps.map((s) => [s.id, s])) as Record<Step["id"], Step>
@@ -108,6 +102,7 @@ export function Provisioning() {
     : 0
   const trial = box.subscription.status === "trialing"
   const spec = SIZES[box.size]
+  const meetAce = journey && paid && !failed && !box.setup.onboardingComplete
   const installStatus: Status =
     byId.install.status === "failed" || byId.claim.status === "failed"
       ? "failed"
@@ -130,7 +125,12 @@ export function Provisioning() {
         aria-hidden
         className="pointer-events-none absolute top-[60px] left-1/2 h-[400px] w-[500px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(124,122,255,.3),transparent)]"
       />
-      <main className="relative mx-auto flex max-w-[964px] flex-col items-center gap-10 px-5 pt-12 pb-20 sm:gap-12 sm:px-8 lg:gap-[70px] lg:pt-[95px]">
+      <main
+        className={cn(
+          "relative mx-auto flex max-w-[964px] flex-col items-center gap-10 px-5 pt-12 pb-20 sm:gap-12 sm:px-8",
+          !journey && "lg:gap-[70px] lg:pt-[95px]",
+        )}
+      >
         <div className="flex flex-col items-center gap-2.5 text-center">
           <h1 className="font-[680] text-[28px] leading-tight tracking-display sm:text-4xl">
             {ready
@@ -148,12 +148,14 @@ export function Provisioning() {
               : ready
                 ? box.setup.onboardingComplete
                   ? "Your box is up and running."
-                  : "Three short steps, then Ace starts working for you."
+                  : journey
+                    ? "Your box is up. Ace is waiting for you."
+                    : "Three short steps, then Ace starts working for you."
                 : paid
                   ? `Your private server is coming up in ${locationLabel(box.location)}.`
                   : "Stripe tells us in a few seconds. The build starts on its own after that."}
           </p>
-          {ready && <OpenBox box={box} />}
+          {meetAce ? <MeetAce box={box} building={building} /> : ready && <OpenBox box={box} />}
           {!paid && (now - openedAt) / 1000 > PAYMENT_WAIT && (
             <PaymentLate box={box} fromCheckout={checkoutSession !== null} />
           )}
@@ -161,6 +163,7 @@ export function Provisioning() {
 
         <div className="relative w-full">
           <Connectors
+            beam={journey}
             statuses={
               [
                 paymentStatus,
@@ -205,7 +208,7 @@ export function Provisioning() {
               status={byId.ready.status}
               title="Ready for you"
               note="linked to your account"
-              icon={<HermesOrb />}
+              icon={journey ? <AceSphere size={32} waiting={building} /> : <HermesOrb />}
             />
           </ol>
         </div>
@@ -248,7 +251,7 @@ export function Provisioning() {
                 ))}
               </ul>
             </div>
-            {building && <WhileYouWait elapsed={elapsed} etaSeconds={etaSeconds} />}
+            {building && <WhileYouWait elapsed={elapsed} progress={progress.data} />}
           </section>
         )}
         <div className="flex flex-col items-center gap-3 text-center text-[13px] text-ink-muted">
@@ -267,20 +270,6 @@ export function Provisioning() {
       </main>
     </Shell>
   )
-}
-
-const tabTitle = ({ box, etaSeconds }: BoxProgress) => {
-  const state =
-    box.state === "ready"
-      ? "Ready"
-      : box.state === "failed"
-        ? "Build stopped"
-        : !isPaid(box.subscription)
-          ? "Confirming payment"
-          : etaSeconds !== null
-            ? `${minutes(etaSeconds)} min left`
-            : "Building"
-  return `${state} · ${box.name}`
 }
 
 const NODE_TITLES: Record<"server" | "system" | "install", Record<Status, string>> = {
@@ -362,6 +351,25 @@ function OpenBox({ box }: { box: Box }) {
   )
 }
 
+/** The introduction runs while the box is built, and waits for it. */
+function MeetAce({ box, building }: { box: Box; building: boolean }) {
+  return (
+    <div className="mt-3 flex flex-col items-center gap-2.5">
+      <ShimmerButton asChild size="lg">
+        <Link href={`/meet?id=${encodeURIComponent(box.id)}`}>
+          {introSeen(box.id) ? "Go to Ace" : building ? "Meet Ace while we build" : "Meet Ace"}
+          <ArrowRight aria-hidden className="size-4" />
+        </Link>
+      </ShimmerButton>
+      {building && !introSeen(box.id) && (
+        <p className="text-[12.5px] text-ink-faint">
+          A short introduction. The build goes on behind it.
+        </p>
+      )}
+    </div>
+  )
+}
+
 /** Stripe has not told us about a payment. Someone who finished the checkout must not pay twice. */
 function PaymentLate({ box, fromCheckout }: { box: Box; fromCheckout: boolean }) {
   return (
@@ -380,20 +388,6 @@ function PaymentLate({ box, fromCheckout }: { box: Box; fromCheckout: boolean })
       </ShimmerButton>
     </div>
   )
-}
-
-/** Where a box belongs that has no build to show, or null. */
-function betterPage(box: Box) {
-  if (
-    isDeleting(box) ||
-    isRestarting(box) ||
-    box.desiredState === "stopped" ||
-    ["stopped", "suspended"].includes(box.state)
-  )
-    return "/boxes"
-  if (box.state === "requested" && ["canceled", "unpaid"].includes(box.subscription.status))
-    return `/new?box=${encodeURIComponent(box.id)}`
-  return null
 }
 
 /** The failed build: what went wrong and a fresh start. A box that was in use loses its disk. */
@@ -442,11 +436,16 @@ function failedBilling({ subscription: sub }: Box) {
   return "Your subscription ended, so nothing more is charged."
 }
 
-function WhileYouWait({ elapsed, etaSeconds }: { elapsed: number; etaSeconds: number | null }) {
+function WhileYouWait({ elapsed, progress }: { elapsed: number; progress: BoxProgress }) {
+  const { etaSeconds } = progress
   const planForAce = useConfig()?.planForAce
+  const journey = useJourney()
   const slow = elapsed > SLOW_AFTER
-  const percent =
-    etaSeconds === null ? 95 : Math.min(95, Math.round((elapsed / (elapsed + etaSeconds)) * 100))
+  const percent = journey
+    ? Math.round(buildShare(progress) * 100)
+    : etaSeconds === null
+      ? 95
+      : Math.min(95, Math.round((elapsed / (elapsed + etaSeconds)) * 100))
   return (
     <div className="flex flex-col gap-3.5">
       <div className="rounded-2xl border border-hairline bg-surface-raised p-[18px]">
@@ -471,19 +470,7 @@ function WhileYouWait({ elapsed, etaSeconds }: { elapsed: number; etaSeconds: nu
             `Usually ${BUILD_TIME}.`
           )}
         </p>
-        <div
-          role="progressbar"
-          aria-label="Build progress"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
-          className="h-1.5 overflow-hidden rounded-full bg-hairline"
-        >
-          <i
-            className="block h-full rounded-full bg-[linear-gradient(90deg,var(--brand),#c4c3ff)] shadow-[0_0_16px_var(--brand-glow)] transition-[width] duration-700"
-            style={{ width: `${percent}%` }}
-          />
-        </div>
+        <BuildBar percent={percent} live={journey} />
       </div>
       <div className="rounded-2xl border border-hairline-strong border-dashed p-4 text-[13px] text-ink-muted leading-[1.55]">
         <b className="mb-1 block font-semibold text-ink">While you wait</b>
@@ -503,18 +490,20 @@ function WhileYouWait({ elapsed, etaSeconds }: { elapsed: number; etaSeconds: nu
             .
           </>
         )}
-        <p className="mt-2.5">
-          Curious?{" "}
-          <a
-            href={DEMO_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="text-brand-ink underline underline-offset-4"
-          >
-            Look around the live demo
-          </a>
-          . Your box looks the same.
-        </p>
+        {!journey && (
+          <p className="mt-2.5">
+            Curious?{" "}
+            <a
+              href={DEMO_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="text-brand-ink underline underline-offset-4"
+            >
+              Look around the live demo
+            </a>
+            . Your box looks the same.
+          </p>
+        )}
       </div>
     </div>
   )
@@ -529,16 +518,6 @@ function Shell({ crumb, boxId, children }: { crumb: string; boxId?: string; chil
   )
 }
 
-/** A clock that ticks every second for the elapsed timer. */
-function useNow() {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1_000)
-    return () => clearInterval(t)
-  }, [])
-  return now
-}
-
 const STATUS_TEXT: Record<Status, string> = {
   done: "done",
   running: "in progress",
@@ -547,14 +526,20 @@ const STATUS_TEXT: Record<Status, string> = {
 }
 
 /** Lines between the nodes; the one leading into the running step carries the animated beam. */
-function Connectors({ statuses }: { statuses: Status[] }) {
+function Connectors({ statuses, beam }: { statuses: Status[]; beam: boolean }) {
   return (
     <svg
       aria-hidden
       className="pointer-events-none absolute inset-x-0 top-0 hidden h-16 w-full sm:block"
     >
       <defs>
-        <linearGradient id="beam" x1="0" x2="1">
+        {/* User space: a straight line has no box of its own to fill. */}
+        <linearGradient
+          id="beam"
+          gradientUnits={beam ? "userSpaceOnUse" : undefined}
+          x1="0"
+          x2="100%"
+        >
           <stop offset="0" stopColor="#34d399" stopOpacity=".2" />
           <stop offset=".6" stopColor="#a3a1ff" />
           <stop offset="1" stopColor="#ffffff" />
@@ -626,23 +611,6 @@ function Node({
       <span className="-mt-1.5 hidden text-ink-faint text-xs sm:block">{note}</span>
       <span className="sr-only">{STATUS_TEXT[status]}</span>
     </li>
-  )
-}
-
-function StepIcon({ status }: { status: Status }) {
-  if (status === "done") return <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-live" />
-  if (status === "failed") return <X aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />
-  if (status === "running")
-    return (
-      <LoaderCircle
-        aria-hidden
-        className="mt-0.5 size-4 shrink-0 animate-spin text-brand-ink motion-reduce:animate-none"
-      />
-    )
-  return (
-    <span aria-hidden className="mt-0.5 flex size-4 shrink-0 items-center justify-center">
-      <i className="size-1.5 rounded-full bg-ink-faint" />
-    </span>
   )
 }
 

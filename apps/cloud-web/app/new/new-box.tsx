@@ -24,7 +24,7 @@ import { client, orpc } from "@/lib/orpc"
 import { BOX_SLUG, SIZES } from "@/lib/plans"
 import { canManage, useMe } from "@/lib/session"
 import { READY_TEMPLATES, whenRoutine } from "@/lib/templates"
-import { useConfig } from "@/lib/use-config"
+import { useConfig, useJourney } from "@/lib/use-config"
 
 /** One size for now, and one data center per country. */
 const SIZE = "standard"
@@ -146,6 +146,8 @@ function Configure({
   onSaved: (id: string) => void
 }) {
   const { configured: billingConfigured, trialAvailable: trial } = billing
+  const planForAce = useConfig()?.planForAce
+  const journey = useJourney()
   const [typed, setTyped] = useState(initial?.name ?? null)
   const [idea] = useState(randomBoxName)
   const checkIdea = useQuery({
@@ -335,9 +337,12 @@ function Configure({
               </Notice>
             )}
             <PriceTimeline trial={trial} price={price} />
-            <p className="text-[13px] text-ink-muted">
-              {SPEC.vcpu} vCPU, {SPEC.ramGb} GB memory, {SPEC.diskGb} GB disk. You also need an API
-              key from Anthropic, OpenAI or OpenRouter. They bill usage separately.
+            {/* Below the button on a phone, so the button is on the first screen. */}
+            <p className={cn("text-[13px] text-ink-muted", journey && "max-sm:order-last")}>
+              {SPEC.vcpu} vCPU, {SPEC.ramGb} GB memory, {SPEC.diskGb} GB disk. You also need{" "}
+              {planForAce
+                ? "a Claude account. Claude bills its plan separately."
+                : "an API key from Anthropic, OpenAI or OpenRouter. They bill usage separately."}
             </p>
             {!billingConfigured && (
               <Notice tone="caution" role="status">
