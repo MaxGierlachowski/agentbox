@@ -15,8 +15,10 @@ skills:
   - skill.theme-factory
   - skill.youtube-content
   - skill.creative-ideation
+  - skill.competitor-news-monitor
 mcps:
   - mcp.exa
+  - mcp.google-drive
   - mcp.figma
   - mcp.canva
   - mcp.miro
@@ -25,18 +27,18 @@ clis: []
 opt_in:
   - skill.design-md
   - skill.youtube-content
+  - mcp.google-drive
   - mcp.figma
   - mcp.canva
   - mcp.miro
   - mcp.notion
 soul_role: designer
 first_task: >-
-  Draft a launch announcement for something I'm working on - ask me three questions first, then
-  write versions for X, LinkedIn and a blog intro.
+  Write three posts for next week. Ask me first which brand they are for and which tone fits.
 first_task_alternatives:
   - Design a one-page landing page as HTML for an idea I describe.
+  - Draft a launch announcement for X, LinkedIn and a blog intro. Ask me three questions first.
   - Plan a four-week social media calendar for my product.
-  - Turn the article or notes I paste next into an infographic.
 suggested_sites:
   - { name: Figma, url: "https://www.figma.com/login" }
   - { name: Canva, url: "https://www.canva.com/login" }
@@ -48,4 +50,11 @@ suggested_crons:
     prompt: >-
       Collect three current topics that fit my work, with sources, and suggest one post for each. Do not publish anything.
     deliver: home
+    enabled: false
+  - name: competitor-digest
+    title: Competitor news
+    schedule: "0 9 * * 1"
+    prompt: Weekly digest of material news about the competitors I named, with sources.
+    deliver: home
+    skills: [skill.competitor-news-monitor]
     enabled: false

@@ -237,6 +237,7 @@ export function createRouter(s: Services) {
     ssh: {
       status: a.ssh.status.handler(() => guard(() => s.git.sshStatus())),
       generate: a.ssh.generate.handler(() => guard(() => s.git.sshGenerate())),
+      replace: a.ssh.replace.handler(({ input }) => guard(() => s.git.sshReplace(input.confirm))),
       register: a.ssh.register.handler(({ input }) => guard(() => s.git.sshRegister(input.host))),
       check: a.ssh.check.handler(({ input }) => guard(() => s.git.sshCheck(input.host))),
     },
@@ -245,6 +246,9 @@ export function createRouter(s: Services) {
       local: a.repos.local.handler(() => guard(() => s.git.listLocal())),
       clone: a.repos.clone.handler(({ input, context }) =>
         guard(() => s.git.clone(input.repos, context.identity.login)),
+      ),
+      remove: a.repos.remove.handler(({ input }) =>
+        guard(() => s.git.remove(input.path, input.confirm)),
       ),
     },
     profiles: {

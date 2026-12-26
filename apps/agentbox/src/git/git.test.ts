@@ -1,4 +1,11 @@
 import { expect, test } from "bun:test"
+import { existsSync } from "node:fs"
+import { mkdir, mkdtemp, realpath } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { openDb } from "@workspace/infra/db"
+import { execOk } from "../exec"
+import { Kv } from "../kv"
 import { noreplyIdentity } from "./clis"
 import { cloneUrl, GitService, parseRepoUrl } from "./git"
 
@@ -30,4 +37,112 @@ test("an address with a token inside is refused without repeating it", () => {
     expect(() => git.clone([url], "me")).toThrow(
       /^Sign in to GitHub or GitLab instead of putting a token into the address\.$/,
     )
+})
+
+async function box() {
+  const home = await realpath(await mkdtemp(join(tmpdir(), "git-")))
+  const removed: string[] = []
+  const git = new GitService({
+    home,
+    work: join(home, "work"),
+    kv: new Kv(openDb(":memory:")),
+    clis: { user: async () => null },
+    onRemoved: async (dir: string) => removed.push(dir),
+  } as never)
+  await git.setIdentity({ name: "Ada", email: "ada@example.com" })
+  const run = (cwd: string, ...args: string[]) =>
+    execOk(["git", "-C", cwd, ...args], { env: { HOME: home } })
+  return { home, git, removed, run }
+}
+
+/** A clone at work/github.com/ada/web with everything pushed. */
+async function clone({ home, run }: Awaited<ReturnType<typeof box>>) {
+  const origin = join(home, "origin.git")
+  const dir = join(home, "work/github.com/ada/web")
+  await mkdir(join(dir, ".."), { recursive: true })
+  await run(home, "init", "-q", "--bare", origin)
+  await run(home, "clone", "-q", origin, dir)
+  await Bun.write(join(dir, ".gitignore"), ".env\nnode_modules/\n")
+  await run(dir, "add", ".")
+  await run(dir, "commit", "-qm", "First")
+  await run(dir, "push", "-q", "origin", "HEAD")
+  return dir
+}
+
+test("a clone is deleted on the second call only, and its project goes too", async () => {
+  const b = await box()
+  const dir = await clone(b)
+  const nothing = { changedFiles: 0, unpushedCommits: 0, stashes: 0, ignored: [], worktrees: [] }
+  const first = await b.git.remove(dir)
+  expect(first).toEqual({ done: false, confirm: expect.any(String), ...nothing })
+  expect(existsSync(dir)).toBe(true)
+  expect(await b.git.remove(dir, first.confirm ?? "")).toEqual({
+    done: true,
+    confirm: null,
+    ...nothing,
+  })
+  expect(existsSync(dir)).toBe(false)
+  expect(b.removed).toEqual([dir])
+  expect(existsSync(join(b.home, "origin.git"))).toBe(true)
+})
+
+test("everything that is only on the box is counted, and newer work asks again", async () => {
+  const b = await box()
+  const dir = await clone(b)
+  const before = await b.git.remove(dir)
+
+  await Bun.write(join(dir, "stashed.txt"), "x")
+  await b.run(dir, "stash", "-u", "-q")
+  await Bun.write(join(dir, "a.txt"), "x")
+  await b.run(dir, "add", ".")
+  await b.run(dir, "commit", "-qm", "Only here")
+  await Bun.write(join(dir, "new file.txt"), "x")
+  await Bun.write(join(dir, ".env"), "KEY=1")
+  await Bun.write(join(dir, "node_modules/x/index.js"), "x")
+  // An agent's working copy: a commit on no branch, and an open change.
+  const tree = join(b.home, "agent copy")
+  await b.run(dir, "worktree", "add", "-q", "--detach", tree)
+  await Bun.write(join(tree, "b.txt"), "x")
+  await b.run(tree, "add", ".")
+  await b.run(tree, "commit", "-qm", "Agent")
+  await Bun.write(join(tree, "c.txt"), "x")
+
+  const now = await b.git.remove(dir, before.confirm ?? "")
+  expect(now).toMatchObject({
+    done: false,
+    changedFiles: 2,
+    unpushedCommits: 2,
+    stashes: 1,
+    ignored: [".env", "node_modules/"],
+    worktrees: [tree],
+  })
+  expect(existsSync(dir)).toBe(true)
+  expect((await b.git.remove(dir, now.confirm ?? "")).done).toBe(true)
+  expect([existsSync(dir), existsSync(tree)]).toEqual([false, false])
+})
+
+test("only a clone below the work folder can be deleted", async () => {
+  const b = await box()
+  const dir = await clone(b)
+  const { confirm } = await b.git.remove(dir)
+  for (const path of [b.home, join(b.home, "work"), `${dir}/`, `${dir}/../web`, "/", ""])
+    await expect(b.git.remove(path, confirm ?? "")).rejects.toThrow("No such project here.")
+  const copy = join(b.home, "work/copy")
+  await b.run(dir, "worktree", "add", "-q", "--detach", copy)
+  await expect(b.git.remove(copy)).rejects.toThrow("working copy of another project")
+  expect(existsSync(dir)).toBe(true)
+})
+
+test("a new key takes the old one's place once the owner confirmed that key", async () => {
+  const b = await box()
+  await expect(b.git.sshReplace()).rejects.toThrow("Generate a key first")
+  const old = await b.git.sshGenerate()
+  const first = await b.git.sshReplace("something else")
+  expect(first).toMatchObject({ done: false, confirm: old.fingerprint, manual: [], ssh: old })
+  const second = await b.git.sshReplace(old.fingerprint ?? "")
+  expect(second.done).toBe(true)
+  expect(second.ssh.fingerprint).not.toBe(old.fingerprint)
+  expect(await b.git.sshStatus()).toEqual(second.ssh)
+  // A second tap with the same answer changes nothing.
+  expect((await b.git.sshReplace(old.fingerprint ?? "")).ssh).toEqual(second.ssh)
 })

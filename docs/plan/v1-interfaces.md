@@ -91,15 +91,19 @@ Everything agentbox-ui needs for the setup chat, the setup cards and the box set
 |---|---|---|
 | ai | `ai` | `ai/status`, `ai/accountLoginStart` → open `url` → `ai/accountLoginFinish` with the code, then poll `flows/get` until `done` or `error`; `flows/cancel`. `ai/setApiKey`, `ai/removeApiKey`, `ai/accountSetDefault`, `ai/accountRemove`, `ai/hermesLoginStart`, `ai/setHermesModel` (models live in `ai/status`), `ai/probe` |
 | you | `you` | `onboarding/save` with `name`, `roles`, `about`, `language`, `timezone`, `completed: ["role"]` |
-| code | `repos` | `clis/status`, `clis/authStart` (then poll `flows/get`; the SSH key is made and added by itself), `clis/setToken`, `clis/signOut` (a `message` says what is left to do), `ssh/*` (Bitbucket: `ssh/generate`, show `publicKey`, `ssh/check`), `repos/list`, `repos/clone`, `repos/local`, `git/identity`, `git/setIdentity` |
+| code | `repos` | `clis/status`, `clis/authStart` (then poll `flows/get`; the SSH key is made and added by itself), `clis/setToken`, `clis/signOut` (a `message` says what is left to do), `ssh/*` (Bitbucket: `ssh/generate`, show `publicKey`, `ssh/check`), `ssh/replace`, `repos/list`, `repos/clone`, `repos/local`, `repos/remove`, `git/identity`, `git/setIdentity` |
 | apps, skills | `accounts`, `toolkit` | `catalog/suggest` with `roles` (`items` with `needsAuth` are the apps), `catalog/search`, `catalog/get`, `toolkit/get`, `toolkit/apply`, `toolkit/connect` (the consent page opens in the box browser; poll `flows/get`) |
-| routines | `routines` | `workflows/list`, `workflows/start` (replaces the one with the same name), `workflows/stop` |
+| routines | `routines` | `workflows/list`, `workflows/start` (replaces the one with the same name; `day` is the weekday of a weekly one, 0 is Sunday, left out Monday), `workflows/stop` |
 | phone | `devices` | `devices/pairStart`, `devices/list`, `devices/rename`, `devices/revoke` |
 | rules | `soul` | `soul/rules`, `soul/saveRules` (`{rules: string[]}`, one sentence each); the whole text: `soul/get`, `soul/save`, `soul/regenerate` |
 | browser | `browser` | `browser/status`, `browser/setLock`, `browser/open`; the stream is `/browser/`. Done: `onboarding/save` with `completed: ["browser"]` |
 | health | | `system/info`, `system/doctor`, `system/services`, `runs/list`, `runs/get`, `runs/cancel`, `runs/events` (POST, server sent events) |
 | data | | `GET data/download` (a file), `POST data/restore` (the file as body), `soul/templateUrl` (hosted only, else `null`) |
 | sign in | | `auth/me` (`hasPassword` is false on Agentbox Cloud), `auth/changePassword` (ends every session, also this one) |
+
+`ssh/replace` and `repos/remove` delete something, so they take two calls. The first one, without `confirm`, changes nothing and answers `done: false` with what is at stake and a `confirm`. Warn with that, then send the `confirm` back. If the state changed in between (new commits, another key), the answer is `done: false` again with the new state.
+- `ssh/replace` `{confirm?}`: `automatic` are the hosts where the box swaps the key itself, `manual` those where the owner has to add the new one, `leftover` those where the old key stays until the owner deletes it. The last answer has the real outcome, so show it: a host can move from `automatic` to `manual`. Servers where the owner put the key by hand are not known to the box, so always mention them.
+- `repos/remove` `{path, confirm?}` with `path` from `repos/local`: `changedFiles`, `unpushedCommits`, `stashes`, `ignored` (files git leaves out, such as `.env`) and `worktrees` (further working copies, also deleted) exist only on the box. All empty means nothing is lost. The project is archived, its chats stay.
 
 State of the setup, the same on every device: `setup` lists the parts with `done` (the box checked it), `later` and `card`. "Later" is `onboarding/save` with `later: [id]`, "I don't need this" is `setup/dismiss`. The chat goes on at the first part that is neither `done` nor `later`. Its end is `onboarding/complete`; `onboarding/get` then has a `finishedAt`. An introduction that was played elsewhere is saved with `introSeen: true`. Free text to Ace goes through `guide/*` once `ai` answers `ready`.
 

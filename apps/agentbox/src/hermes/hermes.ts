@@ -33,6 +33,14 @@ export function parseCredentials(out: string): HermesCredential[] {
   }))
 }
 
+/** Rows of `hermes project list`: "* my-app   My app  [1 folder(s)]", the star marks the active one. */
+export const projectSlugs = (out: string) =>
+  [...out.matchAll(/^[* ] (\S+) .*\[\d+ folder\(s\)\]$/gm)].map((m) => m[1] as string)
+
+/** Folders of `hermes project show`: "    * /path (label)", the star marks the primary one. */
+export const projectFolders = (out: string) =>
+  [...out.matchAll(/^ {3} [* ] (\/.*?)(?: \(.*\))?$/gm)].map((m) => m[1] as string)
+
 /**
  * Every Hermes change goes through this adapter (CLI verbs pinned to Hermes v0.23.4; see
  * docs/spikes/S2.md). Secrets are passed on stdin, never in argv.
@@ -59,6 +67,22 @@ export class Hermes {
   /** Agentbox shows it as a project; chats in it work in `folder`. */
   addProject(name: string, folder: string) {
     return this.runOk(["project", "create", "--", name, folder], { timeoutMs: 60_000 })
+  }
+
+  /** The folder is gone: its project is archived, so its chats stay. */
+  async removeProject(folder: string) {
+    const list = await this.runOk(["project", "list"], { timeoutMs: 60_000 })
+    for (const slug of projectSlugs(list.stdout)) {
+      const { stdout } = await this.runOk(["project", "show", slug], { timeoutMs: 60_000 })
+      const folders = projectFolders(stdout)
+      if (!folders.includes(folder)) continue
+      await this.runOk(
+        folders.length > 1
+          ? ["project", "remove-folder", slug, folder]
+          : ["project", "archive", slug],
+        { timeoutMs: 60_000 },
+      )
+    }
   }
 
   configSet(key: string, value: string) {
