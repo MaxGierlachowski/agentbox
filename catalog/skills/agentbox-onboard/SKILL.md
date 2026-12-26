@@ -1,6 +1,6 @@
 ---
 name: agentbox-onboard
-description: Set up or re-run the setup of this Agentbox by chatting instead of using the setup wizard. Use when the user wants to (re)configure the box, says "set up my box", "set up this box with the template", "onboard me", "change my role/toolkit", or a fresh box has no toolkit yet. Picks a role bundle, installs skills/MCP servers/CLIs, connects accounts and repos, and drafts agents, all through the local agentbox API.
+description: Set up or re-run the setup of this Agentbox by chatting with Ace. Use when the user wants to (re)configure the box, says "set up my box", "set up this box with the template", "onboard me", "change my role/toolkit", or a fresh box has no toolkit yet. Picks a role bundle, installs skills/MCP servers/CLIs, connects accounts and repos, and drafts agents, all through the local agentbox API.
 license: MIT
 compatibility: Runs on an Agentbox host. Needs the `agentbox` CLI on PATH.
 metadata:
@@ -10,7 +10,7 @@ metadata:
 
 # Agentbox onboarding (conversational)
 
-The same steps as the onboarding wizard in the config UI, done in chat. Every change goes
+The same things the user finds in the app under Settings, done in chat. Every change goes
 through the local API; never edit config files, systemd units or the config of Ace or the coding agents by hand.
 
 ## Calling the API
@@ -26,7 +26,7 @@ the user in one sentence and stop that step. Procedures without input take `--js
 
 - Ask one question at a time and keep it short. Offer sensible defaults.
 - **Never ask the user to paste a password, token, API key or client secret into chat.** Secrets
-  are entered only in the config UI (page "Apps and services"), which stores them encrypted.
+  are entered only in the app under Settings → Apps and services, which stores them encrypted.
 - Install the suggested toolkit without asking: everything can be removed again. Ask only before
   something that costs money or needs an account.
 - Say "connector", not "MCP server", and "Ace", never the names of the parts behind it.
@@ -57,8 +57,8 @@ the user in one sentence and stop that step. Procedures without input take `--js
    offer to try those again. A second apply joins the active run.
 
 5. **Connect accounts.** For `gh` and `glab`, use the `agentbox-auth-cli` skill. For MCP servers
-   that need OAuth or an API key, send the user to the config UI page "Apps and services", which
-   shows one card per item. Wait until they say they are done, then check with `system.doctor`.
+   that need OAuth or an API key, send the user to Settings → Apps and services in the
+   app. Wait until they say they are done, then check with `system.doctor`.
 
 6. **Repos.** If the user works with GitHub or GitLab, sign in with `agentbox-auth-cli`, then run
    the `agentbox-repo-setup` skill for the repos they pick.
@@ -67,8 +67,8 @@ the user in one sentence and stop that step. Procedures without input take `--js
    developers, an inbox assistant for managers). Create the ones the user accepts with the
    `agentbox-make-agent` skill.
 
-8. **Browser logins and phone.** Tell the user that the shared browser is in the config UI under
-   "Browser", where they can log in to the sites their tools need. Offer phone pairing: call
+8. **Browser logins and phone.** Tell the user that the shared browser is in the app under
+   Settings → Browser logins, where they can log in to the sites their tools need. Offer phone pairing: call
    `devices.pairStart` and show the pairing link or code it returns.
 
 9. **First task.** Suggest the bundle's `first_task` and its three alternatives, and ask which

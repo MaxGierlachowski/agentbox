@@ -31,12 +31,13 @@ Call the API with `agentbox api <procedure> --json '<json input>'`.
 4. **Wait.** Poll `clis.status {}` every 5 seconds for up to 15 minutes. Do not poll faster and
    do not start a second flow while one is pending. When it shows the CLI as signed in, confirm
    with the account name ("Signed in to GitHub as @name").
-5. **Timeout or error.** If the code expired, start again once. If it fails twice, suggest the
-   config UI page "Code and projects" and the `agentbox-doctor` skill.
+5. **Timeout or error.** If the code expired, start again once. If it fails twice, suggest
+   Settings → Code and projects in the app and the `agentbox-doctor` skill.
 
 ## Notes
 
 - The sign-in is also used by git: clone and push over HTTPS work right away, without an SSH key.
 - GitLab device login needs GitLab 17.9 or newer. For older self-managed GitLab, the user adds a
-  personal access token in the config UI instead.
-- Git identity (name and email) is taken from the GitHub profile if none is set, or set in the config UI.
+  personal access token under Settings → Code and projects instead.
+- Git identity (name and email) is taken from the GitHub profile if none is set, or set under
+  Settings → Code and projects.

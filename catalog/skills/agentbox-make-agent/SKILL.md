@@ -19,7 +19,7 @@ Call the API with `agentbox api <procedure> --json '<json input>'`.
 ## Steps
 
 1. **Existing profiles:** `profiles.list {}`. Do not create a near-duplicate; offer to adjust
-   the existing one in the config UI instead.
+   the existing one under Settings → Agents in the app instead.
 2. **Understand the job.** From the user's description, settle:
    - `name`: short display name, e.g. "Reviewer".
    - `slug`: lowercase, matches `^[a-z0-9][a-z0-9_-]{0,63}$`, not `default`, unique.

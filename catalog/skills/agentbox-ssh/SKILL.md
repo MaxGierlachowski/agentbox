@@ -21,7 +21,7 @@ Call the API with `agentbox api <procedure> --json '<json input>'`.
    which hosts it is registered.
 2. **Create** only if there is no key: `ssh.generate {}` (ed25519, owned by the agentbox user).
    Never overwrite or delete an existing key, and never read, print or copy the private key.
-   If the user wants to rotate a key, explain that this is done in the config UI.
+   If the user wants to rotate a key, explain that this is done under Settings → Code and projects in the app.
 3. **Register.** For each host the user works with:
    - GitHub: show the public key and ask the user to add it at
      https://github.com/settings/ssh/new

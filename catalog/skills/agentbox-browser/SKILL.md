@@ -11,7 +11,7 @@ metadata:
 # The shared browser
 
 The box runs exactly one Chrome with a persistent profile in which the user has logged in to
-their sites. Humans watch and use the same browser through the config UI. Treat it like
+their sites. Humans watch and use the same browser through the app (Settings → Browser logins). Treat it like
 someone else's desk: work in your own tabs and leave theirs alone.
 
 ## Hard rules
@@ -26,7 +26,7 @@ someone else's desk: work in your own tabs and leave theirs alone.
 4. **Clean up.** Close the tabs you opened when the task is done, unless the user wants to look
    at the result.
 5. **No secrets in chat.** If a site asks for a login, 2FA or a captcha, ask the user to do it in
-   the config UI ("Browser" page) and wait; never ask for passwords.
+   the app (Settings → Browser logins) and wait; never ask for passwords.
 6. **Ask before outward-facing actions** (sending, posting, buying, deleting, accepting terms).
 
 ## Before you start
