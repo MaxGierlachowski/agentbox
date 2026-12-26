@@ -1,4 +1,9 @@
-import { type AuthErrorCode, type LogoutResponse, SignInQuery } from "@workspace/cloud-contract"
+import {
+  type AuthErrorCode,
+  type LogoutResponse,
+  SignInQuery,
+  safeNextPath,
+} from "@workspace/cloud-contract"
 import { oidcFlows } from "@workspace/cloud-db"
 import { and, eq, gt, isNull } from "drizzle-orm"
 import { type Context, Hono } from "hono"
@@ -38,23 +43,6 @@ const refusedCookie = (ctx: Ctx) => (ctx.cfg.secureCookies ? "__Host-ab_refused"
 
 const toLogin = (c: C, error: AuthErrorCode) => c.redirect(`/login?error=${error}`, 303)
 
-/**
- * A same-origin path to land on after sign in, or null. Rejects absolute and scheme-relative
- * URLs, backslashes, control characters and API paths (open redirect).
- */
-export function safeNextPath(next: string | undefined, appUrl: string): string | null {
-  if (!next || next.length > 512) return null
-  if (!next.startsWith("/") || next.startsWith("//") || /[\\\s\p{Cc}]/u.test(next)) return null
-  try {
-    const url = new URL(next, appUrl)
-    if (url.origin !== new URL(appUrl).origin) return null
-    if (url.pathname.startsWith("/api/")) return null
-    return `${url.pathname}${url.search}${url.hash}`
-  } catch {
-    return null
-  }
-}
-
 export function authRoutes() {
   const app = new Hono<HonoEnv>()
   app.use(bodyLimit({ maxSize: 8 * 1024 }))
@@ -70,7 +58,7 @@ export function authRoutes() {
       next: c.req.query("next") || undefined,
     })
     const mode = query.success ? query.data.mode : "signIn"
-    const next = query.success ? safeNextPath(query.data.next, ctx.cfg.appUrl) : null
+    const next = query.success ? safeNextPath(query.data.next) : null
     if (!(await hit(ctx, "signIn", clientIp(c)))) return toLogin(c, "rate")
 
     const state = randomValue()

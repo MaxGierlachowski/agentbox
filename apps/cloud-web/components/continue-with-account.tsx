@@ -2,13 +2,14 @@
 
 import { useQuery } from "@tanstack/react-query"
 import type { SignInMode } from "@workspace/cloud-contract"
+import { safeNextPath } from "@workspace/cloud-contract/next-path"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { ArrowRight } from "lucide-react"
 import { useQueryState } from "nuqs"
 import { Suspense, useEffect } from "react"
 import { Notice } from "@/components/field"
 import { api } from "@/lib/api"
-import { authErrorMessage, safeNext, signInHref } from "@/lib/auth"
+import { authErrorMessage, signInHref } from "@/lib/auth"
 import { LEGAL_URL } from "@/lib/constants"
 import { useConfig } from "@/lib/use-config"
 
@@ -54,7 +55,7 @@ function Forward({ mode, available }: { mode: SignInMode; available: boolean }) 
   })
   const signedIn = session.data?.signedIn
   const target = signedIn
-    ? (safeNext(next) ?? "/")
+    ? (safeNextPath(next) ?? "/")
     : signedIn === false && mode === "signUp" && available && !LEGAL_URL
       ? signInHref(mode, next)
       : null
