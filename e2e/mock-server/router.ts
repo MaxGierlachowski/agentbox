@@ -9,17 +9,9 @@ import type {
   Selection,
   Workflow,
 } from "@workspace/contract"
-import { contract, FIRST_RUN_STEPS, FIRST_SETUP_AREAS } from "@workspace/contract"
+import { contract, FIRST_SETUP_AREAS } from "@workspace/contract"
 import { bundleIds, catalogIn } from "./catalog"
-import {
-  guideApprove,
-  guideClose,
-  guidePlan,
-  guideRetry,
-  guideSend,
-  guideStart,
-  guideView,
-} from "./guide"
+import { guideApprove, guideRetry, guideSend, guideView } from "./guide"
 import { DEFAULT_MODELS, type MockState, type RunEntry } from "./state"
 
 export interface MockContext {
@@ -318,15 +310,6 @@ export function createRouter(getState: () => MockState) {
   }
   const pendingFlow = (kind: "gh" | "glab") =>
     [...s().flows.values()].find((e) => e.kind === kind && e.flow.state === "waiting")?.flow ?? null
-  /** What Ace starts from the chat: the saved selection, installed in the background. */
-  function installSelection() {
-    const ids = selectionIds(s().onboarding.selection)
-    const steps = ids.map((id) => ({ provider: id, lines: ["done"] }))
-    return startRun("apply", `Install ${ids.length}`, steps, () => {
-      s().installed = toSelection(ids)
-    }).id
-  }
-
   /** The suggestions of the owner's bundles; one that runs keeps its own time. */
   function workflows(): Workflow[] {
     const crons = catalog()
@@ -457,16 +440,8 @@ export function createRouter(getState: () => MockState) {
         const before = st.onboarding
         st.onboarding = { ...before, ...input }
         st.onboarding.later = [...new Set([...before.later, ...(input.later ?? [])])]
-        // Like the server: progress only grows and leads through the three first run screens.
-        const o = st.onboarding
-        o.completed = [...new Set([...before.completed, ...(input.completed ?? [])])]
-        o.skipped = [...new Set([...before.skipped, ...(input.skipped ?? [])])].filter(
-          (x) => !o.completed.includes(x),
-        )
-        if (!input.step)
-          o.step =
-            FIRST_RUN_STEPS.find((x) => !o.completed.includes(x) && !o.skipped.includes(x)) ??
-            "apply"
+        // Like the server: progress only grows.
+        st.onboarding.completed = [...new Set([...before.completed, ...(input.completed ?? [])])]
         if (input.about !== undefined || input.roles) st.soulUser = ""
         return st.onboarding
       }),
@@ -535,39 +510,15 @@ export function createRouter(getState: () => MockState) {
     },
     guide: {
       get: a.guide.get.handler(() => guideView(s())),
-      start: a.guide.start.handler(() => guideStart(s())),
+      start: a.guide.start.handler(() => guideView(s())),
       send: a.guide.send.handler(({ input }) => {
         try {
-          return guideSend(s(), input, installSelection)
-        } catch (err) {
-          throw new ORPCError("BAD_REQUEST", { message: (err as Error).message })
-        }
-      }),
-      show: a.guide.show.handler(({ input }) => {
-        s().guide.items.push({ id: rid("g"), kind: "panel", step: input.step, done: false })
-        return { ok: true }
-      }),
-      ask: a.guide.ask.handler(({ input }) => {
-        s().guide.items.push({ id: rid("g"), kind: "question", ...input, answer: null })
-        return { ok: true }
-      }),
-      plan: a.guide.plan.handler(({ input }) => {
-        guidePlan(s(), input.steps)
-        return { ok: true }
-      }),
-      close: a.guide.close.handler(({ input }) => {
-        try {
-          return guideClose(s(), input.id, input.note, installSelection)
+          return guideSend(s(), input.text)
         } catch (err) {
           throw new ORPCError("BAD_REQUEST", { message: (err as Error).message })
         }
       }),
       approve: a.guide.approve.handler(({ input }) => guideApprove(s(), input.id, input.choice)),
-      reset: a.guide.reset.handler(() => {
-        s().guide = { items: [], left: 0, busy: false, restarting: false }
-        s().plan = []
-        return guideView(s())
-      }),
       retry: a.guide.retry.handler(() => guideRetry(s())),
     },
     ai: {

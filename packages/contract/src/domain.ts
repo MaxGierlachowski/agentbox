@@ -102,10 +102,6 @@ export const OnboardingStep = z.enum([
   "apply",
 ])
 export type OnboardingStep = z.infer<typeof OnboardingStep>
-export const ONBOARDING_STEPS = OnboardingStep.options
-/** The first run is three screens; every other step is an optional form (Settings, `?step=`). */
-export const FIRST_RUN_STEPS = ["ai", "role", "apply"] as const satisfies readonly OnboardingStep[]
-
 export const Selection = z.object({
   skills: z.array(z.string()),
   mcps: z.array(z.string()),
@@ -139,10 +135,7 @@ export const FIRST_SETUP_AREAS: readonly SetupAreaId[] = [
 ]
 
 export const OnboardingState = z.object({
-  /** Step the user should see next. */
-  step: OnboardingStep,
   completed: z.array(OnboardingStep),
-  skipped: z.array(OnboardingStep),
   /** What Ace calls the owner; empty: the name of the account. */
   name: z.string().trim().max(80),
   roles: z.array(RoleId),
@@ -158,8 +151,6 @@ export const OnboardingState = z.object({
   suggestedSites: z.array(z.string()),
   /** Toolkit install started during setup, so a reload reattaches to it. */
   applyRunId: z.string().nullable(),
-  /** Older boxes may have "steps" stored; the setup no longer has two modes. */
-  mode: z.enum(["guide", "steps"]),
   finishedAt: z.iso.datetime().nullable(),
   /** Hosted box: name of the template it was ordered with. */
   template: z.string().nullable(),
@@ -487,23 +478,6 @@ const GuideBase = z.object({ id: z.string() })
 export const GuideItem = z.discriminatedUnion("kind", [
   GuideBase.extend({ kind: z.literal("user"), text: z.string() }),
   GuideBase.extend({ kind: z.literal("assistant"), text: z.string() }),
-  /** Something the user did in a panel, passed on to the guide ("Toolkit installed"). */
-  GuideBase.extend({ kind: z.literal("note"), text: z.string() }),
-  GuideBase.extend({
-    kind: z.literal("tool"),
-    label: z.string(),
-    status: z.enum(["running", "done"]),
-  }),
-  /** A step screen the guide opened in the chat; `done` once the user finished or skipped it. */
-  GuideBase.extend({ kind: z.literal("panel"), step: OnboardingStep, done: z.boolean() }),
-  /** A question with answers to tap; writing something else answers it too. */
-  GuideBase.extend({
-    kind: z.literal("question"),
-    text: z.string(),
-    options: z.array(z.string()),
-    multi: z.boolean(),
-    answer: z.string().nullable(),
-  }),
   /** Hermes asks before a command it considers risky. */
   GuideBase.extend({
     kind: z.literal("approval"),
@@ -517,17 +491,8 @@ export const GuideItem = z.discriminatedUnion("kind", [
 ])
 export type GuideItem = z.infer<typeof GuideItem>
 
-/** A setup screen Ace opens in the chat, with the sentence that leads to it. */
-export const PlannedStep = z.object({
-  step: OnboardingStep.extract(["repos", "accounts", "soul", "agents", "browser"]),
-  say: z.string().min(1).max(500),
-})
-export type PlannedStep = z.infer<typeof PlannedStep>
-
 export const GuideState = z.object({
   items: z.array(GuideItem),
-  /** Planned screens that are not finished yet, the open one included. */
-  left: z.number().int(),
   /** Hermes is working on a turn. */
   busy: z.boolean(),
   /** Hermes is restarting (new tools); the turn goes on by itself once it is back. */

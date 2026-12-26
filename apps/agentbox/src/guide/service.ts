@@ -1,13 +1,12 @@
 import { randomUUID } from "node:crypto"
-import type { GuideItem, GuideState, OnboardingStep, PlannedStep } from "@workspace/contract"
+import { GuideItem, type GuideState } from "@workspace/contract"
 import type { Kv } from "../kv"
 import { log } from "../log"
-import answerPrompt from "./answer-prompt.md" with { type: "text" }
 import prompt from "./prompt.md" with { type: "text" }
 
 const KEY = "guide"
 const EXPIRED = "expired"
-const INTERRUPTED = "[Setup screen] Interrupted by a restart. Check the state and continue."
+const INTERRUPTED = "[A restart cut your answer off. Answer this message again.]"
 
 type Answer = Extract<GuideItem, { kind: "assistant" }>
 
@@ -18,25 +17,15 @@ interface Stored {
   open?: string | null
   /** Messages that arrived while a turn was running. */
   queue?: string[]
-  /** Screens that follow the open one; missing while no plan runs. */
-  plan?: PlannedStep[]
-  /** Ace planned the questions once. */
-  planned?: boolean
-  /** The app leads through the setup, Ace only answers (the last message said so). */
-  answerOnly?: boolean
 }
 
 export interface GuideDeps {
   kv: Kv
   /** Hermes' API server key (from its .env); null while Hermes is not set up. */
   apiKey: () => string | null
-  owner: () => { name: string; language: string }
-  /** Name of the template the box was ordered with. */
-  template?: string
-  /** Questions for the owner's work, when Ace goes on without having planned any. */
-  defaultPlan?: () => PlannedStep[]
+  language: () => string
   /** Current setup facts for the prompt (see describeState). */
-  describe: (greeting: string) => Promise<string>
+  describe: () => Promise<string>
   baseUrl?: string
   fetch?: typeof fetch
   /** Removes secrets from text shown to the owner. */
@@ -49,18 +38,23 @@ export interface GuideDeps {
 /** The answer stopped halfway: Hermes went away while it was working on the turn. */
 class Interrupted extends Error {}
 
-/** The setup guide: a chat with Hermes through its OpenAI compatible API server (streamed). */
+/**
+ * Free text in the setup chat: the app leads through the steps, Ace answers what the owner asks in
+ * between, through Hermes' OpenAI compatible API server (streamed).
+ */
 export class GuideService {
   private state: Stored
   private busy = false
   private restarting = false
-  /** The reply being streamed; a tool line, a request or a screen starts a new one. */
+  /** The reply being streamed; after a tool or a request a new one starts. */
   private answer: Answer | null = null
   /** Approval item id → Hermes run id, for answering it. */
   private runs = new Map<string, string>()
 
   constructor(private readonly deps: GuideDeps) {
     this.state = deps.kv.get<Stored>(KEY) ?? { sessionId: newSession(), items: [] }
+    // Chats from before the app led through the setup also hold screens and questions.
+    this.state.items = this.state.items.filter((i) => GuideItem.safeParse(i).success)
     // A restart of agentbox ended the turn that was running.
     this.settle()
     if (this.state.open && !this.state.items.some((i) => i.kind === "error"))
@@ -72,33 +66,19 @@ export class GuideService {
     const items = this.state.items.map((i) =>
       "text" in i ? { ...i, text: redact(i.text) } : i,
     ) as GuideItem[]
-    const left = this.state.plan ? this.state.plan.length + 1 : 0
-    return { items, left, busy: this.busy, restarting: this.restarting }
+    return { items, busy: this.busy, restarting: this.restarting }
   }
 
-  /** Says hello right away; the model is first asked when the owner answers. */
-  start(): GuideState {
-    if (!this.state.items.length) {
-      this.push({ id: randomUUID(), kind: "assistant", text: this.greeting() })
-      // With a template the work is known already: straight to the questions.
-      if (this.deps.template) this.planDefault()
-    }
-    return this.get()
-  }
-
-  send(text: string, { note = false, answerOnly = false } = {}): GuideState {
-    if (!note && looksLikeKey(text))
+  send(text: string): GuideState {
+    if (looksLikeKey(text))
       throw new Error(
         this.text(
-          "That looks like a key. Enter it in the AI or Apps and services form, never in the chat.",
+          "That looks like a key. Enter it only in the form for it, never in the chat.",
           "Das sieht nach einem Schlüssel aus. Gib ihn nur im passenden Formular ein, nie im Chat.",
         ),
       )
-    this.state.answerOnly = answerOnly
-    for (const item of this.state.items)
-      if (!note && item.kind === "question" && !item.answer) item.answer = text
-    this.push({ id: randomUUID(), kind: note ? "note" : "user", text })
-    this.state.queue = [...(this.state.queue ?? []), note ? `[Setup screen] ${text}` : text]
+    this.push({ id: randomUUID(), kind: "user", text })
+    this.state.queue = [...(this.state.queue ?? []), text]
     this.save()
     if (!this.busy) void this.work()
     return this.get()
@@ -112,58 +92,8 @@ export class GuideService {
 
   /** Refuses what Ace tries on his own while he should only answer. */
   mayAct() {
-    if (this.busy && this.state.answerOnly)
+    if (this.busy)
       throw new Error("The app leads through the setup. Only answer the owner, start nothing.")
-  }
-
-  ask(q: { text: string; options: string[]; multi: boolean }) {
-    this.push({ id: randomUUID(), kind: "question", ...q, answer: null })
-    return { ok: true }
-  }
-
-  plan(steps: PlannedStep[]) {
-    this.state.planned = true
-    this.state.plan = [...steps]
-    this.nextPlanned()
-    return { ok: true }
-  }
-
-  private planDefault() {
-    const steps = this.deps.defaultPlan?.() ?? []
-    if (steps.length) this.plan(steps)
-    return steps.length > 0
-  }
-
-  private nextPlanned() {
-    const next = this.state.plan?.shift()
-    if (!next) {
-      this.state.plan = undefined
-      return this.save()
-    }
-    this.push({ id: randomUUID(), kind: "assistant", text: next.say })
-    this.show(next.step)
-  }
-
-  show(step: OnboardingStep) {
-    // The last screen comes after the questions.
-    if (step === "apply" && !this.state.planned && this.planDefault()) return { ok: true }
-    // One open screen per step: an older one of the same step folds away.
-    for (const item of this.state.items)
-      if (item.kind === "panel" && item.step === step) item.done = true
-    this.push({ id: randomUUID(), kind: "panel", step, done: false })
-    return { ok: true }
-  }
-
-  close(id: string, note: string): GuideState {
-    const item = this.state.items.find((i) => i.id === id)
-    if (item?.kind !== "panel") throw new Error("No such setup screen")
-    if (item.done) return this.get()
-    item.done = true
-    if (!this.state.plan) return this.send(note, { note: true })
-    // The next question does not wait for the model; it reads the result from the state.
-    this.push({ id: randomUUID(), kind: "note", text: note })
-    this.nextPlanned()
-    return this.get()
   }
 
   async approve(id: string, choice: string): Promise<GuideState> {
@@ -181,32 +111,12 @@ export class GuideService {
     return this.get()
   }
 
-  reset(): GuideState {
-    if (this.busy) throw new Error("Wait until Ace has answered")
-    this.state = { sessionId: newSession(), items: [] }
-    this.save()
-    return this.get()
-  }
-
   private text(english: string, german: string) {
-    return this.deps.owner().language === "German" ? german : english
-  }
-
-  private greeting() {
-    const first = this.state.items[0]
-    if (first?.kind === "assistant") return first.text
-    const { name, language } = this.deps.owner()
-    return greet(name, language, this.deps.template)
+    return this.deps.language() === "German" ? german : english
   }
 
   private push(item: GuideItem) {
-    if (
-      item.kind === "tool" ||
-      item.kind === "approval" ||
-      item.kind === "panel" ||
-      item.kind === "question"
-    )
-      this.answer = null
+    if (item.kind === "approval") this.answer = null
     this.state.items.push(item)
     this.save()
   }
@@ -219,12 +129,10 @@ export class GuideService {
     this.push({ id: randomUUID(), kind: "error", text })
   }
 
-  /** Nothing runs any more: tool lines are done, open requests can no longer be answered. */
+  /** Nothing runs any more: open requests can no longer be answered. */
   private settle() {
-    for (const item of this.state.items) {
-      if (item.kind === "tool") item.status = "done"
+    for (const item of this.state.items)
       if (item.kind === "approval" && !item.answer && !this.runs.has(item.id)) item.answer = EXPIRED
-    }
   }
 
   /** Whether Ace is up and answers; not while the box is being built or Ace restarts. */
@@ -275,10 +183,7 @@ export class GuideService {
     }
   }
 
-  /**
-   * One turn: streams Hermes' answer into the transcript. A restart in the middle does not repeat
-   * the message, since part of it may be done already: Hermes is asked to check and go on.
-   */
+  /** One turn: streams Hermes' answer into the transcript, once more after a restart in the middle. */
   private async turn(message: string) {
     try {
       await this.stream(message)
@@ -287,7 +192,7 @@ export class GuideService {
       this.runs.clear()
       this.settle()
       if (this.answer) this.answer.text += " …"
-      this.state.open = `${INTERRUPTED} The last message was: ${message}`
+      this.state.open = `${INTERRUPTED}\n\n${message}`
       this.save()
       await this.stream(this.state.open)
     }
@@ -314,8 +219,7 @@ export class GuideService {
   /** Sends the message; while Hermes restarts (refused, or 503 as it drains) it is sent again. */
   private async deliver(message: string) {
     const until = Date.now() + (this.deps.restartMs ?? 90_000)
-    const state = await this.deps.describe(this.greeting())
-    const system = this.state.answerOnly ? answerPrompt : prompt
+    const state = await this.deps.describe()
     for (;;) {
       let problem = "HTTP 503"
       try {
@@ -324,7 +228,7 @@ export class GuideService {
           {
             stream: true,
             messages: [
-              { role: "system", content: system.replace("{{STATE}}", () => state) },
+              { role: "system", content: prompt.replace("{{STATE}}", () => state) },
               { role: "user", content: message },
             ],
           },
@@ -348,7 +252,10 @@ export class GuideService {
 
   private apply({ event, data }: { event: string; data: string }) {
     const json = JSON.parse(data) as Record<string, unknown>
-    if (event === "hermes.tool.progress") return this.toolProgress(json)
+    if (event === "hermes.tool.progress") {
+      this.answer = null
+      return
+    }
     if (event === "approval.request") {
       const id = randomUUID()
       this.runs.set(id, String(json.run_id))
@@ -380,22 +287,6 @@ export class GuideService {
       throw new TurnFailed(error ?? raw)
     }
   }
-
-  private toolProgress(json: Record<string, unknown>) {
-    const id = String(json.toolCallId ?? "")
-    const existing = this.state.items.find((i) => i.kind === "tool" && i.id === id)
-    if (json.status === "completed") {
-      if (existing?.kind === "tool") existing.status = "done"
-      return this.save()
-    }
-    if (existing) return
-    const label = toolLabel(String(json.label ?? json.tool ?? ""))
-    const last = this.state.items.at(-1)
-    // The same work in a row stays one line.
-    if (last?.kind === "tool" && last.label === label)
-      Object.assign(last, { id, status: "running" })
-    else this.push({ id, kind: "tool", label, status: "running" })
-  }
 }
 
 /** Hermes answered that the turn failed (as opposed to going away). */
@@ -404,29 +295,6 @@ class TurnFailed extends Error {}
 const RAW_ERROR = /^\s*(API call failed|Error:|HTTP \d{3})/i
 
 const newSession = () => `agentbox-setup-${randomUUID()}`
-
-function greet(name: string, language: string, template?: string) {
-  const first = name.trim().split(/\s+/)[0]
-  if (template)
-    return language === "German"
-      ? `Hi${first ? ` ${first}` : ""}, ich bin Ace! Deine Box ist für "${template}" vorbereitet, die passenden Werkzeuge installiere ich gerade. Ein paar kurze Fragen noch, dann passt alles zu dir.`
-      : `Hi${first ? ` ${first}` : ""}, I'm Ace! Your box is prepared for "${template}", and I'm installing the right tools now. A few short questions, and everything fits you.`
-  if (language === "German")
-    return `Hi${first ? ` ${first}` : ""}, ich bin Ace! Ich bin dein Assistent auf dieser Box. Woran arbeitest du? Ein Satz reicht. Danach stelle ich dir ein paar kurze Fragen und richte alles passend für dich ein.`
-  return `Hi${first ? ` ${first}` : ""}, I'm Ace! I'm your assistant on this box. What do you work on? One sentence is enough. Then I ask you a few short questions and set everything up for you.`
-}
-
-const TOOL_LABELS: [RegExp, string][] = [
-  [/toolkit\.apply/, "Starting the install"],
-  [/onboarding\.save/, "Saving your setup"],
-  [/catalog\.(suggest|search)/, "Choosing your tools"],
-  [/guide\.(show|plan|ask)/, "Preparing the next question"],
-  [/\.(get|list|status)\b/, "Checking your box"],
-]
-
-/** Plain words instead of the command line. */
-const toolLabel = (command: string) =>
-  TOOL_LABELS.find(([re]) => re.test(command))?.[1] ?? "Working on your box"
 
 /** What went wrong in words the owner can act on, in English and German. */
 function explain(reason: string): [string, string] {

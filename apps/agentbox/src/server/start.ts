@@ -18,7 +18,6 @@ import { FlowRegistry } from "../flows/flows"
 import { writeFileAtomic } from "../fs"
 import { CliService } from "../git/clis"
 import { GitService } from "../git/git"
-import { defaultPlan } from "../guide/plan"
 import { GuideService } from "../guide/service"
 import { describeState } from "../guide/state"
 import { HermesFiles } from "../hermes/config"
@@ -212,15 +211,10 @@ export async function startServer(config: Config, webRoot: string | null) {
     },
   })
   const guide = new GuideService({
-    template: config.cloud?.template?.name,
     kv,
     apiKey: () => files.env("API_SERVER_KEY"),
-    owner: () => ({
-      name: onboarding.get().name || realName(auth.owner()),
-      language: localeOf(onboarding.get()).language,
-    }),
-    defaultPlan: () => defaultPlan(onboarding.get()),
-    describe: async (greeting) => {
+    language: () => localeOf(onboarding.get()).language,
+    describe: async () => {
       const state = onboarding.get()
       const have = installed()
       const signedIn = (await clis.status().catch(() => [])).filter((c) => c.authed)
@@ -246,7 +240,6 @@ export async function startServer(config: Config, webRoot: string | null) {
           .map((id) => ({ id, name: catalog.item(id)?.name ?? id })),
         signedIn: signedIn.map((c) => `${c.id === "gh" ? "GitHub" : "GitLab"} as ${c.user}`),
         repos: git.listLocal().map((r) => r.fullName),
-        greeting,
         template: config.cloud?.template?.name ?? null,
       })
     },
@@ -417,7 +410,3 @@ const siteHost = (site: string) =>
   URL.parse(site.includes("://") ? site : `https://${site}`)?.hostname ?? site
 
 export const cliTokenPath = (config: Config) => join(config.runtimeDir, "cli.token")
-
-/** The name to greet with: an account without one carries the first part of its email address. */
-const realName = (owner: { name: string | null; email: string } | null) =>
-  owner?.name && owner.name !== owner.email.split("@")[0] ? owner.name : ""

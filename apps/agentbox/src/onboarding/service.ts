@@ -1,14 +1,11 @@
-import {
-  FIRST_RUN_STEPS,
-  type OnboardingPatch,
-  type OnboardingState,
-  type OnboardingStep,
-  type RoleId,
-  type SetupAreaId,
-  type Suggestion,
+import type {
+  OnboardingPatch,
+  OnboardingState,
+  RoleId,
+  SetupAreaId,
+  Suggestion,
 } from "@workspace/contract"
 import type { BoxTemplate } from "../cloud/config"
-import { worksWithCode } from "../guide/plan"
 import type { Kv } from "../kv"
 
 const KEY = "onboarding"
@@ -26,9 +23,7 @@ export function localeOf(state: Pick<OnboardingState, "timezone" | "language">) 
 
 export function defaultOnboarding(): OnboardingState {
   return {
-    step: "ai",
     completed: [],
-    skipped: [],
     name: "",
     roles: [],
     about: "",
@@ -40,7 +35,6 @@ export function defaultOnboarding(): OnboardingState {
     firstTaskAlternatives: [],
     suggestedSites: [],
     applyRunId: null,
-    mode: "guide",
     finishedAt: null,
     template: null,
     introSeen: false,
@@ -49,10 +43,10 @@ export function defaultOnboarding(): OnboardingState {
   }
 }
 
-/** First of the three first run screens that is neither completed nor skipped, or the last one. */
-export function nextStep(completed: OnboardingStep[], skipped: OnboardingStep[]): OnboardingStep {
-  return FIRST_RUN_STEPS.find((s) => !completed.includes(s) && !skipped.includes(s)) ?? "apply"
-}
+/** Work that has no use for code repositories. */
+const NO_CODE = ["manager", "founder-ops", "support", "designer-marketer", "finance", "personal"]
+
+const worksWithCode = (roles: RoleId[]) => !roles.length || roles.some((r) => !NO_CODE.includes(r))
 
 export class OnboardingService {
   constructor(
@@ -61,28 +55,19 @@ export class OnboardingService {
   ) {}
 
   get(): OnboardingState {
-    const state = {
+    return {
       ...defaultOnboarding(),
       ...(this.kv.get<OnboardingState>(KEY) ?? {}),
       template: this.template?.name ?? null,
     }
-    // A box left midway through the older nine step setup continues on one of the three screens.
-    const firstRun: readonly OnboardingStep[] = FIRST_RUN_STEPS
-    return firstRun.includes(state.step)
-      ? state
-      : { ...state, step: nextStep(state.completed, state.skipped) }
   }
 
-  /** Progress only grows: `completed`, `skipped` and `later` are added to what is there, never replaced. */
+  /** Progress only grows: `completed` and `later` are added to what is there, never replaced. */
   save(patch: OnboardingPatch): OnboardingState {
     const current = this.get()
     const next: OnboardingState = { ...current, ...patch }
     next.completed = [...new Set([...current.completed, ...(patch.completed ?? [])])]
-    next.skipped = [...new Set([...current.skipped, ...(patch.skipped ?? [])])].filter(
-      (s) => !next.completed.includes(s),
-    )
     next.later = [...new Set([...current.later, ...(patch.later ?? [])])]
-    if (!patch.step) next.step = nextStep(next.completed, next.skipped)
     this.kv.set(KEY, next)
     return next
   }
