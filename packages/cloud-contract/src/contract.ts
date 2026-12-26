@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 import {
+  Autonomy,
   Backup,
   Billing,
   BillingHistory,
@@ -126,10 +127,10 @@ export const cloudContract = {
     setAccess: oc.input(Id.extend({ members: z.array(z.string()).max(50).nullable() })).output(Box),
     /**
      * URL of the box itself ("Open") or one of its pages. Until the setup is done, every page leads
-     * to the setup ("Finish setup").
+     * to the setup ("Finish setup"). `autonomy` counts only there.
      */
     openUrl: get()
-      .input(Id.extend({ page: BoxPage.optional() }))
+      .input(Id.extend({ page: BoxPage.optional(), autonomy: Autonomy.optional() }))
       .output(z.object({ url: z.string() })),
   },
   billing: {

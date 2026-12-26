@@ -8,10 +8,12 @@ import { ConfirmDialog } from "@/components/confirm-dialog"
 import { errorMessage } from "@/lib/errors"
 import { dateTime } from "@/lib/format"
 import { client, orpc } from "@/lib/orpc"
+import { useJourney } from "@/lib/use-config"
 
 /** Daily backups of a box, to go back to an earlier day. */
 export function RestoreDialog({ box, onClose }: { box: Box; onClose: () => void }) {
   const queryClient = useQueryClient()
+  const journey = useJourney()
   const backups = useQuery(orpc.boxes.backups.queryOptions({ input: { id: box.id } }))
   const [choice, setChoice] = useState<string | null>(null)
   const chosen = backups.data?.find((b) => b.id === choice)
@@ -58,7 +60,9 @@ export function RestoreDialog({ box, onClose }: { box: Box; onClose: () => void 
         </>
       }
       typed={chosen && { expected: box.name, label: "Type the box name to confirm" }}
-      confirmLabel="Restore this backup"
+      confirmLabel={journey ? "Restore" : "Restore this backup"}
+      danger={false}
+      cancelLabel="Close"
       disabled={!chosen}
       onConfirm={async (confirmName) => {
         if (!chosen) return

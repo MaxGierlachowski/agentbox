@@ -1,7 +1,7 @@
 "use client"
 
 import type { Box, Me } from "@workspace/cloud-contract"
-import { AgentboxMark } from "@workspace/ui/composites/stage/stage-top-bar"
+import { Box as BoxIcon } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
@@ -90,7 +90,7 @@ function BoxAccess({ me }: { me: Me }) {
           {shown.map((b) => (
             <Row
               key={b.id}
-              icon={<AgentboxMark className="size-9 rounded-xl" />}
+              icon={<BoxIcon aria-hidden className="size-4" />}
               title={<span className="wrap-anywhere">{b.name}</span>}
               meta={manage ? whoUses(b) : b.host}
               action={

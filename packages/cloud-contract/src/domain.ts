@@ -191,6 +191,10 @@ export const BoxPage = z.enum([
 ])
 export type BoxPage = z.infer<typeof BoxPage>
 
+/** How freely Ace works, chosen in the introduction. The setup of the box only preselects it. */
+export const Autonomy = z.enum(["cautious", "normal", "full"])
+export type Autonomy = z.infer<typeof Autonomy>
+
 /** One line of the provisioning timeline (frame Cloud 4). */
 export const BoxProgress = z.object({
   box: Box,

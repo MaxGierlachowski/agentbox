@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query"
 import type { BillingHistory, Box } from "@workspace/cloud-contract"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
+import { cn } from "@workspace/ui/lib/utils"
 import Link from "next/link"
 import { Notice } from "@/components/field"
 import { InTheBox } from "@/components/in-the-box"
@@ -299,6 +300,7 @@ function Invoices() {
 }
 
 function Invoice({ invoice }: { invoice: BillingHistory["invoices"][number] }) {
+  const journey = useJourney()
   const { label, tone } = INVOICE_STATUS[invoice.status]
   const date = longDate(invoice.createdAt)
   return (
@@ -317,7 +319,10 @@ function Invoice({ invoice }: { invoice: BillingHistory["invoices"][number] }) {
           target="_blank"
           rel="noreferrer"
           aria-label={`Open invoice of ${date}`}
-          className="text-brand-ink underline underline-offset-4"
+          className={cn(
+            "text-brand-ink underline-offset-4",
+            journey ? "text-[13px] hover:underline" : "underline",
+          )}
         >
           Open
         </a>

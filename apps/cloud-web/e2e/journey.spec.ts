@@ -123,7 +123,7 @@ const SCENARIOS: Scenario[] = [
     id: "account",
     path: "/account",
     boxes: [box()],
-    see: ["Sign in", "This browser", "we never see them", "Delete account"],
+    see: ["Sign in", "Now", "This browser", "we never see them", "Delete account"],
   },
   { id: "templates", path: "/templates", boxes: [box()], see: ["Your templates", "Ready made"] },
 ]
@@ -187,7 +187,7 @@ test("access: invite, limit a box, change the role and remove, against the real 
   await expect(page).toHaveURL(/\/access$/)
   const colleague = `${uniqueName("grace")}@example.com`
   await page.getByLabel("Email address").fill(colleague)
-  await page.getByRole("button", { name: "Invite", exact: true }).click()
+  await page.getByRole("button", { name: "Send invitation" }).click()
   await expect(page.getByText(/Invited as member/)).toBeVisible()
 
   const context = await browser.newContext()
@@ -235,7 +235,7 @@ test("a box: restore a backup, restart, stop and delete, against the real server
   await card.getByRole("button", { name: "Backups" }).click()
   await dialog.getByRole("radio").first().check()
   await dialog.getByLabel("Type the box name to confirm").fill(name)
-  await dialog.getByRole("button", { name: "Restore this backup" }).click()
+  await dialog.getByRole("button", { name: "Restore", exact: true }).click()
   await expect(page.getByText(`${name} is being restored.`)).toBeVisible()
   await expect(ready).toBeVisible({ timeout: 60_000 })
 

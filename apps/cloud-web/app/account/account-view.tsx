@@ -5,7 +5,8 @@ import type { Me } from "@workspace/cloud-contract"
 import { toast } from "@workspace/ui/components/sonner"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
-import { ExternalLink, Monitor, ShieldCheck } from "lucide-react"
+import { cn } from "@workspace/ui/lib/utils"
+import { ExternalLink, KeyRound, Monitor, ShieldCheck } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { type FormEvent, useState } from "react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
@@ -14,6 +15,7 @@ import { InTheBox } from "@/components/in-the-box"
 import { List, Row } from "@/components/list"
 import { PanelShell } from "@/components/panel-shell"
 import { Section } from "@/components/section"
+import { TextButton } from "@/components/text-button"
 import { forgetBanner } from "@/lib/banner"
 import { errorMessage } from "@/lib/errors"
 import { dateTime, deviceName, longDate } from "@/lib/format"
@@ -39,10 +41,11 @@ export function AccountView() {
 }
 
 function Account({ me }: { me: Me }) {
+  const journey = useJourney()
   return (
     <div className="flex flex-col gap-[18px]">
       <Profile me={me} />
-      <Security />
+      {journey ? <SignIn /> : <Security />}
       <Sessions />
       <InTheBox
         text="This is your account with us. Your Claude account, GitHub and the apps Ace uses are connected in the box, we never see them."
@@ -58,6 +61,7 @@ function Account({ me }: { me: Me }) {
 
 function Profile({ me }: { me: Me }) {
   const queryClient = useQueryClient()
+  const journey = useJourney()
   const [name, setName] = useState(me.user.name)
   const [error, setError] = useState<string | null>(null)
   const save = useMutation({
@@ -76,11 +80,18 @@ function Profile({ me }: { me: Me }) {
   return (
     <Section
       title="Profile"
-      description={`Signed in as ${me.user.email}. Your name appears in the panel.`}
+      description={`Signed in as ${me.user.email}. ${journey ? "Your team sees your name." : "Your name appears in the panel."}`}
     >
-      <form noValidate onSubmit={submit} className="flex flex-col gap-4 sm:flex-row sm:items-end">
+      <form
+        noValidate
+        onSubmit={submit}
+        className={cn(
+          "flex sm:flex-row sm:items-end",
+          journey ? "items-end gap-3" : "flex-col gap-4",
+        )}
+      >
         <Field
-          className="flex-1"
+          className={cn("min-w-0 flex-1", journey && "sm:max-w-96")}
           label="Name"
           autoComplete="name"
           value={name}
@@ -90,10 +101,11 @@ function Profile({ me }: { me: Me }) {
         />
         <ShimmerButton
           type="submit"
-          tone="ghost"
+          tone={journey ? "light" : "ghost"}
+          size={journey ? "lg" : "md"}
           loading={save.isPending}
           disabled={name.trim() === me.user.name}
-          className="sm:mb-1"
+          className={journey ? undefined : "sm:mb-1"}
         >
           Save
         </ShimmerButton>
@@ -103,13 +115,43 @@ function Profile({ me }: { me: Me }) {
 }
 
 /** Password, passkeys, two-factor and email live in the Agentbox account (Logto Account Center). */
+function SignIn() {
+  const config = useConfig()
+  const url = config?.accountUrl
+  return (
+    <Section title="Sign in" description="How you get into your Agentbox account.">
+      <List loading={!config} error={null}>
+        <Row
+          icon={<KeyRound aria-hidden className="size-4" />}
+          title="Passkey, password and email address"
+          meta={
+            url
+              ? "Sign in with your face or fingerprint, or add a second step"
+              : "Being set up. Check back soon."
+          }
+          action={
+            url && (
+              <a
+                href={url}
+                className="rounded text-[13px] text-brand-ink underline-offset-4 hover:underline"
+              >
+                Manage
+              </a>
+            )
+          }
+        />
+      </List>
+    </Section>
+  )
+}
+
+/** The same before the new journey. */
 function Security() {
   const config = useConfig()
   const url = config?.accountUrl
-  const journey = useJourney()
   return (
     <Section
-      title={journey ? "Sign in" : "Security"}
+      title="Security"
       description="Password, passkeys and two-factor are managed in your Agentbox account. Change your email address there too."
       action={
         url ? (
@@ -180,24 +222,37 @@ function Sessions() {
             icon={<Monitor aria-hidden className="size-4" />}
             title={
               <span className="flex items-center gap-2">
-                {deviceName(s.userAgent)}
-                {s.current && <SignalPill tone="live">This browser</SignalPill>}
+                {journey && s.current ? "This browser" : deviceName(s.userAgent)}
+                {s.current && (
+                  <SignalPill tone="live">{journey ? "Now" : "This browser"}</SignalPill>
+                )}
               </span>
             }
-            meta={`Signed in ${longDate(s.createdAt)} · last active ${dateTime(s.lastSeenAt)}`}
+            meta={`${journey && s.current ? `${deviceName(s.userAgent)} · signed` : "Signed"} in ${longDate(s.createdAt)} · last active ${dateTime(s.lastSeenAt)}`}
             action={
-              (journey || !s.current) && (
-                <ShimmerButton
-                  tone="ghost"
-                  className="h-8 px-3 text-[13px]"
+              journey ? (
+                <TextButton
+                  className="text-brand-ink"
                   aria-label={s.current ? "Sign out here" : `Sign out ${deviceName(s.userAgent)}`}
-                  loading={
+                  disabled={
                     s.current ? logout.isPending : revoke.isPending && revoke.variables === s.id
                   }
                   onClick={() => (s.current ? logout.mutate() : revoke.mutate(s.id))}
                 >
                   Sign out
-                </ShimmerButton>
+                </TextButton>
+              ) : (
+                !s.current && (
+                  <ShimmerButton
+                    tone="ghost"
+                    className="h-8 px-3 text-[13px]"
+                    aria-label={`Sign out ${deviceName(s.userAgent)}`}
+                    loading={revoke.isPending && revoke.variables === s.id}
+                    onClick={() => revoke.mutate(s.id)}
+                  >
+                    Sign out
+                  </ShimmerButton>
+                )
               )
             }
           />
@@ -210,15 +265,17 @@ function Sessions() {
 function DangerZone({ me }: { me: Me }) {
   const queryClient = useQueryClient()
   const router = useRouter()
+  const journey = useJourney()
   const [open, setOpen] = useState(false)
   return (
     <Section
       title="Delete account"
+      className={cn(journey && "border-danger/40")}
       description="Ends your subscriptions right away without a refund, deletes your boxes with everything on them and removes your personal data. This cannot be undone."
       action={
         <ShimmerButton
-          tone="ghost"
-          className="border-danger text-danger"
+          tone={journey ? "light" : "ghost"}
+          className={journey ? "bg-danger text-stage" : "border-danger text-danger"}
           onClick={() => setOpen(true)}
         >
           Delete account

@@ -9,8 +9,10 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/dialog"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
+import { cn } from "@workspace/ui/lib/utils"
 import { type FormEvent, type ReactNode, useState } from "react"
 import { errorMessage } from "@/lib/errors"
+import { useJourney } from "@/lib/use-config"
 import { Field, Notice } from "./field"
 
 /**
@@ -25,6 +27,8 @@ export function ConfirmDialog({
   alternative,
   typed: check,
   confirmLabel,
+  cancelLabel = "Cancel",
+  danger = Boolean(check),
   disabled = false,
   onConfirm,
 }: {
@@ -36,10 +40,15 @@ export function ConfirmDialog({
   alternative?: ReactNode
   typed?: { expected: string; label: string }
   confirmLabel: string
+  /** Only in the new journey, before it the button says "Go back". */
+  cancelLabel?: string
+  /** Ends or deletes something: a red button. Before the new journey only `typed` decides. */
+  danger?: boolean
   /** Something above still has to be chosen. */
   disabled?: boolean
   onConfirm: (typed: string) => Promise<unknown>
 }) {
+  const journey = useJourney()
   const [typed, setTyped] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -73,11 +82,19 @@ export function ConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={change}>
-      <DialogContent className="border-hairline-strong bg-surface-raised p-5 text-ink sm:max-w-md">
+      <DialogContent
+        showCloseButton={!journey}
+        className={cn(
+          "border-hairline-strong bg-surface-raised p-5 text-ink sm:max-w-md",
+          journey && "rounded-[22px] p-7 sm:max-w-[440px]",
+        )}
+      >
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription className="text-ink-muted">{description}</DialogDescription>
+            <DialogTitle className={cn(journey && "font-[650] text-xl")}>{title}</DialogTitle>
+            <DialogDescription className={cn("text-ink-muted", journey && "leading-[22px]")}>
+              {description}
+            </DialogDescription>
           </DialogHeader>
           {alternative}
           {check && (
@@ -96,16 +113,21 @@ export function ConfirmDialog({
               {error}
             </Notice>
           )}
-          <DialogFooter className="gap-2">
+          <DialogFooter
+            className={cn(
+              "gap-2",
+              journey && "m-0 flex-row justify-end gap-2.5 border-0 bg-transparent p-0 pt-2",
+            )}
+          >
             <ShimmerButton type="button" tone="ghost" onClick={() => change(false)}>
-              Go back
+              {journey ? cancelLabel : "Go back"}
             </ShimmerButton>
             <ShimmerButton
               type="submit"
-              tone="light"
+              tone={journey && !danger ? "brand" : "light"}
               loading={busy}
               disabled={!matches}
-              className={check && "bg-danger text-stage"}
+              className={cn((journey ? danger : check) && "bg-danger text-stage")}
             >
               {confirmLabel}
             </ShimmerButton>

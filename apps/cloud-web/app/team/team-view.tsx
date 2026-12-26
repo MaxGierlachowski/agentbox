@@ -11,6 +11,7 @@ import type {
 import { toast } from "@workspace/ui/components/sonner"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
+import { cn } from "@workspace/ui/lib/utils"
 import { Mail, UserRound } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { type FormEvent, useEffect, useState } from "react"
@@ -92,6 +93,7 @@ function RoleSelect({
 }
 
 export function Invite() {
+  const journey = useJourney()
   const refresh = usePeopleRefresh()
   const [email, setEmail] = useState("")
   const [role, setRole] = useState<MemberRole>("member")
@@ -127,7 +129,11 @@ export function Invite() {
   return (
     <Section
       title="Invite somebody"
-      description="Everybody in the team works on a box with full access: its files, its browser and every account connected on it. For things not everybody should see, use a separate box and choose who can use it."
+      description={
+        journey
+          ? "Whoever uses a box sees its files, its browser and every account connected on it. For things not everybody should see, use a separate box."
+          : "Everybody in the team works on a box with full access: its files, its browser and every account connected on it. For things not everybody should see, use a separate box and choose who can use it."
+      }
     >
       <form noValidate onSubmit={submit} className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
@@ -136,7 +142,7 @@ export function Invite() {
             label="Email address"
             type="email"
             autoComplete="off"
-            placeholder="colleague@company.com"
+            placeholder={journey ? "sam@example.com" : "colleague@company.com"}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             error={error}
@@ -147,11 +153,16 @@ export function Invite() {
             onChange={setRole}
             className="h-12 text-[15px] sm:mt-[29px]"
           />
-          <ShimmerButton type="submit" loading={invite.isPending} className="h-12 sm:mt-[29px]">
-            Invite
+          <ShimmerButton
+            type="submit"
+            size={journey ? "lg" : "md"}
+            loading={invite.isPending}
+            className="h-12 sm:mt-[29px]"
+          >
+            {journey ? "Send invitation" : "Invite"}
           </ShimmerButton>
         </div>
-        <p className="text-[13px] text-ink-muted">{ROLES[role]}.</p>
+        {!journey && <p className="text-[13px] text-ink-muted">{ROLES[role]}.</p>}
       </form>
       {tell && (
         <Notice
@@ -172,6 +183,7 @@ export function Invite() {
 }
 
 export function People({ me, description }: { me: Me; description?: string }) {
+  const journey = useJourney()
   const refresh = usePeopleRefresh()
   const people = useQuery(orpc.team.people.queryOptions())
   const [removing, setRemoving] = useState<Member | null>(null)
@@ -200,11 +212,11 @@ export function People({ me, description }: { me: Me; description?: string }) {
                 {m.you && <SignalPill tone="live">You</SignalPill>}
               </span>
             }
-            meta={m.email}
+            meta={journey && m.role === "owner" ? `${m.email} · Owner` : m.email}
             action={
               <span className="flex items-center gap-4 text-[13px] text-ink-muted">
                 {m.role === "owner" ? (
-                  "Owner"
+                  !journey && "Owner"
                 ) : manage && !m.you ? (
                   <RoleSelect
                     label={`Role of ${m.email}`}
@@ -271,6 +283,7 @@ function Remove({ member, me, onClose }: { member: Member; me: Me; onClose: () =
           : "They can no longer open your boxes, within a minute. Phones and computers they paired are disconnected within a few minutes."
       }
       confirmLabel={you ? "Leave team" : "Remove"}
+      danger
       onConfirm={async () => {
         await client.team.remove({ userId })
         if (!you) return refresh()
@@ -330,6 +343,7 @@ export function Activity() {
 }
 
 export function Name({ me }: { me: Me }) {
+  const journey = useJourney()
   const queryClient = useQueryClient()
   const [name, setName] = useState(me.team.name)
   const save = useMutation({
@@ -345,9 +359,16 @@ export function Name({ me }: { me: Me }) {
   }
   return (
     <Section title="Team name" description="Your colleagues see it in the invitation.">
-      <form noValidate onSubmit={submit} className="flex flex-col gap-4 sm:flex-row sm:items-end">
+      <form
+        noValidate
+        onSubmit={submit}
+        className={cn(
+          "flex sm:flex-row sm:items-end",
+          journey ? "items-end gap-3" : "flex-col gap-4",
+        )}
+      >
         <Field
-          className="flex-1"
+          className={cn("min-w-0 flex-1", journey && "sm:max-w-96")}
           label="Name"
           value={name}
           maxLength={40}
@@ -356,10 +377,11 @@ export function Name({ me }: { me: Me }) {
         />
         <ShimmerButton
           type="submit"
-          tone="ghost"
+          tone={journey ? "light" : "ghost"}
+          size={journey ? "lg" : "md"}
           loading={save.isPending}
           disabled={!name.trim() || name.trim() === me.team.name}
-          className="sm:mb-1"
+          className={journey ? undefined : "sm:mb-1"}
         >
           Save
         </ShimmerButton>
