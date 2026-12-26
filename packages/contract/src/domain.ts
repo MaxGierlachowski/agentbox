@@ -352,6 +352,10 @@ export const SshStatus = z.object({
 })
 export type SshStatus = z.infer<typeof SshStatus>
 
+/** `reachable: false` says nothing about the key: the box got no answer from the host. */
+export const SshCheck = SshStatus.extend({ reachable: z.boolean() })
+export type SshCheck = z.infer<typeof SshCheck>
+
 const KeyHost = z.enum(["github.com", "gitlab.com", "bitbucket.org"])
 
 /** Without the right `confirm` nothing was changed: warn with this, then send its `confirm`. */

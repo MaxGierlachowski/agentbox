@@ -19,7 +19,7 @@ someone else's desk: work in your own tabs and leave theirs alone.
 1. **Attach only.** Connect to the CDP endpoint `http://127.0.0.1:9333`. Never start Chrome or
    Chromium, never pass `--remote-debugging-port`, never call Playwright/Puppeteer `launch()`.
    If the endpoint does not answer, stop and report it (see the `agentbox-doctor` skill).
-2. **Respect the lock.** While `/var/lib/agentbox/browser.lock` exists, the human has taken
+2. **Respect the lock.** While `/var/lib/agentbox/state/browser.lock` exists, the human has taken
    control. Do not send any CDP command. Check before you start and before every step.
 3. **Own tabs only.** Open a new tab for your work and remember its target id. Never navigate,
    type into, reload or close a tab you did not open. Never call `Browser.close`.
@@ -32,7 +32,7 @@ someone else's desk: work in your own tabs and leave theirs alone.
 ## Before you start
 
 ```bash
-test -e /var/lib/agentbox/browser.lock && echo locked || echo free
+test -e /var/lib/agentbox/state/browser.lock && echo locked || echo free
 curl -fsS http://127.0.0.1:9333/json/version >/dev/null && echo cdp-up || echo cdp-down
 ```
 

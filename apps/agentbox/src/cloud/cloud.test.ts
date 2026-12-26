@@ -227,6 +227,9 @@ test("a self-hosted box keeps the OTP claim and has no cloud claim", async () =>
   expect((await call("/setup/")).status).toBe(200)
   const { otp } = auth.issueOtp("claim")
   expect((await call("/api/setup/claim", { ...setupClaim, otp })).status).toBe(200)
+  // The page stays, to say that the box has an owner.
+  const page = await call("/setup/")
+  expect([page.status, await page.text()]).toEqual([404, "setup"])
 })
 
 // ---- edge --------------------------------------------------------------------------------------
