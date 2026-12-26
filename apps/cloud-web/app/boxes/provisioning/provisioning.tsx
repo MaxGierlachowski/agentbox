@@ -91,7 +91,7 @@ export function Provisioning() {
       </Shell>
     )
 
-  const { steps, installing, etaSeconds } = progress.data
+  const { steps, installing } = progress.data
   const failed = box.state === "failed"
   const building = !failed && !ready && isPaid(box.subscription)
   const byId = Object.fromEntries(steps.map((s) => [s.id, s])) as Record<Step["id"], Step>

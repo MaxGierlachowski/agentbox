@@ -1,5 +1,4 @@
 import type { BoxProgress } from "@workspace/cloud-contract"
-import { cn } from "@workspace/ui/lib/utils"
 import { Check, LoaderCircle, X } from "lucide-react"
 
 export type Status = BoxProgress["steps"][number]["status"]
