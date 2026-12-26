@@ -181,6 +181,8 @@ export const boxes = sqliteTable(
     aiConnected: bool("ai_connected"),
     onboardingComplete: bool("onboarding_complete"),
     healthy: bool("healthy"),
+    /** The box reported that its setup runs in its app. */
+    setupInApp: bool("setup_in_app"),
     callbackTokenHash: text("callback_token_hash"),
     /** The open Stripe Checkout, if any. */
     checkoutSessionId: text("checkout_session_id"),

@@ -153,9 +153,16 @@ export function createApp(opts: AppOptions = {}) {
       session = await readSession(ctx, token)
     }
     const to = c.req.query("to") ?? ""
-    const mayGo = ["billing", "new"].includes(to) && session && session.role !== "member"
+    if (to === "account") return c.redirect("/account", 303)
+    const admin = session?.role !== "member"
+    const { journey } = ctx.cfg
+    const pages = new Map([["access", journey ? "/access" : "/team"]])
+    // In the new journey the billing page tells members who takes care of it.
+    if (admin || journey) pages.set("billing", "/billing")
+    if (admin) pages.set("new", "/new")
     // Somebody without access to the box must not take its links for their own billing.
-    return c.redirect(mayGo && box?.customerId === session?.customer.id ? `/${to}` : "/boxes", 303)
+    const inTeam = session && box?.customerId === session.customer.id
+    return c.redirect((inTeam && pages.get(to)) || "/boxes", 303)
   })
 
   // Development only: start a trial without Stripe (replaces the panel e2e's database edit).

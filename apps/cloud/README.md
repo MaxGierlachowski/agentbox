@@ -110,3 +110,11 @@ pass and the dev loop never overlap, and `jobs_open_box_idx` allows one open job
 Billing drives boxes: trialing/active run, past_due runs for 7 days, canceled/unpaid suspend
 (power off, disk kept). An unpaid subscription can be replaced by a new checkout; the old one is
 canceled once the new one is paid.
+
+## Links between the panel and a box
+
+- Box to panel: `GET /from-box?box=<id>&to=boxes|access|billing|account|new`. It switches to the team of the
+  box first; anything else leads to `/boxes`.
+- Panel to box: `boxes.openUrl` with a `BoxPage` (`packages/cloud-contract/src/domain.ts`): `board`, `setup` or
+  `settings:<section>` from a fixed list. Until the setup is done every page leads to it: `/hermes/setup` on
+  boxes that report `setup_in_app`, `/onboarding` on older ones.

@@ -6,11 +6,13 @@ import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
 import Link from "next/link"
 import { Notice } from "@/components/field"
+import { InTheBox } from "@/components/in-the-box"
 import { PageError, PageLoading } from "@/components/loading"
 import { PanelShell } from "@/components/panel-shell"
 import { Section } from "@/components/section"
 import { TextButton } from "@/components/text-button"
 import {
+  blockedReason,
   canCancel,
   canKeep,
   needsCard,
@@ -20,10 +22,11 @@ import {
   usePortal,
 } from "@/lib/boxes"
 import { errorMessage } from "@/lib/errors"
-import { eur, euros, longDate } from "@/lib/format"
+import { eur, euros, longDate, plural, shortDate, since } from "@/lib/format"
 import { orpc } from "@/lib/orpc"
 import { SIZES, TRIAL_DAYS } from "@/lib/plans"
 import { canManage } from "@/lib/session"
+import { useJourney } from "@/lib/use-config"
 
 type Card = BillingHistory["cards"][number]
 
@@ -46,6 +49,7 @@ export function BillingView() {
 }
 
 function BillingDetails() {
+  const journey = useJourney()
   const billing = useQuery(orpc.billing.get.queryOptions())
   const boxes = useBoxes()
   const history = useQuery(orpc.billing.history.queryOptions())
@@ -67,6 +71,7 @@ function BillingDetails() {
           Billing is not set up on this server yet. Trials and payments start once it is.
         </Notice>
       )}
+      {journey && <Stats boxes={boxes.data} history={history.data} />}
       <Section
         title="Subscriptions"
         description={
@@ -75,6 +80,16 @@ function BillingDetails() {
             : b.trialAvailable
               ? "No active subscription. Your trial starts at the checkout of your first box."
               : "No active subscription, nothing is charged."
+        }
+        action={
+          journey &&
+          !blockedReason(boxes.data) && (
+            <ShimmerButton tone="ghost" asChild>
+              <Link href="/new">
+                {boxes.data.length > 0 ? "Add another box" : "Configure a box"}
+              </Link>
+            </ShimmerButton>
+          )
         }
       >
         {subscribed.length > 0 && (
@@ -102,21 +117,83 @@ function BillingDetails() {
               disabled={!b.configured}
               onClick={() => portal.mutate({})}
             >
-              Manage billing
+              {journey ? "Manage at Stripe" : "Manage billing"}
             </ShimmerButton>
           ) : (
-            <ShimmerButton asChild arrow>
-              <Link href="/new">Configure a box</Link>
-            </ShimmerButton>
+            !journey && (
+              <ShimmerButton asChild arrow>
+                <Link href="/new">Configure a box</Link>
+              </ShimmerButton>
+            )
           )
         }
       />
+      <InTheBox
+        text="This is what your boxes cost. What Ace uses of your Claude plan, and a limit for it, you find in the box."
+        links={[
+          ["Usage of Ace", "usage"],
+          ["AI account", "ai"],
+        ]}
+      />
+    </div>
+  )
+}
+
+/** When the next money leaves the card and how much, over all boxes. */
+function nextPayment(boxes: Box[]) {
+  const due = boxes
+    .filter((b) => ["trialing", "active"].includes(b.subscription.status))
+    .filter((b) => !b.subscription.cancelAtPeriodEnd)
+    .map(({ size, subscription: { status, trialEndsAt, currentPeriodEnd } }) => ({
+      day: (status === "trialing" ? trialEndsAt : currentPeriodEnd)?.slice(0, 10) ?? "",
+      eur: SIZES[size].priceEur,
+    }))
+    .filter((p) => p.day)
+    .sort((a, b) => a.day.localeCompare(b.day))
+  const day = due[0]?.day
+  if (!day) return null
+  const total = due.filter((p) => p.day === day).reduce((sum, p) => sum + p.eur, 0)
+  return { day: `${day}T12:00:00Z`, cents: total * 100 }
+}
+
+function Stats({ boxes, history }: { boxes: Box[]; history?: BillingHistory }) {
+  const next = nextPayment(boxes)
+  const oldest = boxes.map((b) => b.createdAt).sort()[0]
+  const paid = history?.invoices.filter((i) => i.status === "paid").length
+  return (
+    <dl className="grid gap-[18px] sm:grid-cols-3">
+      <Stat
+        label="Paid so far"
+        value={history ? euros(history.paidCents) : "–"}
+        note={paid ? plural(paid, "invoice") : history ? "Nothing charged yet" : ""}
+      />
+      <Stat
+        label="Next payment"
+        value={euros(next?.cents ?? 0)}
+        note={next ? shortDate(next.day) : "Nothing planned"}
+      />
+      <Stat
+        label="Boxes"
+        value={String(boxes.length)}
+        note={oldest ? `Oldest since ${longDate(oldest)}` : "None yet"}
+      />
+    </dl>
+  )
+}
+
+function Stat({ label, value, note }: { label: string; value: string; note: string }) {
+  return (
+    <div className="rounded-3xl border border-hairline bg-surface-raised p-5">
+      <dt className="text-ink-faint text-xs">{label}</dt>
+      <dd className="mt-1.5 font-[650] text-2xl tabular-nums tracking-[-0.02em]">{value}</dd>
+      <dd className="mt-0.5 min-h-5 text-[13px] text-ink-muted">{note}</dd>
     </div>
   )
 }
 
 function Subscription({ box, card }: { box: Box; card?: Card }) {
   const portal = usePortal()
+  const journey = useJourney()
   const keep = useKeepSubscription(box)
   const { label, tone, text } = subscriptionInfo(box)
   const busy = portal.isPending || portal.isSuccess
@@ -128,7 +205,10 @@ function Subscription({ box, card }: { box: Box; card?: Card }) {
           {label}
         </SignalPill>
       </div>
-      <p className="text-[13.5px] text-ink-muted">{text}</p>
+      <p className="text-[13.5px] text-ink-muted">
+        {text}
+        {journey && box.upSince && ` Running for ${since(box.upSince)}.`}
+      </p>
       {card && (
         <p className="text-[13.5px] text-ink-muted">
           Paid with <span className="capitalize">{card.brand}</span> ending in {card.last4}, valid
@@ -184,6 +264,7 @@ const INVOICE_STATUS = {
 } as const
 
 function Invoices() {
+  const journey = useJourney()
   const history = useQuery(orpc.billing.history.queryOptions())
   if (history.isLoadingError)
     return <PageError message={errorMessage(history.error)} onRetry={() => history.refetch()} />
@@ -198,10 +279,12 @@ function Invoices() {
           : "No invoices yet. The first one comes with your first payment."
       }
       action={
-        <p className="sm:text-right">
-          <span className="block text-ink-faint text-xs">Paid so far</span>
-          <span className="font-[650] text-xl tabular-nums">{euros(paidCents)}</span>
-        </p>
+        !journey && (
+          <p className="sm:text-right">
+            <span className="block text-ink-faint text-xs">Paid so far</span>
+            <span className="font-[650] text-xl tabular-nums">{euros(paidCents)}</span>
+          </p>
+        )
       }
     >
       {invoices.length > 0 && (

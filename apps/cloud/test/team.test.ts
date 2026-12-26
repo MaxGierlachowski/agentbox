@@ -307,6 +307,39 @@ describe("leaving", () => {
     expect(await open(t.browser())).toBe(`/login?next=${encodeURIComponent(link)}`)
   })
 
+  test("in the new journey every link from a box leads to the page it names", async () => {
+    for (const [role, billing, order] of [
+      ["admin", "/billing", "/new"],
+      ["member", "/billing", "/boxes"],
+    ] as const) {
+      const { t, bob, box } = await withMember(role, { env: { JOURNEY: "1" } })
+      const { team, teams } = await bob.rpc<Me>("me")
+      const own = teams.find((x) => x.id !== team.id)
+      const open = async (to: string) => {
+        await bob.rpc("team/switch", { id: own?.id })
+        const res = await bob.request(`/from-box?${new URLSearchParams({ box: box.id, to })}`)
+        return res.headers.get("location")
+      }
+      const expected = { boxes: "/boxes", access: "/access", billing, new: order }
+      for (const [to, page] of Object.entries(expected)) {
+        expect({ to, page: await open(to) }).toEqual({ to, page })
+        expect((await bob.rpc<Me>("me")).team.id).toBe(team.id)
+      }
+      expect(await open("account")).toBe("/account")
+      for (const to of ["//evil.example", "https://evil.example", "constructor", ""])
+        expect(await open(to)).toBe("/boxes")
+      const stranger = await t.signUp("stranger@example.com")
+      const res = await stranger.request(`/from-box?box=${box.id}&to=billing`)
+      expect(res.headers.get("location")).toBe("/boxes")
+    }
+  })
+
+  test("without the new journey, access leads to the team page", async () => {
+    const { bob, box } = await withMember("member")
+    const res = await bob.request(`/from-box?box=${box.id}&to=access`)
+    expect(res.headers.get("location")).toBe("/team")
+  })
+
   test("a member cannot change billing through the way back from Stripe", async () => {
     const { t, bob } = await withMember("member")
     const calls = t.outbound.length

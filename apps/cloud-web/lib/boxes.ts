@@ -1,7 +1,7 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { Box, BoxSubscription } from "@workspace/cloud-contract"
+import type { Box, BoxPage, BoxSubscription } from "@workspace/cloud-contract"
 import { toast } from "@workspace/ui/components/sonner"
 import type { SignalTone } from "@workspace/ui/composites/stage/signal-pill"
 import { errorMessage } from "./errors"
@@ -181,7 +181,7 @@ export const useBuild = (id: string | null, enabled = true) =>
 /** Opens the box: its setup until that is done, the box itself after that. */
 export const useOpenBox = (id: string) =>
   useMutation({
-    mutationFn: (page?: "settings" | "update") => client.boxes.openUrl({ id, page }),
+    mutationFn: (page?: BoxPage) => client.boxes.openUrl({ id, page }),
     onSuccess: ({ url }) => window.location.assign(url),
     onError: (err) => toast.error(errorMessage(err)),
   })

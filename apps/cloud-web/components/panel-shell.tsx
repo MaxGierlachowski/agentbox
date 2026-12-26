@@ -1,18 +1,20 @@
 "use client"
 
 import type { Box, Me } from "@workspace/cloud-contract"
+import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
 import { cn } from "@workspace/ui/lib/utils"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { type ReactNode, useEffect } from "react"
 import { BANNER_KEY } from "@/lib/banner"
-import { needsCard, useBoxes, usePortal } from "@/lib/boxes"
+import { needsCard, useBoxes, useOpenBox, usePortal } from "@/lib/boxes"
 import { SUPPORT_URL, WEBSITE_URL } from "@/lib/constants"
 import { errorMessage, isUnauthorized } from "@/lib/errors"
 import { daysUntil, eur, plural, shortDate } from "@/lib/format"
 import { SIZES } from "@/lib/plans"
 import { canManage, useMe } from "@/lib/session"
+import { useJourney } from "@/lib/use-config"
 import { useLogout } from "@/lib/use-logout"
 import { TopBar } from "./brand-link"
 import { Invitations } from "./invitations"
@@ -20,10 +22,18 @@ import { LegalFooter } from "./legal"
 import { PageError, PageLoading } from "./loading"
 import { TeamSwitch } from "./team-switch"
 
-const TABS = [
+const TABS: { href: string; label: string; also?: string }[] = [
   { href: "/boxes", label: "Boxes" },
   { href: "/templates", label: "Templates" },
   { href: "/team", label: "Team" },
+  { href: "/billing", label: "Billing" },
+  { href: "/account", label: "Account" },
+]
+
+/** Templates belong to the boxes, the team to the access. */
+const JOURNEY_TABS = [
+  { href: "/boxes", label: "Boxes", also: "/templates" },
+  { href: "/access", label: "Access", also: "/team" },
   { href: "/billing", label: "Billing" },
   { href: "/account", label: "Account" },
 ]
@@ -54,6 +64,8 @@ export function PanelShell({
 }) {
   const me = useMe()
   const path = usePathname().replace(/\/$/, "")
+  const journey = useJourney()
+  const tabs = journey ? JOURNEY_TABS : TABS
 
   let body: ReactNode
   if (me.data) body = children(me.data)
@@ -74,11 +86,15 @@ export function PanelShell({
             <a href={WEBSITE_URL} className="hidden rounded hover:text-ink sm:inline">
               Website
             </a>
-            <a href={SUPPORT_URL} className="rounded hover:text-ink">
+            <a
+              href={SUPPORT_URL}
+              className={cn("rounded hover:text-ink", journey && "hidden sm:inline")}
+            >
               Support
             </a>
             {me.data && <SignOut className="hidden sm:inline" />}
-            {me.data && (
+            {journey && <OpenBox />}
+            {me.data && !journey && (
               <Link
                 href="/account"
                 aria-label={`${initials(me.data.user.name, me.data.user.email)}, your account`}
@@ -94,24 +110,28 @@ export function PanelShell({
         aria-label="Panel"
         className="flex gap-6 overflow-x-auto border-hairline border-b px-4 text-sm sm:px-7"
       >
-        {TABS.filter((t) => t.href !== "/billing" || canManage(me.data)).map((t) => {
-          const active = path === t.href || path.startsWith(`${t.href}/`)
-          return (
-            <Link
-              key={t.href}
-              href={t.href}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "py-3 text-ink-muted transition-colors hover:text-ink",
-                active && "text-ink shadow-[inset_0_-2px_0_var(--ink)]",
-              )}
-            >
-              {t.label}
-            </Link>
-          )
-        })}
+        {tabs
+          .filter((t) => t.href !== "/billing" || canManage(me.data))
+          .map((t) => {
+            const active = [t.href, t.also].some(
+              (p) => p && (path === p || path.startsWith(`${p}/`)),
+            )
+            return (
+              <Link
+                key={t.href}
+                href={t.href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "py-3 text-ink-muted transition-colors hover:text-ink",
+                  active && "text-ink shadow-[inset_0_-2px_0_var(--ink)]",
+                )}
+              >
+                {t.label}
+              </Link>
+            )
+          })}
         {/* The top bar is too narrow for it on a phone. */}
-        {me.data && <SignOut className="ml-auto text-ink-muted sm:hidden" />}
+        {me.data && !journey && <SignOut className="ml-auto text-ink-muted sm:hidden" />}
       </nav>
       <main className="mx-auto w-full max-w-[1140px] flex-1 px-4 pt-10 pb-20 sm:px-8 lg:pt-[50px] xl:px-0">
         <div className="mb-[26px] flex flex-wrap items-end justify-between gap-4">
@@ -124,8 +144,38 @@ export function PanelShell({
         {me.data && <Invitations me={me.data} />}
         {body}
       </main>
+      {journey && (
+        <footer className="flex flex-wrap justify-center gap-x-6 px-4 pb-6 text-[13.5px] text-ink-muted sm:hidden">
+          <a href={WEBSITE_URL} className="inline-flex min-h-11 items-center rounded">
+            Website
+          </a>
+          <a href={SUPPORT_URL} className="inline-flex min-h-11 items-center rounded">
+            Support
+          </a>
+          {me.data && <SignOut className="min-h-11" />}
+        </footer>
+      )}
       <LegalFooter />
     </div>
+  )
+}
+
+/** The way into the first box that runs. */
+function OpenBox() {
+  const box = useBoxes().data?.find((b) => b.openable)
+  const open = useOpenBox(box?.id ?? "")
+  if (!box) return null
+  return (
+    <ShimmerButton
+      tone="light"
+      arrow
+      loading={open.isPending || open.isSuccess}
+      onClick={() => open.mutate("board")}
+    >
+      <span className="block max-w-36 truncate">
+        Open<span className="max-sm:sr-only"> {box.name}</span>
+      </span>
+    </ShimmerButton>
   )
 }
 
@@ -183,6 +233,8 @@ function BillingBanner({ me }: { me: Me }) {
   const { billing } = me
   const boxes = useBoxes(billing.status !== "none")
   const portal = usePortal()
+  const here = usePathname().startsWith("/billing")
+  const journey = useJourney()
   const problem = paymentProblem(boxes.data ?? [])
   const trialEnd = billing.status === "trialing" ? billing.trialEndsAt : null
   const shown = Boolean(problem || trialEnd)
@@ -216,7 +268,7 @@ function BillingBanner({ me }: { me: Me }) {
         >
           Update card
         </button>
-      ) : (
+      ) : journey && here && !problem ? null : (
         <Link
           href={problem ? "/boxes" : "/billing"}
           className="ml-auto text-brand-ink underline-offset-4 hover:underline"

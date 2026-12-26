@@ -8,10 +8,12 @@ import { useState } from "react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { errorMessage } from "@/lib/errors"
 import { client, orpc } from "@/lib/orpc"
+import { useJourney } from "@/lib/use-config"
 
 /** Who of the team can use a box: everybody, or only the chosen members. Admins always can. */
 export function AccessDialog({ box, onClose }: { box: Box; onClose: () => void }) {
   const queryClient = useQueryClient()
+  const journey = useJourney()
   const people = useQuery(orpc.team.people.queryOptions())
   const members = people.data?.members.filter((m) => m.role === "member")
   const [chosen, setChosen] = useState(box.access)
@@ -31,7 +33,11 @@ export function AccessDialog({ box, onClose }: { box: Box; onClose: () => void }
         ) : members?.length === 0 ? (
           <p className="text-sm">
             Your team has no members yet.{" "}
-            <Link href="/team" className="text-brand-ink underline underline-offset-4">
+            <Link
+              href={journey ? "/access" : "/team"}
+              onClick={onClose}
+              className="text-brand-ink underline underline-offset-4"
+            >
               Invite somebody
             </Link>
           </p>

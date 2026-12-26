@@ -1,0 +1,85 @@
+"use client"
+
+import type { BoxSettings } from "@workspace/cloud-contract"
+import { HermesOrb } from "@workspace/ui/composites/stage/hermes-orb"
+import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
+import { useState } from "react"
+import { isDeleting, useBoxes, useOpenBox } from "@/lib/boxes"
+import { useJourney } from "@/lib/use-config"
+
+/** On every page of the panel: what is set up in the box and not here, with the way there. */
+export function InTheBox({
+  text,
+  links,
+}: {
+  text: string
+  links: [label: string, section: BoxSettings][]
+}) {
+  const journey = useJourney()
+  const boxes = useBoxes(journey).data?.filter((b) => !isDeleting(b) && b.state !== "requested")
+  const [chosen, setChosen] = useState<string | null>(null)
+  const box =
+    boxes?.find((b) => b.id === chosen) ?? boxes?.find((b) => b.openable) ?? boxes?.[0] ?? null
+  const open = useOpenBox(box?.id ?? "")
+  if (!journey || !boxes || !box) return null
+  const busy = open.isPending || open.isSuccess
+  return (
+    <aside
+      aria-label="Settings in the box"
+      className="flex flex-col gap-3 rounded-2xl border border-[rgba(124,122,255,.25)] bg-brand-soft p-4 sm:flex-row sm:items-center sm:gap-4 sm:p-5"
+    >
+      <HermesOrb />
+      <div className="min-w-0 flex-1 text-sm">
+        <p className="font-medium">Looking for the settings of Ace?</p>
+        <p className="mt-0.5 text-ink-muted">{text}</p>
+        {boxes.length > 1 && (
+          <label className="mt-2 flex items-center gap-2 text-ink-muted">
+            Box
+            <select
+              value={box.id}
+              onChange={(e) => setChosen(e.target.value)}
+              className="h-9 min-w-0 cursor-pointer truncate rounded-lg border border-hairline-strong bg-surface-raised px-2 text-ink"
+            >
+              {boxes.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {box.openable ? (
+          <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
+            {links.map(([label, section]) => (
+              <button
+                key={section}
+                type="button"
+                disabled={busy}
+                onClick={() => open.mutate(`settings:${section}`)}
+                className="min-h-11 cursor-pointer rounded text-brand-ink underline underline-offset-4 disabled:opacity-50 sm:min-h-6"
+              >
+                {label}
+              </button>
+            ))}
+          </p>
+        ) : (
+          <p className="mt-2 text-[13px] text-ink-muted">
+            {box.state === "stopped"
+              ? `Start ${box.name} to open them.`
+              : `You can open them once ${box.name} is ready.`}
+          </p>
+        )}
+      </div>
+      {box.openable && (
+        <ShimmerButton
+          tone="ghost"
+          arrow
+          loading={busy}
+          onClick={() => open.mutate("settings:overview")}
+        >
+          Open the box settings
+        </ShimmerButton>
+      )}
+    </aside>
+  )
+}
