@@ -66,6 +66,7 @@ const env: Env = {
   STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
   STRIPE_PRICE_STANDARD: process.env.STRIPE_PRICE_STANDARD,
   CLAIM_SIGNING_KEY: process.env.CLAIM_SIGNING_KEY,
+  JOURNEY: process.env.JOURNEY,
 }
 
 const mock = useMock

@@ -67,6 +67,11 @@ describe("security basics", () => {
       boxDomain: "box.test.example",
       emailConfigured: false,
       planForAce: false,
+      journey: false,
+    })
+    const on = await setup({ env: { JOURNEY: "1" } })
+    expect(await (await on.browser().request("/api/config")).json()).toMatchObject({
+      journey: true,
     })
   })
 

@@ -67,6 +67,7 @@ export function createApp(opts: AppOptions = {}) {
       boxDomain: cfg.boxDomain,
       emailConfigured: cfg.mail !== null,
       planForAce: cfg.planForAce,
+      journey: cfg.journey,
     }
     return c.json(body)
   })

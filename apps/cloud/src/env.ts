@@ -56,6 +56,8 @@ export interface Env {
    * customers without a written agreement (code.claude.com/docs/en/legal-and-compliance).
    */
   PLAN_FOR_ACE?: string
+  /** "1": the new journey (panel, order, build and introduction). Staging first; empty: as before. */
+  JOURNEY?: string
 }
 
 export interface Config {
@@ -79,6 +81,7 @@ export interface Config {
   /** null: everybody. */
   allowedEmails: string[] | null
   planForAce: boolean
+  journey: boolean
 }
 
 export interface LogtoConfig {
@@ -186,5 +189,6 @@ export function loadConfig(env: Env): Config {
       filled(env.ALLOWED_EMAILS)?.split(",").map(normalizeEmail) ??
       (env.INVITE_ONLY === "1" ? [] : null),
     planForAce: env.PLAN_FOR_ACE === "1",
+    journey: env.JOURNEY === "1",
   }
 }
