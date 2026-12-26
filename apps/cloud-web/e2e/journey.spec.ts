@@ -47,7 +47,13 @@ const SCENARIOS: Scenario[] = [
   {
     id: "setup",
     boxes: [box({ subscription: TRIAL, setup: NEW_SETUP })],
-    see: ["Ready for setup", "Finish setup", "7 days left", "Available after the trial"],
+    see: [
+      "Ready for setup",
+      "Finish setup",
+      "7 days left",
+      "Available after the trial",
+      "Finish the setup of studio to open them.",
+    ],
     not: ["Three short steps"],
   },
   {
@@ -269,3 +275,15 @@ for (const journey of [true, false])
     await expect(main.locator(".stage-orb")).toHaveCount(journey ? 0 : 1)
     if (journey) await shot(page, "journey-waiting.png")
   })
+
+test("a box whose setup is open leads to the introduction", async ({ page }) => {
+  const fresh = box({ subscription: TRIAL, setup: NEW_SETUP })
+  await mockApi(page, { id: "finish", journey: true, boxes: [fresh], see: [] })
+  await page.goto("/boxes")
+  await expect(page.getByRole("link", { name: "Finish setup" })).toHaveAttribute(
+    "href",
+    /^\/meet\/?\?id=b1$/,
+  )
+  await page.getByRole("button", { name: "Open studio" }).click()
+  await expect(page).toHaveURL(/\/meet\/?\?id=b1$/)
+})

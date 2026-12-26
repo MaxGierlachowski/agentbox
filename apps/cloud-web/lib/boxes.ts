@@ -186,6 +186,9 @@ export const useOpenBox = (id: string) =>
     onError: (err) => toast.error(errorMessage(err)),
   })
 
+/** The introduction to Ace, if this browser has not seen it, then the setup in the box. */
+export const meetUrl = (id: string) => `/meet?id=${encodeURIComponent(id)}`
+
 type PortalTask = { boxId?: string; flow?: "cancel" | "payment_method" }
 
 /** Stripe's customer portal: invoices and card, or directly one task. */

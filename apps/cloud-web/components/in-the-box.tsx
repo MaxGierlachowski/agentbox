@@ -23,6 +23,7 @@ export function InTheBox({
   const open = useOpenBox(box?.id ?? "")
   if (!journey || !boxes || !box) return null
   const busy = open.isPending || open.isSuccess
+  const usable = box.openable && box.setup.onboardingComplete
   return (
     <aside
       aria-label="Settings in the box"
@@ -48,7 +49,7 @@ export function InTheBox({
             </select>
           </label>
         )}
-        {box.openable ? (
+        {usable ? (
           <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
             {links.map(([label, section]) => (
               <button
@@ -66,11 +67,13 @@ export function InTheBox({
           <p className="mt-2 text-[13px] text-ink-muted">
             {box.state === "stopped"
               ? `Start ${box.name} to open them.`
-              : `You can open them once ${box.name} is ready.`}
+              : box.openable
+                ? `Finish the setup of ${box.name} to open them.`
+                : `You can open them once ${box.name} is ready.`}
           </p>
         )}
       </div>
-      {box.openable && (
+      {usable && (
         <ShimmerButton
           tone="ghost"
           arrow

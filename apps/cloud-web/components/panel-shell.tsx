@@ -5,10 +5,10 @@ import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
 import { cn } from "@workspace/ui/lib/utils"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { type ReactNode, useEffect } from "react"
 import { BANNER_KEY } from "@/lib/banner"
-import { needsCard, useBoxes, useOpenBox, usePortal } from "@/lib/boxes"
+import { meetUrl, needsCard, useBoxes, useOpenBox, usePortal } from "@/lib/boxes"
 import { SUPPORT_URL, WEBSITE_URL } from "@/lib/constants"
 import { errorMessage, isUnauthorized } from "@/lib/errors"
 import { daysUntil, eur, plural, shortDate } from "@/lib/format"
@@ -164,13 +164,16 @@ export function PanelShell({
 function OpenBox() {
   const box = useBoxes().data?.find((b) => b.openable)
   const open = useOpenBox(box?.id ?? "")
+  const router = useRouter()
   if (!box) return null
   return (
     <ShimmerButton
       tone="light"
       arrow
       loading={open.isPending || open.isSuccess}
-      onClick={() => open.mutate("board")}
+      onClick={() =>
+        box.setup.onboardingComplete ? open.mutate("board") : router.push(meetUrl(box.id))
+      }
     >
       <span className="block max-w-36 truncate">
         Open<span className="max-sm:sr-only"> {box.name}</span>
