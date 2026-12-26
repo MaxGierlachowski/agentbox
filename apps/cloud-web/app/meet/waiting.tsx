@@ -16,6 +16,7 @@ import { client } from "@/lib/orpc"
 import { useConfig } from "@/lib/use-config"
 import { buildShare, isOpen } from "../boxes/provisioning/build"
 import { BuildBar, StepIcon } from "../boxes/provisioning/parts"
+import { introAutonomy } from "./intro-step"
 
 /** How long "Ace is here" stands before the chat opens, in ms. */
 const GREETING = 1_400
@@ -48,7 +49,8 @@ export function Waiting({
 
   // The link into the box is single use and expires, so it is fetched at the last moment.
   const { mutate: open, error } = useMutation({
-    mutationFn: () => client.boxes.openUrl({ id: box.id, page: "setup" }),
+    mutationFn: () =>
+      client.boxes.openUrl({ id: box.id, page: "setup", autonomy: introAutonomy(box.id) }),
     // Replaces this page: Back must not lead into the forward again.
     onSuccess: ({ url }) => window.location.replace(url),
   })

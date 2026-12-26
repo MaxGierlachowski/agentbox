@@ -149,6 +149,10 @@ for (const [device, viewport] of DEVICES)
       for (const name of ["Let's go", "Continue", "Turn on Ace", "Continue", "Continue"]) {
         await expect(button(page, name)).toBeVisible()
         await shot(page, `meet-intro-${device}.png`)
+        if (name === "Turn on Ace") {
+          await expect(page.getByRole("radiogroup")).toHaveCSS("opacity", "1")
+          await page.getByRole("button", { name: "Full", exact: true }).click()
+        }
         await button(page, name).click()
         // The next step's intro has to begin before its button counts.
         await page.waitForTimeout(2_600)
@@ -163,6 +167,7 @@ for (const [device, viewport] of DEVICES)
       await expect(page.getByRole("heading", { name: "Chat with Ace" })).toBeVisible()
       expect(asked).toHaveLength(1)
       expect(asked[0]).toContain('"page":"setup"')
+      expect(asked[0]).toContain('"autonomy":"full"')
 
       // Back leads to the build, not into the forward again.
       await page.goBack()
@@ -231,6 +236,7 @@ test("a box that is ready before the introduction ends opens right after it", as
   expect(asked, "the introduction is not cut short").toEqual([])
   await button(page, "Skip").click()
   await expect(page.getByRole("heading", { name: "Chat with Ace" })).toBeVisible({ timeout: 1_300 })
+  expect(asked[0], "skipped, so no answer to pass on").not.toContain("autonomy")
 })
 
 test("a build that fails leaves the introduction and offers a new start", async ({ page }) => {

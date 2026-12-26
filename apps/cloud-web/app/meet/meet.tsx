@@ -1,10 +1,10 @@
 "use client"
 
-import type { BoxProgress } from "@workspace/cloud-contract"
+import type { Autonomy, BoxProgress } from "@workspace/cloud-contract"
 import { AceScene } from "@workspace/ui/composites/stage/ace-scene"
 import { useRouter } from "next/navigation"
 import { useQueryState } from "nuqs"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { PageError, PageLoading } from "@/components/loading"
 import { loginHere } from "@/lib/auth"
 import { isPaid, useBuild } from "@/lib/boxes"
@@ -19,7 +19,7 @@ import {
   useNow,
 } from "../boxes/provisioning/build"
 import { NotifyWhenReady } from "../boxes/provisioning/notify-when-ready"
-import { INTRO, introStep, saveIntroStep } from "./intro-step"
+import { INTRO, introStep, saveIntroAutonomy, saveIntroStep } from "./intro-step"
 import { Waiting } from "./waiting"
 
 /** Meets Ace while the box is built: the introduction, then the wait, then the chat in the box. */
@@ -70,6 +70,8 @@ const isMeeting = ({ box }: BoxProgress) =>
 function Meet({ progress, offline }: { progress: BoxProgress; offline: boolean }) {
   const { box, steps } = progress
   const [step, setStep] = useState(() => introStep(box.id))
+  // What the introduction shows as chosen at first.
+  const level = useRef<Autonomy>("normal")
   const [openedAt] = useState(() => Date.now())
   const now = useNow()
   const ready = isOpen(box)
@@ -99,6 +101,9 @@ function Meet({ progress, offline }: { progress: BoxProgress; offline: boolean }
               progress: buildShare(progress),
             }}
             onEvent={(event) => {
+              if (event.type === "pick") level.current = event.level
+              if (event.type === "next" && event.step === "ace")
+                saveIntroAutonomy(box.id, level.current)
               if (event.type === "next") seen(INTRO.indexOf(event.step) + 1)
               if (event.type === "without") seen(INTRO.indexOf("ace") + 1)
               if (event.type === "skip") seen(INTRO.length)
