@@ -68,6 +68,8 @@
         "INVITE_ONLY": "1",
         // Not for production before Anthropic agrees in writing, see src/env.ts.
         "PLAN_FOR_ACE": "1",
+        // The new journey, not in production before it is tested here.
+        "JOURNEY": "1",
         "HCLOUD_API_URL": "https://boxes.agentbox.hosting.home.mxgi.io/v1",
         // Proxmox template with agentbox 0.1.0-rc.14 (apps/box-runner/README.md, Prepared image).
         "BOX_IMAGE": "9140",

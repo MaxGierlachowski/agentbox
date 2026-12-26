@@ -67,6 +67,9 @@ Secrets (`wrangler secret put`, all optional):
 | `ALLOWED_EMAILS` (staging: comma separated addresses; ends open sessions of all others) | everybody can sign up; with the var `INVITE_ONLY=1` (staging) nobody |
 | `RESEND_API_KEY` (with the var `MAIL_FROM`, e.g. `Agentbox <no-reply@example.com>`, its domain verified in Resend) | no emails (box ready, build failed, trial ends in 2 days, payment failed); `/api/config` says `emailConfigured: false` |
 
+`JOURNEY=1` (var, staging) turns on the new journey: panel, order, build and introduction. The panel reads
+it as `journey` in `/api/config`; without it everything stays as before.
+
 `BOX_IMAGE` (var) is the prepared image new boxes start from ([how to build one](../box-runner/README.md#prepared-image)):
 ready in under 2 minutes instead of 8 to 10. The panel promises 2 minutes, so set it before going live.
 

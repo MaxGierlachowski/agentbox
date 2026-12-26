@@ -95,6 +95,7 @@ type Scenario = {
   eta?: number
   emails?: boolean
   planForAce?: boolean
+  journey?: boolean
   see: (string | RegExp)[]
   not?: (string | RegExp)[]
 }
@@ -147,6 +148,7 @@ async function mockApi(page: Page, s: Scenario) {
         boxDomain: "box.example.com",
         emailConfigured: s.emails ?? false,
         planForAce: s.planForAce ?? false,
+        journey: s.journey ?? false,
       },
     }),
   )
