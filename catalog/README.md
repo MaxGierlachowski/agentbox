@@ -1,7 +1,7 @@
 # Curated catalog
 
 The offline, PR-reviewed part of the agentbox catalog (tier T0). It is embedded in the binary and
-drives onboarding screens 3–5 and 8, the console's catalog page and the `agentbox-*` skills.
+drives the setup chat, the settings for skills and apps in agentbox-ui and the `agentbox-*` skills.
 
 ```
 catalog/
@@ -98,7 +98,7 @@ mcps: [mcp.github, ...]
 clis: [cli.gh, ...]
 opt_in: [mcp.playwright, ...]     # shown in the bundle, not preselected (must be listed above)
 soul_role: developer              # role template in soul/
-first_task: ...                   # prefilled in the Hermes composer after onboarding
+first_task: ...                   # prefilled in the composer after the setup
 first_task_alternatives: [..., ..., ...]   # exactly three chips
 suggested_sites: [{ name, url }]  # browser login checklist (screen 9)
 suggested_crons:                  # created disabled, always

@@ -169,6 +169,21 @@
 	}
 }
 
+# agentbox-ui does not answer: a page load gets agentbox's own repair page instead of an empty error.
+# The app's requests keep the error: /repair/ tells by a fetch of /hermes/ when the app is back.
+(app_down) {
+	handle_errors 502 503 504 {
+		@page {
+			method GET
+			path /hermes/*
+			not path /hermes/api/*
+			header Accept *text/html*
+		}
+		header @page Cache-Control no-store
+		redir @page /repair/ 302
+	}
+}
+
 # KasmVNC has no Origin check on its websocket: refuse cross-origin upgrades.
 (ws_same_origin) {
 	@ws_cross_origin expression `{http.request.header.Upgrade}.lowerAscii() == "websocket" && {http.request.header.Origin} != "http://" + {http.request.hostport} && {http.request.header.Origin} != "https://" + {http.request.hostport}`
@@ -184,6 +199,7 @@ http://:8080 {
 		import ws_same_origin
 		import apps
 	}
+	import app_down
 }
 
 http://:8081 {
@@ -200,6 +216,7 @@ http://:8081 {
 		request_header @kasm_no_origin Origin "http://127.0.0.1:6901"
 		import apps
 	}
+	import app_down
 }
 
 # @LAN_BEGIN@
@@ -213,5 +230,6 @@ https://:8443 {
 		import ws_same_origin
 		import apps
 	}
+	import app_down
 }
 # @LAN_END@
