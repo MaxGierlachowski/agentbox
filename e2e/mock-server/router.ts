@@ -869,7 +869,9 @@ export function createRouter(getState: () => MockState) {
         s().onboarding.completed = [...new Set([...s().onboarding.completed, "soul" as const])]
         return input
       }),
-      templateUrl: a.soul.templateUrl.handler(() => "https://app.example.com/templates#draft=e30"),
+      templateUrl: a.soul.templateUrl.handler(() =>
+        s().cloudOwner ? "https://app.example.com/templates#draft=e30" : null,
+      ),
     },
     clis: {
       status: a.clis.status.handler(() =>

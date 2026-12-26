@@ -8,6 +8,12 @@
 	admin unix//run/agentbox-caddy/admin.sock
 	storage file_system /var/lib/agentbox/caddy
 	auto_https off
+	# No request headers in the log: nobody needs them there.
+	log {
+		format filter {
+			request>headers delete
+		}
+	}
 	servers {
 		trusted_proxies static 127.0.0.1/32
 		# No HTTP/3: it would open UDP :8443.
@@ -183,8 +189,12 @@
 	}
 }
 
-# KasmVNC has no Origin check on its websocket: refuse cross-origin upgrades.
-(ws_same_origin) {
+# Changes are only taken from the box's own pages. The iroh listener has no part in it: `agentbox
+# connect` and the cloud edge check the origin before they pass a request on. KasmVNC has no Origin check on its
+# websocket: refuse cross-origin upgrades as well.
+(same_origin) {
+	@change_cross_origin expression `!({http.request.method} in ["GET", "HEAD", "OPTIONS"]) && {http.request.header.Origin} != "" && {http.request.header.Origin} != "http://" + {http.request.hostport} && {http.request.header.Origin} != "https://" + {http.request.hostport}`
+	respond @change_cross_origin "cross-origin request refused" 403
 	@ws_cross_origin expression `{http.request.header.Upgrade}.lowerAscii() == "websocket" && {http.request.header.Origin} != "http://" + {http.request.hostport} && {http.request.header.Origin} != "https://" + {http.request.hostport}`
 	respond @ws_cross_origin "cross-origin websocket refused" 403
 }
@@ -195,7 +205,7 @@ http://:8080 {
 		import strip
 		import strip_iroh
 		import edge local
-		import ws_same_origin
+		import same_origin
 		import apps
 	}
 	import app_down
@@ -226,7 +236,7 @@ https://:8443 {
 		import strip
 		import strip_iroh
 		import edge lan
-		import ws_same_origin
+		import same_origin
 		import apps
 	}
 	import app_down

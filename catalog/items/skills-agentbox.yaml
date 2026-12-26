@@ -82,7 +82,7 @@ items:
   - id: skill.agentbox-help
     kind: skill
     name: "Agentbox: help"
-    summary: "Knows where everything is: updates, costs, devices, backups, team and billing."
+    summary: "Knows where everything is: updates, costs, devices and backups."
     source: [curated]
     tier: T0
     licence: MIT

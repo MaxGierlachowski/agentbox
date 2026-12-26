@@ -53,6 +53,8 @@ jobs:
           sudo agentbox prepare-image
           # What the first boot of a clone does.
           sudo systemd-machine-id-setup
+          # The journal is kept per machine id.
+          sudo systemctl restart systemd-journald
       - name: Install the last release, to update it
         if: matrix.from == 'release'
         run: |
@@ -89,6 +91,13 @@ jobs:
           status() { curl -sk -o /dev/null -w '%{http_code}' "$@"; }
           test "$(status "$box/ai/status")" = 401
           test "$(status -b jar "$box/admin/issueOtp")" = 404
+          # Changes only from the box's own pages, and no request headers in the log.
+          test "$(status -b jar -X POST -H "origin: https://$IP:3000" "https://$IP:8443/hermes/api/logout")" = 403
+          curl -skN -b jar --max-time 3 -o /dev/null "https://$IP:8443/hermes/api/events" || true
+          sleep 1
+          sudo journalctl -u agentbox-caddy --since -1min --no-pager | grep -c "aborting with incomplete response"
+          sudo test ! -e /etc/agentbox/secrets/proxy-secret
+          test "$(sudo journalctl -u agentbox-caddy --no-pager | grep -cF "$(sudo cat /etc/agentbox/proxy-secret)")" = 0
           curl -fsk -b jar "$box/cloud" | jq -e '.json == null'
           for route in setup onboarding/get ai/status clis/status ssh/status repos/local toolkit/get workflows/list \
             soul/rules profiles/list browser/status devices/list runs/list system/doctor auth/me; do
