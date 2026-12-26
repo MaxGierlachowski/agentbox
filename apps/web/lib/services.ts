@@ -2,7 +2,7 @@ import type { ServiceStatus } from "@workspace/contract"
 
 /** Plain names for the box's services; the systemd unit names stay out of the UI. */
 const FRIENDLY: Record<string, { name: string; description: string }> = {
-  config: { name: "Console", description: "This page and the setup API" },
+  config: { name: "The box itself", description: "This page and the settings of the box" },
   caddy: { name: "Web access", description: "Serves the box over HTTPS on your network" },
   iroh: { name: "Remote access", description: "Encrypted link for your paired devices" },
   hermes: { name: "Ace", description: "Your AI assistant" },

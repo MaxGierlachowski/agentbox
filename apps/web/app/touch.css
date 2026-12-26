@@ -5,7 +5,4 @@
   select {
     font-size: 1rem;
   }
-  [data-slot="sidebar-menu-button"] {
-    min-height: 2.75rem;
-  }
 }

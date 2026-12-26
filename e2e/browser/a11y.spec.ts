@@ -1,7 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright"
 import { expect, type Page, test } from "@playwright/test"
-
-const MOCK = `http://127.0.0.1:${process.env.MOCK_PORT ?? 7799}`
+import { reset, signIn } from "./sign-in"
 
 async function violations(page: Page, path: string) {
   await page.goto(path)
@@ -17,26 +16,20 @@ async function violations(page: Page, path: string) {
 
 const PAGES = {
   fresh: ["/setup/"],
-  claimed: ["/onboarding/"],
-  connected: [
-    "/onboarding/",
-    "/onboarding/?step=apply",
-    "/onboarding/?step=repos",
-    "/onboarding/?step=accounts",
-  ],
-  onboarded: ["/", "/toolkit/", "/agents/", "/devices/", "/runs/", "/settings/"],
-}
+  onboarded: ["/setup/", "/login/", "/reset/", "/repair/"],
+} as const
 
 for (const [preset, paths] of Object.entries(PAGES)) {
-  test(`a11y: ${preset} box has no axe violations`, async ({ page }) => {
-    const res = await page.request.post(`${MOCK}/__mock/reset`, { data: { preset } })
-    expect(res.ok()).toBe(true)
-    if (preset === "connected") {
-      await page.goto("/login/")
-      await page.getByLabel("Password", { exact: true }).fill("correct-horse-battery-staple")
-      await page.getByRole("button", { name: "Sign in" }).click()
-      await expect(page).not.toHaveURL(/login/)
-    }
-    for (const path of paths) expect.soft(await violations(page, path), path).toEqual([])
-  })
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`a11y: ${preset} box has no axe violations, ${colorScheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme })
+      await reset(page, preset as keyof typeof PAGES)
+      if (preset !== "fresh") await signIn(page)
+      for (const path of paths) {
+        expect.soft(await violations(page, path), path).toEqual([])
+        // Otherwise only the login would have been looked at.
+        expect(new URL(page.url()).pathname).toBe(path)
+      }
+    })
+  }
 }

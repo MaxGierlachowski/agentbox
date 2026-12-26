@@ -64,6 +64,13 @@ export function safeNext(next: string | null | undefined): string | null {
 export const isExternalPath = (path: string) =>
   /^\/(hermes|browser|api|auth|webhooks)(\/|$)/.test(path)
 
+/** Whether agentbox-ui is up; while it is not, Caddy answers with an error in its place. */
+export const appAnswers = () =>
+  fetch("/hermes/", { cache: "no-store" }).then(
+    (res) => res.ok,
+    () => false,
+  )
+
 export function go(path: string) {
   window.location.assign(path)
 }
