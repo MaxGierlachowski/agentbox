@@ -479,6 +479,7 @@ test("the callback posts exactly the agreed body with the bearer token", async (
     endpoint_id: "e".repeat(64),
     edge_trusted: true,
     members: [],
+    setup_in_app: true,
   })
 })
 

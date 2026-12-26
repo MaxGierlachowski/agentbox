@@ -32,7 +32,10 @@ export interface Services {
   /** Recurring tasks for the owner's work, and starting one. */
   workflows: {
     list: () => Promise<Workflow[]>
+    /** Names of the ones that run, also those of the box's template. */
+    running: () => Promise<string[]>
     start: (workflow: Omit<Workflow, "active">) => Promise<void>
+    stop: (name: string) => Promise<void>
   }
   /** The dashboard of Agentbox Cloud; null when self hosted. */
   cloudLinks: CloudLinks | null

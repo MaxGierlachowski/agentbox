@@ -16,9 +16,11 @@ export interface BoxCallback {
   edge_trusted: boolean
   /** Team members with a paired device. The answer names those who may no longer use the box. */
   members: string[]
+  /** The setup is a chat in agentbox-ui (/hermes/setup), so the control plane opens it there. */
+  setup_in_app: true
 }
 
-export type BoxReport = Omit<BoxCallback, "box_id" | "version">
+export type BoxReport = Omit<BoxCallback, "box_id" | "version" | "setup_in_app">
 
 /** Report at least this often, even without a change. */
 export const REPORT_EVERY_MS = 5 * 60_000
@@ -94,6 +96,7 @@ export class CloudCallback {
         box_id: this.deps.boxId,
         version: this.deps.version,
         ...(await this.deps.report()),
+        setup_in_app: true,
       }
       const json = JSON.stringify(body)
       if (this.last?.body === json && this.now() - this.last.at < REPORT_EVERY_MS) return false

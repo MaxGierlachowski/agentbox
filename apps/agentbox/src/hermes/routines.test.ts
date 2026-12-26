@@ -5,7 +5,16 @@ import { join } from "node:path"
 import { openDb } from "@workspace/infra/db"
 import { CatalogService } from "../catalog/service"
 import { Kv } from "../kv"
-import { createRoutines, listWorkflows, type Routine, readRoutines, schedule } from "./routines"
+import {
+  createRoutines,
+  listWorkflows,
+  type Routine,
+  readRoutines,
+  runningRoutines,
+  schedule,
+  startRoutine,
+  stopRoutine,
+} from "./routines"
 
 test("a routine becomes a schedule", () => {
   expect(schedule({ repeat: "daily", time: "08:05" })).toBe("5 8 * * *")
@@ -82,11 +91,50 @@ test("offers the workflows of a role and knows which run already", async () => {
   const finance = await listWorkflows(home, catalog.workflows(["founder-ops"]))
   expect(names(finance)).toEqual(["Morning brief", "Competitor news", "Open invoices"])
   expect(finance.map((w) => w.active)).toEqual([true, false, false])
+  // A running one shows its own time, not the suggested one.
+  expect(finance[0]).toMatchObject({ repeat: "daily", time: "07:00" })
   expect(finance[2]).toMatchObject({ repeat: "weekly", time: "09:00" })
 
   const developer = await listWorkflows(home, catalog.workflows(["developer"]))
   expect(names(developer)).toEqual(["Pull requests to review"])
   // Every bundled one has a schedule and a length the setup can show and start.
-  const all = catalog.workflows(["developer", "devops", "data", "support", "designer-marketer"])
+  const all = catalog.workflows([
+    "developer",
+    "devops",
+    "data",
+    "support",
+    "designer-marketer",
+    "finance",
+    "personal",
+  ])
   expect(await listWorkflows(home, all)).toHaveLength(all.length)
+})
+
+test("a changed routine replaces the old one, and jobs made by hand stay", async () => {
+  const home = await mkdtemp(join(tmpdir(), "routines-"))
+  const job = { name: "Report", enabled: true, schedule: { expr: "0 7 * * *" } }
+  const jobs = [
+    { ...job, id: "own", prompt: 'Routine "Report": Send the numbers.' },
+    { ...job, id: "by-hand", prompt: "Send the numbers." },
+  ]
+  await Bun.write(join(home, "cron", "jobs.json"), JSON.stringify({ jobs }))
+  expect(await runningRoutines(home)).toEqual(["Report"])
+  const calls: string[] = []
+  const hermes = {
+    home,
+    runOk: async (args: string[]) => {
+      calls.push(args.slice(1, 3).join(" "))
+      return { code: 0, stdout: "", stderr: "" }
+    },
+  }
+  await startRoutine(hermes, {
+    name: "Report",
+    prompt: "Send the numbers.",
+    repeat: "daily",
+    time: "09:00",
+    timezone: "UTC",
+  })
+  expect(calls).toEqual(["create --name=Report", "remove own"])
+  await stopRoutine(hermes, "Report")
+  expect(calls.slice(2)).toEqual(["remove own"])
 })

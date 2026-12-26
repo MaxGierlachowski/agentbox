@@ -1,7 +1,7 @@
 import type { OnboardingState, PlannedStep, RoleId } from "@workspace/contract"
 
 /** Work that has no use for code repositories. */
-const NO_CODE = ["manager", "founder-ops", "support", "designer-marketer"]
+const NO_CODE = ["manager", "founder-ops", "support", "designer-marketer", "finance", "personal"]
 
 export const worksWithCode = (roles: RoleId[]) =>
   !roles.length || roles.some((r) => !NO_CODE.includes(r))

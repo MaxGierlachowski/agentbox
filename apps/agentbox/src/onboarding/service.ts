@@ -29,6 +29,7 @@ export function defaultOnboarding(): OnboardingState {
     step: "ai",
     completed: [],
     skipped: [],
+    name: "",
     roles: [],
     about: "",
     // Empty until picked: the setup fills in the browser's values (see localeOf).
@@ -44,6 +45,7 @@ export function defaultOnboarding(): OnboardingState {
     template: null,
     introSeen: false,
     dismissed: [],
+    later: [],
   }
 }
 
@@ -71,7 +73,7 @@ export class OnboardingService {
       : { ...state, step: nextStep(state.completed, state.skipped) }
   }
 
-  /** Progress only grows: `completed` and `skipped` are added to what is there, never replaced. */
+  /** Progress only grows: `completed`, `skipped` and `later` are added to what is there, never replaced. */
   save(patch: OnboardingPatch): OnboardingState {
     const current = this.get()
     const next: OnboardingState = { ...current, ...patch }
@@ -79,6 +81,7 @@ export class OnboardingService {
     next.skipped = [...new Set([...current.skipped, ...(patch.skipped ?? [])])].filter(
       (s) => !next.completed.includes(s),
     )
+    next.later = [...new Set([...current.later, ...(patch.later ?? [])])]
     if (!patch.step) next.step = nextStep(next.completed, next.skipped)
     this.kv.set(KEY, next)
     return next

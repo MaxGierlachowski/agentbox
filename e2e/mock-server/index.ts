@@ -5,11 +5,11 @@
  *   MOCK_PRESET=onboarded bun run --cwd e2e mock
  *   AGENTBOX_API=http://127.0.0.1:7799 bun run --cwd apps/web dev
  *
- * Implements the full oRPC contract plus the plain cookie routes. Test helpers live under
- * `/__mock/*` (reset, simulate a device redeeming a pairing code).
+ * Implements the full oRPC contract, also below `/hermes/api/box/` as on the box, plus the plain
+ * cookie routes. Test helpers live under `/__mock/*` (reset, simulate a device redeeming a code).
  */
 import { RPCHandler } from "@orpc/server/fetch"
-import type { AiStatus } from "@workspace/contract"
+import { type AiStatus, BOX_ROUTES } from "@workspace/contract"
 import { createRouter } from "./router"
 import {
   CLAIM_OTP,
@@ -71,7 +71,16 @@ const server = Bun.serve({
   idleTimeout: 120,
   async fetch(req) {
     const url = new URL(req.url)
-    const path = url.pathname
+    let path = url.pathname
+
+    // ---- what Caddy lets agentbox-ui reach ----
+    if (path.startsWith("/hermes/api/box/")) {
+      if (!state.sessions.has(readCookie(req) ?? "")) return json({ error: "unauthorized" }, 401)
+      const target = BOX_ROUTES[path.slice("/hermes/api/box/".length)]
+      if (!target) return new Response("not found", { status: 404 })
+      path = url.pathname = target
+      req = new Request(url, req)
+    }
 
     // ---- test helpers ----
     if (path === "/__mock/reset" && req.method === "POST") {
@@ -122,6 +131,8 @@ const server = Bun.serve({
       state.owner = { name, email, password }
       return json({ ok: true }, 200, { "set-cookie": newSession(Boolean(b.remember)) })
     }
+    if (path === "/api/download")
+      return new Response("download", { headers: { "content-type": "application/gzip" } })
     if (path === "/api/restore" && req.method === "POST")
       return (await req.text()) === "download"
         ? json({ ok: true })

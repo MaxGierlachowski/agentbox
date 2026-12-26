@@ -25,7 +25,14 @@ import { HermesFiles } from "../hermes/config"
 import { Hermes } from "../hermes/hermes"
 import { boxWiring, setTimezone, wireProfile } from "../hermes/profiles"
 import { HermesRestart } from "../hermes/restart"
-import { createRoutine, createRoutines, listWorkflows, readRoutines } from "../hermes/routines"
+import {
+  createRoutines,
+  listWorkflows,
+  readRoutines,
+  runningRoutines,
+  startRoutine,
+  stopRoutine,
+} from "../hermes/routines"
 import { hostApply } from "../host/helper"
 import { Kv } from "../kv"
 import { log } from "../log"
@@ -125,7 +132,7 @@ export async function startServer(config: Config, webRoot: string | null) {
       .map((i) => catalog.item(i)?.name ?? i)
     return {
       "agent.name": "Ace",
-      "user.name": owner?.name ?? "the owner",
+      "user.name": state.name || owner?.name || "the owner",
       "user.language": locale.language,
       "user.timezone": locale.timezone,
       "user.about": state.about,
@@ -196,7 +203,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     kv,
     apiKey: () => files.env("API_SERVER_KEY"),
     owner: () => ({
-      name: realName(auth.owner()),
+      name: onboarding.get().name || realName(auth.owner()),
       language: localeOf(onboarding.get()).language,
     }),
     defaultPlan: () => defaultPlan(onboarding.get()),
@@ -217,7 +224,7 @@ export async function startServer(config: Config, webRoot: string | null) {
       }
       const { skills, mcps, clis: tools } = state.selection
       return describeState({
-        owner: auth.owner()?.name ?? "the owner",
+        owner: state.name || auth.owner()?.name || "the owner",
         onboarding: state,
         installed: have,
         run: runs.list(50).find((r) => r.id === state.applyRunId) ?? null,
@@ -272,8 +279,10 @@ export async function startServer(config: Config, webRoot: string | null) {
       list: () => listWorkflows(hermes.home, catalog.workflows(onboarding.get().roles)),
       start: async (workflow) => {
         const { timezone } = localeOf(onboarding.get())
-        await createRoutine(hermes, { ...workflow, timezone })
+        await startRoutine(hermes, { ...workflow, timezone })
       },
+      running: () => runningRoutines(hermes.home),
+      stop: (name) => stopRoutine(hermes, name),
     },
     startRoutines: () => createRoutines(hermes, config.cloud?.template?.routines ?? []),
     cloudLinks: cloudMode(config.cloud) ? cloudLinks(config.cloud) : null,
