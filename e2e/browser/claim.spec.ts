@@ -41,3 +41,29 @@ test("a wrong password says so, the right one opens Agentbox", async ({ page }) 
   await enterPassword(page)
   await expect(page).toHaveURL(/\/hermes\/$/)
 })
+
+test("after signing in only pages of the box itself open", async ({ page, baseURL }) => {
+  const elsewhere = [
+    "//",
+    "/\t/",
+    "/\n/",
+    "/\r/",
+    "/\\",
+    "\\\\",
+    "/.//",
+    "/x/..//",
+    "http://",
+    "\thttp://",
+  ]
+  for (const start of elsewhere) {
+    await reset(page, "onboarded")
+    await page.goto(`/login/?next=${encodeURIComponent(`${start}localhost:9/x`)}`)
+    await enterPassword(page)
+    await expect(page, JSON.stringify(start)).toHaveURL(`${baseURL}/hermes/`)
+  }
+
+  await reset(page, "onboarded")
+  await page.goto(`/login/?next=${encodeURIComponent("/hermes/settings?section=ai#top")}`)
+  await enterPassword(page)
+  await expect(page).toHaveURL(`${baseURL}/hermes/settings?section=ai#top`)
+})
