@@ -450,7 +450,9 @@ async function configure(ctx: Ctx, listen: "auto" | "lan" | "local"): Promise<Ne
     `Edge config (${mode === "lan" ? `LAN https://${result.ip}:8443` : "loopback only"})`,
     async () => {
       let changed = false
-      const proxySecret = await persistentSecret(`${ETC}/secrets/proxy-secret`)
+      // Boxes from before the edge-secret file get a new secret, once.
+      const proxySecret = await persistentSecret(`${ETC}/secrets/edge-secret`)
+      await rm(`${ETC}/secrets/proxy-secret`, { force: true })
       changed =
         (await writeIfChanged(`${ETC}/proxy-secret`, `${proxySecret}\n`, {
           mode: 0o640,

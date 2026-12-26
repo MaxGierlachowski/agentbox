@@ -223,7 +223,7 @@ export function createRouter(getState: () => MockState) {
       `- Claude accounts: ${accounts.join(", ") || "none yet"}.`,
       `- Repos: ${[...st.cloned].join(", ") || "none yet"} under /home/agentbox/work/<host>/<owner>/<repo>.`,
       "- Browser: one shared, logged-in Chrome. Attach via CDP http://127.0.0.1:9333 (browser-harness).",
-      "  If /var/lib/agentbox/browser.lock exists, the human is using it: wait.",
+      "  If /var/lib/agentbox/state/browser.lock exists, the human is using it: wait.",
       `- CLIs authenticated: ${authed.join(", ") || "none"}. Git identity: ${st.git ? `${st.git.name} <${st.git.email}>` : "not set"}.`,
       `- MCP servers: ${st.onboarding.selection.mcps.map((m) => m.replace("mcp.", "")).join(", ") || "paseo"}.`,
       "<!-- /agentbox:generated -->",
@@ -869,7 +869,9 @@ export function createRouter(getState: () => MockState) {
         s().onboarding.completed = [...new Set([...s().onboarding.completed, "soul" as const])]
         return input
       }),
-      templateUrl: a.soul.templateUrl.handler(() => "https://app.example.com/templates#draft=e30"),
+      templateUrl: a.soul.templateUrl.handler(() =>
+        s().cloudOwner ? "https://app.example.com/templates#draft=e30" : null,
+      ),
     },
     clis: {
       status: a.clis.status.handler(() =>
@@ -967,7 +969,7 @@ export function createRouter(getState: () => MockState) {
       check: a.ssh.check.handler(async ({ input }) => {
         await sleep(300)
         s().ssh.registered[input.host] = true
-        return s().ssh as never
+        return { ...s().ssh, reachable: true } as never
       }),
     },
     repos: {

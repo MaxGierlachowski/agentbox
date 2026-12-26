@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { customers, sessions, users } from "@workspace/cloud-db"
 import { generateKeyPair } from "jose"
 import { mockSub } from "../src/auth/mock-idp"
-import { FLOW_TTL_MS, safeNextPath } from "../src/auth/routes"
+import { FLOW_TTL_MS } from "../src/auth/routes"
 import { defaultManagementResource, MOCK_IDP_PATH } from "../src/env"
 import { LOGTO_ENDPOINT, ORIGIN, setup } from "./helpers"
 
@@ -395,20 +395,15 @@ describe("Logto sign up and sign in", () => {
       "//evil.example",
       "/\\evil.example",
       "/\\/evil.example",
+      "/x/..//evil.example/x",
+      "/.//evil.example/x",
+      "/\t/evil.example",
       "javascript:alert(1)",
       " /boxes",
       "/api/rpc/me",
       "evil",
     ])
       expect(await land(evil)).toBe("/")
-  })
-
-  test("safeNextPath", () => {
-    expect(safeNextPath("/new?box=b1", ORIGIN)).toBe("/new?box=b1")
-    expect(safeNextPath("/%2F%2Fevil.example", ORIGIN)).toBe("/%2F%2Fevil.example")
-    expect(safeNextPath("/a\nb", ORIGIN)).toBeNull()
-    expect(safeNextPath(`/${"a".repeat(600)}`, ORIGIN)).toBeNull()
-    expect(safeNextPath(undefined, ORIGIN)).toBeNull()
   })
 
   test("sign in starts are limited per network", async () => {

@@ -85,7 +85,8 @@ export const paths = (c: Config) => ({
   irohEnv: join(c.dataDir, "iroh-access", "access.env"),
   /** Cache of the gateway's endpoint id (read from its admin API). */
   irohEndpointId: join(c.dataDir, "state", "iroh-endpoint-id"),
-  browserLock: join(c.dataDir, "browser.lock"),
+  /** In `state`: the data folder itself belongs to root. */
+  browserLock: join(c.dataDir, "state", "browser.lock"),
   hermesHome: join(c.home, ".hermes"),
   paseoHome: join(c.home, ".paseo"),
   claudeAccounts: join(c.home, ".claude-accounts"),

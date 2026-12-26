@@ -26,6 +26,8 @@ test("the edge config binds loopback except the LAN block and strips spoofable h
   expect(CADDYFILE).toContain("copy_headers X-Agentbox-User X-Agentbox-Member")
   expect(CADDYFILE).toContain("request_header -X-Agentbox-Member")
   expect(CADDYFILE).toContain("protocols h1 h2")
+  expect(CADDYFILE).toContain("request>headers delete")
+  expect(CADDYFILE.match(/import same_origin/g)).toHaveLength(2)
   // Every listener with the apps also has the page for when agentbox-ui is down.
   expect(CADDYFILE.match(/import app_down/g)).toHaveLength(3)
 })

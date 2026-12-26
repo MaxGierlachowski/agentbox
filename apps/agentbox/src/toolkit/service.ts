@@ -349,18 +349,19 @@ export class ToolkitService {
    * owner changes in between stays until the next update.
    */
   async refreshOwnSkills(version: string) {
-    if (this.d.kv.get<string>(SKILLS_VERSION) === version) return
+    if (this.d.kv.get<string>(SKILLS_VERSION) === version) return false
     const own = (this.d.catalog.bundle("base")?.skills ?? [])
       .map((id) => this.d.catalog.item(id) as CatalogItem)
       .filter((item) => "skill" in item.install && item.install.skill.source === "agentbox")
     const installed = this.installed()
     // Not set up yet: the first install brings them.
-    if (!own.some((item) => installed.has(item.id))) return
+    if (!own.some((item) => installed.has(item.id))) return false
     for (const item of own) {
       await this.writeOwnSkill(item)
       this.markInstalled(item.id, true)
     }
     this.d.kv.set(SKILLS_VERSION, version)
+    return true
   }
 
   private async installSkill(item: CatalogItem, ctx: JobContext) {

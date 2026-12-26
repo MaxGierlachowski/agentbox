@@ -3,7 +3,13 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { mkdir, rename, rm, writeFile } from "node:fs/promises"
 import { hostname } from "node:os"
 import { join } from "node:path"
-import type { RemoteRepo, RepoRemoval, SshReplacement, SshStatus } from "@workspace/contract"
+import type {
+  RemoteRepo,
+  RepoRemoval,
+  SshCheck,
+  SshReplacement,
+  SshStatus,
+} from "@workspace/contract"
 import { exec, execOk } from "../exec"
 import type { Kv } from "../kv"
 import { log } from "../log"
@@ -240,16 +246,16 @@ export class GitService {
   }
 
   /** Bitbucket has no CLI here: its SSH server says whether it knows the key. */
-  async sshCheck(host: "bitbucket.org") {
+  async sshCheck(host: "bitbucket.org"): Promise<SshCheck> {
     const { registered } = await this.sshGenerate()
     const r = await exec(["ssh", "-T", "-o", "BatchMode=yes", `git@${host}`], {
       env: this.env(),
       timeoutMs: 20_000,
     })
-    if (r.code !== 0)
-      throw new Error("Bitbucket does not know this key yet. Add it there, then check again.")
-    this.deps.kv.set("ssh.registered", { ...registered, [host]: true })
-    return this.sshStatus()
+    const accepted = r.code === 0
+    const reachable = accepted || r.stderr.includes("Permission denied")
+    if (reachable) this.deps.kv.set("ssh.registered", { ...registered, [host]: accepted })
+    return { ...(await this.sshStatus()), reachable }
   }
 
   private cloned(host: string, fullName: string) {

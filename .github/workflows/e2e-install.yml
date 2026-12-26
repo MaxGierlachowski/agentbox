@@ -53,6 +53,8 @@ jobs:
           sudo agentbox prepare-image
           # What the first boot of a clone does.
           sudo systemd-machine-id-setup
+          # The journal is kept per machine id.
+          sudo systemctl restart systemd-journald
       - name: Install the last release, to update it
         if: matrix.from == 'release'
         run: |
@@ -79,6 +81,7 @@ jobs:
             -H "origin: https://$IP:8443" \
             -d "{\"otp\":\"$OTP\",\"name\":\"E2E\",\"email\":\"e2e@example.com\",\"password\":\"correct horse battery staple\"}" | jq -e .ok
           test "$(curl -sk -o /dev/null -w '%{http_code}' "https://$IP:8443/setup/")" = 404
+          curl -sk "https://$IP:8443/setup/" | grep -q "Claim this box"
           test "$(curl -sk -b jar -o /dev/null -w '%{http_code}' "https://$IP:8443/hermes/")" = 200
           curl -sk -b jar "https://$IP:8443/api/rpc/system/services" | jq .
           # Other sites must not show the box's browser in a frame.
@@ -89,6 +92,13 @@ jobs:
           status() { curl -sk -o /dev/null -w '%{http_code}' "$@"; }
           test "$(status "$box/ai/status")" = 401
           test "$(status -b jar "$box/admin/issueOtp")" = 404
+          # Changes only from the box's own pages, and no request headers in the log.
+          test "$(status -b jar -X POST -H "origin: https://$IP:3000" "https://$IP:8443/hermes/api/logout")" = 403
+          curl -skN -b jar --max-time 3 -o /dev/null "https://$IP:8443/hermes/api/events" || true
+          sleep 1
+          sudo journalctl -u agentbox-caddy --since -1min --no-pager | grep -c "aborting with incomplete response"
+          sudo test ! -e /etc/agentbox/secrets/proxy-secret
+          test "$(sudo journalctl -u agentbox-caddy --no-pager | grep -cF "$(sudo cat /etc/agentbox/proxy-secret)")" = 0
           curl -fsk -b jar "$box/cloud" | jq -e '.json == null'
           for route in setup onboarding/get ai/status clis/status ssh/status repos/local toolkit/get workflows/list \
             soul/rules profiles/list browser/status devices/list runs/list system/doctor auth/me; do
@@ -126,6 +136,12 @@ jobs:
           post repos/remove "{\"path\":\"$dir\",\"confirm\":\"$confirm\"}" | jq -e .json.done
           sudo test ! -e "$dir"
           asbox hermes project list --all | grep -F '(archived)' | grep -w demo
+          post ssh/check '{"host":"bitbucket.org"}' | jq -e '.json | has("reachable") and .registered["bitbucket.org"] == false'
+          lock=/var/lib/agentbox/state/browser.lock
+          post browser/setLock '{"locked":true}' | jq -e .json.locked
+          asbox test -e "$lock"
+          post browser/setLock '{"locked":false}' | jq -e '.json.locked == false'
+          asbox test ! -e "$lock"
       - name: Idempotent re-run
         run: sudo agentbox up | tee up2.log && grep -q noop up2.log
       - name: Update restarts agentbox on the new binary and Caddy on its new config

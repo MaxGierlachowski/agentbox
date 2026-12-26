@@ -340,8 +340,12 @@ export function createApp({
       // Unpaired iroh clients see nothing but the pairing endpoint.
       if (!PAIR_PATHS.includes(c.req.path)) return c.text("Not paired", 401)
     }
-    // After the claim (and on a hosted box), /setup is gone.
-    if (c.req.path.startsWith("/setup") && !setupOpen()) return c.text("Not found", 404)
+    // After the claim, /setup says that the box has an owner. A hosted box never had this page.
+    if (c.req.path.startsWith("/setup") && !setupOpen()) {
+      if (!serveStatic || cloudMode(config.cloud)) return c.text("Not found", 404)
+      const page = await serveStatic(c.req.path)
+      return new Response(page.body, { status: 404, headers: page.headers })
+    }
     return serveStatic
       ? serveStatic(c.req.path)
       : c.text("UI is served by `next dev` on http://localhost:3100 in development.", 404)

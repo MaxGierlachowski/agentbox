@@ -13,7 +13,7 @@ Kept up to date from the setup answers; this wins over older notes in this file.
 - Claude accounts for coding agents: {{paseo.accounts}} (default {{paseo.default}}).
 - Repos: {{repos.list}} under /home/agentbox/work/<host>/<owner>/<repo>.
 - Browser: one shared Chrome. Attach via CDP http://127.0.0.1:9333 (browser-harness).
-  Never launch another Chrome. If /var/lib/agentbox/browser.lock exists, the human is using it: wait.
+  Never launch another Chrome. If /var/lib/agentbox/state/browser.lock exists, the human is using it: wait.
   Sites the owner may have signed in to (check first): {{browser.sites}}.
 - Apps you build here: serve them on 127.0.0.1, never on 0.0.0.0. Click through them in the shared Chrome
   with browser-harness (your own browser tools refuse local addresses).

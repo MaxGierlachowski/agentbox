@@ -31,8 +31,15 @@ test("signup leads straight to the form, and signed in visitors skip both pages"
     await expect(page).toHaveURL(/\/billing$/)
   }
   // Never to another site.
-  await page.goto("/login?next=%2F%2Fexample.com")
-  await expect(page).toHaveURL(/\/new$/)
+  for (const next of [
+    "//example.com",
+    "/\t/example.com",
+    "/\n/example.com",
+    "/x/..//example.com",
+  ]) {
+    await page.goto(`/login?next=${encodeURIComponent(next)}`)
+    await expect(page).toHaveURL(/^http:\/\/localhost:\d+\/new$/)
+  }
 })
 
 test("a new order starts with a free name and can change its country", async ({ page }) => {
