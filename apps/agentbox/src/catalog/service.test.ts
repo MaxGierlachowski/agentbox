@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { openDb } from "@workspace/infra/db"
 import { Kv } from "../kv"
-import { CatalogService, registryItem, textScore } from "./service"
+import { CATALOG, CatalogService, registryItem, textScore } from "./service"
 
 const catalog = () => new CatalogService(new Kv(openDb(":memory:")), () => new Set(["skill.pdf"]))
 
@@ -52,4 +52,23 @@ test("registry entries map to installable items", () => {
   expect(
     registryItem({ name: "x", packages: [{ registryType: "npm", identifier: "y" }] }),
   ).toBeNull()
+})
+
+test("a German owner reads German texts and finds items in both languages", async () => {
+  const c = new CatalogService(
+    new Kv(openDb(":memory:")),
+    () => new Set(),
+    CATALOG,
+    () => "German",
+  )
+  expect(c.item("skill.weekly-review-planning")?.name).toBe("Wochenrückblick")
+  const { items, firstTask } = c.suggest({ roles: ["finance"], refine: false })
+  expect(items.find((i) => i.id === "mcp.gmail")?.summary).toStartWith("Mails suchen")
+  expect(firstTask).toStartWith("Bring die Rechnungen")
+  for (const q of ["wochenrückblick", "weekly review"])
+    expect((await c.search({ q, kind: "skill", limit: 3 }))[0]?.id).toBe(
+      "skill.weekly-review-planning",
+    )
+  // The rest of an item is the same in every language.
+  expect(c.item("mcp.gmail")?.install).toEqual(catalog().item("mcp.gmail")?.install as never)
 })

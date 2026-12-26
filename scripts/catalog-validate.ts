@@ -2,6 +2,7 @@
 //
 //   items/*.yaml     CatalogItemsFile (zod), unique ids, resolvable requires/auth.from, env usage
 //   bundles/*.yaml   Bundle (zod), file name = id, every referenced id exists with the right kind
+//   de.yaml          CatalogTexts (zod), a German text for every item, task and routine
 //   skills/*/        agentskills frontmatter, one catalog item per skill, known API procedures
 //   soul/*.md        required templates, placeholders from SoulPlaceholder and documented
 //
@@ -15,6 +16,7 @@ import {
   Bundle,
   type CatalogItem,
   CatalogItemsFile,
+  CatalogTexts,
   Role,
   SOUL_GENERATED_END,
   SOUL_GENERATED_START,
@@ -33,6 +35,8 @@ export interface CatalogValidation {
   errors: string[]
   items: CatalogItem[]
   bundles: Bundle[]
+  /** German texts; null when the file is not valid. */
+  de: CatalogTexts | null
   skills: string[]
 }
 
@@ -212,6 +216,31 @@ export async function validateCatalog(
     if (!bundles.some((b) => b.roles.includes(role))) errors.push(`no bundle for role ${role}`)
   }
 
+  // ── German texts ─────────────────────────────────────────────────────────────────────
+  const texts = CatalogTexts.safeParse(
+    parse(await readFile(join(catalog, "de.yaml"), "utf8").catch(() => "")),
+  )
+  if (!texts.success) errors.push(...zodIssues("catalog/de.yaml", texts.error))
+  else {
+    const compare = (what: string, have: object, want: string[]) => {
+      const ids = Object.keys(have)
+      for (const id of want)
+        if (!ids.includes(id)) errors.push(`catalog/de.yaml: ${what} ${id} missing`)
+      for (const id of ids)
+        if (!want.includes(id)) errors.push(`catalog/de.yaml: unknown ${what} ${id}`)
+    }
+    compare("item", texts.data.items, [...byId.keys()])
+    compare("bundle", texts.data.bundles, [...bundleIds])
+    for (const b of bundles) {
+      const routines = texts.data.bundles[b.id]?.routines ?? {}
+      compare(
+        `${b.id} routine`,
+        routines,
+        b.suggested_crons.map((c) => c.name),
+      )
+    }
+  }
+
   // ── agentbox skills ────────────────────────────────────────────────────────────────
   const skills: string[] = []
   const skillsDir = join(catalog, "skills")
@@ -323,7 +352,7 @@ export async function validateCatalog(
     }
   }
 
-  return { errors: [...new Set(errors)], items, bundles, skills }
+  return { errors: [...new Set(errors)], items, bundles, de: texts.data ?? null, skills }
 }
 
 if (import.meta.main) {

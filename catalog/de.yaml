@@ -1,0 +1,243 @@
+# German texts of the catalog, shown to an owner whose language is German. Everything else falls back to
+# English. `bun run catalog:validate` checks that nothing is missing here. A name is only given where it differs.
+items:
+  cli.git: { summary: "Versionsverwaltung. Jedes Projekt unter ~/work liegt in Git." }
+  cli.gh: { summary: "Repositories, Pull Requests, Issues und Actions auf GitHub." }
+  cli.glab: { summary: "Repositories, Merge Requests, Issues, Pipelines und SSH Schlüssel auf GitLab." }
+  cli.jq: { summary: "JSON auf der Kommandozeile filtern und umformen." }
+  cli.ripgrep: { summary: "Schnelle Suche in ganzen Projekten (rg)." }
+  cli.uv: { summary: "Startet Python Werkzeuge, die mehrere Verbindungen brauchen." }
+  cli.docker: { summary: "Container und Compose Stacks bauen und starten. Gibt deinen Agents volle Kontrolle über diese Box." }
+  cli.psql: { summary: "Kommandozeile für PostgreSQL." }
+  mcp.paseo: { name: "Coding Agents", summary: "Damit startet, beobachtet und lenkt Ace Coding Agents (Claude Code)." }
+  mcp.github: { summary: "Issues, Pull Requests, Codesuche und Actions auf github.com." }
+  mcp.gitlab: { summary: "Issues, Merge Requests, Pipelines und Projekte auf gitlab.com." }
+  mcp.context7: { summary: "Aktuelle Dokumentation und Beispiele zu Bibliotheken, passend zur Version." }
+  mcp.deepwiki: { summary: "Fragen zu Code und Dokumentation öffentlicher GitHub Projekte stellen." }
+  mcp.microsoft-learn: { summary: "Offizielle Dokumentation und Codebeispiele von Microsoft und Azure durchsuchen." }
+  mcp.playwright: { summary: "Testet Webanwendungen in einem eigenen, unsichtbaren Browser." }
+  mcp.semgrep: { summary: "Prüft Code auf Fehler und Sicherheitslücken." }
+  mcp.postgres: { name: "Postgres (nur lesen)", summary: "Schemas ansehen, lesende SQL Abfragen ausführen und Leistung prüfen." }
+  mcp.duckdb: { summary: "Lokale Dateien (CSV, Parquet, JSON) und DuckDB Datenbanken mit SQL abfragen." }
+  mcp.supabase: { summary: "Supabase Projekte, Tabellen, Migrationen und Edge Functions verwalten." }
+  mcp.posthog: { summary: "Produktanalysen, Feature Flags, Auswertungen und Fehler in PostHog." }
+  mcp.mixpanel: { summary: "Ereignisse, Funnels und Berichte in Mixpanel abfragen." }
+  mcp.sentry: { summary: "Fehler, Ereignisse, Releases und Hinweise auf Ursachen aus Sentry." }
+  mcp.grafana: { name: "Grafana (selbst gehostet)", summary: "Dashboards, Abfragen mit Prometheus und Loki, Alarme und Störungen in deinem Grafana." }
+  mcp.grafana-cloud: { summary: "Messwerte, Logs, Dashboards und Alarme in Grafana Cloud." }
+  mcp.aws-knowledge: { summary: "Dokumentation, API Referenzen und Empfehlungen zur Architektur von AWS." }
+  mcp.cloudflare: { summary: "Cloudflare Konten, Workers, DNS und Logs." }
+  mcp.vercel: { summary: "Projekte, Deployments und Build Logs bei Vercel." }
+  mcp.gmail: { summary: "Mails suchen und lesen, Labels verwalten und Entwürfe anlegen. Braucht deinen eigenen OAuth Client bei Google." }
+  mcp.google-calendar: { name: "Google Kalender", summary: "Termine lesen und anlegen. Braucht deinen eigenen OAuth Client bei Google." }
+  mcp.google-drive: { summary: "Dateien in Google Drive suchen, lesen und anlegen. Braucht deinen eigenen OAuth Client bei Google." }
+  mcp.slack: { summary: "Slack durchsuchen, Kanäle und Threads lesen und Nachrichten senden. Braucht deine eigene Slack App." }
+  mcp.notion: { summary: "Seiten und Datenbanken in Notion suchen, lesen und bearbeiten." }
+  mcp.linear: { summary: "Issues, Projekte, Cycles und Kommentare in Linear." }
+  mcp.atlassian: { name: "Jira und Confluence", summary: "Vorgänge in Jira und Seiten in Confluence." }
+  mcp.plane: { summary: "Projekte, Aufgaben, Cycles und Module in Plane (Cloud oder selbst gehostet)." }
+  mcp.asana: { summary: "Aufgaben, Projekte und Portfolios in Asana." }
+  mcp.todoist: { summary: "Eigene und geteilte Aufgaben und Projekte in Todoist." }
+  mcp.intercom: { summary: "Gespräche, Kontakte und Hilfeartikel in Intercom." }
+  mcp.stripe: { summary: "Kunden, Zahlungen, Abos und die Dokumentation von Stripe." }
+  mcp.figma: { summary: "Designs, Variablen und Code Connect aus Dateien in Figma." }
+  mcp.canva: { summary: "Designs in Canva suchen, erstellen und exportieren." }
+  mcp.miro: { summary: "Inhalte auf Miro Boards lesen und erstellen." }
+  mcp.exa: { name: "Exa Suche", summary: "Sucht im Web, in Code und nach Firmen und liefert saubere Seiteninhalte." }
+  mcp.brave-search: { summary: "Suche nach Webseiten, Nachrichten, Bildern und Orten mit Brave Search." }
+  mcp.firecrawl: { summary: "Webseiten auslesen und Daten daraus geordnet übernehmen." }
+  mcp.fetch: { name: "Seiten abrufen", summary: "Ruft eine Webadresse ab und gibt sie als Markdown zurück." }
+  mcp.time: { name: "Uhrzeit", summary: "Aktuelle Uhrzeit und Umrechnung zwischen Zeitzonen." }
+  skill.agentbox-onboard: { name: "Agentbox einrichten", summary: "Richtet die Box im Gespräch ein: Aufgaben, Werkzeuge, Konten, Projekte und Agents." }
+  skill.agentbox-add-tool: { name: "Agentbox: Werkzeug hinzufügen", summary: "Findet, installiert und entfernt Fähigkeiten, Verbindungen und Werkzeuge." }
+  skill.agentbox-auth-cli: { name: "Agentbox: GitHub und GitLab", summary: "Meldet die Box mit einem Code bei GitHub oder GitLab an und prüft die Anmeldung." }
+  skill.agentbox-ssh: { name: "Agentbox: SSH Schlüssel", summary: "Erstellt den SSH Schlüssel der Box und trägt ihn bei GitHub oder GitLab ein." }
+  skill.agentbox-repo-setup: { name: "Agentbox: Projekt vorbereiten", summary: "Holt Projekte nach ~/work, installiert, was sie brauchen, startet Tests und schreibt AGENTS.md." }
+  skill.agentbox-make-agent: { name: "Agentbox: Agent erstellen", summary: "Erstellt einen weiteren Assistenten mit eigenen Anweisungen und Werkzeugen." }
+  skill.agentbox-help: { name: "Agentbox: Hilfe", summary: "Weiß, wo alles ist: Updates, Kosten, Geräte, Sicherungen, Team und Abrechnung." }
+  skill.agentbox-doctor: { name: "Agentbox prüfen", summary: "Findet und behebt Probleme mit Diensten, Verbindungen, Anmeldungen, SSH, Browser und Speicher." }
+  skill.agentbox-browser: { name: "Agentbox: gemeinsamer Browser", summary: "Nutzt den Browser, in dem du angemeldet bist: nur eigene Tabs, und nur wenn er frei ist." }
+  skill.frontend-design: { name: "Oberflächen gestalten", summary: "Eigenständige, ausgereifte Oberflächen statt beliebiger Layouts." }
+  skill.webapp-testing: { name: "Webanwendungen testen", summary: "Testet lokale Webanwendungen mit Playwright: Bildschirmfotos, Logs und Klicks." }
+  skill.mcp-builder: { name: "Verbindungen bauen", summary: "Entwirft und baut gute Verbindungen zu anderen Diensten (MCP)." }
+  skill.skill-creator: { name: "Fähigkeiten erstellen", summary: "Erstellt, verbessert und prüft Fähigkeiten für Agents." }
+  skill.claude-api: { summary: "Anwendungen mit der Claude API und den SDKs von Anthropic bauen." }
+  skill.web-artifacts-builder: { name: "Interaktive Seiten bauen", summary: "HTML Seiten aus mehreren Bausteinen mit React, Tailwind und shadcn/ui." }
+  skill.canvas-design: { name: "Plakate und Bilder", summary: "Plakate und Gestaltungen als PNG oder PDF nach einer klaren Idee." }
+  skill.theme-factory: { name: "Farben und Schriften", summary: "Einheitliche Farben und Schriften für Folien, Dokumente und Seiten." }
+  skill.algorithmic-art: { name: "Generative Kunst", summary: "Kunst aus Code mit p5.js, bei gleichem Startwert immer gleich." }
+  skill.internal-comms: { name: "Interne Kommunikation", summary: "Statusberichte, Neuigkeiten, Newsletter und häufige Fragen in einheitlicher Form." }
+  skill.grounded-citations: { name: "Belegte Aussagen", summary: "Belegt Antworten und Dokumente mit überprüfbaren Quellen." }
+  skill.document-to-action-items: { name: "Aufgaben aus Dokumenten", summary: "Holt Pflichten, Fristen und Aufgaben mit Fundstelle aus Dokumenten." }
+  skill.meeting-action-items: { name: "Aufgaben aus Meetings", summary: "Macht aus Notizen Entscheidungen, Zuständige und Aufgaben." }
+  skill.email-inbox-triage: { name: "Posteingang sortieren", summary: "Ordnet Mails nach Wichtigkeit und entwirft Antworten, ohne sie zu senden." }
+  skill.weekly-review-planning: { name: "Wochenrückblick", summary: "Zusagen, liegen gebliebene Arbeit und ein Plan für die nächste Woche." }
+  skill.humanizer: { name: "Natürlich schreiben", summary: "Überarbeitet Texte, damit sie nach einem Menschen klingen und nicht nach KI." }
+  skill.pdf: { summary: "PDF Dateien erstellen, lesen, zusammenfügen, ausfüllen, bearbeiten und Text darin erkennen." }
+  skill.blocked-page-recovery: { name: "Gesperrte Seiten", summary: "Findet andere Wege, wenn eine Seite den Abruf ablehnt oder eine Bezahlschranke hat." }
+  skill.github: { summary: "Pull Requests, Issues, Reviews und Repositories mit dem Werkzeug gh." }
+  skill.systematic-debugging: { name: "Fehler systematisch finden", summary: "Sucht in vier Schritten die Ursache eines Fehlers, bevor er behoben wird." }
+  skill.test-driven-development: { name: "Tests zuerst", summary: "Schreibt erst den Test, dann den Code, und räumt danach auf." }
+  skill.requesting-code-review: { name: "Code Review", summary: "Prüft Änderungen vor dem Commit auf Sicherheit und Qualität." }
+  skill.simplify-code: { name: "Code vereinfachen", summary: "Räumt neue Änderungen mit mehreren Prüfern gleichzeitig auf." }
+  skill.spike: { name: "Ideen ausprobieren", summary: "Kleine Wegwerfversuche, die eine Idee prüfen, bevor sie gebaut wird." }
+  skill.codebase-inspection: { name: "Projekt vermessen", summary: "Zählt Codezeilen, Sprachen und Anteile in einem Projekt." }
+  skill.dogfood: { name: "Anwendung ausprobieren", summary: "Probiert Webanwendungen aus und meldet Fehler mit Belegen." }
+  skill.claude-code: { summary: "Gibt Programmieraufgaben an Claude Code weiter." }
+  skill.ast-grep: { summary: "Sucht und ändert Code nach seiner Struktur statt nach Text." }
+  skill.code-wiki: { name: "Wiki zum Code", summary: "Erstellt Wikiseiten und Diagramme zu einem Projekt." }
+  skill.rest-graphql-debug: { name: "APIs untersuchen", summary: "Findet Fehler in HTTP Schnittstellen: Statuscodes, Anmeldung, Schemas und kleine Beispiele." }
+  skill.node-inspect-debugger: { name: "Debugger für Node.js", summary: "Untersucht laufende Node.js Programme Schritt für Schritt." }
+  skill.python-debugpy: { name: "Debugger für Python", summary: "Untersucht Python Programme mit pdb und debugpy." }
+  skill.grill-me: { name: "Plan hinterfragen", summary: "Stellt kritische Fragen zu einem Plan, bevor die Umsetzung beginnt." }
+  skill.competitor-news-monitor: { name: "Wettbewerb beobachten", summary: "Beobachtet genannte Firmen und schickt wichtige Neuigkeiten mit Quellen." }
+  skill.product-price-monitor: { name: "Preise beobachten", summary: "Beobachtet Preise von Produkten, Flügen oder Anzeigen und meldet sich beim Wunschpreis." }
+  skill.architecture-diagram: { name: "Architekturdiagramme", summary: "Diagramme zu Architektur, Cloud und Infrastruktur als HTML." }
+  skill.microsoft-office: { name: "Office Dokumente", summary: "Dateien für Word, PowerPoint und Excel erstellen, lesen und bearbeiten." }
+  skill.one-three-one-rule: { name: "Entscheidungsvorlage", summary: "Kurze Vorlage: das Problem, drei Möglichkeiten, eine Empfehlung." }
+  skill.decision-questionnaire: { name: "Fragebogen zur Entscheidung", summary: "Macht aus einer offenen Entscheidung Fragen an die Leute, die es wissen." }
+  skill.jupyter-notebook: { name: "Jupyter Notebook", summary: "Wertet Daten Schritt für Schritt mit Python in Jupyter aus." }
+  skill.live-dashboard: { name: "Live Dashboard", summary: "Baut Übersichten, die sich aus laufenden Datenquellen selbst aktualisieren." }
+  skill.docker-management: { name: "Docker verwalten", summary: "Verwaltet Container, Images, Volumes und Compose Stacks." }
+  skill.watchers: { name: "Quellen beobachten", summary: "Fragt Feeds, Schnittstellen und GitHub regelmäßig ab und meldet nur Neues." }
+  skill.domain-intel: { name: "Domains prüfen", summary: "Öffentliche Angaben zu Domains: Subdomains, Zertifikate, WHOIS und DNS." }
+  skill.simple-english: { name: "Einfaches Englisch", summary: "Schreibt Texte in klares, einfaches Englisch um." }
+  skill.rss-feeds: { name: "RSS Feeds", summary: "Liest Feeds und findet den Feed zu einer Seite." }
+  skill.reddit-reading: { name: "Reddit lesen", summary: "Liest Subreddits, Suchen, Beiträge und Profile ohne Browser." }
+  skill.claude-design: { name: "Seiten und Folien entwerfen", summary: "Entwirft einzelne HTML Seiten: Landingpages, Präsentationen und Prototypen." }
+  skill.baoyu-infographic: { name: "Infografiken", summary: "Infografiken in vielen Layouts und Stilen." }
+  skill.popular-web-designs: { name: "Bekannte Webdesigns", summary: "Designs bekannter Seiten als Vorlage in HTML und CSS." }
+  skill.youtube-content: { name: "Inhalte aus YouTube", summary: "Macht aus Videos Zusammenfassungen, Beiträge und Blogartikel." }
+  skill.excalidraw: { summary: "Diagramme im Stil einer Handzeichnung für Excalidraw." }
+  skill.concept-diagrams: { name: "Erklärgrafiken", summary: "Schlichte, flache Grafiken, die etwas erklären." }
+  skill.social-media-content-calendar: { name: "Redaktionsplan", summary: "Plant Kampagnen für mehrere Netzwerke, vom Briefing bis zum Beitrag." }
+  skill.design-md: { summary: "Schreibt, prüft und exportiert Designvorgaben in DESIGN.md." }
+  skill.impeccable: { name: "Feinschliff für Oberflächen", summary: "Hinweise für ausgereifte Oberflächen." }
+  skill.creative-ideation: { name: "Ideen finden", summary: "Findet Ideen mit bewährten Kreativmethoden." }
+  skill.hermes-agent: { name: "Einstellungen von Ace", summary: "Ace kann seine eigene Einrichtung ändern und erweitern." }
+  skill.mcp-oauth-remote-gateway: { name: "Anmeldung ohne Bildschirm", summary: "Schließt Anmeldungen bei Diensten ab, wenn auf der Box kein Browser offen ist." }
+  skill.llm-wiki: { name: "Eigenes Wiki", summary: "Baut eine verlinkte Wissenssammlung auf und beantwortet Fragen daraus." }
+  skill.arxiv: { summary: "Sucht wissenschaftliche Arbeiten auf arXiv nach Stichwort, Autor, Fach oder Nummer." }
+
+# `tasks` are first_task and first_task_alternatives, in that order.
+bundles:
+  base:
+    tasks:
+      - "Zeig mir kurz diese Box: was eingerichtet ist, was noch fehlt und drei Dinge, die du heute für mich tun könntest."
+      - "Prüfe, ob auf dieser Box alles gesund ist, und sag mir, ob ich etwas beheben sollte."
+      - "Fasse das PDF, das ich gleich hochlade, in fünf Punkten mit Seitenangaben zusammen."
+      - "Hilf mir, mein Handy zu verbinden, damit ich dich unterwegs erreiche."
+  data:
+    tasks:
+      - "Lade einen kleinen öffentlichen Datensatz (zum Beispiel eine CSV von data.gov) nach ~/work/data und sag mir, was darin steht und welche fünf Fragen er beantworten könnte."
+      - "Untersuche die CSV Datei, die ich gleich hochlade: Spalten, Typen, fehlende Werte und Ausreißer."
+      - "Mach aus den Zahlen, die ich gleich einfüge, ein Diagramm und drei Erkenntnisse."
+      - "Erkläre die SQL Abfrage, die ich gleich einfüge, und mach sie schneller."
+    routines:
+      data-check:
+        title: "Zahlen der Woche"
+        prompt: "Vergleiche die Daten in meinem Arbeitsordner mit letzter Woche. Zeig die wichtigsten Änderungen in einer kleinen Tabelle und markiere Werte, die falsch aussehen."
+  designer-marketer:
+    tasks:
+      - "Schreib drei Beiträge für nächste Woche. Frag mich zuerst, für welche Marke und in welchem Ton."
+      - "Gestalte eine Landingpage als HTML für eine Idee, die ich beschreibe."
+      - "Entwirf eine Ankündigung für X, LinkedIn und den Anfang eines Blogartikels. Stell mir vorher drei Fragen."
+      - "Plane die Beiträge für mein Produkt in den nächsten vier Wochen."
+    routines:
+      content-ideas:
+        title: "Ideen für Inhalte"
+        prompt: "Such drei aktuelle Themen heraus, die zu meiner Arbeit passen, mit Quellen, und schlag zu jedem einen Beitrag vor. Veröffentliche nichts."
+      competitor-digest:
+        title: "Neues vom Wettbewerb"
+        prompt: "Fass einmal pro Woche die wichtigen Neuigkeiten über die Wettbewerber zusammen, die ich genannt habe, mit Quellen."
+  developer:
+    tasks:
+      - "Sieh dir eines meiner Projekte auf dieser Box an und schlag drei kleine Aufgaben vor, die du heute schaffst, zum Beispiel einen Fehler, einen fehlenden Test oder eine unschöne Stelle. Fang mit der an, die ich aussuche."
+      - "Bau eine kleine Webanwendung für eine Idee, die ich beschreibe, starte sie auf dieser Box und zeig mir, wie sie funktioniert."
+      - "Prüfe den Code oder Diff, den ich gleich einfüge, und nenne Fehler und fehlende Tests."
+      - "Hol ein öffentliches GitHub Projekt, das ich nenne, und erklär seinen Aufbau auf einer Seite."
+    routines:
+      review-queue:
+        title: "Offene Reviews"
+        prompt: "Liste die offenen Pull Requests in meinen GitHub Repositories auf, die auf mein Review warten, die ältesten zuerst, mit einer Zeile dazu, was sich jeweils ändert. Kommentiere und genehmige nichts."
+      evening-errors:
+        title: "Fehler am Abend"
+        prompt: "Liste auf, was heute in meinen Projekten kaputtgegangen ist: fehlgeschlagene Prüfungen auf GitHub und neue Fehler aus Sentry, falls es verbunden ist. Ordne sie nach der wahrscheinlichen Ursache, das Wichtigste zuerst. Ändere nichts."
+  devops:
+    tasks:
+      - "Prüfe diese Box: Dienste, Speicher, offene Ports und ausstehende Sicherheitsupdates. Sag mir, was ich zuerst beheben sollte. Ändere nichts."
+      - "Prüfe die TLS Zertifikate der Domains, die ich nenne, und sag mir, welche in den nächsten 30 Tagen ablaufen."
+      - "Prüfe das Dockerfile oder die CI Konfiguration, die ich gleich einfüge, und schlag vor, was sicherer werden kann."
+      - "Schreib eine Anleitung für einen Ausfall, den ich beschreibe, mit Prüfungen, Befehlen und dem Weg zurück."
+    routines:
+      error-digest:
+        title: "Fehlerübersicht"
+        prompt: "Fass neue und wiedergekehrte Fehler aus Sentry von den letzten 24 Stunden zusammen, geordnet nach der wahrscheinlichen Ursache, die schwersten zuerst. Schließe nichts und weise nichts zu."
+  finance:
+    tasks:
+      - "Bring die Rechnungen vom letzten Monat in eine Tabelle mit Summen, Steuer und Fälligkeit. Nutze meine Mails, falls sie verbunden sind, sonst bitte mich, sie hochzuladen."
+      - "Vergleiche die Zahlen von zwei Monaten, die ich gleich einfüge, und sag mir, was sich geändert hat und warum das wichtig ist."
+      - "Bau eine Tabelle für meine monatlichen Kosten mit Kategorien und Summen, mit der ich weiterarbeiten kann."
+      - "Entwirf eine freundliche Erinnerung für eine überfällige Rechnung. Frag mich zuerst nach den Angaben."
+    routines:
+      invoices-due:
+        title: "Fällige Rechnungen"
+        prompt: "Liste die Rechnungen auf, die diese Woche bezahlt werden müssen, mit Betrag und Fälligkeit, und markiere, was seltsam aussieht, zum Beispiel doppelte Steuer oder eine neue Bankverbindung. Sende und bezahle nichts."
+      morning-brief:
+        title: "Morgenüberblick"
+        prompt: "Morgenüberblick: die Termine von heute und die Mails der letzten 24 Stunden, die mich brauchen, die wichtigsten zuerst, jede mit einem Entwurf für die Antwort in diesem Bericht. Sende nichts."
+  founder-ops:
+    tasks:
+      - "Fass meine Woche in fünf Sätzen zusammen, aus Kalender, Mails und Nachrichten, falls sie verbunden sind. Sonst stell mir zuerst drei Fragen."
+      - "Such mit mir drei Wettbewerber aus und zeig mir, wie eine wöchentliche Übersicht über sie aussehen würde."
+      - "Schreib eine Vorlage zu einer Entscheidung, vor der ich stehe: das Problem, drei Möglichkeiten, eine Empfehlung. Frag mich zuerst, was du wissen musst."
+      - "Untersuche den Markt für eine Idee, die ich beschreibe, und nenne die fünf nächsten Alternativen mit Preisen."
+    routines:
+      morning-brief:
+        title: "Morgenüberblick"
+        prompt: "Morgenüberblick: die Termine von heute, die Mails der letzten 24 Stunden, die mich brauchen, und die drei wichtigsten Dinge für heute. Entwirf keine Antworten."
+      competitor-digest:
+        title: "Neues vom Wettbewerb"
+        prompt: "Fass einmal pro Woche die wichtigen Neuigkeiten über die Wettbewerber zusammen, die ich genannt habe, mit Quellen."
+      weekly-review:
+        title: "Wochenrückblick"
+        prompt: "Wochenrückblick: was ich diese Woche zugesagt habe, was liegen geblieben ist, und ein Plan für die nächste Woche."
+      invoice-check:
+        title: "Offene Rechnungen"
+        prompt: "Liste eingegangene Rechnungen auf, die noch nicht bezahlt sind, und eigene, die überfällig sind, mit Betrag und Fälligkeit. Entwirf für jede überfällige eine freundliche Erinnerung. Sende und bezahle nichts."
+  manager:
+    tasks:
+      - "Mach aus den Notizen, die ich gleich einfüge, Entscheidungen, Zuständige und Fristen."
+      - "Schreib aus den Stichpunkten, die ich gleich einfüge, einen kurzen Stand für mein Team."
+      - "Hilf mir bei einer Entscheidung: Stell mir drei Fragen und gib mir dann eine Empfehlung auf einer Seite."
+      - "Mach mit mir einen Wochenrückblick: was ich zugesagt habe, was liegen geblieben ist und was nächste Woche kommt."
+    routines:
+      morning-brief:
+        title: "Morgenüberblick"
+        prompt: "Morgenüberblick: die Termine von heute mit je einer Zeile dazu, worum es geht, die Mails der letzten 24 Stunden, die eine Antwort von mir brauchen, und die drei wichtigsten Dinge für heute. Entwirf keine Antworten."
+      weekly-review:
+        title: "Wochenrückblick"
+        prompt: "Wochenrückblick: was ich diese Woche zugesagt habe, was liegen geblieben ist, und ein Plan für die nächste Woche."
+  personal:
+    tasks:
+      - "Plane einen Wochenendausflug für zwei. Frag mich zuerst, wohin, wann und was er kosten darf."
+      - "Erklär mir den Brief, den ich gleich hochlade, in einfachen Worten und entwirf eine Antwort."
+      - "Mach aus den Notizen, die ich gleich einfüge, einen Plan für diese Woche."
+      - "Plane einfache Abendessen für diese Woche und mach eine Einkaufsliste daraus, nach Regalen geordnet."
+    routines:
+      your-day:
+        title: "Dein Tag"
+        prompt: "Kurzer Überblick am Morgen: die Termine von heute, was ich schaffen wollte, und das Wetter bei mir, falls du den Ort kennst. Halte es kurz."
+      week-ahead:
+        title: "Überblick am Sonntag"
+        prompt: "Was nächste Woche ansteht: Termine, Geburtstage, Rechnungen und Erledigungen, die ich erwähnt habe, und eine Idee für das nächste Wochenende. Buche und kaufe nichts."
+  support:
+    tasks:
+      - "Sammle die Fragen, die Kunden am häufigsten stellen, und entwirf zu jeder eine Antwort. Nutze meinen Posteingang, falls er verbunden ist, sonst bitte mich, ein paar Nachrichten einzufügen."
+      - "Entwirf einen Hilfeartikel zu einer Frage, die meine Kunden oft stellen. Frag mich, zu welcher."
+      - "Erkläre den Fehler hinter einer Beschwerde, die ich einfüge, in einfachen Worten und schlag eine Antwort vor."
+      - "Formuliere die Antwort an einen Kunden, die ich gleich einfüge, klar, freundlich und kurz."
+    routines:
+      support-digest:
+        title: "Übersicht der Fragen"
+        prompt: "Fass die Supportmails von heute nach Themen zusammen, markiere alles Dringende und alles, was länger als einen Tag ohne Antwort ist, und nenne Fragen, die einen Hilfeartikel verdienen."

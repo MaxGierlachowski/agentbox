@@ -122,9 +122,18 @@ export const contract = {
     get: get().output(GuideState),
     /** Says hello (a fixed text, no model call); does nothing once the chat has started. */
     start: oc.output(GuideState),
-    /** A message from the owner, or with `note` a result from a step screen. Queued while busy. */
+    /**
+     * A message from the owner, or with `note` a result from a step screen. Queued while busy.
+     * With `answerOnly` the app leads through the setup: Ace answers and starts nothing.
+     */
     send: oc
-      .input(z.object({ text: z.string().min(1).max(8000), note: z.boolean().default(false) }))
+      .input(
+        z.object({
+          text: z.string().min(1).max(8000),
+          note: z.boolean().default(false),
+          answerOnly: z.boolean().default(false),
+        }),
+      )
       .output(GuideState),
     show: oc.input(z.object({ step: OnboardingStep })).output(Ok),
     /** Asks the owner something with answers to tap. */

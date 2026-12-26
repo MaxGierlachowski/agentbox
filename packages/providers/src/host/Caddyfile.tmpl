@@ -152,7 +152,12 @@
 	# Only agentbox itself has a use for the edge's identity.
 	handle_path /browser/* {
 		request_header -X-Agentbox-Edge-Identity
-		reverse_proxy 127.0.0.1:6901
+		# Only pages of the box itself may show the browser in a frame: a click in it acts with the
+		# owner's logins.
+		reverse_proxy 127.0.0.1:6901 {
+			header_down +Content-Security-Policy "frame-ancestors 'self'"
+			header_down X-Frame-Options SAMEORIGIN
+		}
 	}
 	handle_path /hermes/* {
 		request_header -X-Agentbox-Edge-Identity

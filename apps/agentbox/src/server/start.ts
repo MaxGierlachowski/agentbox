@@ -126,7 +126,12 @@ export async function startServer(config: Config, webRoot: string | null) {
   // Late-bound so the catalog can ask the toolkit what is installed.
   let toolkit: ToolkitService | null = null
   const installed = () => toolkit?.installed() ?? new Set<string>()
-  const catalog = new CatalogService(kv, installed)
+  const catalog = new CatalogService(
+    kv,
+    installed,
+    CATALOG,
+    () => localeOf(onboarding.get()).language,
+  )
 
   const soulValues = async (): Promise<SoulValues> => {
     const owner = auth.owner()

@@ -4,7 +4,7 @@
 //   bun scripts/catalog-build.ts
 import { readdir, readFile } from "node:fs/promises"
 import { join, relative } from "node:path"
-import { Bundle, CatalogItemsFile } from "@workspace/contract"
+import { Bundle, CatalogItemsFile, CatalogTexts } from "@workspace/contract"
 import { parse } from "yaml"
 
 const root = join(import.meta.dir, "..")
@@ -36,6 +36,8 @@ const bundles = []
 for (const f of await yamlFiles(join(catalog, "bundles")))
   bundles.push(Bundle.parse(parse(await readFile(join(catalog, "bundles", f), "utf8"))))
 
+const de = CatalogTexts.parse(parse(await readFile(join(catalog, "de.yaml"), "utf8")))
+
 /** catalog/skills/<name>/** → { "catalog/skills/<name>": { "SKILL.md": "…" } } */
 const skills: Record<string, Record<string, string>> = {}
 for (const file of await walk(join(catalog, "skills"))) {
@@ -52,7 +54,7 @@ for (const f of (await readdir(join(catalog, "soul"))).filter(
 ))
   soul[f.replace(/\.md$/, "")] = await readFile(join(catalog, "soul", f), "utf8")
 
-await Bun.write(out, `${JSON.stringify({ items, bundles, skills, soul })}\n`)
+await Bun.write(out, `${JSON.stringify({ items, bundles, de, skills, soul })}\n`)
 console.log(
   `catalog: ${items.length} items, ${bundles.length} bundles, ${Object.keys(skills).length} skills, ${Object.keys(soul).length} SOUL templates → ${relative(root, out)}`,
 )

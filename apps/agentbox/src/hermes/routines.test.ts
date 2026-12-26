@@ -103,6 +103,21 @@ test("offers the workflows of a role and knows which run already", async () => {
   expect(finance[0]).toMatchObject({ repeat: "daily", time: "07:00" })
   expect(finance[2]).toMatchObject({ repeat: "weekly", day: 5, time: "16:00" })
 
+  // One that was started in English still counts for a German owner.
+  const german = new CatalogService(
+    new Kv(openDb(":memory:")),
+    () => new Set(),
+    catalog.data,
+    () => "German",
+  )
+  const finanzen = await listWorkflows(home, german.workflows(["founder-ops"]))
+  expect(finanzen.map((w) => [w.name, w.active])).toEqual([
+    ["Morning brief", true],
+    ["Neues vom Wettbewerb", false],
+    ["Wochenrückblick", false],
+    ["Offene Rechnungen", false],
+  ])
+
   const developer = await listWorkflows(home, catalog.workflows(["developer"]))
   expect(names(developer)).toEqual(["Pull requests to review", "Errors in the evening"])
   // Every bundled one has a schedule and a length the setup can show and start.

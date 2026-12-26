@@ -367,3 +367,36 @@ test("a box ordered with a template goes straight to the questions", () => {
   guide.show("apply")
   expect(guide.get().items.at(-1)).toMatchObject({ kind: "panel", step: "apply" })
 })
+
+test("while the app leads, Ace only answers and cannot start anything", async () => {
+  let refused = ""
+  const { guide, requests } = fakeHermes(
+    [
+      (g) => {
+        try {
+          g.mayAct()
+        } catch (err) {
+          refused = (err as Error).message
+        }
+        return answer(delta("Ja, das geht."), DONE)()
+      },
+      () => new Response("quota exceeded", { status: 429 }),
+      answer(delta("Go on"), DONE),
+    ],
+    { language: "German" },
+  )
+  guide.send("Kann ich das später ändern?", { answerOnly: true })
+  await idle(guide)
+  expect(refused).toContain("app leads")
+  expect(requests[0]?.messages[0]).toContain("You only answer")
+  expect(requests[0]?.messages[0]).toContain("FACTS")
+  // Outside of such a turn, and for callers that do not send the flag, all is as before.
+  guide.mayAct()
+  guide.send("Und das?", { answerOnly: true })
+  await idle(guide)
+  expect(guide.get().items.at(-1)).toMatchObject({ kind: "error" })
+  expect((guide.get().items.at(-1) as { text: string }).text).toStartWith("Dein KI Tarif")
+  guide.send("I build web apps")
+  await idle(guide)
+  expect(requests[2]?.messages[0]).toContain("## The plan")
+})

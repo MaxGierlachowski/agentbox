@@ -103,7 +103,8 @@ beforeEach(() => {
   runs = new RunService(db)
   files = new HermesFiles(home)
   const secrets = new Map<string, string>()
-  const data = { items, bundles, skills, soul: {} } as unknown as CatalogData
+  const de = { items: {}, bundles: {} }
+  const data = { items, bundles, de, skills, soul: {} } as unknown as CatalogData
   toolkit = new ToolkitService({
     catalog: new CatalogService(kv, () => toolkit.installed(), data),
     hermes: {} as never,
