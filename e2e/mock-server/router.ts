@@ -10,7 +10,7 @@ import type {
   Workflow,
 } from "@workspace/contract"
 import { contract, FIRST_RUN_STEPS, FIRST_SETUP_AREAS } from "@workspace/contract"
-import { BASE, BUNDLES, bundleIds, byId, CATALOG } from "./catalog"
+import { bundleIds, catalogIn } from "./catalog"
 import {
   guideApprove,
   guideClose,
@@ -53,6 +53,7 @@ const selectionIds = (s: Selection) => [...s.skills, ...s.mcps, ...s.clis]
 
 export function createRouter(getState: () => MockState) {
   const s = () => getState()
+  const catalog = () => catalogIn(s().onboarding.language)
 
   const authed = os.middleware(({ context, next }) => {
     if (!context.session || !s().sessions.has(context.session)) {
@@ -63,7 +64,7 @@ export function createRouter(getState: () => MockState) {
   const a = os.use(authed)
 
   const hit = (id: string, reason: string | null = null): CatalogHit | null => {
-    const item = byId.get(id)
+    const item = catalog().byId.get(id)
     if (!item) return null
     const installed = selectionIds(s().installed).includes(id)
     return {
@@ -312,7 +313,7 @@ export function createRouter(getState: () => MockState) {
   const runningInstall = () => {
     const i = s().install
     if (!i || s().runs.get(i.runId)?.summary.status !== "running") return null
-    const current = byId.get(i.ids[i.done] ?? "")?.name ?? null
+    const current = catalog().byId.get(i.ids[i.done] ?? "")?.name ?? null
     return { id: i.runId, done: i.done, total: i.ids.length, current }
   }
   const pendingFlow = (kind: "gh" | "glab") =>
@@ -328,7 +329,8 @@ export function createRouter(getState: () => MockState) {
 
   /** The suggestions of the owner's bundles; one that runs keeps its own time. */
   function workflows(): Workflow[] {
-    const crons = BUNDLES.filter((b) => b.roles.some((r) => s().onboarding.roles.includes(r)))
+    const crons = catalog()
+      .bundles.filter((b) => b.roles.some((r) => s().onboarding.roles.includes(r)))
       .flatMap((b) => b.suggested_crons)
       .map(({ title, prompt, schedule }) => {
         const [minute = "0", hour = "8", , , day] = schedule.split(" ")
@@ -480,7 +482,7 @@ export function createRouter(getState: () => MockState) {
           ...(st.ssh.registered["bitbucket.org"] ? ["Bitbucket"] : []),
           ...[...st.cloned].map((url) => url.replace(/^.*:|\.git$/g, "")),
         ]
-        const nameOf = (id: string) => byId.get(id)?.name ?? id
+        const nameOf = (id: string) => catalog().byId.get(id)?.name ?? id
         const services = [...st.oauth].map(nameOf)
         const tools = selectionIds(st.installed).map(nameOf)
         const agents = st.profiles.filter((p) => !p.isDefault).map((p) => p.name)
@@ -536,7 +538,7 @@ export function createRouter(getState: () => MockState) {
       start: a.guide.start.handler(() => guideStart(s())),
       send: a.guide.send.handler(({ input }) => {
         try {
-          return guideSend(s(), input.text, input.note, installSelection)
+          return guideSend(s(), input, installSelection)
         } catch (err) {
           throw new ORPCError("BAD_REQUEST", { message: (err as Error).message })
         }
@@ -724,7 +726,8 @@ export function createRouter(getState: () => MockState) {
       search: a.catalog.search.handler(async ({ input }) => {
         await sleep(120)
         const q = input.q.trim().toLowerCase()
-        return CATALOG.filter((i) => !input.kind || i.kind === input.kind)
+        return catalog()
+          .items.filter((i) => !input.kind || i.kind === input.kind)
           .filter(
             (i) =>
               !q ||
@@ -747,15 +750,18 @@ export function createRouter(getState: () => MockState) {
       get: a.catalog.get.handler(({ input }) => {
         const h = hit(input.id)
         if (!h) throw new ORPCError("NOT_FOUND", { message: `Unknown item ${input.id}` })
-        return { ...h, detail: byId.get(input.id) }
+        return { ...h, detail: catalog().byId.get(input.id) }
       }),
       suggest: a.catalog.suggest.handler(async ({ input }) => {
         await sleep(input.refine ? 900 : 200)
+        const { base } = catalog()
         const reasons: Record<string, string> = {}
         const selected = new Set<string>()
         const bundles = [
-          ...(BASE ? [BASE] : []),
-          ...BUNDLES.filter((b) => b.id !== "base" && b.roles.some((r) => input.roles.includes(r))),
+          ...(base ? [base] : []),
+          ...catalog().bundles.filter(
+            (b) => b.id !== "base" && b.roles.some((r) => input.roles.includes(r)),
+          ),
         ]
         for (const b of bundles) {
           for (const id of bundleIds(b)) {
@@ -771,12 +777,12 @@ export function createRouter(getState: () => MockState) {
         if (
           input.refine &&
           input.about?.toLowerCase().includes("sentry") &&
-          byId.has("mcp.sentry")
+          catalog().byId.has("mcp.sentry")
         ) {
           selected.add("mcp.sentry")
           reasons["mcp.sentry"] = "You mentioned Sentry"
         }
-        const primary = bundles.find((b) => b.id !== "base") ?? BASE
+        const primary = bundles.find((b) => b.id !== "base") ?? base
         const sites = [...new Set(bundles.flatMap((b) => b.suggested_sites.map((x) => x.url)))]
         return {
           selection: toSelection([...selected]),
@@ -796,7 +802,7 @@ export function createRouter(getState: () => MockState) {
         installed: s().installed,
         connected: [...s().oauth],
         issues: [...s().issues].map(([id, state]) => {
-          const name = byId.get(id)?.name ?? id
+          const name = catalog().byId.get(id)?.name ?? id
           const message = state === "waiting" ? "needs a key" : "could not be installed"
           return { id, name, state, message: `${name} ${message}.` }
         }),
@@ -850,7 +856,9 @@ export function createRouter(getState: () => MockState) {
           if (!add.includes(id)) return
           if (st.install) st.install.done += 1
           if (st.failItems.includes(id)) return void st.issues.set(id, "failed")
-          const needsKey = byId.get(id)?.env.some((v) => v.required !== false)
+          const needsKey = catalog()
+            .byId.get(id)
+            ?.env.some((v) => v.required !== false)
           if (needsKey && !st.envSet.has(id)) return void st.issues.set(id, "waiting")
           st.installed = toSelection([...new Set([...selectionIds(st.installed), id])])
           if (id === "cli.gh" || id === "cli.glab") {
@@ -870,7 +878,7 @@ export function createRouter(getState: () => MockState) {
         return run
       }),
       connect: a.toolkit.connect.handler(({ input }) => {
-        const item = byId.get(input.id)
+        const item = catalog().byId.get(input.id)
         if (!item) throw new ORPCError("NOT_FOUND", { message: `Unknown item ${input.id}` })
         if (item.auth.type !== "oauth")
           throw new ORPCError("BAD_REQUEST", { message: `${item.name} does not use OAuth` })

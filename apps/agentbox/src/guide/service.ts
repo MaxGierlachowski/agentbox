@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import type { GuideItem, GuideState, OnboardingStep, PlannedStep } from "@workspace/contract"
 import type { Kv } from "../kv"
 import { log } from "../log"
+import answerPrompt from "./answer-prompt.md" with { type: "text" }
 import prompt from "./prompt.md" with { type: "text" }
 
 const KEY = "guide"
@@ -21,6 +22,8 @@ interface Stored {
   plan?: PlannedStep[]
   /** Ace planned the questions once. */
   planned?: boolean
+  /** The app leads through the setup, Ace only answers (the last message said so). */
+  answerOnly?: boolean
 }
 
 export interface GuideDeps {
@@ -61,7 +64,7 @@ export class GuideService {
     // A restart of agentbox ended the turn that was running.
     this.settle()
     if (this.state.open && !this.state.items.some((i) => i.kind === "error"))
-      this.fail("The setup was interrupted.")
+      this.fail(this.text("The setup was interrupted.", "Die Einrichtung wurde unterbrochen."))
   }
 
   get(): GuideState {
@@ -83,11 +86,15 @@ export class GuideService {
     return this.get()
   }
 
-  send(text: string, note = false): GuideState {
+  send(text: string, { note = false, answerOnly = false } = {}): GuideState {
     if (!note && looksLikeKey(text))
       throw new Error(
-        "That looks like a key. Enter it in the AI or Apps and services form, never in the chat.",
+        this.text(
+          "That looks like a key. Enter it in the AI or Apps and services form, never in the chat.",
+          "Das sieht nach einem Schlüssel aus. Gib ihn nur im passenden Formular ein, nie im Chat.",
+        ),
       )
+    this.state.answerOnly = answerOnly
     for (const item of this.state.items)
       if (!note && item.kind === "question" && !item.answer) item.answer = text
     this.push({ id: randomUUID(), kind: note ? "note" : "user", text })
@@ -101,6 +108,12 @@ export class GuideService {
   retry(): GuideState {
     if (!this.busy && this.state.open) void this.work()
     return this.get()
+  }
+
+  /** Refuses what Ace tries on his own while he should only answer. */
+  mayAct() {
+    if (this.busy && this.state.answerOnly)
+      throw new Error("The app leads through the setup. Only answer the owner, start nothing.")
   }
 
   ask(q: { text: string; options: string[]; multi: boolean }) {
@@ -146,7 +159,7 @@ export class GuideService {
     if (item?.kind !== "panel") throw new Error("No such setup screen")
     if (item.done) return this.get()
     item.done = true
-    if (!this.state.plan) return this.send(note, true)
+    if (!this.state.plan) return this.send(note, { note: true })
     // The next question does not wait for the model; it reads the result from the state.
     this.push({ id: randomUUID(), kind: "note", text: note })
     this.nextPlanned()
@@ -173,6 +186,10 @@ export class GuideService {
     this.state = { sessionId: newSession(), items: [] }
     this.save()
     return this.get()
+  }
+
+  private text(english: string, german: string) {
+    return this.deps.owner().language === "German" ? german : english
   }
 
   private greeting() {
@@ -249,7 +266,7 @@ export class GuideService {
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err)
       log.warn({ err: reason.slice(0, 200) }, "setup guide turn failed")
-      this.fail(explain(reason))
+      this.fail(this.text(...explain(reason)))
     } finally {
       this.settle()
       this.busy = false
@@ -298,6 +315,7 @@ export class GuideService {
   private async deliver(message: string) {
     const until = Date.now() + (this.deps.restartMs ?? 90_000)
     const state = await this.deps.describe(this.greeting())
+    const system = this.state.answerOnly ? answerPrompt : prompt
     for (;;) {
       let problem = "HTTP 503"
       try {
@@ -306,7 +324,7 @@ export class GuideService {
           {
             stream: true,
             messages: [
-              { role: "system", content: prompt.replace("{{STATE}}", () => state) },
+              { role: "system", content: system.replace("{{STATE}}", () => state) },
               { role: "user", content: message },
             ],
           },
@@ -410,13 +428,22 @@ const TOOL_LABELS: [RegExp, string][] = [
 const toolLabel = (command: string) =>
   TOOL_LABELS.find(([re]) => re.test(command))?.[1] ?? "Working on your box"
 
-/** What went wrong in words the owner can act on. */
-function explain(reason: string) {
+/** What went wrong in words the owner can act on, in English and German. */
+function explain(reason: string): [string, string] {
   if (/usage.?limit|rate.?limit|quota|insufficient|credit|billing|\b(402|429)\b/i.test(reason))
-    return "Your AI plan has reached its limit. Wait for it to reset, or switch the model."
+    return [
+      "Your AI plan has reached its limit. Wait for it to reset, or switch the model.",
+      "Dein KI Tarif hat sein Limit erreicht. Warte, bis es zurückgesetzt wird, oder wechsle das Modell.",
+    ]
   if (/\b(401|403)\b|unauthori[sz]ed|authentication|invalid.{0,20}key|expired/i.test(reason))
-    return "Your AI did not accept the sign-in or key. Check your AI connection, then try again."
-  return "Ace could not answer. Try again in a moment, or check your AI connection."
+    return [
+      "Your AI did not accept the sign-in or key. Check your AI connection, then try again.",
+      "Deine KI hat die Anmeldung oder den Schlüssel nicht angenommen. Prüfe die Verbindung und versuch es noch einmal.",
+    ]
+  return [
+    "Ace could not answer. Try again in a moment, or check your AI connection.",
+    "Ace konnte nicht antworten. Versuch es gleich noch einmal oder prüfe die Verbindung zu deiner KI.",
+  ]
 }
 
 const isRefused = (err: unknown) =>

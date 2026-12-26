@@ -279,3 +279,42 @@ export const Bundle = z.object({
   suggested_crons: z.array(SuggestedCron).default([]),
 })
 export type Bundle = z.infer<typeof Bundle>
+
+// ── German texts ─────────────────────────────────────────────────────────────────────
+
+const Text = z.string().trim().min(1)
+
+/** `catalog/de.yaml`: what a German owner reads. Whatever is missing stays English. */
+export const CatalogTexts = z.object({
+  items: z.record(CatalogItemId, z.object({ name: Text.optional(), summary: Text.max(200) })),
+  bundles: z.record(
+    BundleId,
+    z.object({
+      /** `first_task`, then `first_task_alternatives`. */
+      tasks: z.tuple([Text, Text, Text, Text]),
+      routines: z
+        .record(z.string(), z.object({ title: Text.max(40), prompt: Text.max(500) }))
+        .default({}),
+    }),
+  ),
+})
+export type CatalogTexts = z.infer<typeof CatalogTexts>
+
+export function translateCatalog(
+  { items, bundles }: { items: CatalogItem[]; bundles: Bundle[] },
+  texts: CatalogTexts,
+) {
+  return {
+    items: items.map((item): CatalogItem => ({ ...item, ...texts.items[item.id] })),
+    bundles: bundles.map((bundle): Bundle => {
+      const text = texts.bundles[bundle.id]
+      if (!text) return bundle
+      const [first_task, ...first_task_alternatives] = text.tasks
+      const suggested_crons = bundle.suggested_crons.map((c) => ({
+        ...c,
+        ...text.routines[c.name],
+      }))
+      return { ...bundle, first_task, first_task_alternatives, suggested_crons }
+    }),
+  }
+}

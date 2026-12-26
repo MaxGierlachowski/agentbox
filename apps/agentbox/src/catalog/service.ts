@@ -1,10 +1,12 @@
-import type {
-  Bundle,
-  CatalogHit,
-  CatalogItem,
-  RoleId,
-  Selection,
-  Suggestion,
+import {
+  type Bundle,
+  type CatalogHit,
+  type CatalogItem,
+  type CatalogTexts,
+  type RoleId,
+  type Selection,
+  type Suggestion,
+  translateCatalog,
 } from "@workspace/contract"
 import type { Kv } from "../kv"
 import { log } from "../log"
@@ -13,6 +15,7 @@ import data from "./catalog.gen.json" with { type: "json" }
 export interface CatalogData {
   items: CatalogItem[]
   bundles: Bundle[]
+  de: CatalogTexts
   /** "catalog/skills/<name>" → relative file path → content */
   skills: Record<string, Record<string, string>>
   /** SOUL template name (without .md) → content */
@@ -28,7 +31,7 @@ const TIER_WEIGHT = { T0: 4, T1: 3, T2: 2, T3: 0 } as const
 const words = (s: string) =>
   s
     .toLowerCase()
-    .split(/[^a-z0-9]+/)
+    .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
 
 /** Text match: name hits weigh most, then id/tags, then summary. Prefix matches count. */
@@ -124,23 +127,37 @@ export function registryItem(s: RegistryServer["server"]): CatalogItem | null {
   return null
 }
 
+const indexed = ({ items, bundles }: Pick<CatalogData, "items" | "bundles">) => ({
+  items,
+  bundles,
+  byId: new Map(items.map((i) => [i.id, i])),
+})
+
 export class CatalogService {
-  private readonly byId = new Map<string, CatalogItem>()
+  private readonly english
+  private readonly german
 
   constructor(
     private readonly kv: Kv,
     private readonly installed: () => Set<string>,
     readonly data: CatalogData = CATALOG,
+    private readonly language: () => string = () => "English",
   ) {
-    for (const item of data.items) this.byId.set(item.id, item)
+    this.english = indexed(data)
+    this.german = indexed(translateCatalog(data, data.de))
+  }
+
+  /** The catalog in the owner's language. */
+  private get own() {
+    return this.language() === "German" ? this.german : this.english
   }
 
   item(id: string): CatalogItem | null {
-    return this.byId.get(id) ?? this.kv.get<CatalogItem>(`catalog.registry.${id}`)
+    return this.own.byId.get(id) ?? this.kv.get<CatalogItem>(`catalog.registry.${id}`)
   }
 
   bundle(id: string) {
-    return this.data.bundles.find((b) => b.id === id) ?? null
+    return this.own.bundles.find((b) => b.id === id) ?? null
   }
 
   private hit(item: CatalogItem, reason: string | null = null): CatalogHit {
@@ -167,10 +184,12 @@ export class CatalogService {
     limit: number
   }) {
     const roles = new Set(input.roles ?? [])
-    const scored = this.data.items
+    const scored = this.own.items
       .filter((i) => !input.kind || i.kind === input.kind)
       .map((item) => {
-        const text = textScore(item, input.q)
+        // English words find an item in every language.
+        const english = this.english.byId.get(item.id) ?? item
+        const text = Math.max(textScore(item, input.q), textScore(english, input.q))
         const affinity = item.roles.some((r) => roles.has(r)) ? 1.5 : 1
         return { item, score: text * TIER_WEIGHT[item.tier] * affinity }
       })
@@ -238,17 +257,22 @@ export class CatalogService {
     }
   }
 
-  /** Work Ace can do on its own for these roles. */
+  /** Work Ace can do on its own for these roles, with every title it may already run under. */
   workflows(roles: RoleId[]) {
-    const crons = this.data.bundles
-      .filter((b) => b.roles.some((r) => roles.includes(r)))
-      .flatMap((b) => b.suggested_crons)
-    return [...new Map(crons.map((c) => [c.name, c])).values()]
+    const crons = ({ bundles }: Pick<CatalogData, "bundles">) =>
+      bundles
+        .filter((b) => b.roles.some((r) => roles.includes(r)))
+        .flatMap((b) => b.suggested_crons)
+    const all = [...crons(this.english), ...crons(this.german)]
+    return [...new Map(crons(this.own).map((c) => [c.name, c])).values()].map((cron) => ({
+      ...cron,
+      titles: all.filter((c) => c.name === cron.name).map((c) => c.title),
+    }))
   }
 
   /** `base` plus the bundles of the chosen roles, opt-in items excluded. */
   suggest(input: { roles: RoleId[]; about?: string; refine: boolean }): Suggestion {
-    const chosen = this.data.bundles.filter(
+    const chosen = this.own.bundles.filter(
       (b) => b.id === "base" || b.roles.some((r) => input.roles.includes(r)),
     )
     const selection: Selection = { skills: [], mcps: [], clis: [] }

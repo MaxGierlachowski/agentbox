@@ -7,6 +7,7 @@ drives onboarding screens 3–5 and 8, the console's catalog page and the `agent
 catalog/
   items/*.yaml       skills, MCP servers and CLIs (CatalogItemsFile: { items: CatalogItem[] })
   bundles/*.yaml     base + one bundle per role (Bundle), file name = bundle id
+  de.yaml            German names, summaries, first tasks and routines; every item and bundle needs one
   skills/agentbox-*/ agentbox's own skills (agentskills format: SKILL.md with frontmatter)
   soul/*.md          SOUL templates for Hermes profiles (see soul/README.md)
 ```
@@ -17,7 +18,7 @@ The schemas live in [`packages/contract/src/catalog.ts`](../packages/contract/sr
 Validate after every change:
 
 ```sh
-bun run catalog:validate                                     # schema, references, skills, SOUL
+bun run catalog:validate                                     # schema, references, German texts, skills, SOUL
 bun scripts/catalog-validate.ts --hermes-repo ../hermes-agent  # also checks Hermes skill paths
 ```
 

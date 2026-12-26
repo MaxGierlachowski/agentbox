@@ -5,7 +5,7 @@ import type {
   OnboardingStep,
   PlannedStep,
 } from "@workspace/contract"
-import { BASE, BUNDLES, bundleIds } from "./catalog"
+import { bundleIds, catalogIn } from "./catalog"
 import type { MockState } from "./state"
 
 /** A scripted assistant for the setup chat: one sentence → background install → a question → two screens. */
@@ -54,8 +54,8 @@ const WORK = {
   },
 } satisfies Record<string, { steps: PlannedStep[]; [key: string]: unknown }>
 
-function toolkitFor(bundle?: Bundle) {
-  const ids = [BASE, bundle].flatMap((b) =>
+function toolkitFor(base?: Bundle, bundle?: Bundle) {
+  const ids = [base, bundle].flatMap((b) =>
     b ? bundleIds(b).filter((i) => !b.opt_in.includes(i)) : [],
   )
   const pick = (kind: string) => [...new Set(ids.filter((i) => i.startsWith(`${kind}.`)))]
@@ -89,7 +89,15 @@ export function guideStart(st: MockState) {
 }
 
 /** `install` starts the background install of the saved selection, like `toolkit.apply`. */
-export function guideSend(st: MockState, text: string, note: boolean, install: () => string) {
+export function guideSend(
+  st: MockState,
+  {
+    text,
+    note = false,
+    answerOnly = false,
+  }: { text: string; note?: boolean; answerOnly?: boolean },
+  install: () => string,
+) {
   if (!note && /sk-[\w-]{16,}/.test(text))
     throw new Error(
       "That looks like a key. Enter it in the AI or Apps and services form, never in the chat.",
@@ -110,15 +118,25 @@ export function guideSend(st: MockState, text: string, note: boolean, install: (
   } else if (/^restart$/i.test(text)) {
     st.guide.restarting = true
     answer(st, say("I'm back. Where were we?"))
+  } else if (answerOnly) {
+    answer(
+      st,
+      say(
+        o.language === "German"
+          ? "Gute Frage! Das kannst du später jederzeit in den Einstellungen ändern."
+          : "Good question! You can change that in the settings at any time.",
+      ),
+    )
   } else if (!note && !o.completed.includes("role")) {
     const role = /financ|finanz/i.test(text) ? "founder-ops" : "developer"
     const { installing, ask, options } = WORK[role]
-    const bundle = BUNDLES.find((b) => b.id === role)
+    const { base, bundles } = catalogIn(o.language)
+    const bundle = bundles.find((b) => b.id === role)
     st.onboarding = {
       ...o,
       roles: [role],
       about: text,
-      selection: toolkitFor(bundle),
+      selection: toolkitFor(base, bundle),
       firstTask: bundle?.first_task ?? "",
       firstTaskAlternatives: [...(bundle?.first_task_alternatives ?? [])],
       suggestedSites: (bundle?.suggested_sites ?? []).map((site) => site.url),
@@ -180,7 +198,7 @@ export function guideClose(st: MockState, panelId: string, text: string, install
     nextPlanned(st)
     return view(st)
   }
-  return guideSend(st, text, true, install)
+  return guideSend(st, { text, note: true }, install)
 }
 
 export function guideView(st: MockState) {

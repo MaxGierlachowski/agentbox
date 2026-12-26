@@ -81,6 +81,8 @@ jobs:
           test "$(curl -sk -o /dev/null -w '%{http_code}' "https://$IP:8443/setup/")" = 404
           test "$(curl -sk -b jar -o /dev/null -w '%{http_code}' "https://$IP:8443/hermes/")" = 200
           curl -sk -b jar "https://$IP:8443/api/rpc/system/services" | jq .
+          # Other sites must not show the box's browser in a frame.
+          curl -sk -b jar -o /dev/null -D - "https://$IP:8443/browser/?path=browser/websockify" | tee /dev/stderr | grep -i "frame-ancestors 'self'"
           # The edge runs with the config of this version.
           curl -fsk -b jar "https://$IP:8443/hermes/api/box/update" | jq -e '.json.auto == false'
           box="https://$IP:8443/hermes/api/box"

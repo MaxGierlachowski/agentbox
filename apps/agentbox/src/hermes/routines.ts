@@ -103,12 +103,15 @@ async function readJobs(home: string) {
 }
 
 /** Ready made routines for the owner's work, and which of them run already. */
-export async function listWorkflows(home: string, crons: SuggestedCron[]): Promise<Workflow[]> {
+export async function listWorkflows(
+  home: string,
+  crons: (SuggestedCron & { titles: string[] })[],
+): Promise<Workflow[]> {
   const running = new Map(
     (await readJobs(home)).filter((j) => j.enabled).map((job) => [job.name, job]),
   )
-  return crons.flatMap(({ title, prompt, schedule }) => {
-    const job = running.get(title)
+  return crons.flatMap(({ title, titles, prompt, schedule }) => {
+    const job = titles.map((t) => running.get(t)).find(Boolean)
     const offered = { id: "", name: title, prompt, schedule: { expr: schedule }, enabled: true }
     const routine = toRoutine("UTC", job) ?? toRoutine("UTC", offered)
     if (!routine) return []
