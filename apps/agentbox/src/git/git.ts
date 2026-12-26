@@ -155,6 +155,33 @@ export class GitService {
     return this.sshStatus()
   }
 
+  /** Signs out and takes the box's key off the account. Returns what the owner still has to do. */
+  async signOut(cli: "gh" | "glab", host?: string) {
+    const known = cli === "gh" ? "github.com" : "gitlab.com"
+    const removed = host && host !== known ? true : await this.sshUnregister(known)
+    await this.deps.clis.signOut(cli, host)
+    return removed
+      ? null
+      : `The key of this box is still in your ${known} account. Remove it there.`
+  }
+
+  /** False when the key had to stay. */
+  private async sshUnregister(host: GitHost) {
+    const { publicKey, registered } = await this.sshStatus()
+    if (!publicKey || !registered[host]) return true
+    const api = (args: string[]) =>
+      exec([HOST_CLI[host], "api", ...args], { env: this.env(), timeoutMs: 20_000 })
+    const list = await api(["user/keys?per_page=100"])
+    if (list.code !== 0) return false
+    // Hosts keep the key without its comment.
+    const own = publicKey.split(" ").slice(0, 2).join(" ")
+    const keys = JSON.parse(list.stdout) as { id: number; key: string }[]
+    const id = keys.find((k) => k.key.startsWith(own))?.id
+    if (id && (await api(["--method", "DELETE", `user/keys/${id}`])).code !== 0) return false
+    this.deps.kv.set("ssh.registered", { ...registered, [host]: false })
+    return true
+  }
+
   /** Bitbucket has no CLI here: its SSH server says whether it knows the key. */
   async sshCheck(host: "bitbucket.org") {
     const { registered } = await this.sshGenerate()

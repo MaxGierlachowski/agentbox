@@ -88,8 +88,10 @@ test("the curated catalog in catalog/ is valid", async () => {
     "designer-marketer",
     "developer",
     "devops",
+    "finance",
     "founder-ops",
     "manager",
+    "personal",
     "support",
   ])
 })

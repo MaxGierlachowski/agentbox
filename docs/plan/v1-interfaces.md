@@ -67,9 +67,10 @@ keep `hermes-ui`: docs/HANDOFF.md §9.
 - PWA over iroh (phone): pairing link `<ui_url>/#iroh=<endpointId>&pair=<code>&base=/hermes[&relay=<url>]`. The PWA uses a persistent iroh identity, calls `POST {base}/api/pair/redeem {code,name}` through iroh-fetch (agentbox's Caddy maps that path to agentbox's device registry and returns `{ok:true}`), then prefixes every API call with `{base}`. Without `base`, behaviour is unchanged (standalone agentbox-ui).
 - Box update from agentbox-ui (Settings → About): `GET {base}/api/box/update` and `POST {base}/api/box/update/start {json:{version}}` (oRPC RPC encoding; the answer is `{json: …}`). Caddy maps them, behind the usual forward_auth, to agentbox's `system.update` and `system.updateStart`. `update` answers `{current, latest, available, running, failed}`; `updateStart` accepts only the `latest` it offered and runs that release's `install.sh` with `AGENTBOX_UP=1` in the transient root unit `agentbox-update.service` (`sudo agentbox host apply update <version>`). Boxes before this release answer 404: the app then keeps showing the command.
 - Automatic updates: `update` also answers `auto`, and `POST {base}/api/box/update/auto {json:{on}}` (`system.updateAuto`) sets it. A new release then installs itself between 3 and 5 on the owner's clock, when neither Ace nor a coding agent works. Boxes before rc.13 answer no `auto` and the app shows no switch.
-- Links to Agentbox Cloud in agentbox-ui (Settings → Subscription & server): `GET {base}/api/box/cloud` answers `{json: {dashboard, billing, newBox}}`, or `{json: null}` on a self-hosted box, from agentbox's `system.cloud`. The links go to `/from-box?box=&to=` of the control plane, which switches to the team of the box first. Boxes before rc.15 answer 404 and the app shows no section.
+- Links to Agentbox Cloud in agentbox-ui (Settings → Subscription & server): `GET {base}/api/box/cloud` answers `{json: {dashboard, access, billing, account, newBox}}` (`dashboard` is the list of boxes), or `{json: null}` on a self-hosted box, from agentbox's `system.cloud`. The links go to `/from-box?box=&to=` of the control plane, which switches to the team of the box first. Boxes before rc.15 answer 404 and the app shows no section.
 - Ideas for a new chat in agentbox-ui: `GET {base}/api/box/ideas` answers `{json: {ideas: string[]}}`, up to three tasks that fit the owner's work, from agentbox's `onboarding.ideas`. Same path through Caddy as the box update; boxes before rc.11 answer 404 and the app shows none.
-- The setup at a glance: `GET {base}/api/box/setup` answers `{json: [{id, done, names, card}]}`, the eight parts of "Set up your Agentbox" in a fixed order (`ai`, `repos`, `accounts`, `toolkit`, `soul`, `agents`, `browser`, `devices`), from agentbox's `onboarding.overview`. The app links to `/onboarding/?step=apply&from=agentbox` for all of them and `?step=<id>&from=agentbox` for one. With `card` a part is open, fits the owner's work and waits as a card in "New"; `POST {base}/api/box/setup/dismiss {json:{id}}` (`onboarding.dismiss`) puts that card away. Older boxes answer 404 and the app shows nothing.
+- The setup at a glance: `GET {base}/api/box/setup` answers `{json: [{id, done, later, names, card}]}`, the ten parts of "Set up your Agentbox" in a fixed order (`ai`, `you`, `repos`, `accounts`, `toolkit`, `soul`, `routines`, `agents`, `browser`, `devices`), from agentbox's `onboarding.overview`. The app links to `/onboarding/?step=apply&from=agentbox` for all of them and `?step=<id>&from=agentbox` for one. With `card` a part is open, fits the owner's work and waits as a card in "New"; `POST {base}/api/box/setup/dismiss {json:{id}}` (`onboarding.dismiss`) puts that card away. Older boxes answer 404 and the app shows nothing.
+- Everything else of the setup and the settings of the box: see "Box API for agentbox-ui" below.
 - The introduction: agentbox opens `/hermes/onboarding?setup=1` once the AI is connected; the app plays it and returns to `/onboarding/`. Who skips the setup lands on `/hermes/onboarding` without the parameter and stays in the app.
 - An AI for Ace: `GET {base}/api/box/ai` answers `{json: {connected, ready}}` from agentbox's `ai.connected`; `ready` means Ace is up and answers right now, not while it restarts. With `false` the app says so and links to the setup (`/onboarding/`). Boxes before rc.12 answer 404 and the app says nothing.
 - Health: `GET /api/health` (unauthenticated, loopback) keeps working.
@@ -77,6 +78,36 @@ keep `hermes-ui`: docs/HANDOFF.md §9.
 - Scripts on the box: `POST http://127.0.0.1:8787/api/notify` with `Authorization: Bearer $AGENTBOX_UI_NOTIFY_TOKEN` (loopback only; token and URL are in `$HERMES_HOME/.env` as `AGENTBOX_UI_NOTIFY_TOKEN` / `AGENTBOX_UI_NOTIFY_URL`; boxes from before the rename also keep the `HERMES_UI_NOTIFY_*` lines).
 - Native apps (desktop, phone) pair with the same link as the PWA (`base=/hermes`) and prefix every request with `{base}` over iroh.
 - Remove remote modes `tailscale-funnel`, `tailscale-serve`, `cloudflare`; keep `off | iroh`.
+
+## Box API for agentbox-ui
+Everything agentbox-ui needs for the setup chat, the setup cards and the box settings is below `{base}/api/box/`. The path is the procedure of the agentbox contract (`packages/contract/src/contract.ts`), e.g. `{base}/api/box/ai/status` for `ai.status`; types and limits are in `domain.ts` next to it. The list of open routes is `packages/contract/src/box-routes.ts`, and Caddy names each of them (a test compares the two). The short names above (`update`, `cloud`, `ideas`, `ai`, `setup` …) stay.
+
+- Read: `GET {route}`, with input `GET {route}?data={"json":{…}}` (URL encoded). Change: `POST {route}` with `{"json":{…}}`, without input `{}`. The answer is `{"json": …}`. Errors carry `{"json":{"code","message"}}`; `message` of a 400 can be shown.
+- Without a session or a paired device every route answers 401, a route that is not listed 404. Boxes before rc.15 answer 404 to all of them.
+- A changing request from another origin gets 403, and no procedure that changes something answers to GET.
+- Secrets go in only: a key comes back as `set` and `last4`.
+
+| Part in the app | Setup id | Routes |
+|---|---|---|
+| ai | `ai` | `ai/status`, `ai/accountLoginStart` → open `url` → `ai/accountLoginFinish` with the code, then poll `flows/get` until `done` or `error`; `flows/cancel`. `ai/setApiKey`, `ai/removeApiKey`, `ai/accountSetDefault`, `ai/accountRemove`, `ai/hermesLoginStart`, `ai/setHermesModel` (models live in `ai/status`), `ai/probe` |
+| you | `you` | `onboarding/save` with `name`, `roles`, `about`, `language`, `timezone`, `completed: ["role"]` |
+| code | `repos` | `clis/status`, `clis/authStart` (then poll `flows/get`; the SSH key is made and added by itself), `clis/setToken`, `clis/signOut` (a `message` says what is left to do), `ssh/*` (Bitbucket: `ssh/generate`, show `publicKey`, `ssh/check`), `repos/list`, `repos/clone`, `repos/local`, `git/identity`, `git/setIdentity` |
+| apps, skills | `accounts`, `toolkit` | `catalog/suggest` with `roles` (`items` with `needsAuth` are the apps), `catalog/search`, `catalog/get`, `toolkit/get`, `toolkit/apply`, `toolkit/connect` (the consent page opens in the box browser; poll `flows/get`) |
+| routines | `routines` | `workflows/list`, `workflows/start` (replaces the one with the same name), `workflows/stop` |
+| phone | `devices` | `devices/pairStart`, `devices/list`, `devices/rename`, `devices/revoke` |
+| rules | `soul` | `soul/rules`, `soul/saveRules` (`{rules: string[]}`, one sentence each); the whole text: `soul/get`, `soul/save`, `soul/regenerate` |
+| browser | `browser` | `browser/status`, `browser/setLock`, `browser/open`; the stream is `/browser/`. Done: `onboarding/save` with `completed: ["browser"]` |
+| health | | `system/info`, `system/doctor`, `system/services`, `runs/list`, `runs/get`, `runs/cancel`, `runs/events` (POST, server sent events) |
+| data | | `GET data/download` (a file), `POST data/restore` (the file as body), `soul/templateUrl` (hosted only, else `null`) |
+| sign in | | `auth/me` (`hasPassword` is false on Agentbox Cloud), `auth/changePassword` (ends every session, also this one) |
+
+State of the setup, the same on every device: `setup` lists the parts with `done` (the box checked it), `later` and `card`. "Later" is `onboarding/save` with `later: [id]`, "I don't need this" is `setup/dismiss`. The chat goes on at the first part that is neither `done` nor `later`. Its end is `onboarding/complete`; `onboarding/get` then has a `finishedAt`. An introduction that was played elsewhere is saved with `introSeen: true`. Free text to Ace goes through `guide/*` once `ai` answers `ready`.
+
+The kinds of work in the app are these roles: software `developer`, finance `finance`, founder `founder-ops`, support `support`, marketing `designer-marketer`, personal `personal`, own words `custom` with `about`.
+
+A hosted box reports `setup_in_app: true` in its callback, so the control plane opens the setup at `/hermes/setup`.
+
+The mock server (`bun run --cwd e2e mock`) serves all of this at `http://127.0.0.1:7799/hermes/api/box/`.
 
 ## Paseo daemon (agentbox-paseo.service)
 `paseo daemon run` with `PASEO_HOME=/home/agentbox/.paseo`, config: `daemon.listen=127.0.0.1:6767`, `daemon.relay.enabled=false`, `features.webUi.enabled=false`, `daemon.mcp.injectIntoAgents=true`, `daemon.browserTools.enabled=false`.

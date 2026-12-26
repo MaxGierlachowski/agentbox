@@ -163,6 +163,15 @@ export class CliService {
     )
   }
 
+  async signOut(cli: CliId, host = DEFAULT_HOST[cli]) {
+    const r = await exec([cli, "auth", "logout", "--hostname", host], {
+      env: this.env(),
+      timeoutMs: 20_000,
+    })
+    if (r.code !== 0 && (await this.user(cli, host)))
+      throw new Error(`Could not sign out of ${host}`)
+  }
+
   /** Personal access token fallback (token on stdin). */
   async setToken(cli: CliId, host: string, token: string): Promise<CliStatus> {
     this.deps.runs.addRedaction(token)

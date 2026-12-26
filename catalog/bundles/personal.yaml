@@ -1,0 +1,47 @@
+id: personal
+name: Personal life
+description: Trips, letters, household and plans for the week. Prepares everything, books nothing.
+roles: [personal]
+skills:
+  - skill.microsoft-office
+  - skill.product-price-monitor
+mcps:
+  - mcp.gmail
+  - mcp.google-calendar
+  - mcp.todoist
+  - mcp.notion
+clis: []
+opt_in:
+  - skill.product-price-monitor
+  - mcp.gmail
+  - mcp.google-calendar
+  - mcp.todoist
+  - mcp.notion
+soul_role: orchestrator
+first_task: >-
+  Plan simple dinners for this week and make one shopping list, sorted by shelf.
+first_task_alternatives:
+  - Plan a weekend trip for two. Ask me where, when and what it may cost first.
+  - Explain the letter I upload next in plain words and draft an answer.
+  - Turn the notes I paste next into a plan for this week.
+suggested_sites:
+  - { name: Google, url: "https://accounts.google.com/" }
+suggested_crons:
+  - name: your-day
+    title: Your day
+    schedule: "30 7 * * *"
+    prompt: >-
+      Good morning overview: today's appointments, what I wanted to get done, and the weather where
+      I live if you know the place. Keep it short.
+    deliver: home
+    skills: []
+    enabled: false
+  - name: week-ahead
+    title: Week ahead
+    schedule: "0 8 * * 1"
+    prompt: >-
+      What this week holds: appointments, birthdays, bills and errands I mentioned, and one idea for
+      the weekend. Book and buy nothing.
+    deliver: home
+    skills: []
+    enabled: false

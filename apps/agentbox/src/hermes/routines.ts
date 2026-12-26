@@ -41,7 +41,40 @@ export function createRoutine(hermes: Pick<Hermes, "runOk">, r: Routine) {
   return hermes.runOk(["cron", "create", ...options, schedule(r), prompt], { timeoutMs: 60_000 })
 }
 
+type Cron = Pick<Hermes, "home" | "runOk">
+
+/** The routine takes the place of one with the same name, e.g. when its time changed. */
+export async function startRoutine(hermes: Cron, r: Routine) {
+  const old = await ownJobs(hermes.home)
+  await createRoutine(hermes, r)
+  await removeJobs(
+    hermes,
+    old.filter((j) => j.name === r.name),
+  )
+}
+
+export async function stopRoutine(hermes: Cron, name: string) {
+  await removeJobs(
+    hermes,
+    (await ownJobs(hermes.home)).filter((j) => j.name === name),
+  )
+}
+
+async function removeJobs(hermes: Cron, jobs: { id: string }[]) {
+  for (const { id } of jobs) await hermes.runOk(["cron", "remove", id], { timeoutMs: 60_000 })
+}
+
+/** Names of the running routines agentbox created. */
+export async function runningRoutines(home: string) {
+  return (await ownJobs(home)).filter((j) => j.enabled).map((j) => j.name)
+}
+
+/** Only what agentbox created: a job the owner made by hand may have the same name. */
+const ownJobs = async (home: string) =>
+  (await readJobs(home)).filter((j) => j.prompt.startsWith(intro(j.name)))
+
 const Job = z.object({
+  id: z.string().default(""),
   name: z.string(),
   prompt: z.string(),
   enabled: z.boolean(),
@@ -66,17 +99,16 @@ async function readJobs(home: string) {
 
 /** Ready made routines for the owner's work, and which of them run already. */
 export async function listWorkflows(home: string, crons: SuggestedCron[]): Promise<Workflow[]> {
-  const running = new Set((await readJobs(home)).filter((j) => j.enabled).map((j) => j.name))
+  const running = new Map(
+    (await readJobs(home)).filter((j) => j.enabled).map((job) => [job.name, job]),
+  )
   return crons.flatMap(({ title, prompt, schedule }) => {
-    const routine = toRoutine("UTC", {
-      name: title,
-      prompt,
-      schedule: { expr: schedule },
-      enabled: true,
-    })
+    const job = running.get(title)
+    const offered = { id: "", name: title, prompt, schedule: { expr: schedule }, enabled: true }
+    const routine = toRoutine("UTC", job) ?? toRoutine("UTC", offered)
     if (!routine) return []
     const { timezone: _, ...workflow } = routine
-    return [{ ...workflow, active: running.has(title) }]
+    return [{ ...workflow, active: Boolean(job) }]
   })
 }
 

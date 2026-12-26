@@ -1,3 +1,4 @@
+export * from "./box-routes"
 export * from "./catalog"
 export * from "./contract"
 export * from "./domain"

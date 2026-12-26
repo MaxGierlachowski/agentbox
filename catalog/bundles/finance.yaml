@@ -1,0 +1,50 @@
+id: finance
+name: Finance
+description: Invoices, spreadsheets, due dates and monthly reports. Reads and prepares, never pays.
+roles: [finance]
+skills:
+  - skill.microsoft-office
+  - skill.one-three-one-rule
+  - skill.live-dashboard
+  - skill.internal-comms
+mcps:
+  - mcp.gmail
+  - mcp.google-calendar
+  - mcp.google-drive
+  - mcp.stripe
+clis: []
+opt_in:
+  - skill.live-dashboard
+  - mcp.gmail
+  - mcp.google-calendar
+  - mcp.google-drive
+  - mcp.stripe
+soul_role: manager
+first_task: >-
+  Read the invoices I upload next and make an overview with sums, tax and due dates.
+first_task_alternatives:
+  - Compare the numbers of two months I paste next and tell me what changed and why it matters.
+  - Build a spreadsheet for my monthly costs with categories and totals I can go on with.
+  - Draft a friendly reminder for an overdue invoice. Ask me for the details first.
+suggested_sites:
+  - { name: Google, url: "https://accounts.google.com/" }
+  - { name: Stripe, url: "https://dashboard.stripe.com/login" }
+suggested_crons:
+  - name: invoices-due
+    title: Invoices that are due
+    schedule: "0 8 * * 1"
+    prompt: >-
+      List the invoices that have to be paid this week with amount and due date, and flag what looks
+      odd, such as double tax or a new bank account. Do not send or pay anything.
+    deliver: home
+    skills: [skill.email-inbox-triage]
+    enabled: false
+  - name: morning-mail
+    title: Morning mail
+    schedule: "30 8 * * 1-5"
+    prompt: >-
+      Show the emails from the last 24 hours that need me, the most important first, each with a
+      drafted answer in this report. Send nothing.
+    deliver: home
+    skills: [skill.email-inbox-triage]
+    enabled: false

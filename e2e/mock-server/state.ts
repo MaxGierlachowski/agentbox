@@ -11,6 +11,7 @@ import type {
   RunEvent,
   RunSummary,
   Selection,
+  Workflow,
 } from "@workspace/contract"
 
 export const CLAIM_OTP = "river-lamp-oak-mint-fold-acre"
@@ -64,6 +65,10 @@ export interface MockState {
   runs: Map<string, RunEntry>
   installed: Selection
   soulUser: string
+  /** The owner's rules for Ace. */
+  rules: string[]
+  /** Routines the owner started, by name. */
+  routines: Map<string, Workflow>
   /** Hermes' own Claude subscription login finished (`ai.hermesLoginStart`). */
   hermesClaude: boolean
   /** What the next test message ends with; null: the model answers. */
@@ -111,6 +116,7 @@ export function createState(preset: Preset = "fresh"): MockState {
       step: onboarded ? "apply" : connected ? "role" : "ai",
       completed: onboarded ? ["ai", "role", "apply"] : connected ? ["ai"] : [],
       skipped: [],
+      name: "",
       roles: onboarded ? ["developer"] : [],
       about: "",
       // Unset until the wizard saves the browser's values, like the real server.
@@ -126,6 +132,7 @@ export function createState(preset: Preset = "fresh"): MockState {
       template: null,
       introSeen: connected,
       dismissed: [],
+      later: [],
     },
     ai: {
       accounts: connected
@@ -232,6 +239,8 @@ export function createState(preset: Preset = "fresh"): MockState {
     ),
     installed: emptySelection(),
     soulUser: "",
+    rules: [],
+    routines: new Map(),
     hermesClaude: connected,
     probeError: null,
     install: null,
