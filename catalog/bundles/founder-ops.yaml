@@ -33,10 +33,11 @@ opt_in:
   - mcp.todoist
 soul_role: manager
 first_task: >-
-  Pick three competitors with me and show me what a weekly news digest about them would look like.
+  Sum up my week in five sentences, from my calendar, mail and messages if they are connected.
+  Otherwise ask me three questions first.
 first_task_alternatives:
+  - Pick three competitors with me and show me what a weekly news digest about them would look like.
   - Write a 1-3-1 brief on a decision I'm facing - ask me what you need to know first.
-  - Turn the notes I paste next into a plan for this week with the three things that matter most.
   - Research the market for an idea I describe and list the five closest alternatives with prices.
 suggested_sites:
   - { name: Google, url: "https://accounts.google.com/" }
@@ -58,6 +59,13 @@ suggested_crons:
     prompt: Weekly digest of material news about the competitors I named, with sources.
     deliver: home
     skills: [skill.competitor-news-monitor]
+    enabled: false
+  - name: weekly-review
+    title: Weekly review
+    schedule: "0 16 * * 5"
+    prompt: Weekly review - commitments made this week, what stalled, and a plan for next week.
+    deliver: home
+    skills: [skill.weekly-review-planning]
     enabled: false
   - name: invoice-check
     title: Open invoices

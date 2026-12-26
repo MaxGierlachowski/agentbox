@@ -19,11 +19,11 @@ opt_in:
   - mcp.notion
 soul_role: orchestrator
 first_task: >-
-  Plan simple dinners for this week and make one shopping list, sorted by shelf.
+  Plan a weekend trip for two. Ask me where, when and what it may cost first.
 first_task_alternatives:
-  - Plan a weekend trip for two. Ask me where, when and what it may cost first.
   - Explain the letter I upload next in plain words and draft an answer.
   - Turn the notes I paste next into a plan for this week.
+  - Plan simple dinners for this week and make one shopping list, sorted by shelf.
 suggested_sites:
   - { name: Google, url: "https://accounts.google.com/" }
 suggested_crons:
@@ -38,10 +38,10 @@ suggested_crons:
     enabled: false
   - name: week-ahead
     title: Week ahead
-    schedule: "0 8 * * 1"
+    schedule: "0 18 * * 0"
     prompt: >-
-      What this week holds: appointments, birthdays, bills and errands I mentioned, and one idea for
-      the weekend. Book and buy nothing.
+      What next week holds: appointments, birthdays, bills and errands I mentioned, and one idea for
+      next weekend. Book and buy nothing.
     deliver: home
     skills: []
     enabled: false
