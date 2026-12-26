@@ -371,7 +371,7 @@ items:
     source: [curated]
     tier: T0
     licence: Proprietary
-    roles: [manager, founder-ops, support]
+    roles: [manager, founder-ops, support, finance, personal]
     install:
       mcp:
         transport: http
@@ -405,7 +405,7 @@ items:
     source: [curated]
     tier: T0
     licence: Proprietary
-    roles: [manager, founder-ops]
+    roles: [manager, founder-ops, finance, personal]
     install:
       mcp:
         transport: http
@@ -428,7 +428,7 @@ items:
     source: [curated]
     tier: T0
     licence: Proprietary
-    roles: [manager, founder-ops, designer-marketer]
+    roles: [manager, founder-ops, designer-marketer, finance]
     install:
       mcp:
         transport: http
@@ -485,7 +485,7 @@ items:
     source: [curated]
     tier: T0
     licence: Proprietary
-    roles: [manager, founder-ops, designer-marketer]
+    roles: [manager, founder-ops, designer-marketer, personal]
     install:
       mcp: { transport: http, url: https://mcp.notion.com/mcp }
     auth: { type: oauth }
@@ -585,7 +585,7 @@ items:
     source: [curated]
     tier: T0
     licence: Proprietary
-    roles: [founder-ops, manager]
+    roles: [founder-ops, manager, personal]
     install:
       mcp: { transport: http, url: https://ai.todoist.net/mcp }
     auth: { type: oauth }
@@ -618,7 +618,7 @@ items:
     source: [curated]
     tier: T0
     licence: Proprietary
-    roles: [founder-ops, support]
+    roles: [founder-ops, support, finance]
     install:
       mcp: { transport: http, url: https://mcp.stripe.com }
     auth: { type: oauth }

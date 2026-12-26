@@ -83,6 +83,18 @@ jobs:
           curl -sk -b jar "https://$IP:8443/api/rpc/system/services" | jq .
           # The edge runs with the config of this version.
           curl -fsk -b jar "https://$IP:8443/hermes/api/box/update" | jq -e '.json.auto == false'
+          box="https://$IP:8443/hermes/api/box"
+          status() { curl -sk -o /dev/null -w '%{http_code}' "$@"; }
+          test "$(status "$box/ai/status")" = 401
+          test "$(status -b jar "$box/admin/issueOtp")" = 404
+          curl -fsk -b jar "$box/cloud" | jq -e '.json == null'
+          for route in setup onboarding/get ai/status clis/status ssh/status repos/local toolkit/get workflows/list \
+            soul/rules profiles/list browser/status devices/list runs/list system/doctor auth/me; do
+            curl -fsk -b jar "$box/$route" | jq -e 'has("json")' >/dev/null && echo "ok $route"
+          done
+          save() { curl -sk -b jar -H 'content-type: application/json' -H "origin: $1" "$box/soul/saveRules" -d '{"json":{"rules":["Ask first"]}}' "${@:2}"; }
+          test "$(save https://example.com -o /dev/null -w '%{http_code}')" = 403
+          save "https://$IP:8443" | jq -e '.json.rules == ["Ask first"]'
       - name: Idempotent re-run
         run: sudo agentbox up | tee up2.log && grep -q noop up2.log
       - name: Update restarts agentbox on the new binary and Caddy on its new config

@@ -254,6 +254,22 @@ export class DeviceService {
     log.info({ people: ids.length }, "devices of former members removed")
   }
 
+  rename(id: string, name: string) {
+    const row = this.db
+      .update(schema.devices)
+      .set({ name })
+      .where(
+        and(
+          eq(schema.devices.id, id),
+          isNull(schema.devices.revokedAt),
+          ne(schema.devices.kind, "edge"),
+        ),
+      )
+      .returning()
+      .get()
+    return Boolean(row)
+  }
+
   async revoke(id: string) {
     const row = this.db
       .update(schema.devices)

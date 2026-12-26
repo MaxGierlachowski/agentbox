@@ -6,6 +6,7 @@ import { SOUL_GENERATED_END, SOUL_GENERATED_START, type SoulPlaceholder } from "
 import { writeFileAtomic } from "@workspace/infra/fs"
 import type { CatalogData } from "../catalog/service"
 import { isStockOrEmptySoul } from "./hermes-stock"
+import { rulesIn, withRules } from "./rules"
 
 export type SoulValues = Record<SoulPlaceholder, string>
 
@@ -129,6 +130,15 @@ export class SoulService {
     await mkdir(dirname(file), { recursive: true })
     await writeFileAtomic(file, markdown.endsWith("\n") ? markdown : `${markdown}\n`, 0o644)
     return this.get()
+  }
+
+  async rules() {
+    return { rules: rulesIn((await this.get()).markdown) }
+  }
+
+  async saveRules(rules: string[]) {
+    await this.save(withRules((await this.get()).markdown, rules))
+    return this.rules()
   }
 
   /**

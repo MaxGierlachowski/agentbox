@@ -15,6 +15,8 @@ export const Role = z.enum([
   "devops",
   "support",
   "designer-marketer",
+  "finance",
+  "personal",
   "custom",
 ])
 export type Role = z.infer<typeof Role>
