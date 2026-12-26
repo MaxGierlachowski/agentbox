@@ -44,13 +44,13 @@ export type SceneEvent = { type: 'next'; step: SceneStep } | { type: 'skip' } | 
 export type Scene = { advance(): void; setBuild(b: SceneBuild): void; seek(t: number): void; destroy(): void }
 
 export function mountScene(host: HTMLElement | ShadowRoot, init: SceneInit, send: (e: SceneEvent) => void): Scene {
-  const TOKENS = '--color-onb-stage:#07070c;--color-onb-glow:#8b89ff;--color-foreground:#fafafa;--color-muted-foreground:#9f9fa9;--color-primary:#615fff;--color-primary-foreground:#fafafa;--color-success:#10b981;--color-warning:#f59e0b;--color-info:#6366f1;--color-label-orange:#f97316;--color-label-amber:#f59e0b;--color-label-green:#22c55e;--color-label-teal:#14b8a6;--color-label-blue:#3b82f6;--color-label-violet:#8b5cf6;--color-label-pink:#ec4899;--font-sans:"Geist Variable",var(--font-geist-sans,"Geist"),-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--font-weight-medium:500;--font-weight-semibold:600;--font-weight-bold:700;--text-meta:11px;--text-xs:12px;--text-dense:13px;--text-sm:14px;--text-touch:15px;--text-base:16px;--text-onb-hero:28px;--text-onb-display:40px;--text-onb-kinetic:64px;--text-onb-kinetic-lg:112px;--radius-md:6px;--radius-lg:8px;--radius-xl:11px;--radius-sheet:16px;--radius-full:9999px'
+  const TOKENS = '--color-onb-stage:#07070c;--color-onb-glow:#8b89ff;--color-foreground:#fafafa;--color-muted-foreground:#9f9fa9;--color-primary:#615fff;--color-primary-foreground:#ffffff;--color-success:#10b981;--color-warning:#f59e0b;--color-info:#6366f1;--color-label-orange:#f97316;--color-label-amber:#f59e0b;--color-label-green:#22c55e;--color-label-teal:#14b8a6;--color-label-blue:#3b82f6;--color-label-violet:#8b5cf6;--color-label-pink:#ec4899;--font-sans:"Geist Variable",var(--font-geist-sans,"Geist"),-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--font-weight-medium:500;--font-weight-semibold:600;--font-weight-bold:700;--text-meta:11px;--text-xs:12px;--text-dense:13px;--text-sm:14px;--text-touch:15px;--text-base:16px;--text-onb-hero:28px;--text-onb-display:40px;--text-onb-kinetic:64px;--text-onb-kinetic-lg:112px;--radius-md:6px;--radius-lg:8px;--radius-xl:11px;--radius-sheet:16px;--radius-full:9999px'
   const CSS = `
 *{margin:0;box-sizing:border-box}
 .onb{${TOKENS};position:absolute;left:0;top:0;overflow:hidden;transform-origin:0 0;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 .onb{background:var(--color-onb-stage);color:var(--color-foreground);font-family:var(--font-sans);-webkit-font-smoothing:antialiased}
 .onb{font-size:16px;font-weight:400;font-style:normal;line-height:normal;letter-spacing:normal;font-feature-settings:normal;text-align:left;text-transform:none;white-space:normal}
-[role=button]{cursor:pointer}
+[role=button],[role=radio]{cursor:pointer}
 .blob{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;will-change:transform}
 .grain{position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1px);background-size:3px 3px;pointer-events:none}
 .top{position:absolute;z-index:5;left:24px;right:24px;top:max(58px,calc(var(--sat) + 11px));display:flex;align-items:center;gap:6px}
@@ -151,7 +151,7 @@ canvas{position:absolute;left:0;top:0;pointer-events:none}
 <div class="grain"></div>
 <canvas id="c"></canvas>
 <div class="top">${steps.map(() => '<div class="seg"><i></i></div>').join('')}<span class="skip" ${B('data-testid="onb-close"')}>${esc(T.skip)}</span></div>
-<div class="type">${STEPS.map((id, i) => title(id, i + 1)).join('')}</div>
+<div class="type" aria-live="polite">${STEPS.map((id, i) => title(id, i + 1)).join('')}</div>
 <div class="stage">
 <div id="s2"><div class="ghost" id="gh"></div>${T.cards.map((c, i) => { const [z, w, a, bg, col, st] = CARD[i]; return `<div class="card" data-z="${z}" data-w="${w}" data-a="${a}"><span class="chip" style="background:${bg};color:var(--color-label-${col})"><i class="dot" style="background:var(--color-label-${col})"></i>${esc(c[0])}</span><b>${esc(c[1])}</b><p>${esc(c[2])}</p><div class="st"><i class="dot" style="background:var(--color-${st})"></i>${esc(c[3])}</div></div>` }).join('')}</div>
 <div id="s4"></div>
@@ -162,7 +162,7 @@ canvas{position:absolute;left:0;top:0;pointer-events:none}
 <div id="slats"></div></div></div>
 </div>
 <div id="ace"><div class="who" id="m-who"><span>${esc(T.ace.who)}</span><span id="mstate" style="color:var(--color-muted-foreground);font-weight:400;letter-spacing:.04em">${esc(T.ace.listening)}</span></div><div id="m-cap"></div>
-<div class="segc" id="m-seg" role="radiogroup"><i class="pill" id="pill"></i>${T.ace.levels.map((l, i) => `<div ${B(`data-testid="onb-autonomy-${LEVELS[i]}" data-i="${i}"`)}>${esc(l)}</div>`).join('')}</div>
+<div class="segc" id="m-seg" role="radiogroup" aria-label="${esc(T.ace.caps[1])}"><i class="pill" id="pill"></i>${T.ace.levels.map((l, i) => `<div role="radio" data-testid="onb-autonomy-${LEVELS[i]}" data-i="${i}">${esc(l)}</div>`).join('')}</div>
 <div class="desc" id="m-desc">${T.ace.descs.map((d, i) => `<div id="d${i + 1}">${esc(d)}</div>`).join('')}</div>
 ${T.ace.helpers.map((h, i) => `<div class="hl"><i class="dot" style="background:var(--color-label-${HL[i]})"></i>${esc(h)}</div>`).join('')}
 <div class="hl"><i class="dot" style="background:var(--color-success)"></i>${esc(T.ace.done)}</div>
@@ -268,7 +268,7 @@ ${T.ace.helpers.map((h, i) => `<div class="hl"><i class="dot" style="background:
     const ld = eio(cl(mm * 1.35)), tr = eio(cl(mm * 1.35 - 0.35)), L1 = 3 + ws * lerp(from, to, ld), L0 = 3 + ws * lerp(from, to, tr); S($('#pill'), { left: Math.min(L0, L1) + 'px', width: ws - 6 + Math.abs(L1 - L0) + 'px' })
     const dir = to < from ? -1 : 1
     $$('#m-desc div').forEach((d, i) => S(d, from === to ? { transform: 'none', opacity: i === to ? 1 : 0 } : i === to ? { transform: `translateX(${(1 - sw) * 30 * dir}px)`, opacity: sw } : i === from ? { transform: `translateX(${-sw * 30 * dir}px)`, opacity: 1 - sw } : { opacity: 0 }))
-    $$('#m-seg div').forEach((e, i) => { S(e, { color: i == (sw > 0.5 ? to : from) ? 'var(--color-primary-foreground)' : 'var(--color-muted-foreground)' }); e.setAttribute('aria-checked', String(i === sel)) })
+    $$('#m-seg div').forEach((e, i) => { S(e, { color: i == (sw > 0.5 ? to : from) ? 'var(--color-primary-foreground)' : 'var(--color-muted-foreground)' }); e.setAttribute('aria-checked', String(i === sel)); e.tabIndex = i === sel ? 0 : -1 })
     const { c, hl, rh, R } = G, lab = $$('#ace .hl')
     hl.forEach((h, k) => { const p = spr(t - 19.9 - k * 0.12, 0.6, 12) * (1 - eio(pr(t, 20.7, 21.2))); S(lab[k], { left: h[0] + 'px', top: h[1] + rh + 14 + 'px', opacity: cl(p), transform: `translateX(-50%) scale(${0.8 + 0.2 * p})` }) })
     const f = spr(t - 22, 0.6, 12) * (1 - eio(pr(t, 22.5, 23))); S(lab[3], { left: c[0] + 'px', top: c[1] + R * 0.75 + 10 + 'px', opacity: cl(f), transform: `translateX(-50%) scale(${0.8 + 0.2 * f})` })
@@ -332,12 +332,20 @@ ${T.ace.helpers.map((h, i) => `<div class="hl"><i class="dot" style="background:
   on('#btn', () => { if (ready()) { waiting = true; send({ type: 'next', step: steps[k] }) } })
   on('#m-alt', () => { if (ready() && steps[k] === 'ace') { waiting = true; send({ type: 'without' }) } })
   on('.skip', () => send({ type: 'skip' }))
-  on('#m-seg div', (e) => {
-    const i = Number(e.dataset.i)
+  const choose = (i: number) => {
     if (waiting || steps[k] !== 'ace' || t < 15.8 || i === sel) return
     pick = { from: sel, to: i, at: a }; sel = i
     send({ type: 'pick', level: LEVELS[i] })
-    if (RM) draw(t, a)
+    draw(t, a)
+  }
+  on('#m-seg div', (e) => choose(Number(e.dataset.i)))
+  // A radio group is one stop for the Tab key, the arrows choose in it.
+  $('#m-seg').addEventListener('keydown', (ev) => {
+    const step = ['ArrowRight', 'ArrowDown'].includes(ev.key) ? 1 : ['ArrowLeft', 'ArrowUp'].includes(ev.key) ? 2 : 0
+    if (!step) return
+    ev.preventDefault()
+    choose((sel + step) % 3)
+    $$('#m-seg div')[sel].focus()
   })
   const onResize = () => { psize(); draw(t, a) }
   addEventListener('resize', onResize)

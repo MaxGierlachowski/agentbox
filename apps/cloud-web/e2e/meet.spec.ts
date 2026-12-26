@@ -151,7 +151,11 @@ for (const [device, viewport] of DEVICES)
         await shot(page, `meet-intro-${device}.png`)
         if (name === "Turn on Ace") {
           await expect(page.getByRole("radiogroup")).toHaveCSS("opacity", "1")
-          await page.getByRole("button", { name: "Full", exact: true }).click()
+          await page.getByRole("radio", { name: "Full", exact: true }).click()
+          await expect(page.getByRole("radio", { checked: true })).toHaveText("Full")
+          // The pill glides for 0.9 s; colours count once it rests.
+          await page.waitForTimeout(1_000)
+          await expectNoAxeViolations(page)
         }
         await button(page, name).click()
         // The next step's intro has to begin before its button counts.

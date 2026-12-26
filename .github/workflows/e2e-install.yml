@@ -98,7 +98,7 @@ jobs:
           sleep 1
           sudo journalctl -u agentbox-caddy --since -1min --no-pager | grep -c "aborting with incomplete response"
           sudo test ! -e /etc/agentbox/secrets/proxy-secret
-          test "$(sudo journalctl -u agentbox-caddy --no-pager | grep -cF "$(sudo cat /etc/agentbox/proxy-secret)")" = 0
+          test "$(sudo journalctl -u agentbox-caddy --no-pager | grep -cF -e "$(sudo cat /etc/agentbox/proxy-secret)")" = 0
           curl -fsk -b jar "$box/cloud" | jq -e '.json == null'
           for route in setup onboarding/get ai/status clis/status ssh/status repos/local toolkit/get workflows/list \
             soul/rules profiles/list browser/status devices/list runs/list system/doctor auth/me; do
