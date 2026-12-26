@@ -1,5 +1,4 @@
 import { BeamCard } from "@workspace/ui/composites/stage/beam-card"
-import { HermesOrb } from "@workspace/ui/composites/stage/hermes-orb"
 import { Check, Download, KeyRound, Laptop, Mail, Tablet, User, X } from "lucide-react"
 import { type FormEvent, type ReactNode, useState } from "react"
 import { stepsAt } from "./flow"
@@ -27,6 +26,7 @@ import {
   toast,
   useNow,
 } from "./kit"
+import { Orb } from "./orb"
 import {
   type Box,
   currentBox,
@@ -177,7 +177,7 @@ function InTheBox({ text, links }: { text: string; links: [label: string, sectio
   const ready = isReady(box, now)
   return (
     <aside className="flex flex-col gap-3 rounded-2xl border border-[rgba(124,122,255,.25)] bg-brand-soft p-4 sm:flex-row sm:items-center sm:p-5">
-      <HermesOrb className="mt-0.5 sm:mt-0" />
+      <Orb className="mt-0.5 sm:mt-0" />
       <div className="min-w-0 flex-1 text-sm">
         <p className="font-medium">Looking for the settings of Ace?</p>
         <p className="mt-0.5 text-ink-muted">{text}</p>
@@ -340,7 +340,7 @@ function BoxCard({ box, now }: { box: Box; now: number }) {
         {ready && !box.setup && (
           <div className="flex flex-col gap-[9px]">
             <p className="flex items-center gap-2.5 font-semibold text-sm">
-              <HermesOrb state="thinking" />
+              <Orb busy />
               Ace is ready to set up your box with you
             </p>
             {["Box linked to your account", "Connect your AI", "Tell Ace what you work on"].map(

@@ -1,6 +1,5 @@
 import { READY_TEMPLATES, REPEATS } from "@workspace/cloud-contract/ready-templates"
 import { BeamCard } from "@workspace/ui/composites/stage/beam-card"
-import { HermesOrb } from "@workspace/ui/composites/stage/hermes-orb"
 import { Check, CreditCard, LoaderCircle, Lock, Mail, Package, Power, Server } from "lucide-react"
 import { type FormEvent, type ReactNode, useEffect, useState } from "react"
 import {
@@ -20,6 +19,7 @@ import {
   TopBar,
   useNow,
 } from "./kit"
+import { Orb } from "./orb"
 import {
   BUILD_MS,
   currentBox,
@@ -822,7 +822,7 @@ export function Building() {
               status={st.ready}
               title="Ready for you"
               note="linked to your account"
-              icon={<HermesOrb state={ready ? "thinking" : "idle"} />}
+              icon={<Orb busy={ready} />}
             />
           </ol>
         </div>
