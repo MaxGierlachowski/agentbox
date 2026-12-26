@@ -88,13 +88,16 @@ test("signup through Logto, box, trial, build, panel, account", async ({ page })
   await expect(card.getByText("Box linked to your account")).toBeVisible()
   await shot(page, "cloud-5-boxes.png")
 
-  // "Finish setup" is the main action, off while the box cannot be opened yet
-  await expect(card.getByRole("button", { name: "Finish setup" })).toBeVisible()
+  // "Finish setup" is the main action: with the journey a link to the introduction
+  await expect(card.getByRole(journey ? "link" : "button", { name: "Finish setup" })).toBeVisible()
 
   // Go back to a backup: same box, running again after a moment
   await card.getByRole("button", { name: "Backups" }).click()
   const backups = page.getByRole("dialog")
-  const restore = backups.getByRole("button", { name: "Restore this backup" })
+  const restore = backups.getByRole("button", {
+    name: journey ? "Restore" : "Restore this backup",
+    exact: true,
+  })
   await expect(restore).toBeDisabled()
   await backups.getByRole("radio").first().check()
   await expect(backups).toContainText("are lost")
@@ -138,7 +141,9 @@ test("signup through Logto, box, trial, build, panel, account", async ({ page })
   await expect(
     page.getByRole("heading", { name: journey ? "Sign in" : "Security", exact: true }),
   ).toBeVisible()
-  await expect(page.getByRole("link", { name: "Manage sign in" })).toHaveAttribute(
+  await expect(
+    page.getByRole("link", { name: journey ? "Manage" : "Manage sign in", exact: true }),
+  ).toHaveAttribute(
     "href",
     /\/__mock-logto\/account\?redirect=http%3A%2F%2Flocalhost%3A\d+%2Faccount$/,
   )

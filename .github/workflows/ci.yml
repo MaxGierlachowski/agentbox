@@ -60,3 +60,34 @@ jobs:
         run: bun run test:e2e
       - name: Lighthouse (all pages, mobile and desktop, 100 required)
         run: bun run lighthouse
+
+  # The panel of Agentbox Cloud. Production runs without the new journey, staging with it.
+  cloud-panel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: all tests
+            journey: ""
+            tests: ""
+          - name: sign up with the new journey
+            journey: "1"
+            tests: flow
+    name: cloud-panel (${{ matrix.name }})
+    defaults:
+      run:
+        working-directory: apps/cloud-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run test:e2e ${{ matrix.tests }}
+        env:
+          JOURNEY: ${{ matrix.journey }}
+          NEXT_TELEMETRY_DISABLED: "1"
