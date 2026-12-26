@@ -68,6 +68,8 @@ export const PublicConfig = z.object({
   boxDomain: z.string(),
   /** We send emails (box ready, trial reminder, failed payment). */
   emailConfigured: z.boolean(),
+  /** A Claude sign in is enough to set up a box; otherwise Ace needs an API key. */
+  planForAce: z.boolean(),
 })
 export type PublicConfig = z.infer<typeof PublicConfig>
 

@@ -36,7 +36,7 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 import { CliLoginCard } from "@/components/connect-cards"
-import { RunLogDrawer } from "@/components/run-log"
+import { RunSteps } from "@/components/run-log"
 import { errorMessage } from "@/lib/errors"
 import { orpc } from "@/lib/orpc"
 
@@ -155,12 +155,10 @@ export function RepoPicker() {
   const [filter, setFilter] = useState("")
   const [picked, setPicked] = useState<string[]>([])
   const [runId, setRunId] = useState<string | null>(null)
-  const [drawer, setDrawer] = useState(false)
   const clone = useMutation(
     orpc.repos.clone.mutationOptions({
       onSuccess: (run) => {
         setRunId(run.id)
-        setDrawer(true)
         setPicked([])
       },
       onError: (e) => toast.error("Could not start the clone", { description: errorMessage(e) }),
@@ -186,6 +184,7 @@ export function RepoPicker() {
         ) : null}
       </CardHeader>
       <CardContent className="space-y-3">
+        {runId ? <RunSteps runId={runId} label="Copying your repositories" /> : null}
         {clis.data && authedHosts.length === 0 ? (
           <div className="grid items-start gap-4">
             <CliLoginCard cli="gh" />
@@ -261,12 +260,6 @@ export function RepoPicker() {
           </>
         ) : null}
       </CardContent>
-      <RunLogDrawer
-        runId={runId}
-        title="Cloning repositories"
-        open={drawer}
-        onOpenChange={setDrawer}
-      />
     </Card>
   )
 }

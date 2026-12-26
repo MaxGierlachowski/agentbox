@@ -64,6 +64,7 @@ export function createApp(opts: AppOptions = {}) {
       environment: cfg.dev ? "development" : "production",
       boxDomain: cfg.boxDomain,
       emailConfigured: cfg.mail !== null,
+      planForAce: cfg.planForAce,
     }
     return c.json(body)
   })

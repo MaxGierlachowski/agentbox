@@ -83,6 +83,7 @@ type Scenario = {
   installing?: string
   eta?: number
   emails?: boolean
+  planForAce?: boolean
   see: (string | RegExp)[]
   not?: (string | RegExp)[]
 }
@@ -133,6 +134,7 @@ async function mockApi(page: Page, s: Scenario) {
         environment: "development",
         boxDomain: "box.example.com",
         emailConfigured: s.emails ?? false,
+        planForAce: s.planForAce ?? false,
       },
     }),
   )
@@ -168,9 +170,9 @@ const SCENARIOS: Scenario[] = [
     id: "building",
     boxes: [building()],
     steps: steps(2, 4),
-    installing: "Google Chrome",
+    installing: "your browser",
     eta: 230,
-    see: ["Building", "View progress", "Installing Google Chrome · About 4 minutes left"],
+    see: ["Building", "View progress", "Installing your browser · About 4 minutes left"],
     not: ["Setup", "Connect your AI"],
   },
   {
@@ -305,14 +307,21 @@ const SCENARIOS: Scenario[] = [
     path: BUILD,
     boxes: [building({ name: LONG_NAME })],
     steps: steps(2, 4),
+    installing: "your browser",
     emails: true,
+    planForAce: true,
     eta: 230,
     see: [
       "Trial started",
       "About 4 minutes left",
       "Usually about 2 minutes",
       "we email you when it is ready",
+      "What is happening",
+      "Your private computer is reserved",
+      "Right now: your browser.",
+      "Have your Claude account ready.",
     ],
+    not: ["Build log", "AI key"],
   },
   {
     id: "build-ready",
@@ -337,7 +346,12 @@ const SCENARIOS: Scenario[] = [
       }),
     ],
     steps: steps(2, 14),
-    see: ["Payment confirmed", "Taking longer than usual", "We keep trying"],
+    see: [
+      "Payment confirmed",
+      "Taking longer than usual",
+      "We keep trying",
+      "Have your AI key ready",
+    ],
     not: ["we email you"],
   },
   {
@@ -347,7 +361,7 @@ const SCENARIOS: Scenario[] = [
     steps: steps(1, 5, "failed"),
     see: [
       "We could not build",
-      "The system did not start",
+      "It did not switch on",
       "Nothing was charged.",
       "Build it again",
       "Contact support",

@@ -294,7 +294,8 @@ export function createRouter(getState: () => MockState) {
   const runningInstall = () => {
     const i = s().install
     if (!i || s().runs.get(i.runId)?.summary.status !== "running") return null
-    return { id: i.runId, done: i.done, total: i.ids.length, current: i.ids[i.done] ?? null }
+    const current = byId.get(i.ids[i.done] ?? "")?.name ?? null
+    return { id: i.runId, done: i.done, total: i.ids.length, current }
   }
   const pendingFlow = (kind: "gh" | "glab") =>
     [...s().flows.values()].find((e) => e.kind === kind && e.flow.state === "waiting")?.flow ?? null

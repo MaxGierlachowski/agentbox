@@ -187,9 +187,10 @@ export const BUILD_SECONDS = 2 * 60
 /** What a box installs, in the customer's words: they never meet the parts behind Ace. */
 export function installLabel(step: string) {
   if (/hermes|^ace\b/i.test(step)) return "Ace, your assistant"
-  if (/paseo|^coding agents/i.test(step)) return "Coding agents"
-  if (/kasmvnc/i.test(step)) return "Browser"
-  return step
+  if (/paseo|^coding agents|^claude code/i.test(step)) return "your coding agents"
+  if (/kasmvnc|chrome|^browser/i.test(step)) return "your browser"
+  if (/caddy|iroh|firewall/i.test(step)) return "your secure connection"
+  return "the basics"
 }
 
 /** The provisioning timeline (frame Cloud 4) derived from the box state and events. */

@@ -3,7 +3,7 @@ import type { Box, BoxProgress, Me } from "@workspace/cloud-contract"
 import { boxEvents, boxes } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
 import { applyCallback, applyInstallStep } from "../src/boxes/reconcile"
-import { BUILD_SECONDS, FAILED_MESSAGES, TRYING_MESSAGES } from "../src/boxes/state"
+import { BUILD_SECONDS, FAILED_MESSAGES, installLabel, TRYING_MESSAGES } from "../src/boxes/state"
 import { customerWithBox } from "./helpers"
 
 const input = (name: string) => ({ name, location: "fsn1", size: "standard" })
@@ -78,13 +78,20 @@ describe("reports of a new box", () => {
     await applyInstallStep(t.ctx, await row(), "Paseo 0.4.1")
     await t.advance(30)
     expect(await progress()).toMatchObject({
-      installing: "Coding agents",
+      installing: "your coding agents",
       box: { state: "converging" },
     })
   })
 })
 
 describe("building", () => {
+  test("a customer never sees the technical name of a step", () => {
+    expect(installLabel("Google Chrome")).toBe("your browser")
+    expect(installLabel("Claude Code 2.1.330")).toBe("your coding agents")
+    expect(installLabel("iroh gateway 0.6.4")).toBe("your secure connection")
+    expect(installLabel("Services (systemd units, sudo helper)")).toBe("the basics")
+  })
+
   test("the server gets its full time to boot after a slow create", async () => {
     const { t, subscription, getBox, progress } = await silentBox()
     t.provider.failNext.create = 5

@@ -165,7 +165,7 @@ test("every setup form works on its own and returns to where it was opened", asy
   await shot(page, "06-accounts")
   await next(page).click()
 
-  // ---- Repositories: SSH key under Advanced, clone into the run drawer
+  // ---- Repositories: SSH key under Advanced, clone with a plain list of steps
   await expect(page.getByTestId("next-card")).toBeVisible()
   await form("repos")
   await expect(heading(page, "Repositories").first()).toBeVisible()
@@ -175,12 +175,9 @@ test("every setup form works on its own and returns to where it was opened", asy
   await expect(page.getByRole("link", { name: "Copy key and open GitHub" })).toBeVisible()
   await page.getByLabel("ada-example/agentbox-ui").check()
   await page.getByRole("button", { name: "Clone 1 repo" }).click()
-  const drawer = page.getByRole("dialog")
-  await expect(drawer.getByText("Cloning repositories")).toBeVisible()
-  await expect(drawer.getByText("Succeeded", { exact: true })).toBeVisible()
-  await expect(drawer.locator(".xterm-rows")).toContainText("git clone")
-  await shot(page, "07-repos-drawer")
-  await page.keyboard.press("Escape")
+  const copying = page.getByRole("list", { name: "Copying your repositories" })
+  await expect(copying).toContainText(/ada-example\/agentbox-ui\s*Done/)
+  await expect(copying).not.toContainText("git clone")
   await expect(page.getByText("Cloned", { exact: true })).toBeVisible()
   await shot(page, "07-repos")
   await next(page).click()
@@ -290,7 +287,12 @@ test("hand-off: install starts by itself, survives a reload, never blocks the fi
   await page.reload()
   await expect(status).toContainText(/Installing your tools, \d+ of \d+/)
   await status.getByRole("button", { name: "Details" }).click()
-  await expect(page.getByTestId("run-log")).toBeVisible()
+  const list = page.getByRole("list", { name: "Your tools" })
+  await expect(list.getByRole("listitem")).toHaveCount(15)
+  await expect(list).toContainText("Installing")
+  await expect(list).toContainText("Up next")
+  await expect(list).not.toContainText("Loading")
+  await shot(page, "11-install-details")
   const runs: { kind: string }[] = await rpc(page, "runs/list", { limit: 100 })
   expect(runs.filter((r) => r.kind === "apply")).toHaveLength(1)
 
