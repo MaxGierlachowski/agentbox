@@ -238,6 +238,14 @@ export class CatalogService {
     }
   }
 
+  /** Work Ace can do on its own for these roles. */
+  workflows(roles: RoleId[]) {
+    const crons = this.data.bundles
+      .filter((b) => b.roles.some((r) => roles.includes(r)))
+      .flatMap((b) => b.suggested_crons)
+    return [...new Map(crons.map((c) => [c.name, c])).values()]
+  }
+
   /** `base` plus the bundles of the chosen roles, opt-in items excluded. */
   suggest(input: { roles: RoleId[]; about?: string; refine: boolean }): Suggestion {
     const chosen = this.data.bundles.filter(

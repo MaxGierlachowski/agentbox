@@ -12,7 +12,7 @@ import { orpc } from "@/lib/orpc"
 const KEY = "agentbox.browser.sites-done"
 const listeners = new Set<() => void>()
 const read = () => (typeof window === "undefined" ? "[]" : (localStorage.getItem(KEY) ?? "[]"))
-function useDoneSites(): [string[], (next: string[]) => void] {
+export function useDoneSites(): [string[], (next: string[]) => void] {
   const raw = useSyncExternalStore(
     (cb) => {
       listeners.add(cb)
@@ -29,16 +29,27 @@ function useDoneSites(): [string[], (next: string[]) => void] {
 }
 
 const toUrl = (site: string) => (/^https?:\/\//.test(site) ? site : `https://${site}`)
+const NAMES: Record<string, string> = {
+  google: "Google with Gmail and Calendar",
+  github: "GitHub",
+  gitlab: "GitLab",
+  linkedin: "LinkedIn",
+}
+/** "https://dashboard.stripe.com/login" is Stripe. */
 const label = (site: string) => {
-  try {
-    return new URL(toUrl(site)).host.replace(/^www\./, "")
-  } catch {
-    return site
-  }
+  const host = URL.parse(toUrl(site))?.hostname
+  const name = host?.split(".").at(-2)
+  return name ? (NAMES[name] ?? name[0]?.toUpperCase() + name.slice(1)) : site
 }
 
 /** Sites worth signing in to in the box's browser, ticked off locally. */
-export function SiteChecklist({ sites }: { sites: readonly string[] }) {
+export function SiteChecklist({
+  sites,
+  onOpen,
+}: {
+  sites: readonly string[]
+  onOpen?: () => void
+}) {
   const [done, setDone] = useDoneSites()
   const open = useMutation(
     orpc.browser.open.mutationOptions({
@@ -80,7 +91,10 @@ export function SiteChecklist({ sites }: { sites: readonly string[] }) {
             <Button
               size="xs"
               variant="ghost"
-              onClick={() => open.mutate({ url: toUrl(site) })}
+              onClick={() => {
+                open.mutate({ url: toUrl(site) })
+                onOpen?.()
+              }}
               aria-label={`Open ${label(site)} in the box browser`}
             >
               Open

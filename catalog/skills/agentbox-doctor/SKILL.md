@@ -30,7 +30,7 @@ Call the API with `agentbox api <procedure> --json '<json input>'`.
    | gh/glab not signed in or token expired | `agentbox-auth-cli` |
    | `Permission denied (publickey)` | `agentbox-ssh` |
    | Tool missing or install failed | `agentbox-add-tool` (re-apply the item) |
-   | MCP server needs OAuth again or a key | config UI → "Connect accounts" |
+   | MCP server needs OAuth again or a key | config UI → "Apps and services" |
    | Browser not reachable on 127.0.0.1:9333 | report it; the browser service is managed by agentbox |
    | Disk almost full | list the biggest dirs under `/home/agentbox/work` and ask before deleting anything |
 

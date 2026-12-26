@@ -9,6 +9,9 @@ export interface SetupFacts {
   run: Pick<RunSummary, "status"> | null
   /** Picked items that still wait for a sign-in or key. */
   needsSignIn: { id: string; name: string }[]
+  /** Accounts the box is signed in to, and the repositories on it. */
+  signedIn: string[]
+  repos: string[]
   /** What the chat opened with; the model did not write it itself. */
   greeting: string
   /** Name of the template the box was ordered with. */
@@ -39,6 +42,7 @@ export function describeState(f: SetupFacts) {
     `- Installed: ${picked.length - missing.length} of ${picked.length}. Not installed: ${list(missing)}.`,
     `- Install: ${f.run ? INSTALL[f.run.status] : "not started"}.`,
     `- Waiting for a sign-in or key: ${list(f.needsSignIn.map((i) => `${i.name} (${i.id})`))}.`,
+    `- Signed in to: ${list(f.signedIn)}. Repositories on the box: ${list(f.repos.slice(0, 20))}.`,
     `- First task: ${o.firstTask || "none yet"}`,
     ...(f.template
       ? [

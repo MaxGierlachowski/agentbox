@@ -26,7 +26,7 @@ the user in one sentence and stop that step. Procedures without input take `--js
 
 - Ask one question at a time and keep it short. Offer sensible defaults.
 - **Never ask the user to paste a password, token, API key or client secret into chat.** Secrets
-  are entered only in the config UI (page "Connect accounts"), which stores them encrypted.
+  are entered only in the config UI (page "Apps and services"), which stores them encrypted.
 - Install the suggested toolkit without asking: everything can be removed again. Ask only before
   something that costs money or needs an account.
 - Say "connector", not "MCP server", and "Ace", never the names of the parts behind it.
@@ -57,7 +57,7 @@ the user in one sentence and stop that step. Procedures without input take `--js
    offer to try those again. A second apply joins the active run.
 
 5. **Connect accounts.** For `gh` and `glab`, use the `agentbox-auth-cli` skill. For MCP servers
-   that need OAuth or an API key, send the user to the config UI page "Connect accounts", which
+   that need OAuth or an API key, send the user to the config UI page "Apps and services", which
    shows one card per item. Wait until they say they are done, then check with `system.doctor`.
 
 6. **Repos.** If the user works with GitHub or GitLab, sign in with `agentbox-auth-cli`, then run

@@ -1,10 +1,18 @@
-import type { GuideItem, GuideState, OnboardingStep } from "@workspace/contract"
+import type {
+  Bundle,
+  GuideItem,
+  GuideState,
+  OnboardingStep,
+  PlannedStep,
+} from "@workspace/contract"
 import { BASE, BUNDLES, bundleIds } from "./catalog"
 import type { MockState } from "./state"
 
-/** A scripted assistant for the setup chat: one sentence → background install → first task. */
+/** A scripted assistant for the setup chat: one sentence → background install → a question → two screens. */
 const id = () => crypto.randomUUID()
 const view = (st: MockState): GuideState => ({ ...st.guide })
+const say = (text: string): GuideItem => ({ id: id(), kind: "assistant", text })
+const screen = (step: OnboardingStep): GuideItem => ({ id: id(), kind: "panel", step, done: false })
 
 /** Ace "thinks" for a moment (the UI polls while busy), then answers. */
 function answer(st: MockState, ...items: GuideItem[]) {
@@ -16,17 +24,53 @@ function answer(st: MockState, ...items: GuideItem[]) {
   }, 600)
 }
 
-const say = (text: string): GuideItem => ({ id: id(), kind: "assistant", text })
-const screen = (step: OnboardingStep): GuideItem => ({ id: id(), kind: "panel", step, done: false })
+/** Two kinds of work with their question and the screens that follow. */
+const WORK = {
+  developer: {
+    installing:
+      "I'm installing your **developer** tools now: the GitHub command line, code review skills and a few connectors.",
+    ask: "What do you build with?",
+    options: ["React and Next.js", "Python", "Mobile apps", "Something else"],
+    steps: [
+      {
+        step: "repos",
+        say: "Where is your code? Sign in, and I set up the keys and bring your projects to this box.",
+      },
+      { step: "soul", say: "Last question: how do you want me to work? Tap what fits." },
+    ],
+  },
+  "founder-ops": {
+    installing:
+      "I'm installing tools for spreadsheets, documents and reports now, so I can help with the numbers.",
+    ask: "What costs you the most time?",
+    options: ["Invoices", "Monthly reports", "Budget planning", "Mails and meetings"],
+    steps: [
+      {
+        step: "accounts",
+        say: "Which services do you use every day? Connect them once, and I can read, look up and prepare things for you.",
+      },
+      { step: "soul", say: "Last question: how do you want me to work? Tap what fits." },
+    ],
+  },
+} satisfies Record<string, { steps: PlannedStep[]; [key: string]: unknown }>
 
-const DEVELOPER = BUNDLES.find((b) => b.id === "developer")
-
-function developerToolkit() {
-  const ids = [BASE, DEVELOPER].flatMap((b) =>
+function toolkitFor(bundle?: Bundle) {
+  const ids = [BASE, bundle].flatMap((b) =>
     b ? bundleIds(b).filter((i) => !b.opt_in.includes(i)) : [],
   )
   const pick = (kind: string) => [...new Set(ids.filter((i) => i.startsWith(`${kind}.`)))]
   return { skills: pick("skill"), mcps: pick("mcp"), clis: pick("cli") }
+}
+
+export function guidePlan(st: MockState, steps: PlannedStep[]) {
+  st.plan = [...steps]
+  st.guide.left = steps.length
+  nextPlanned(st)
+}
+
+function nextPlanned(st: MockState) {
+  const next = st.plan.shift()
+  if (next) st.guide.items.push(say(next.say), screen(next.step))
 }
 
 /** The greeting is a fixed text, so it is there at once. */
@@ -36,8 +80,8 @@ export function guideStart(st: MockState) {
     st.guide.items.push(
       say(
         st.onboarding.language === "German"
-          ? `Hi ${first}, ich bin Ace! Ich bin dein Assistent auf dieser Box. Woran arbeitest du? Ein Satz reicht, dann richte ich dir die passenden Werkzeuge ein.`
-          : `Hi ${first}, I'm Ace! I'm your assistant on this box. What do you work on? One sentence is enough, and I set up the right tools for you.`,
+          ? `Hi ${first}, ich bin Ace! Ich bin dein Assistent auf dieser Box. Woran arbeitest du? Ein Satz reicht. Danach stelle ich dir ein paar kurze Fragen und richte alles passend für dich ein.`
+          : `Hi ${first}, I'm Ace! I'm your assistant on this box. What do you work on? One sentence is enough. Then I ask you a few short questions and set everything up for you.`,
       ),
     )
   }
@@ -48,11 +92,14 @@ export function guideStart(st: MockState) {
 export function guideSend(st: MockState, text: string, note: boolean, install: () => string) {
   if (!note && /sk-[\w-]{16,}/.test(text))
     throw new Error(
-      "That looks like a key. Enter it in the AI or Connect accounts form, never in the chat.",
+      "That looks like a key. Enter it in the AI or Apps and services form, never in the chat.",
     )
   st.guide.items = st.guide.items.filter((i) => i.kind !== "error")
   st.guide.items.push({ id: id(), kind: note ? "note" : "user", text })
   const o = st.onboarding
+  const question = st.guide.items.find((i) => i.kind === "question" && !i.answer) as
+    | Extract<GuideItem, { kind: "question" }>
+    | undefined
   // Magic words for states that are hard to reach otherwise.
   if (/^fail$/i.test(text)) {
     answer(st, {
@@ -64,14 +111,17 @@ export function guideSend(st: MockState, text: string, note: boolean, install: (
     st.guide.restarting = true
     answer(st, say("I'm back. Where were we?"))
   } else if (!note && !o.completed.includes("role")) {
+    const role = /financ|finanz/i.test(text) ? "founder-ops" : "developer"
+    const { installing, ask, options } = WORK[role]
+    const bundle = BUNDLES.find((b) => b.id === role)
     st.onboarding = {
       ...o,
-      roles: ["developer"],
+      roles: [role],
       about: text,
-      selection: developerToolkit(),
-      firstTask: DEVELOPER?.first_task ?? "",
-      firstTaskAlternatives: [...(DEVELOPER?.first_task_alternatives ?? [])],
-      suggestedSites: ["https://github.com"],
+      selection: toolkitFor(bundle),
+      firstTask: bundle?.first_task ?? "",
+      firstTaskAlternatives: [...(bundle?.first_task_alternatives ?? [])],
+      suggestedSites: (bundle?.suggested_sites ?? []).map((site) => site.url),
       completed: [...new Set([...o.completed, "role" as const])],
       step: "apply",
     }
@@ -80,11 +130,16 @@ export function guideSend(st: MockState, text: string, note: boolean, install: (
       st,
       { id: id(), kind: "tool", label: "Choosing your tools", status: "done" },
       { id: id(), kind: "tool", label: "Starting the install", status: "done" },
-      say(
-        "I'm installing your **developer** tools now: the GitHub command line, code review skills and a few connectors. You can start already.",
-      ),
-      screen("apply"),
+      say(installing),
+      { id: id(), kind: "question", text: ask, options, multi: true, answer: null },
     )
+  } else if (question) {
+    question.answer = text
+    st.guide.busy = true
+    setTimeout(() => {
+      guidePlan(st, WORK[o.roles[0] === "founder-ops" ? "founder-ops" : "developer"].steps)
+      st.guide.busy = false
+    }, 600)
   } else if (/github|sign in/i.test(text) && !note) {
     answer(
       st,
@@ -117,7 +172,14 @@ export function guideRetry(st: MockState) {
 export function guideClose(st: MockState, panelId: string, text: string, install: () => string) {
   const panel = st.guide.items.find((i) => i.id === panelId)
   if (panel?.kind !== "panel") throw new Error("No such setup screen")
+  if (panel.done) return view(st)
   panel.done = true
+  if (st.guide.left) {
+    st.guide.items.push({ id: id(), kind: "note", text })
+    st.guide.left--
+    nextPlanned(st)
+    return view(st)
+  }
   return guideSend(st, text, true, install)
 }
 

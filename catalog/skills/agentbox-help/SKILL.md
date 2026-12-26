@@ -41,7 +41,9 @@ On a self-hosted box, leave out everything about the panel.
 | Question | Answer |
 |---|---|
 | Change the AI, a key or the model | Settings → AI |
-| Connect GitHub or GitLab | Settings → Setup steps → Connect accounts, or do it with the user: `agentbox-auth-cli` |
+| Everything that can be set up, and what is still open | Settings → Set up Agentbox: AI, code, services, tools, how you work, assistants, browser logins, devices |
+| Connect GitHub, GitLab or Bitbucket, bring a project | Settings → Set up Agentbox → Code and projects, or do it with the user: `agentbox-auth-cli` |
+| Connect mail, calendar, Slack, Notion and others | Settings → Set up Agentbox → Apps and services |
 | Add a tool or skill | Toolkit, or do it yourself: `agentbox-add-tool` |
 | Sign in to a website for the agents | Browser |
 | Remove a paired device | Devices |

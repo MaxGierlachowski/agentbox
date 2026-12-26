@@ -66,7 +66,8 @@
 		copy_headers X-Agentbox-User X-Agentbox-Member
 	}
 	# agentbox-ui reaches these agentbox procedures only: the box update (Settings → About), the
-	# links to Agentbox Cloud, the ideas in a new chat and whether Ace has an AI to answer with.
+	# links to Agentbox Cloud, the ideas in a new chat, whether Ace has an AI to answer with and
+	# what is set up.
 	handle /hermes/api/box/update {
 		rewrite * /api/rpc/system/update
 		reverse_proxy 127.0.0.1:7777
@@ -89,6 +90,14 @@
 	}
 	handle /hermes/api/box/ai {
 		rewrite * /api/rpc/ai/connected
+		reverse_proxy 127.0.0.1:7777
+	}
+	handle /hermes/api/box/setup {
+		rewrite * /api/rpc/onboarding/overview
+		reverse_proxy 127.0.0.1:7777
+	}
+	handle /hermes/api/box/setup/dismiss {
+		rewrite * /api/rpc/onboarding/dismiss
 		reverse_proxy 127.0.0.1:7777
 	}
 	# Only agentbox itself has a use for the edge's identity.

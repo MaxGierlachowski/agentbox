@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import type { GuideItem, GuideState, OnboardingStep } from "@workspace/contract"
+import type { GuideItem, GuideState, OnboardingStep, PlannedStep } from "@workspace/contract"
 import type { Kv } from "../kv"
 import { log } from "../log"
 import prompt from "./prompt.md" with { type: "text" }
@@ -17,6 +17,10 @@ interface Stored {
   open?: string | null
   /** Messages that arrived while a turn was running. */
   queue?: string[]
+  /** Screens that follow the open one; missing while no plan runs. */
+  plan?: PlannedStep[]
+  /** Ace planned the questions once. */
+  planned?: boolean
 }
 
 export interface GuideDeps {
@@ -26,6 +30,8 @@ export interface GuideDeps {
   owner: () => { name: string; language: string }
   /** Name of the template the box was ordered with. */
   template?: string
+  /** Questions for the owner's work, when Ace goes on without having planned any. */
+  defaultPlan?: () => PlannedStep[]
   /** Current setup facts for the prompt (see describeState). */
   describe: (greeting: string) => Promise<string>
   baseUrl?: string
@@ -63,21 +69,27 @@ export class GuideService {
     const items = this.state.items.map((i) =>
       "text" in i ? { ...i, text: redact(i.text) } : i,
     ) as GuideItem[]
-    return { items, busy: this.busy, restarting: this.restarting }
+    const left = this.state.plan ? this.state.plan.length + 1 : 0
+    return { items, left, busy: this.busy, restarting: this.restarting }
   }
 
   /** Says hello right away; the model is first asked when the owner answers. */
   start(): GuideState {
-    if (!this.state.items.length)
+    if (!this.state.items.length) {
       this.push({ id: randomUUID(), kind: "assistant", text: this.greeting() })
+      // With a template the work is known already: straight to the questions.
+      if (this.deps.template) this.planDefault()
+    }
     return this.get()
   }
 
   send(text: string, note = false): GuideState {
     if (!note && looksLikeKey(text))
       throw new Error(
-        "That looks like a key. Enter it in the AI or Connect accounts form, never in the chat.",
+        "That looks like a key. Enter it in the AI or Apps and services form, never in the chat.",
       )
+    for (const item of this.state.items)
+      if (!note && item.kind === "question" && !item.answer) item.answer = text
     this.push({ id: randomUUID(), kind: note ? "note" : "user", text })
     this.state.queue = [...(this.state.queue ?? []), note ? `[Setup screen] ${text}` : text]
     this.save()
@@ -91,7 +103,37 @@ export class GuideService {
     return this.get()
   }
 
+  ask(q: { text: string; options: string[]; multi: boolean }) {
+    this.push({ id: randomUUID(), kind: "question", ...q, answer: null })
+    return { ok: true }
+  }
+
+  plan(steps: PlannedStep[]) {
+    this.state.planned = true
+    this.state.plan = [...steps]
+    this.nextPlanned()
+    return { ok: true }
+  }
+
+  private planDefault() {
+    const steps = this.deps.defaultPlan?.() ?? []
+    if (steps.length) this.plan(steps)
+    return steps.length > 0
+  }
+
+  private nextPlanned() {
+    const next = this.state.plan?.shift()
+    if (!next) {
+      this.state.plan = undefined
+      return this.save()
+    }
+    this.push({ id: randomUUID(), kind: "assistant", text: next.say })
+    this.show(next.step)
+  }
+
   show(step: OnboardingStep) {
+    // The last screen comes after the questions.
+    if (step === "apply" && !this.state.planned && this.planDefault()) return { ok: true }
     // One open screen per step: an older one of the same step folds away.
     for (const item of this.state.items)
       if (item.kind === "panel" && item.step === step) item.done = true
@@ -104,7 +146,11 @@ export class GuideService {
     if (item?.kind !== "panel") throw new Error("No such setup screen")
     if (item.done) return this.get()
     item.done = true
-    return this.send(note, true)
+    if (!this.state.plan) return this.send(note, true)
+    // The next question does not wait for the model; it reads the result from the state.
+    this.push({ id: randomUUID(), kind: "note", text: note })
+    this.nextPlanned()
+    return this.get()
   }
 
   async approve(id: string, choice: string): Promise<GuideState> {
@@ -137,7 +183,12 @@ export class GuideService {
   }
 
   private push(item: GuideItem) {
-    if (item.kind === "tool" || item.kind === "approval" || item.kind === "panel")
+    if (
+      item.kind === "tool" ||
+      item.kind === "approval" ||
+      item.kind === "panel" ||
+      item.kind === "question"
+    )
       this.answer = null
     this.state.items.push(item)
     this.save()
@@ -159,10 +210,22 @@ export class GuideService {
     }
   }
 
+  /** Whether Ace is up and answers; not while the box is being built or Ace restarts. */
+  async reachable() {
+    const signal = AbortSignal.timeout(2000)
+    const answer = await this.call("/health", { signal }).catch(() => null)
+    return answer?.ok ?? false
+  }
+
+  private async call(path: string, init: RequestInit) {
+    const { baseUrl = "http://127.0.0.1:8642" } = this.deps
+    return (this.deps.fetch ?? fetch)(`${baseUrl}${path}`, init)
+  }
+
   private request(path: string, body: unknown, headers: Record<string, string> = {}) {
     const key = this.deps.apiKey()
     if (!key) throw new Error("Ace is not set up yet")
-    return (this.deps.fetch ?? fetch)(`${this.deps.baseUrl ?? "http://127.0.0.1:8642"}${path}`, {
+    return this.call(path, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${key}`, ...headers },
       body: JSON.stringify(body),
@@ -215,7 +278,7 @@ export class GuideService {
 
   private async stream(message: string) {
     this.answer = null
-    const res = await this.ask(message)
+    const res = await this.deliver(message)
     if (!res.ok || !res.body)
       throw new Error(`HTTP ${res.status} ${(await res.text().catch(() => "")).slice(0, 500)}`)
     let done = false
@@ -232,7 +295,7 @@ export class GuideService {
   }
 
   /** Sends the message; while Hermes restarts (refused, or 503 as it drains) it is sent again. */
-  private async ask(message: string) {
+  private async deliver(message: string) {
     const until = Date.now() + (this.deps.restartMs ?? 90_000)
     const state = await this.deps.describe(this.greeting())
     for (;;) {
@@ -328,18 +391,18 @@ function greet(name: string, language: string, template?: string) {
   const first = name.trim().split(/\s+/)[0]
   if (template)
     return language === "German"
-      ? `Hi${first ? ` ${first}` : ""}, ich bin Ace! Deine Box ist für "${template}" vorbereitet, die passenden Werkzeuge installiere ich gerade. Du kannst gleich loslegen. Oder erzähl mir mehr über deine Arbeit, dann passe ich alles an.`
-      : `Hi${first ? ` ${first}` : ""}, I'm Ace! Your box is prepared for "${template}", and I'm installing the right tools now. You can start right away. Or tell me more about your work, and I adjust everything.`
+      ? `Hi${first ? ` ${first}` : ""}, ich bin Ace! Deine Box ist für "${template}" vorbereitet, die passenden Werkzeuge installiere ich gerade. Ein paar kurze Fragen noch, dann passt alles zu dir.`
+      : `Hi${first ? ` ${first}` : ""}, I'm Ace! Your box is prepared for "${template}", and I'm installing the right tools now. A few short questions, and everything fits you.`
   if (language === "German")
-    return `Hi${first ? ` ${first}` : ""}, ich bin Ace! Ich bin dein Assistent auf dieser Box. Woran arbeitest du? Ein Satz reicht, dann richte ich dir die passenden Werkzeuge ein.`
-  return `Hi${first ? ` ${first}` : ""}, I'm Ace! I'm your assistant on this box. What do you work on? One sentence is enough, and I set up the right tools for you.`
+    return `Hi${first ? ` ${first}` : ""}, ich bin Ace! Ich bin dein Assistent auf dieser Box. Woran arbeitest du? Ein Satz reicht. Danach stelle ich dir ein paar kurze Fragen und richte alles passend für dich ein.`
+  return `Hi${first ? ` ${first}` : ""}, I'm Ace! I'm your assistant on this box. What do you work on? One sentence is enough. Then I ask you a few short questions and set everything up for you.`
 }
 
 const TOOL_LABELS: [RegExp, string][] = [
   [/toolkit\.apply/, "Starting the install"],
   [/onboarding\.save/, "Saving your setup"],
   [/catalog\.(suggest|search)/, "Choosing your tools"],
-  [/guide\.show/, "Opening the next step"],
+  [/guide\.(show|plan|ask)/, "Preparing the next question"],
   [/\.(get|list|status)\b/, "Checking your box"],
 ]
 

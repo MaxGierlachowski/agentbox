@@ -46,6 +46,7 @@ suggested_sites:
   - { name: Notion, url: "https://www.notion.so/login" }
 suggested_crons:
   - name: morning-brief
+    title: Morning brief
     schedule: "0 8 * * 1-5"
     prompt: >-
       Morning brief: today's meetings with one line of context each, emails from the last 24
@@ -54,6 +55,7 @@ suggested_crons:
     skills: [skill.email-inbox-triage]
     enabled: false
   - name: weekly-review
+    title: Weekly review
     schedule: "0 16 * * 5"
     prompt: Weekly review - commitments made this week, what stalled, and a plan for next week.
     deliver: home

@@ -38,7 +38,7 @@ non-zero on errors.
    - `none`: nothing to do.
    - `device` (gh, glab): use the `agentbox-auth-cli` skill.
    - `derived`: make sure the item named in `auth.from` is installed and signed in.
-   - `api_key` or `oauth`: send the user to the config UI page "Connect accounts". **Never ask
+   - `api_key` or `oauth`: send the user to the config UI page "Apps and services". **Never ask
      for keys, tokens or client secrets in chat.**
 6. **Verify.** Call `system.doctor` and report the line for the new tool. New MCP servers are
    available in the next chat with Ace.

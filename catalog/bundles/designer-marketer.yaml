@@ -41,3 +41,11 @@ suggested_sites:
   - { name: Figma, url: "https://www.figma.com/login" }
   - { name: Canva, url: "https://www.canva.com/login" }
   - { name: LinkedIn, url: "https://www.linkedin.com/login" }
+suggested_crons:
+  - name: content-ideas
+    title: Content ideas
+    schedule: "0 9 * * 1"
+    prompt: >-
+      Collect three current topics that fit my work, with sources, and suggest one post for each. Do not publish anything.
+    deliver: home
+    enabled: false

@@ -1,4 +1,4 @@
-import type { CloudLinks } from "@workspace/contract"
+import type { CloudLinks, Workflow } from "@workspace/contract"
 import type { SecretStore } from "@workspace/infra/secrets"
 import type { AiService } from "./ai/service"
 import type { Auth } from "./auth/auth"
@@ -29,6 +29,11 @@ export interface Services {
   catalog: CatalogService
   toolkit: ToolkitService
   soul: SoulService
+  /** Recurring tasks for the owner's work, and starting one. */
+  workflows: {
+    list: () => Promise<Workflow[]>
+    start: (workflow: Omit<Workflow, "active">) => Promise<void>
+  }
   /** The dashboard of Agentbox Cloud; null when self hosted. */
   cloudLinks: CloudLinks | null
   /** Schedules what the box's template does on its own. */

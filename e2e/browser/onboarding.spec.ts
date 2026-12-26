@@ -29,7 +29,7 @@ async function reset(
 const heading = (page: Page, name: string | RegExp) => page.getByRole("heading", { level: 1, name })
 const next = (page: Page) => page.getByTestId("continue")
 
-test("claim, connect AI, one sentence, first task", async ({ page }) => {
+test("claim, connect AI, introduction, a few questions, your Agentbox", async ({ page }) => {
   await reset(page, "fresh")
 
   // ---- gate: an unclaimed box sends everyone to /setup/
@@ -56,31 +56,123 @@ test("claim, connect AI, one sentence, first task", async ({ page }) => {
   await page.getByLabel("Paste your API key").fill(API_KEY)
   await page.getByRole("button", { name: "Connect", exact: true }).click()
 
-  // ---- 2. Ace asks one question; everything else happens in the background
+  // ---- the introduction of Agentbox comes first and leads back to Ace
+  await expect(page).toHaveURL(/\/hermes\/onboarding\?setup=1$/)
+  await page.getByRole("link", { name: "Get started" }).click()
+
+  // ---- 2. Ace asks what fits the work; everything else happens in the background
   await expect(page.getByTestId("guide-reply").first()).toContainText("Hi Ada, I'm Ace!")
   await page.getByRole("button", { name: "I build web apps" }).click()
+  const question = page.getByTestId("guide-question")
+  await expect(question).toContainText("What do you build with?")
+  await question.getByRole("button", { name: "React and Next.js" }).click()
+  await question.getByRole("button", { name: "Python" }).click()
+  await shot(page, "03-chat-question")
+  await question.getByTestId("send-answers").click()
+  await expect(page.getByText("React and Next.js, Python")).toBeVisible()
+
+  // Code: sign in once, the box adds its key, the picked repository becomes a project.
+  const code = page.getByTestId("guide-panel-repos")
+  await expect(code.getByRole("button", { name: "Bitbucket" })).toBeVisible()
+  await expect(page.getByTestId("next-card")).toHaveCount(0)
+  await code.getByRole("button", { name: "Sign in to GitHub" }).click()
+  await expect(code.getByText("Your box added its SSH key there.")).toBeVisible()
+  await code.getByLabel("ada-example/agentbox-ui").check()
+  await shot(page, "03-chat-code")
+  await code.getByRole("button", { name: "Bring 1 project" }).click()
+
+  const rules = page.getByTestId("guide-panel-soul")
+  await rules.getByRole("button", { name: "Keep answers short" }).click()
+  await shot(page, "03-chat-rules")
+  await rules.getByTestId("continue").click()
   const card = page.getByTestId("next-card")
-  await expect(card).toContainText("Your first task is ready")
+  await expect(card).toContainText("Your box is ready to use")
   await expect(card).toContainText("developer tools")
-  await expect(card.getByTestId("to-first-task")).toBeInViewport()
   await shot(page, "03-chat")
 
-  // ---- 3. The first task opens Agentbox
-  await card.getByTestId("to-first-task").click()
+  // ---- 3. Your Agentbox: what is set up and what else there is
+  await card.getByTestId("to-last-step").click()
   await expect(page).toHaveURL(/step=apply/)
-  const runs: { kind: string }[] = await rpc(page, "runs/list", { limit: 100 })
-  expect(runs.filter((r) => r.kind === "apply")).toHaveLength(1)
+  const list = page.getByTestId("setup-list")
+  await expect(list.getByRole("listitem")).toHaveCount(8)
+  await expect(list.getByRole("link", { name: /Code and projects/ })).toContainText(
+    "ada-example/agentbox-ui",
+  )
+  const soul: { markdown: string } = await rpc(page, "soul/get", {})
+  expect(soul.markdown).toContain("- Keep answers short and get to the point.")
 
-  // The other ideas never repeat the text in the field.
+  // Another part of the setup is one tap away and comes back here with the answers kept.
+  const idea = page.getByRole("button", { name: /^Look through agentbox-ui/ })
   const field = page.getByLabel("First task")
-  const ideas = page.getByRole("group", { name: "Other ideas" }).getByRole("button")
-  const first = await field.inputValue()
-  await expect(ideas.filter({ hasText: first })).toHaveCount(0)
-  const other = await ideas.first().innerText()
-  await ideas.first().click()
-  await expect(field).toHaveValue(other)
-  await expect(ideas.filter({ hasText: other })).toHaveCount(0)
-  await expect(ideas.filter({ hasText: first })).toHaveCount(1)
+  await idea.click()
+  await expect(field).toHaveValue(/agentbox-ui/)
+  await list.getByRole("link", { name: /Extra assistants/ }).click()
+  await page.getByRole("button", { name: "Back to your Agentbox setup" }).click()
+  await expect(field).toHaveValue(/agentbox-ui/)
+  await shot(page, "04-your-agentbox")
+  await idea.click()
+  await expect(field).toHaveValue("")
+  await idea.click()
+  await expect(next(page)).toHaveText("Open with this task")
+  await next(page).click()
+  await expect(page).toHaveURL(/\/hermes\/\?compose=Look/)
+})
+
+test("finance: Ace asks for mail and services instead of code", async ({ page }) => {
+  await reset(page, "connected", { runLineDelayMs: 5 })
+  await signIn(page)
+  await page.getByRole("button", { name: "I lead finance" }).click()
+  await page.getByRole("button", { name: "Invoices" }).click()
+  await page.getByTestId("send-answers").click()
+  const services = page.getByTestId("guide-panel-accounts")
+  await expect(services.getByText("Google with Gmail and Calendar")).toBeVisible()
+  await expect(services.getByText("Stripe", { exact: true }).first()).toBeVisible()
+  await expect(services.getByText(/GitHub/)).toHaveCount(0)
+  await shot(page, "03-chat-services")
+  await services.getByRole("button", { name: /^Open Google/ }).click()
+  await services.getByRole("checkbox", { name: /Google/ }).check()
+  await services.getByTestId("continue").click()
+
+  // The rest can wait: the last screen is always in reach.
+  await page.getByRole("button", { name: "Finish now, set up the rest later" }).click()
+  await expect(
+    page.getByTestId("setup-list").getByRole("link", { name: /Browser logins/ }),
+  ).toContainText("Change")
+  await expect(page.getByLabel("First task")).toHaveValue("")
+  await next(page).click()
+  await expect(page).toHaveURL(/\/hermes\/$/)
+})
+
+test("Bitbucket: the box's key is added by hand, repositories by address", async ({ page }) => {
+  await reset(page, "onboarded", { runLineDelayMs: 5 })
+  await signIn(page, "/onboarding/?step=repos&from=agentbox")
+  await expect(heading(page, "Code and projects")).toBeVisible()
+  await page.getByRole("button", { name: "Bitbucket" }).click()
+  await page.getByRole("button", { name: "Create the key" }).click()
+  await expect(page.getByRole("link", { name: "Copy key and open Bitbucket" })).toBeVisible()
+  await page.getByRole("button", { name: "Check connection" }).click()
+  await page
+    .getByLabel("Repository address")
+    .fill("git clone git@bitbucket.org:ada-example/shop.git")
+  await page.getByRole("button", { name: "Add", exact: true }).click()
+  await expect(page.getByRole("button", { name: "ada-example/shop" })).toBeVisible()
+  await shot(page, "07-bitbucket")
+  await next(page).click()
+  await expect(page).toHaveURL(/\/hermes\/$/)
+  await expect
+    .poll(async () =>
+      (await rpc(page, "repos/local", {})).map((r: { fullName: string }) => r.fullName),
+    )
+    .toEqual(["ada-example/shop"])
+})
+
+test("last step: Skip opens Agentbox right away", async ({ page }) => {
+  await reset(page, "connected", { runLineDelayMs: 5 })
+  await signIn(page)
+  await page.getByRole("button", { name: "I build web apps" }).click()
+  await page.getByRole("button", { name: "Finish now, set up the rest later" }).click()
+  await page.getByTestId("skip-to-hermes").click()
+  await expect(page).toHaveURL(/\/hermes\/$/)
 })
 
 test("every setup form works on its own and returns to where it was opened", async ({ page }) => {
@@ -141,15 +233,10 @@ test("every setup form works on its own and returns to where it was opened", asy
   await shot(page, "05-soul")
   await next(page).click()
 
-  // ---- Connect accounts: gh device flow, OAuth MCP, API-key card, git identity
+  // ---- Apps and services: OAuth connector and API key
   await expect(page.getByTestId("next-card")).toBeVisible()
   await form("accounts")
-  await expect(heading(page, "Connect accounts")).toBeVisible()
-  const github = page.getByRole("region", { name: "GitHub", exact: true })
-  await github.getByRole("button", { name: "Sign in to GitHub" }).click()
-  await expect(github.getByText("7C2F-9B41")).toBeVisible()
-  await shot(page, "06-accounts-device-code")
-  await expect(github.getByText("Signed in as @ada-example")).toBeVisible()
+  await expect(heading(page, "Apps and services")).toBeVisible()
   const sentry = page.getByRole("region", { name: "Sentry" })
   await sentry.getByRole("button", { name: /Connect/ }).click()
   await expect(sentry.getByText("Finish signing in in the box browser below.")).toBeVisible()
@@ -161,24 +248,22 @@ test("every setup form works on its own and returns to where it was opened", asy
   await postgres.getByRole("button", { name: /Save/ }).click()
   await expect(postgres.getByText("Saved and installed")).toBeVisible()
   expect(await page.content()).not.toContain("readonly:secret")
-  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible()
   await shot(page, "06-accounts")
   await next(page).click()
 
-  // ---- Repositories: SSH key under Advanced, clone with a plain list of steps
+  // ---- Code and projects: gh device flow, git identity, SSH key
   await expect(page.getByTestId("next-card")).toBeVisible()
   await form("repos")
-  await expect(heading(page, "Repositories").first()).toBeVisible()
+  await expect(heading(page, "Code and projects")).toBeVisible()
+  const github = page.getByRole("region", { name: "GitHub", exact: true })
+  await github.getByRole("button", { name: "Sign in to GitHub" }).click()
+  await expect(github.getByText("7C2F-9B41")).toBeVisible()
+  await shot(page, "07-repos-device-code")
+  await expect(page.getByText("Signed in to GitHub as @ada-example.")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Advanced: SSH key" }).click()
-  await page.getByRole("button", { name: "Create SSH key" }).click()
   await expect(page.getByText(/^ssh-ed25519 /)).toBeVisible()
-  await expect(page.getByRole("link", { name: "Copy key and open GitHub" })).toBeVisible()
   await page.getByLabel("ada-example/agentbox-ui").check()
-  await page.getByRole("button", { name: "Clone 1 repo" }).click()
-  const copying = page.getByRole("list", { name: "Copying your repositories" })
-  await expect(copying).toContainText(/ada-example\/agentbox-ui\s*Done/)
-  await expect(copying).not.toContainText("git clone")
-  await expect(page.getByText("Cloned", { exact: true })).toBeVisible()
   await shot(page, "07-repos")
   await next(page).click()
 
@@ -234,7 +319,7 @@ test("skip → open Agentbox works from the first step", async ({ page }) => {
   await expect(heading(page, /Welcome to your box/)).toBeVisible()
   await page.getByTestId("skip-to-hermes").click()
   await confirm.getByRole("button", { name: "Open Agentbox" }).click()
-  await expect(page).toHaveURL(/\/hermes\//)
+  await expect(page).toHaveURL(/\/hermes\/onboarding$/) // the introduction was not seen yet
   // Onboarding is finished now, so the console opens instead of the wizard.
   await page.goto("/")
   await expect(page.getByRole("heading", { name: /your box is ready/ })).toBeVisible()
@@ -256,7 +341,7 @@ const rpc = async (page: Page, path: string, input: unknown) => {
   return (await res.json()).json
 }
 
-test("hand-off: install starts by itself, survives a reload, never blocks the first task", async ({
+test("hand-off: install starts by itself, survives a reload, never blocks Agentbox", async ({
   page,
 }) => {
   // A slow install, so there is time to act while it runs.
@@ -296,7 +381,7 @@ test("hand-off: install starts by itself, survives a reload, never blocks the fi
   const runs: { kind: string }[] = await rpc(page, "runs/list", { limit: 100 })
   expect(runs.filter((r) => r.kind === "apply")).toHaveLength(1)
 
-  // The first task opens while the tools are still installing.
+  // Agentbox opens while the tools are still installing.
   await next(page).click()
   await expect(page).toHaveURL(/\/hermes\//)
 })
@@ -329,12 +414,16 @@ test("chat: failures can be retried, keys are refused, forms open inline", async
   await expect(page.getByText("I'm back.")).toBeVisible()
   await page.unroute("**/api/rpc/guide/get**")
   await page.reload()
+  await page.getByRole("button", { name: "Python" }).click()
+  await page.getByTestId("send-answers").click()
+  for (const step of ["repos", "soul"])
+    await page.getByTestId(`guide-panel-${step}`).getByRole("button", { name: "Not now" }).click()
   await expect(page.getByTestId("next-card")).toBeVisible()
 
   // Forms open in the chat, start at their top and survive a reload.
   await say("Sign in to GitHub")
   const accounts = page.getByTestId("guide-panel-accounts")
-  const title = accounts.getByRole("heading", { name: "Connect accounts" })
+  const title = accounts.getByRole("heading", { name: "Apps and services" })
   await expect(title).toBeInViewport()
   await expect(page.getByText("Not sure? Choose Deny and ask Ace what it does.")).toBeVisible()
   await page.getByRole("button", { name: "Allow once" }).click()
@@ -342,11 +431,11 @@ test("chat: failures can be retried, keys are refused, forms open inline", async
   await page.reload()
   await expect(title).toBeVisible()
   await accounts.getByTestId("continue").click()
-  await expect(page.getByText("Done: Connect accounts")).toBeVisible()
+  await expect(page.getByText("Done: Apps and services")).toBeVisible()
   await expect(accounts).toHaveCount(0)
 
   // The stage stays dark: the theme hotkey is off here.
-  await page.getByText("Done: Connect accounts").click()
+  await page.getByText("Done: Apps and services").click()
   await page.keyboard.press("d")
   await expect(page.locator("html")).toHaveClass(/dark/)
 })
@@ -494,5 +583,6 @@ test("connect AI: an API key survives a failed save, the error is readable, focu
   await expect(key).toHaveAccessibleDescription(/cannot be reached/)
   await page.unroute("**/api/rpc/**")
   await page.getByRole("button", { name: "Connect", exact: true }).click()
+  await page.getByRole("link", { name: "Get started" }).click()
   await expect(page.getByTestId("guide-reply").first()).toBeVisible()
 })

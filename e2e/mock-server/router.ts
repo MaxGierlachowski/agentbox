@@ -10,7 +10,15 @@ import type {
 } from "@workspace/contract"
 import { contract, FIRST_RUN_STEPS } from "@workspace/contract"
 import { BASE, BUNDLES, bundleIds, byId, CATALOG } from "./catalog"
-import { guideApprove, guideClose, guideRetry, guideSend, guideStart, guideView } from "./guide"
+import {
+  guideApprove,
+  guideClose,
+  guidePlan,
+  guideRetry,
+  guideSend,
+  guideStart,
+  guideView,
+} from "./guide"
 import { DEFAULT_MODELS, type MockState, type RunEntry } from "./state"
 
 export interface MockContext {
@@ -33,6 +41,9 @@ function toSelection(ids: string[]): Selection {
   }
   return sel
 }
+
+const SSH_KEY =
+  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHkx3m0YcN7v1Q8pZb2rT9uWqL4sD6fG0hJ2kL8mN4pQ agentbox@agentbox-demo"
 
 const selectionIds = (s: Selection) => [...s.skills, ...s.mcps, ...s.clis]
 
@@ -190,6 +201,9 @@ export function createRouter(getState: () => MockState) {
       const user = entry.kind === "gh" ? "ada-example" : "ada.example"
       Object.assign(cli, { authed: true, user, host: entry.host ?? cli.host })
       Object.assign(f, { state: "done", user, message: null })
+      // Like the server: the box's key goes to the account by itself.
+      s().ssh.publicKey ??= SSH_KEY
+      s().ssh.registered[entry.kind === "gh" ? "github.com" : "gitlab.com"] = true
       if (entry.kind === "gh")
         s().git ??= { name: "Ada Example", email: "7+ada-example@users.noreply.github.com" }
     }
@@ -424,11 +438,47 @@ export function createRouter(getState: () => MockState) {
         if (input.about !== undefined || input.roles) st.soulUser = ""
         return st.onboarding
       }),
+      overview: a.onboarding.overview.handler(() => {
+        const st = s()
+        const { completed, dismissed } = st.onboarding
+        const { gh, glab } = st.clis
+        const code = [
+          ...(gh.authed ? [`GitHub @${gh.user}`] : []),
+          ...(glab.authed ? [`GitLab @${glab.user}`] : []),
+          ...(st.ssh.registered["bitbucket.org"] ? ["Bitbucket"] : []),
+          ...[...st.cloned].map((url) => url.replace(/^.*:|\.git$/g, "")),
+        ]
+        const nameOf = (id: string) => byId.get(id)?.name ?? id
+        const services = [...st.oauth].map(nameOf)
+        const tools = selectionIds(st.installed).map(nameOf)
+        const agents = st.profiles.filter((p) => !p.isDefault).map((p) => p.name)
+        const devices = st.devices.map((d) => d.name)
+        const { ready, model } = st.ai.hermes
+        const areas = [
+          { id: "ai" as const, done: ready, names: model ? [model] : [] },
+          { id: "repos" as const, done: code.length > 0, names: code },
+          { id: "accounts" as const, done: services.length > 0, names: services },
+          { id: "toolkit" as const, done: tools.length > 0, names: tools },
+          { id: "soul" as const, done: completed.includes("soul"), names: [] },
+          { id: "agents" as const, done: agents.length > 0, names: agents },
+          { id: "browser" as const, done: completed.includes("browser"), names: [] },
+          { id: "devices" as const, done: devices.length > 0, names: devices },
+        ]
+        return areas.map((x) => ({
+          ...x,
+          card: !x.done && x.id !== "agents" && !dismissed.includes(x.id),
+        }))
+      }),
+      dismiss: a.onboarding.dismiss.handler(({ input }) => {
+        s().onboarding.dismissed.push(input.id)
+        return { ok: true }
+      }),
       ideas: a.onboarding.ideas.handler(() => ({ ideas: [] })),
       complete: a.onboarding.complete.handler(() => {
         const st = s()
         st.onboarding.finishedAt = now()
         st.onboarding.applyRunId = null
+        if (!st.onboarding.introSeen) return { redirect: "/hermes/onboarding" }
         const task = st.onboarding.firstTask
         return { redirect: task ? `/hermes/?compose=${encodeURIComponent(task)}` : "/hermes/" }
       }),
@@ -447,6 +497,14 @@ export function createRouter(getState: () => MockState) {
         s().guide.items.push({ id: rid("g"), kind: "panel", step: input.step, done: false })
         return { ok: true }
       }),
+      ask: a.guide.ask.handler(({ input }) => {
+        s().guide.items.push({ id: rid("g"), kind: "question", ...input, answer: null })
+        return { ok: true }
+      }),
+      plan: a.guide.plan.handler(({ input }) => {
+        guidePlan(s(), input.steps)
+        return { ok: true }
+      }),
       close: a.guide.close.handler(({ input }) => {
         try {
           return guideClose(s(), input.id, input.note, installSelection)
@@ -456,14 +514,18 @@ export function createRouter(getState: () => MockState) {
       }),
       approve: a.guide.approve.handler(({ input }) => guideApprove(s(), input.id, input.choice)),
       reset: a.guide.reset.handler(() => {
-        s().guide = { items: [], busy: false, restarting: false }
+        s().guide = { items: [], left: 0, busy: false, restarting: false }
+        s().plan = []
         return guideView(s())
       }),
       retry: a.guide.retry.handler(() => guideRetry(s())),
     },
     ai: {
       status: a.ai.status.handler(() => s().ai),
-      connected: a.ai.connected.handler(() => ({ connected: s().ai.hermes.source !== "none" })),
+      connected: a.ai.connected.handler(() => {
+        const connected = s().ai.hermes.source !== "none"
+        return { connected, ready: connected }
+      }),
       accountLoginStart: a.ai.accountLoginStart.handler(({ input }) => {
         const st = s()
         let slug =
@@ -844,8 +906,7 @@ export function createRouter(getState: () => MockState) {
       status: a.ssh.status.handler(() => s().ssh as never),
       generate: a.ssh.generate.handler(async () => {
         await sleep(300)
-        s().ssh.publicKey =
-          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHkx3m0YcN7v1Q8pZb2rT9uWqL4sD6fG0hJ2kL8mN4pQ agentbox@agentbox-demo"
+        s().ssh.publicKey = SSH_KEY
         s().ssh.fingerprint = "SHA256:q2Vf8mB1xZ0yK7rT3uW9pL5sD4fG6hJ8kN2mA1cE7bQ"
         return s().ssh as never
       }),
@@ -854,8 +915,13 @@ export function createRouter(getState: () => MockState) {
         const cli = input.host === "github.com" ? s().clis.gh : s().clis.glab
         if (!cli.authed)
           throw new ORPCError("CONFLICT", {
-            message: `Sign in with ${cli.id} first (step "Connect accounts")`,
+            message: `Sign in with ${cli.id} first (step "Apps and services")`,
           })
+        s().ssh.registered[input.host] = true
+        return s().ssh as never
+      }),
+      check: a.ssh.check.handler(async ({ input }) => {
+        await sleep(300)
         s().ssh.registered[input.host] = true
         return s().ssh as never
       }),
@@ -955,6 +1021,10 @@ export function createRouter(getState: () => MockState) {
         return { running: true, cdp: true, locked: input.locked, path: "/browser/" }
       }),
       open: a.browser.open.handler(() => ({ ok: true })),
+    },
+    workflows: {
+      list: a.workflows.list.handler(() => []),
+      start: a.workflows.start.handler(() => ({ ok: true })),
     },
     devices: {
       list: a.devices.list.handler(() => s().devices),

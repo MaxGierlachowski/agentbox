@@ -1,189 +1,133 @@
 "use client"
 
 import { useQuery } from "@tanstack/react-query"
-import { Button } from "@workspace/ui/components/button"
-import { Label } from "@workspace/ui/components/label"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { BeamCard } from "@workspace/ui/composites/onboarding/beam-card"
-import { OrbitHero } from "@workspace/ui/composites/onboarding/orbit-hero"
 import { ShimmerButton } from "@workspace/ui/composites/onboarding/shimmer-button"
-import {
-  ArrowRightIcon,
-  BotIcon,
-  GitBranchIcon,
-  GlobeIcon,
-  KeyRoundIcon,
-  SmartphoneIcon,
-} from "lucide-react"
-import { useState } from "react"
+import { ArrowRightIcon, CircleAlertIcon, CircleCheckIcon } from "lucide-react"
+import { useId } from "react"
+import { Choice } from "@/components/choice"
 import { InstallStatus } from "@/components/install-status"
-import { PairDialog } from "@/components/pair-device"
+import { SetupList, useSetupAreas } from "@/components/setup-list"
 import { orpc } from "@/lib/orpc"
 import { useWizard } from "../context"
-import { StepLayout } from "../step-layout"
 
 /** Works on every box, without any account. */
 const ANY_TASK = "Give me a short tour of this box and three things you could do for me today."
 
-/** Last screen: the first task. Everything else on it is optional and never in the way. */
+/** Last screen: what Ace set up for the owner, what else there is, and the way into Agentbox. */
 export function ApplyStep() {
   const w = useWizard()
-  const clis = useQuery(orpc.clis.status.queryOptions())
-  const [draft, setDraft] = useState<string | null>(null)
-  const [pairing, setPairing] = useState(false)
-  // Kept while the text is edited, so the original stays among the ideas.
-  const [suggested] = useState(w.state.firstTask || ANY_TASK)
-  const task = draft ?? (w.state.firstTask || suggested)
-  const ideas = [suggested, ...w.state.firstTaskAlternatives].filter(
-    (t, i, all) => t && t !== task && all.indexOf(t) === i,
-  )
-  const save = (firstTask: string) => void w.save({ firstTask }).catch(() => {})
+  const taskId = useId()
+  const areas = useSetupAreas()
+  const { about, firstTask, firstTaskAlternatives } = w.state
+  const { task, cloneRunId } = w.answers
+  const done = areas.data?.filter((a) => a.done).length
 
-  async function start() {
-    try {
-      const { completed } = w.state
-      await w.save({
-        firstTask: task.trim(),
-        completed: completed.includes("apply") ? completed : [...completed, "apply"],
-      })
-    } catch {
-      // Opening Agentbox matters more than the saved step; it reports its own errors.
-    }
-    await w.openHermes()
-  }
-
-  const status = (
-    <InstallStatus
-      selection={w.state.selection}
-      lastRunId={w.state.applyRunId}
-      onRun={(id) => void w.save({ applyRunId: id }).catch(() => {})}
-      onConnect={() => w.goto("accounts")}
-    />
-  )
-  const label = task.trim() ? "Start this task" : "Open Agentbox"
-
-  const taskField = (
-    <div className="space-y-3">
-      <Label htmlFor="first-task" className="sr-only">
-        First task
-      </Label>
-      <Textarea
-        id="first-task"
-        value={task}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => {
-          if (draft?.trim() && draft !== w.state.firstTask) save(draft)
-        }}
-        className="min-h-20 border-ob-hairline-strong bg-ob-surface-sunken text-ob-ink leading-relaxed md:text-[15px] dark:bg-ob-surface-sunken"
-      />
-      {ideas.length ? (
-        <fieldset className="flex flex-wrap gap-2">
-          <legend className="sr-only">Other ideas</legend>
-          {ideas.map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={(e) => {
-                setDraft(t)
-                // The chip goes away: a keyboard user goes on in the field.
-                if (e.detail === 0) document.getElementById("first-task")?.focus()
-              }}
-              className="rounded-2xl border border-ob-hairline-strong px-3 py-1.5 text-left text-ob-ink-muted text-xs outline-none transition-colors hover:text-ob-ink focus-visible:ring-2 focus-visible:ring-ob-brand"
-            >
-              {t}
-            </button>
-          ))}
-        </fieldset>
-      ) : null}
-    </div>
-  )
-
-  // Inside the setup chat: the same task and status, without the page around it.
-  if (w.embedded) {
-    return (
-      <StepLayout
-        title="Your first task"
-        description="Change it if you like. Agentbox opens with it, and nothing is sent until you press Send."
-        onContinue={start}
-        continueLabel={label}
-        hideSkip
-      >
-        {taskField}
-        {status}
-      </StepLayout>
-    )
-  }
-
-  const github = clis.data?.find((c) => c.id === "gh")
-  const later = [
-    ...(github?.authed
-      ? []
-      : [{ label: "Connect GitHub", icon: GitBranchIcon, open: () => w.goto("accounts") }]),
-    { label: "Pair your phone", icon: SmartphoneIcon, open: () => setPairing(true) },
-    { label: "Extra assistants", icon: BotIcon, open: () => w.goto("agents") },
-    { label: "Browser logins", icon: GlobeIcon, open: () => w.goto("browser") },
-    { label: "AI accounts", icon: KeyRoundIcon, open: () => w.goto("ai") },
+  const repo = areas.data?.find((a) => a.id === "repos")?.names.find((n) => n.includes("/"))
+  const ideas = [
+    ...(repo ? [`Look through ${repo.split("/").at(-1)} and suggest three improvements.`] : []),
+    ...[firstTask, ...firstTaskAlternatives].filter(Boolean),
   ]
+  if (!ideas.length) ideas.push(ANY_TASK)
 
   return (
     <section
       aria-labelledby="handoff-title"
-      className="mx-auto flex w-full max-w-[720px] flex-col items-center px-4 pt-8 pb-16 sm:pt-0"
+      className="mx-auto flex w-full max-w-[760px] flex-col items-center px-4 pt-8 pb-16"
     >
-      <OrbitHero className="hidden sm:mb-4 sm:block sm:size-[220px]" />
       <h1
         id="handoff-title"
         className="ob-display text-center font-semibold text-4xl leading-[1.05] sm:text-5xl"
       >
-        Your box is ready.
+        Your Agentbox.
       </h1>
       <p className="mt-3 text-balance text-center text-ob-ink-muted leading-relaxed sm:text-lg">
-        Give Ace a first task. You can change the text.
+        {about ? `Set up for “${about}”. ` : ""}
+        {done ? `${done} of ${areas.data?.length} parts are ready. ` : ""}
+        Everything else can wait: you find this list any time in Agentbox under Settings.
       </p>
 
       <BeamCard className="mt-6 w-full space-y-4">
-        {taskField}
+        <SetupList from="apply" />
+        <div className="space-y-2 border-ob-hairline border-t pt-4">
+          <InstallStatus
+            selection={w.state.selection}
+            lastRunId={w.state.applyRunId}
+            onRun={(id) => void w.save({ applyRunId: id }).catch(() => {})}
+            onConnect={() => w.goto("accounts")}
+          />
+          {cloneRunId ? <CloneLine runId={cloneRunId} /> : null}
+        </div>
+      </BeamCard>
+
+      <BeamCard beam={false} className="mt-4 w-full space-y-3">
+        <h2 id={taskId} className="font-semibold text-[17px] text-ob-ink tracking-tight">
+          Should Ace start with something?
+        </h2>
+        <div className="flex flex-wrap gap-2">
+          {[...new Set(ideas)].slice(0, 4).map((idea) => (
+            <Choice
+              key={idea}
+              on={idea === task}
+              onClick={() => w.setAnswers({ task: idea === task ? "" : idea })}
+            >
+              {idea}
+            </Choice>
+          ))}
+        </div>
+        <Textarea
+          aria-label="First task"
+          placeholder="Or write your own first task"
+          value={task}
+          onChange={(e) => w.setAnswers({ task: e.target.value })}
+          className="min-h-16 border-ob-hairline-strong bg-ob-surface-sunken text-ob-ink leading-relaxed md:text-[15px] dark:bg-ob-surface-sunken"
+        />
         <div className="flex flex-wrap items-center justify-end gap-3">
           <p className="min-w-48 flex-1 text-ob-ink-muted text-xs">
-            Agentbox opens with this text. Nothing is sent until you press Send.
+            {task.trim()
+              ? "Agentbox opens with this task. Nothing is sent until you press Send."
+              : "Nothing picked? That is fine, Ace is ready anyway."}
           </p>
           <ShimmerButton
             className="w-full sm:w-auto"
-            onClick={() => void start()}
+            onClick={() => void w.openHermes(task.trim())}
             disabled={w.busy}
             data-testid="continue"
           >
             {w.busy ? <Spinner /> : null}
-            {label}
+            {task.trim() ? "Open with this task" : "Open Agentbox"}
             <ArrowRightIcon />
           </ShimmerButton>
         </div>
       </BeamCard>
-
-      <div className="mt-4 w-full px-1">{status}</div>
-
-      <nav aria-labelledby="later-title" className="mt-8 w-full">
-        <h2 id="later-title" className="text-center text-ob-ink-muted text-sm">
-          Optional, now or any time later
-        </h2>
-        <ul className="mt-3 flex flex-wrap justify-center gap-2">
-          {later.map((l) => (
-            <li key={l.label}>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-9 rounded-full px-3"
-                onClick={l.open}
-              >
-                <l.icon />
-                {l.label}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <PairDialog open={pairing} onOpenChange={setPairing} />
     </section>
+  )
+}
+
+/** The projects on their way to the box, as one line. */
+function CloneLine({ runId }: { runId: string }) {
+  const run = useQuery({
+    ...orpc.runs.get.queryOptions({ input: { id: runId } }),
+    refetchInterval: (q) =>
+      ["pending", "running"].includes(q.state.data?.status ?? "pending") ? 2000 : false,
+  })
+  const status = run.data?.status ?? "pending"
+  return (
+    <p className="flex items-center gap-2 text-ob-ink-muted text-sm" aria-live="polite">
+      {status === "succeeded" ? (
+        <CircleCheckIcon className="size-4 text-ob-live" aria-hidden />
+      ) : status === "failed" || status === "cancelled" ? (
+        <CircleAlertIcon className="size-4 text-ob-caution" aria-hidden />
+      ) : (
+        <Spinner className="size-4" />
+      )}
+      {status === "succeeded"
+        ? "Your projects are on your box."
+        : status === "failed" || status === "cancelled"
+          ? "Some projects did not arrive. Open Code and projects to try again."
+          : "Bringing your projects to your box. You can go on already."}
+    </p>
   )
 }

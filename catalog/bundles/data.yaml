@@ -32,3 +32,11 @@ first_task_alternatives:
   - Profile the CSV file I upload next - columns, types, missing values and outliers.
   - Turn the numbers I paste next into a chart and three takeaways.
   - Explain and speed up the SQL query I paste next.
+suggested_crons:
+  - name: data-check
+    title: Weekly numbers
+    schedule: "0 8 * * 1"
+    prompt: >-
+      Compare the data files in my work folder with last week. Show the most important changes in a small table and flag values that look wrong.
+    deliver: home
+    enabled: false

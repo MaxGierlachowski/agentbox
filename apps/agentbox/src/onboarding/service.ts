@@ -4,9 +4,11 @@ import {
   type OnboardingState,
   type OnboardingStep,
   type RoleId,
+  type SetupAreaId,
   type Suggestion,
 } from "@workspace/contract"
 import type { BoxTemplate } from "../cloud/config"
+import { worksWithCode } from "../guide/plan"
 import type { Kv } from "../kv"
 
 const KEY = "onboarding"
@@ -40,6 +42,8 @@ export function defaultOnboarding(): OnboardingState {
     mode: "guide",
     finishedAt: null,
     template: null,
+    introSeen: false,
+    dismissed: [],
   }
 }
 
@@ -110,10 +114,26 @@ export class OnboardingService {
     if (!this.get().finishedAt) this.save({ applyRunId: runId })
   }
 
+  /** Whether an open part of the setup waits as a card on the board. */
+  offers(id: SetupAreaId) {
+    const { roles, dismissed } = this.get()
+    // Extra assistants are a bonus nobody has to catch up on.
+    if (id === "agents" || (id === "repos" && !worksWithCode(roles))) return false
+    return !dismissed.includes(id)
+  }
+
+  dismiss(id: SetupAreaId) {
+    const state = this.get()
+    this.kv.set(KEY, { ...state, dismissed: [...new Set([...state.dismissed, id])] })
+    return { ok: true }
+  }
+
   complete() {
     const state = this.get()
     // A later re-run from Settings starts with a fresh install log.
     this.kv.set(KEY, { ...state, applyRunId: null, finishedAt: new Date().toISOString() })
+    // Whoever skipped the setup still gets to know Agentbox first.
+    if (!state.finishedAt && !state.introSeen) return { redirect: "/hermes/onboarding" }
     const compose = state.firstTask.trim()
     return { redirect: compose ? `/hermes/?compose=${encodeURIComponent(compose)}` : "/hermes/" }
   }

@@ -89,3 +89,24 @@ test("ideas for a new chat follow the chosen work", () => {
   expect(founder[0]).toContain("competitors")
   expect(founder).not.toEqual(everybody)
 })
+
+test("a skipped setup still opens with the introduction, once", () => {
+  const s = service()
+  s.save({ firstTask: "Sort my mails" })
+  expect(s.complete().redirect).toBe("/hermes/onboarding")
+  const seen = service()
+  seen.save({ introSeen: true, firstTask: "Sort my mails" })
+  expect(seen.complete().redirect).toBe("/hermes/?compose=Sort%20my%20mails")
+})
+
+test("open parts wait as cards that fit the work until they are put away", () => {
+  const s = service()
+  expect(s.offers("repos")).toBe(true)
+  expect(s.offers("agents")).toBe(false)
+  s.save({ roles: ["founder-ops"] })
+  expect(s.offers("repos")).toBe(false)
+  expect(s.offers("browser")).toBe(true)
+  s.dismiss("browser")
+  s.save({ about: "Numbers" })
+  expect(s.offers("browser")).toBe(false)
+})

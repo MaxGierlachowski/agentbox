@@ -18,6 +18,8 @@ import { ArrowUpRightIcon, MessageSquareIcon, MonitorIcon, SmartphoneIcon } from
 import Link from "next/link"
 import { QueryError } from "@/components/query-error"
 import { RunsTable } from "@/components/runs-table"
+import { useSetupAreas } from "@/components/setup-list"
+import { setupHref } from "@/lib/onboarding"
 import { orpc } from "@/lib/orpc"
 import { serviceName } from "@/lib/services"
 
@@ -29,6 +31,7 @@ export default function OverviewPage() {
   // An account without a name carries the first part of its email instead, nothing to greet with.
   const name = me.data?.name
   const firstName = name === me.data?.login.split("@")[0] ? null : name?.split(" ")[0]
+  const open = useSetupAreas().data?.filter((a) => !a.done).length
   const healthy = services.data?.filter((s) => s.healthy).length ?? 0
 
   return (
@@ -53,6 +56,13 @@ export default function OverviewPage() {
             <p className="max-w-xl text-muted-foreground">
               Work with Ace in the chat. Manage your box here.
             </p>
+            {open ? (
+              <p className="text-sm">
+                <Link href={setupHref("apply")} className="underline underline-offset-4">
+                  {open} parts of your setup are still open
+                </Link>
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-wrap gap-2">
             <Button size="lg" asChild>

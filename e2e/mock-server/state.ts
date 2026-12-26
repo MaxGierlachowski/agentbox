@@ -6,6 +6,7 @@ import type {
   LoginFlow,
   OnboardingState,
   PairingWindow,
+  PlannedStep,
   Profile,
   RunEvent,
   RunSummary,
@@ -54,6 +55,8 @@ export interface MockState {
   git: { name: string; email: string } | null
   ssh: { publicKey: string | null; fingerprint: string | null; registered: Record<string, boolean> }
   cloned: Set<string>
+  /** Screens Ace opens after the open one. */
+  plan: PlannedStep[]
   profiles: Profile[]
   browserLocked: boolean
   devices: Device[]
@@ -121,6 +124,8 @@ export function createState(preset: Preset = "fresh"): MockState {
       mode: "guide",
       finishedAt: onboarded ? new Date().toISOString() : null,
       template: null,
+      introSeen: connected,
+      dismissed: [],
     },
     ai: {
       accounts: connected
@@ -177,7 +182,7 @@ export function createState(preset: Preset = "fresh"): MockState {
     ssh: {
       publicKey: null,
       fingerprint: null,
-      registered: { "github.com": false, "gitlab.com": false },
+      registered: { "github.com": false, "gitlab.com": false, "bitbucket.org": false },
     },
     cloned: new Set(),
     profiles: [
@@ -234,7 +239,8 @@ export function createState(preset: Preset = "fresh"): MockState {
     issues: new Map(),
     oauth: new Set(),
     envSet: new Map(),
-    guide: { items: [], busy: false, restarting: false },
+    guide: { items: [], left: 0, busy: false, restarting: false },
+    plan: [],
   }
   return state
 }

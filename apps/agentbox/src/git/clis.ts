@@ -87,7 +87,7 @@ export class CliService {
   }
 
   /**
-   * Git uses the CLI's own login over HTTPS, so repos need no SSH key. (The logins below say
+   * Git uses the CLI's own login over HTTPS, so repos work before the SSH key is added. (The logins below say
    * `--git-protocol ssh` only because both CLIs ask a question on the terminal for https.)
    */
   async useForGit(cli: CliId, host = DEFAULT_HOST[cli]) {
@@ -125,7 +125,19 @@ export class CliService {
     }
     const argv =
       cli === "gh"
-        ? ["gh", "auth", "login", "--web", "--git-protocol", "ssh", "--skip-ssh-key", "-h", host]
+        ? [
+            "gh",
+            "auth",
+            "login",
+            "--web",
+            "--git-protocol",
+            "ssh",
+            "--skip-ssh-key",
+            "--scopes",
+            "admin:public_key",
+            "-h",
+            host,
+          ]
         : [
             "glab",
             "auth",

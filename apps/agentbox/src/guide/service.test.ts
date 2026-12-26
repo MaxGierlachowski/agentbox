@@ -24,7 +24,7 @@ function fakeHermes(
   const requests: { url: string; headers: Headers; messages: string[] }[] = []
   let guide: GuideService
   const fetchFn = (async (url: string, init: RequestInit) => {
-    const body = JSON.parse(String(init.body))
+    const body = JSON.parse(String(init.body ?? "{}"))
     requests.push({
       url,
       headers: new Headers(init.headers),
@@ -51,6 +51,14 @@ const idle = async (g: GuideService) => {
   while (g.get().busy) await Bun.sleep(1)
 }
 const kinds = (g: GuideService) => g.get().items.map((i) => i.kind)
+
+test("knows whether Ace is up", async () => {
+  const up = fakeHermes([() => new Response("{}")])
+  expect(await up.guide.reachable()).toBe(true)
+  expect(up.requests[0]?.url).toEndWith("/health")
+  expect(await fakeHermes([refused]).guide.reachable()).toBe(false)
+  expect(await fakeHermes([() => new Response("", { status: 503 })]).guide.reachable()).toBe(false)
+})
 
 test("says hello at once in the owner's language, without asking the model", async () => {
   const { guide, requests } = fakeHermes([answer(delta("ok"), DONE)], { language: "German" })
@@ -316,4 +324,46 @@ test("frames split across chunks are reassembled", async () => {
     { event: "x", data: '{"a":1}' },
     { event: "message", data: "[DONE]" },
   ])
+})
+
+test("planned screens open one after the other without the model", async () => {
+  const { guide, requests } = fakeHermes([answer(delta("ok"), DONE)])
+  guide.plan([
+    { step: "repos", say: "Where is your code?" },
+    { step: "soul", say: "How should I work?" },
+  ])
+  const open = () => guide.get().items.find((i) => i.kind === "panel" && !i.done)
+  expect(guide.get().left).toBe(2)
+  expect(open()).toMatchObject({ step: "repos" })
+  guide.close(open()?.id ?? "", "Done: Code and projects")
+  expect(guide.get().left).toBe(1)
+  expect(open()).toMatchObject({ step: "soul" })
+  guide.close(open()?.id ?? "", "Skipped: How Ace works")
+  expect(guide.get()).toMatchObject({ left: 0, busy: false })
+  expect(kinds(guide)).toEqual(["assistant", "panel", "note", "assistant", "panel", "note"])
+  expect(requests).toHaveLength(0)
+})
+
+test("a tapped answer is kept with its question and goes to the model", async () => {
+  const { guide, requests } = fakeHermes([answer(delta("ok"), DONE)])
+  guide.ask({ text: "What do you build with?", options: ["React", "Python"], multi: true })
+  guide.send("React")
+  await idle(guide)
+  expect(guide.get().items[0]).toMatchObject({ kind: "question", answer: "React" })
+  expect(requests[0]?.messages[1]).toBe("React")
+})
+
+test("a box ordered with a template goes straight to the questions", () => {
+  const guide = new GuideService({
+    kv: new Kv(openDb(":memory:")),
+    apiKey: () => null,
+    owner: () => ({ name: "Ada", language: "English" }),
+    describe: async () => "",
+    template: "Finance",
+    defaultPlan: () => [{ step: "accounts", say: "Which services do you use?" }],
+  })
+  expect(guide.start().items.map((i) => i.kind)).toEqual(["assistant", "assistant", "panel"])
+  // Asking for the last screen does not plan again.
+  guide.show("apply")
+  expect(guide.get().items.at(-1)).toMatchObject({ kind: "panel", step: "apply" })
 })

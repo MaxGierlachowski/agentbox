@@ -19,6 +19,8 @@ import { Spinner } from "@workspace/ui/components/spinner"
 import { SoulEditor } from "@workspace/ui/composites/soul-editor"
 import { RotateCcwIcon } from "lucide-react"
 import { useState } from "react"
+import { Choice, toggle } from "@/components/choice"
+import { ACE_RULES, rulesIn, withRules } from "@/lib/ace-rules"
 import { errorMessage } from "@/lib/errors"
 import { orpc } from "@/lib/orpc"
 import { useWizard } from "../context"
@@ -30,6 +32,7 @@ export function SoulStep() {
   const soul = useQuery(orpc.soul.get.queryOptions())
   const [draft, setDraft] = useState<string | null>(null)
   const markdown = draft ?? soul.data?.markdown ?? ""
+  const rules = rulesIn(markdown)
   const dirty = draft !== null && draft !== soul.data?.markdown
 
   const save = useMutation(
@@ -62,16 +65,35 @@ export function SoulStep() {
   return (
     <StepLayout
       title="How Ace works"
-      description="The instructions Ace follows in every chat. Change them in your own words. The part about you and this box is kept up to date for you."
+      description={
+        w.embedded
+          ? "Tap what fits. You can change it in your own words at any time."
+          : "The instructions Ace follows in every chat. Tap what fits or change them in your own words. The part about you and this box is kept up to date for you."
+      }
       onContinue={onContinue}
-      continueLabel="Save"
+      continueLabel={w.embedded ? undefined : "Save"}
       pending={save.isPending}
-      hint={dirty ? "You have unsaved changes." : undefined}
+      hint={dirty && !w.embedded ? "You have unsaved changes." : undefined}
       actions={
-        <ResetButton pending={regenerate.isPending} onConfirm={() => regenerate.mutate({})} />
+        w.embedded ? null : (
+          <ResetButton pending={regenerate.isPending} onConfirm={() => regenerate.mutate({})} />
+        )
       }
     >
-      {soul.data ? (
+      <fieldset className="flex flex-wrap gap-2">
+        <legend className="sr-only">Ways of working</legend>
+        {ACE_RULES.map(({ label, line }) => (
+          <Choice
+            key={line}
+            on={rules.includes(line)}
+            disabled={!soul.data}
+            onClick={() => setDraft(withRules(markdown, toggle(rules, line)))}
+          >
+            {label}
+          </Choice>
+        ))}
+      </fieldset>
+      {w.embedded ? null : soul.data ? (
         <SoulEditor
           value={markdown}
           generated={soul.data.generated}

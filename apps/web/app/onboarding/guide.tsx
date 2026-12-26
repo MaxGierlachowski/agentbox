@@ -24,6 +24,7 @@ import {
 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { ChatText } from "@/components/chat-text"
+import { Choice, toggle } from "@/components/choice"
 import { errorMessage } from "@/lib/errors"
 import { browserLanguage, browserTimezone } from "@/lib/locale"
 import { titleOf } from "@/lib/onboarding"
@@ -82,7 +83,7 @@ export function Guide({ wizard }: { wizard: WizardApi }) {
   // Coming back to a longer chat starts at its end, without the ride.
   const opened = useRef(false)
 
-  // The way to the first task has its own card below the chat.
+  // The way to the last screen has its own card below the chat.
   const items = (guide.data?.items ?? []).filter((i) => i.kind !== "panel" || i.step !== "apply")
   const busy = guide.data?.busy ?? false
   const state = wizard.state
@@ -107,7 +108,10 @@ export function Guide({ wizard }: { wizard: WizardApi }) {
   const tail = last && "text" in last ? last.text.length : 0
   const sinceUser = items.slice(items.findLastIndex((i) => i.kind === "user") + 1)
   const openPanel = sinceUser.findLast((i) => i.kind === "panel" && !i.done)?.id
-  const ready = !busy && state.completed.includes("role")
+  const left = guide.data?.left ?? 0
+  const known = state.completed.includes("role")
+  const asked = items.some((i) => i.kind === "question" && !i.answer)
+  const ready = !busy && known && !left && !asked
 
   // Ace changes the setup (roles, tools) through the API: the cards must show its latest state.
   useEffect(() => {
@@ -194,6 +198,7 @@ export function Guide({ wizard }: { wizard: WizardApi }) {
               streaming={busy && item === last && item.kind === "assistant"}
               retrying={retry.isPending}
               onRetry={() => retry.mutate({})}
+              onAnswer={say}
               onApprove={(choice) =>
                 approve.mutate(
                   { id: item.id, choice },
@@ -225,6 +230,13 @@ export function Guide({ wizard }: { wizard: WizardApi }) {
           onChange={() => wizard.goto("toolkit")}
           onContinue={() => wizard.goto("apply")}
         />
+      ) : null}
+      {known && !ready && !busy ? (
+        <div className="mt-4 text-center">
+          <TextButton onClick={() => wizard.goto("apply")}>
+            Finish now, set up the rest later
+          </TextButton>
+        </div>
       ) : null}
       <div ref={bottom} className="h-6 scroll-mb-36" />
 
@@ -271,9 +283,10 @@ const INDENT = "sm:pl-11"
 
 /** Quick answers in the language Ace says hello in. */
 const suggestions = (language: string | null) =>
-  language?.startsWith("de")
+  language === "German"
     ? [
         "Ich baue Web Apps",
+        "Ich leite die Finanzen",
         "Ich führe eine kleine Agentur",
         "DevOps und Infrastruktur",
         "Daten und Auswertungen",
@@ -281,6 +294,7 @@ const suggestions = (language: string | null) =>
       ]
     : [
         "I build web apps",
+        "I lead finance",
         "I run a small agency",
         "DevOps and infra",
         "Data and analytics",
@@ -330,7 +344,7 @@ function TextButton(props: { onClick: () => void; children: string }) {
   )
 }
 
-/** The end of the chat: the background install as one line, and the way to the first task. */
+/** The end of the chat: the background install as one line, and the way to the last screen. */
 function NextCard({
   state,
   onChange,
@@ -347,14 +361,14 @@ function NextCard({
         <div className="flex flex-wrap items-end justify-between gap-4 border-ob-hairline border-t pt-4">
           <div className="min-w-0 flex-1 basis-64 space-y-1">
             <h2 className="font-semibold text-[17px] text-ob-ink tracking-tight">
-              Your first task is ready
+              Your box is ready to use
             </h2>
-            <p className="line-clamp-3 text-ob-ink-muted text-sm">
-              {state.firstTask || "Tell Ace what to do first."}
+            <p className="text-ob-ink-muted text-sm">
+              See what Ace set up for you and what else your Agentbox can do.
             </p>
           </div>
-          <ShimmerButton onClick={onContinue} data-testid="to-first-task">
-            Continue
+          <ShimmerButton onClick={onContinue} data-testid="to-last-step">
+            Show my Agentbox
             <ArrowRightIcon />
           </ShimmerButton>
         </div>
@@ -404,6 +418,60 @@ function InstallLine({ state, onChange }: { state: OnboardingState; onChange: ()
 
 const isRunning = (s: RunStatus | undefined) => s === "running" || s === "pending"
 
+/** Ace asks something: one tap answers, or several are picked and sent together. */
+function Question({
+  item,
+  onAnswer,
+}: {
+  item: Extract<GuideItem, { kind: "question" }>
+  onAnswer: (text: string) => void
+}) {
+  const [picked, setPicked] = useState<string[]>([])
+  if (item.answer !== null)
+    return (
+      <AgentMessage>
+        <p>{item.text}</p>
+      </AgentMessage>
+    )
+  return (
+    <div className={INDENT}>
+      <BeamCard data-testid="guide-question">
+        <fieldset className="min-w-0 space-y-4">
+          <legend className="mb-4 font-semibold text-[17px] text-ob-ink tracking-tight">
+            {item.text}
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {item.options.map((option) => (
+              <Choice
+                key={option}
+                on={picked.includes(option)}
+                onClick={() => (item.multi ? setPicked(toggle(picked, option)) : onAnswer(option))}
+              >
+                {option}
+              </Choice>
+            ))}
+          </div>
+          {item.multi ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-ob-ink-muted text-sm">
+                Pick what fits, or write your own answer below.
+              </p>
+              <ShimmerButton
+                disabled={!picked.length}
+                onClick={() => onAnswer(picked.join(", "))}
+                data-testid="send-answers"
+              >
+                Send
+                <ArrowRightIcon />
+              </ShimmerButton>
+            </div>
+          ) : null}
+        </fieldset>
+      </BeamCard>
+    </div>
+  )
+}
+
 /** The first reply opens big: its first sentence as a headline. */
 function splitHero(text: string): [string, string] {
   const m = /^(.+?[.!?])\s+([\s\S]*)$/.exec(text.trim())
@@ -418,6 +486,7 @@ function Item({
   streaming,
   retrying,
   onRetry,
+  onAnswer,
   onApprove,
 }: {
   item: GuideItem
@@ -427,6 +496,7 @@ function Item({
   streaming: boolean
   retrying: boolean
   onRetry: () => void
+  onAnswer: (text: string) => void
   onApprove: (choice: string) => void
 }) {
   switch (item.kind) {
@@ -476,6 +546,8 @@ function Item({
           <TextButton onClick={() => wizard.goto("ai")}>AI connection</TextButton>
         </div>
       )
+    case "question":
+      return <Question item={item} onAnswer={onAnswer} />
     case "approval":
       return (
         <div className={INDENT}>

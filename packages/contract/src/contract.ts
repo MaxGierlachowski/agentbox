@@ -22,16 +22,20 @@ import {
   OnboardingState,
   OnboardingStep,
   PairingWindow,
+  PlannedStep,
   Profile,
   ProfileDraft,
   RemoteRepo,
   RoleId,
   ServiceStatus,
+  SetupArea,
+  SetupAreaId,
   Soul,
   SshStatus,
   Suggestion,
   SystemInfo,
   ToolkitState,
+  Workflow,
 } from "./domain"
 import { RunEvent, RunStatus } from "./events"
 
@@ -86,6 +90,10 @@ export const contract = {
     save: oc.input(OnboardingPatch).output(OnboardingState),
     /** Marks onboarding finished; returns where to send the user (agentbox-ui with composer prefilled). */
     complete: oc.output(z.object({ redirect: z.string() })),
+    /** What is set up and what is still open (the setup's end, both settings, agentbox-ui's board). */
+    overview: get().output(z.array(SetupArea)),
+    /** Takes the card of an open part off the board; the part stays in the settings. */
+    dismiss: oc.input(z.object({ id: SetupAreaId })).output(Ok),
     /** Tasks to start with that fit the owner's work (a new chat in agentbox-ui offers them). */
     ideas: get().output(z.object({ ideas: z.array(z.string()) })),
   },
@@ -102,6 +110,18 @@ export const contract = {
       .input(z.object({ text: z.string().min(1).max(8000), note: z.boolean().default(false) }))
       .output(GuideState),
     show: oc.input(z.object({ step: OnboardingStep })).output(Ok),
+    /** Asks the owner something with answers to tap. */
+    ask: oc
+      .input(
+        z.object({
+          text: z.string().min(1).max(300),
+          options: z.array(z.string().min(1).max(60)).min(2).max(6),
+          multi: z.boolean().default(false),
+        }),
+      )
+      .output(Ok),
+    /** Opens these screens one after the other; each follows as soon as the last one is closed. */
+    plan: oc.input(z.object({ steps: z.array(PlannedStep).min(1).max(4) })).output(Ok),
     /** Marks a step screen in the chat as done and tells the guide what happened (`note`). */
     close: oc
       .input(z.object({ id: z.string(), note: z.string().min(1).max(2000) }))
@@ -114,8 +134,8 @@ export const contract = {
   },
   ai: {
     status: get().output(AiStatus),
-    /** Whether Ace has any AI to answer with (agentbox-ui asks). */
-    connected: get().output(z.object({ connected: z.boolean() })),
+    /** Whether Ace has any AI to answer with, and is up to answer right now (agentbox-ui asks). */
+    connected: get().output(z.object({ connected: z.boolean(), ready: z.boolean() })),
     /** Starts `claude auth login --claudeai` for a new account in a PTY. */
     accountLoginStart: oc.input(z.object({ label: z.string().min(1).max(40) })).output(LoginFlow),
     /** Writes the code the user copied from the Claude page into the waiting login. */
@@ -239,6 +259,8 @@ export const contract = {
     status: get().output(SshStatus),
     generate: oc.output(SshStatus),
     register: oc.input(z.object({ host: GitHost })).output(SshStatus),
+    /** Whether the host accepts the box's key, which the owner added there by hand. */
+    check: oc.input(z.object({ host: z.literal("bitbucket.org") })).output(SshStatus),
   },
   repos: {
     list: get()
@@ -261,6 +283,12 @@ export const contract = {
     setLock: oc.input(z.object({ locked: z.boolean() })).output(BrowserStatus),
     /** Opens a URL in the box's Chrome (used for OAuth callbacks that land on localhost). */
     open: oc.input(z.object({ url: z.url() })).output(Ok),
+  },
+  workflows: {
+    /** Ready made for the owner's roles; nothing runs until it is started. */
+    list: get().output(z.array(Workflow)),
+    /** Starts one, as offered or changed by the owner. */
+    start: oc.input(Workflow.omit({ active: true })).output(Ok),
   },
   devices: {
     list: get().output(z.array(Device)),

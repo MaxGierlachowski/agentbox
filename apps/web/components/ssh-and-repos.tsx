@@ -1,12 +1,11 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { RemoteRepo } from "@workspace/contract"
+import type { RemoteRepo, SshStatus } from "@workspace/contract"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   Card,
-  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -22,29 +21,240 @@ import { Input } from "@workspace/ui/components/input"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { toast } from "@workspace/ui/components/sonner"
 import { Spinner } from "@workspace/ui/components/spinner"
-import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/tabs"
 import { CopyField } from "@workspace/ui/composites/copy-field"
 import { formatDistanceToNow } from "date-fns"
 import {
   ChevronDownIcon,
   CircleCheckIcon,
-  DownloadIcon,
   ExternalLinkIcon,
   KeyRoundIcon,
   LockIcon,
   SearchIcon,
 } from "lucide-react"
 import { useState } from "react"
+import { Choice, toggle } from "@/components/choice"
 import { CliLoginCard } from "@/components/connect-cards"
-import { RunSteps } from "@/components/run-log"
 import { errorMessage } from "@/lib/errors"
-import { orpc } from "@/lib/orpc"
+import { client, orpc } from "@/lib/orpc"
 
-type Host = "github.com" | "gitlab.com"
-const HOSTS: { host: Host; cli: "gh" | "glab"; name: string }[] = [
+const PROVIDERS = [
   { host: "github.com", cli: "gh", name: "GitHub" },
   { host: "gitlab.com", cli: "glab", name: "GitLab" },
-]
+  { host: "bitbucket.org", cli: null, name: "Bitbucket" },
+] as const
+type Host = (typeof PROVIDERS)[number]["host"]
+
+/**
+ * Where the owner's code is: sign in once, the box adds its SSH key there by itself, then the
+ * projects to bring are picked. `picked` holds clone addresses.
+ */
+export function CodePicker({
+  picked,
+  onPick,
+}: {
+  picked: string[]
+  onPick: (picked: string[]) => void
+}) {
+  const clis = useQuery(orpc.clis.status.queryOptions())
+  const ssh = useQuery(orpc.ssh.status.queryOptions())
+  const [choice, setChoice] = useState<Host | null>(null)
+  const userOf = (cli: string | null) => clis.data?.find((c) => c.id === cli && c.authed)?.user
+  const connected = (p: (typeof PROVIDERS)[number]) =>
+    p.cli ? Boolean(userOf(p.cli)) : ssh.data?.registered[p.host]
+  if (!clis.data || !ssh.data) return <Skeleton className="h-48" />
+
+  const provider =
+    PROVIDERS.find((p) => p.host === choice) ?? PROVIDERS.find(connected) ?? PROVIDERS[0]
+  return (
+    <div className="space-y-4">
+      <fieldset className="flex flex-wrap gap-2">
+        <legend className="sr-only">
+          <h2>Where is your code?</h2>
+        </legend>
+        {PROVIDERS.map((p) => (
+          <Button
+            key={p.host}
+            variant="outline"
+            aria-pressed={p === provider}
+            className="h-10 flex-1 rounded-xl aria-pressed:border-primary aria-pressed:bg-primary/10"
+            onClick={() => setChoice(p.host)}
+          >
+            {connected(p) ? (
+              <CircleCheckIcon className="text-emerald-600 dark:text-emerald-400" aria-hidden />
+            ) : null}
+            {p.name}
+          </Button>
+        ))}
+      </fieldset>
+      {!provider.cli ? (
+        <Bitbucket ssh={ssh.data} picked={picked} onPick={onPick} />
+      ) : connected(provider) ? (
+        <>
+          <KeyLine
+            host={provider.host}
+            text={`Signed in to ${provider.name} as @${userOf(provider.cli)}.`}
+            added={ssh.data.registered[provider.host]}
+          />
+          <RepoPicker key={provider.host} host={provider.host} picked={picked} onPick={onPick} />
+        </>
+      ) : (
+        <CliLoginCard key={provider.cli} cli={provider.cli} />
+      )}
+    </div>
+  )
+}
+
+/** The box adds its key right after the sign-in; the button is for when that did not work. */
+function KeyLine({
+  host,
+  text,
+  added,
+}: {
+  host: "github.com" | "gitlab.com"
+  text: string
+  added: boolean
+}) {
+  const queryClient = useQueryClient()
+  const add = useMutation({
+    mutationFn: async () => {
+      await client.ssh.generate()
+      return client.ssh.register({ host })
+    },
+    onSuccess: (d) => queryClient.setQueryData(orpc.ssh.status.queryKey(), d),
+    onError: (e) => toast.error("Could not add the key", { description: errorMessage(e) }),
+  })
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-sm">
+      <CircleCheckIcon className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden />
+      {text}
+      {added ? (
+        " Your box added its SSH key there."
+      ) : (
+        <Button
+          variant="link"
+          size="sm"
+          className="h-6 p-0"
+          disabled={add.isPending}
+          onClick={() => add.mutate()}
+        >
+          {add.isPending ? <Spinner /> : null}
+          Add an SSH key too
+        </Button>
+      )}
+    </p>
+  )
+}
+
+/** Bitbucket has no sign-in for command lines: the owner adds the box's key there once. */
+function Bitbucket({
+  ssh,
+  picked,
+  onPick,
+}: {
+  ssh: SshStatus
+  picked: string[]
+  onPick: (picked: string[]) => void
+}) {
+  const queryClient = useQueryClient()
+  const update = {
+    onSuccess: (d: SshStatus) => queryClient.setQueryData(orpc.ssh.status.queryKey(), d),
+  }
+  const generate = useMutation(orpc.ssh.generate.mutationOptions(update))
+  const check = useMutation(orpc.ssh.check.mutationOptions(update))
+  const [address, setAddress] = useState("")
+  const mine = picked.filter((url) => url.includes("bitbucket.org"))
+  const valid = /bitbucket\.org[:/][\w.-]+\/[\w.-]+/.test(address)
+
+  if (ssh.registered["bitbucket.org"])
+    return (
+      <div className="space-y-3">
+        <p className="flex items-center gap-2 text-muted-foreground text-sm">
+          <CircleCheckIcon className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden />
+          Bitbucket is connected.
+        </p>
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!valid) return
+            // The page copies a whole command: git clone git@bitbucket.org:team/app.git
+            const url = address.trim().replace(/^git clone\s+/, "")
+            onPick([...new Set([...picked, url])])
+            setAddress("")
+          }}
+        >
+          <Input
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            aria-label="Repository address"
+            placeholder="git@bitbucket.org:team/app.git"
+          />
+          <Button type="submit" variant="outline" disabled={!valid}>
+            Add
+          </Button>
+        </form>
+        <div className="flex flex-wrap gap-2">
+          {mine.map((url) => (
+            <Choice key={url} on onClick={() => onPick(toggle(picked, url))}>
+              {url.replace(/^.*bitbucket\.org[:/]/, "").replace(/\.git$/, "")}
+            </Choice>
+          ))}
+        </div>
+      </div>
+    )
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Connect Bitbucket</CardTitle>
+        <CardDescription>
+          Your box has its own key. Add it to your Bitbucket account once, then your agents can work
+          with your repositories.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {ssh.publicKey ? (
+          <>
+            <CopyField value={ssh.publicKey} />
+            <div className="flex flex-wrap gap-2">
+              <Button asChild>
+                <a
+                  href="https://bitbucket.org/account/settings/ssh-keys/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() =>
+                    void navigator.clipboard?.writeText(ssh.publicKey ?? "").catch(() => {})
+                  }
+                >
+                  Copy key and open Bitbucket
+                  <ExternalLinkIcon />
+                </a>
+              </Button>
+              <Button
+                variant="outline"
+                disabled={check.isPending}
+                onClick={() => check.mutate({ host: "bitbucket.org" })}
+              >
+                {check.isPending ? <Spinner /> : null}
+                Check connection
+              </Button>
+            </div>
+          </>
+        ) : (
+          <Button onClick={() => generate.mutate({})} disabled={generate.isPending}>
+            {generate.isPending ? <Spinner /> : null}
+            Create the key
+          </Button>
+        )}
+        {generate.isError || check.isError ? (
+          <p className="text-destructive text-sm" role="alert">
+            {errorMessage(check.error ?? generate.error)}
+          </p>
+        ) : null}
+      </CardContent>
+    </Card>
+  )
+}
 
 /** Cloning uses the GitHub or GitLab sign-in; a key is only for other git servers and habits. */
 export function AdvancedSsh() {
@@ -143,124 +353,61 @@ function SshKeyCard() {
   )
 }
 
-export function RepoPicker() {
-  const clis = useQuery(orpc.clis.status.queryOptions())
-  const authedHosts = HOSTS.filter((h) => clis.data?.find((c) => c.id === h.cli)?.authed)
-  const [hostChoice, setHost] = useState<Host | null>(null)
-  const host = hostChoice ?? authedHosts[0]?.host ?? null
-  const repos = useQuery({
-    ...orpc.repos.list.queryOptions({ input: { host: host ?? "github.com" } }),
-    enabled: !!host,
-  })
+/** The repositories of one account, the latest first. */
+function RepoPicker({
+  host,
+  picked,
+  onPick,
+}: {
+  host: "github.com" | "gitlab.com"
+  picked: string[]
+  onPick: (picked: string[]) => void
+}) {
+  const repos = useQuery(orpc.repos.list.queryOptions({ input: { host } }))
   const [filter, setFilter] = useState("")
-  const [picked, setPicked] = useState<string[]>([])
-  const [runId, setRunId] = useState<string | null>(null)
-  const clone = useMutation(
-    orpc.repos.clone.mutationOptions({
-      onSuccess: (run) => {
-        setRunId(run.id)
-        setPicked([])
-      },
-      onError: (e) => toast.error("Could not start the clone", { description: errorMessage(e) }),
-    }),
-  )
-
   const sorted = [...(repos.data ?? [])]
-    .filter((r) => !filter || r.fullName.toLowerCase().includes(filter.toLowerCase()))
+    .filter((r) => r.fullName.toLowerCase().includes(filter.toLowerCase()))
     .sort((a, b) => (b.pushedAt ?? "").localeCompare(a.pushedAt ?? ""))
 
+  if (repos.isPending) return <Skeleton className="h-40" />
+  if (repos.isError)
+    return (
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border p-4 text-sm" role="alert">
+        Could not load your repositories.
+        <Button size="sm" variant="outline" onClick={() => void repos.refetch()}>
+          Try again
+        </Button>
+      </div>
+    )
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Repositories</CardTitle>
-        <CardDescription>Your agents find them in the work folder of the box.</CardDescription>
-        {picked.length ? (
-          <CardAction>
-            <Button onClick={() => clone.mutate({ repos: picked })} disabled={clone.isPending}>
-              {clone.isPending ? <Spinner /> : <DownloadIcon />}
-              Clone {picked.length} repo{picked.length === 1 ? "" : "s"}
-            </Button>
-          </CardAction>
+    <div className="space-y-3">
+      <div className="relative">
+        <SearchIcon
+          className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden
+        />
+        <Input
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          placeholder="Which projects should come to your box?"
+          aria-label="Filter repositories"
+          className="pl-8"
+        />
+      </div>
+      <ul className="max-h-72 divide-y overflow-y-auto rounded-lg border" aria-label="Repositories">
+        {sorted.map((r) => (
+          <RepoRow
+            key={r.sshUrl}
+            repo={r}
+            checked={picked.includes(r.sshUrl)}
+            onToggle={() => onPick(toggle(picked, r.sshUrl))}
+          />
+        ))}
+        {!sorted.length ? (
+          <li className="p-6 text-center text-muted-foreground text-sm">No repositories found.</li>
         ) : null}
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {runId ? <RunSteps runId={runId} label="Copying your repositories" /> : null}
-        {clis.data && authedHosts.length === 0 ? (
-          <div className="grid items-start gap-4">
-            <CliLoginCard cli="gh" />
-            <CliLoginCard cli="glab" />
-          </div>
-        ) : null}
-        {authedHosts.length > 1 ? (
-          <Tabs value={host ?? undefined} onValueChange={(v) => setHost(v as Host)}>
-            <TabsList>
-              {authedHosts.map((h) => (
-                <TabsTrigger key={h.host} value={h.host}>
-                  {h.name}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        ) : null}
-        {host ? (
-          <>
-            <div className="relative">
-              <SearchIcon
-                className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden
-              />
-              <Input
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="Filter repositories"
-                aria-label="Filter repositories"
-                className="pl-8"
-              />
-            </div>
-            <ul
-              className="divide-y rounded-lg border sm:max-h-96 sm:overflow-y-auto"
-              aria-label="Repositories"
-            >
-              {repos.isPending
-                ? [1, 2, 3].map((i) => (
-                    <li key={i} className="p-3">
-                      <Skeleton className="h-8" />
-                    </li>
-                  ))
-                : null}
-              {sorted.map((r) => (
-                <RepoRow
-                  key={r.sshUrl}
-                  repo={r}
-                  checked={picked.includes(r.sshUrl)}
-                  onToggle={() =>
-                    setPicked((p) =>
-                      p.includes(r.sshUrl) ? p.filter((x) => x !== r.sshUrl) : [...p, r.sshUrl],
-                    )
-                  }
-                />
-              ))}
-              {repos.isError ? (
-                <li
-                  className="flex flex-wrap items-center justify-center gap-3 p-6 text-sm"
-                  role="alert"
-                >
-                  Could not load your repositories.
-                  <Button size="sm" variant="outline" onClick={() => void repos.refetch()}>
-                    Try again
-                  </Button>
-                </li>
-              ) : null}
-              {repos.data && sorted.length === 0 ? (
-                <li className="p-6 text-center text-muted-foreground text-sm">
-                  No repositories found.
-                </li>
-              ) : null}
-            </ul>
-          </>
-        ) : null}
-      </CardContent>
-    </Card>
+      </ul>
+    </div>
   )
 }
 
@@ -295,7 +442,7 @@ function RepoRow({
             ) : null}
             {repo.cloned ? (
               <Badge variant="secondary" className="h-5 px-1.5 font-normal text-[0.7rem]">
-                Cloned
+                On your box
               </Badge>
             ) : null}
           </span>

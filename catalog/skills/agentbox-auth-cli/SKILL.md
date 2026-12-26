@@ -32,7 +32,7 @@ Call the API with `agentbox api <procedure> --json '<json input>'`.
    do not start a second flow while one is pending. When it shows the CLI as signed in, confirm
    with the account name ("Signed in to GitHub as @name").
 5. **Timeout or error.** If the code expired, start again once. If it fails twice, suggest the
-   config UI page "Connect accounts" and the `agentbox-doctor` skill.
+   config UI page "Code and projects" and the `agentbox-doctor` skill.
 
 ## Notes
 

@@ -8,7 +8,6 @@ import { Spinner } from "@workspace/ui/components/spinner"
 import { ConfirmDialog } from "@workspace/ui/composites/confirm-dialog"
 import { StageLink } from "@workspace/ui/composites/onboarding/stage-top-bar"
 import { ArrowLeftIcon, ListChecksIcon } from "lucide-react"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { parseAsStringLiteral, useQueryStates } from "nuqs"
 import { useEffect, useState } from "react"
@@ -19,19 +18,22 @@ import { RouteFocus } from "@/components/route-focus"
 import { go } from "@/lib/api"
 import { errorMessage } from "@/lib/errors"
 import { browserLanguage, browserTimezone } from "@/lib/locale"
-import { nextScreen } from "@/lib/onboarding"
-import { orpc } from "@/lib/orpc"
+import { nextScreen, titleOf } from "@/lib/onboarding"
+import { client, orpc } from "@/lib/orpc"
 import { ConnectAi } from "./connect-ai"
-import { type WizardApi, WizardContext } from "./context"
+import { type LastAnswers, type WizardApi, WizardContext } from "./context"
 import { Guide } from "./guide"
 import { screens } from "./screens"
 import { AcePill, ServicesPill, Stage, StageProgress, StageRail, useBoxCrumb } from "./stage"
 
 const SETTINGS = "/settings/"
+const AGENTBOX = "/hermes/"
+/** The animated introduction in agentbox-ui; it comes back to the setup. */
+const INTRO = "/hermes/onboarding?setup=1"
 
 /**
- * The first run: Connect your AI, then the chat with Ace, then the first task. `?step=` opens any
- * setup form on its own (from the chat, the first task or Settings) and returns when it is done.
+ * The first run: Connect your AI, then the chat with Ace, then a few optional questions. `?step=` opens any
+ * setup form on its own (from the chat, the last screen or Settings) and returns when it is done.
  */
 export function Wizard() {
   const queryClient = useQueryClient()
@@ -40,13 +42,14 @@ export function Wizard() {
   const [{ step: param, from }, setParams] = useQueryStates(
     {
       step: parseAsStringLiteral(ONBOARDING_STEPS),
-      // Set when a form was opened from the first task: it goes back there, not to the chat.
-      from: parseAsStringLiteral(["apply"] as const),
+      // Where a form was opened and goes back to: the last screen or Agentbox. Without it, the chat.
+      from: parseAsStringLiteral(["apply", "agentbox"] as const),
     },
     { history: "push", scroll: true },
   )
   const [leaving, setLeaving] = useState(false)
   const [confirmSkip, setConfirmSkip] = useState(false)
+  const [answers, setAnswers] = useState<LastAnswers>({ task: "", cloneRunId: null })
 
   const saveMutation = useMutation(
     orpc.onboarding.save.mutationOptions({
@@ -57,7 +60,7 @@ export function Wizard() {
   const state = onboarding.data
   const rerun = !!state?.finishedAt
   const screen = param ?? (state?.completed.includes("ai") ? "role" : "ai")
-  const crumb = useBoxCrumb(rerun ? "Settings" : param === "apply" ? "First task" : "Setup")
+  const crumb = useBoxCrumb(rerun ? "Settings" : param === "apply" ? titleOf("apply") : "Setup")
 
   // Right away: Ace restarts once the AI is connected and then knows the time where the owner is.
   const saveLocale = saveMutation.mutate
@@ -68,14 +71,21 @@ export function Wizard() {
         language: state.language || browserLanguage(),
       })
   }, [state, saveLocale])
-  if (!state) return <FullPageSpinner />
+  // Once the AI is connected, Ace introduces Agentbox before asking anything.
+  const intro = !!state && !param && !rerun && !state.introSeen && screen === "role"
+  useEffect(() => {
+    if (intro)
+      void client.onboarding.save({ introSeen: true }).finally(() => window.location.replace(INTRO))
+  }, [intro])
+  if (!state || intro) return <FullPageSpinner />
 
   const save = (patch: OnboardingPatch) => saveMutation.mutateAsync(patch)
   const open = (step: OnboardingStep | null) => setParams({ step, from: null })
 
   /** Leaves a form to where it was opened. */
   const leave = async () => {
-    if (from) await open(from)
+    if (from === "agentbox") go(AGENTBOX)
+    else if (from) await open(from)
     else if (rerun) router.push(SETTINGS)
     else await open(null)
   }
@@ -101,11 +111,17 @@ export function Wizard() {
       return finish({ ...patch, completed: [screen] }, () => (next ? open(next) : leave()))
     },
     skip: () => finish({ skipped: [screen] }, leave),
-    goto: (step) => void setParams({ step, from: param === "apply" ? "apply" : null }),
+    goto: (step) => void setParams({ step, from: param === "apply" ? "apply" : from }),
     back: () => void leave(),
-    openHermes: async () => {
+    answers,
+    setAnswers: (patch) => setAnswers((a) => ({ ...a, ...patch })),
+    openHermes: async (task = "") => {
       setLeaving(true)
       try {
+        // Agentbox opens with `firstTask`: only what the owner chose goes there, the rest stay ideas.
+        const { firstTask, firstTaskAlternatives } = state
+        const ideas = [firstTask, ...firstTaskAlternatives].filter((t) => t && t !== task)
+        await save({ firstTask: task, firstTaskAlternatives: [...new Set(ideas)] })
         const { redirect } = await complete.mutateAsync({})
         await queryClient.invalidateQueries({ queryKey: orpc.onboarding.key() })
         go(redirect)
@@ -133,10 +149,10 @@ export function Wizard() {
           <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
             <Brand subtitle="Settings" />
             <Button variant="ghost" size="sm" className="ml-auto" asChild>
-              <Link href={SETTINGS}>
+              <a href={from === "agentbox" ? AGENTBOX : SETTINGS}>
                 <ArrowLeftIcon />
-                Back to settings
-              </Link>
+                {from === "agentbox" ? "Back to Agentbox" : "Back to settings"}
+              </a>
             </Button>
           </div>
         </header>
@@ -149,7 +165,17 @@ export function Wizard() {
 
   const actions = (
     <>
-      {param ? back(from ? "Back to your first task" : rerun ? "Back to settings" : "Back") : null}
+      {param
+        ? back(
+            from === "agentbox"
+              ? "Back to Agentbox"
+              : from
+                ? "Back to your Agentbox setup"
+                : rerun
+                  ? "Back to settings"
+                  : "Back",
+          )
+        : null}
       {chat && !rerun && !state.completed.includes("role") ? (
         <StageLink
           onClick={() => api.goto("role")}
@@ -161,15 +187,16 @@ export function Wizard() {
         </StageLink>
       ) : null}
       {!param && rerun ? back("Back to settings") : null}
-      {!rerun && param !== "apply" ? (
+      {!rerun ? (
         <StageLink
-          onClick={() => setConfirmSkip(true)}
+          // Nothing is lost on the last screen, so it does not ask.
+          onClick={() => (param === "apply" ? void api.openHermes() : setConfirmSkip(true))}
           disabled={leaving}
           data-testid="skip-to-hermes"
-          aria-label="Skip setup and open Agentbox"
+          aria-label={param === "apply" ? "Skip and open Agentbox" : "Skip setup and open Agentbox"}
         >
           {leaving ? <Spinner /> : null}
-          Skip setup
+          {param === "apply" ? "Skip" : "Skip setup"}
         </StageLink>
       ) : null}
       <CloudStageLink />
@@ -209,7 +236,7 @@ export function Wizard() {
         open={confirmSkip}
         onOpenChange={setConfirmSkip}
         title="Skip the rest of setup?"
-        description="Agentbox opens without your tools and a first task. You find every part of the setup under Settings."
+        description="Agentbox opens without what Ace would set up for you. You find every part of the setup in Agentbox under Settings, Set up Agentbox."
         cancelLabel="Keep setting up"
         confirmLabel="Open Agentbox"
         onConfirm={() => void api.openHermes()}

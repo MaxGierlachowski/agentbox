@@ -108,6 +108,18 @@ export const Selection = z.object({
 })
 export type Selection = z.infer<typeof Selection>
 
+export const SetupAreaId = z.enum([
+  "ai",
+  "repos",
+  "accounts",
+  "toolkit",
+  "soul",
+  "agents",
+  "browser",
+  "devices",
+])
+export type SetupAreaId = z.infer<typeof SetupAreaId>
+
 export const OnboardingState = z.object({
   /** Step the user should see next. */
   step: OnboardingStep,
@@ -131,10 +143,18 @@ export const OnboardingState = z.object({
   finishedAt: z.iso.datetime().nullable(),
   /** Hosted box: name of the template it was ordered with. */
   template: z.string().nullable(),
+  /** The introduction of Agentbox (agentbox-ui's /onboarding) was opened once. */
+  introSeen: z.boolean(),
+  /** Open parts of the setup whose card the owner put away in Agentbox. */
+  dismissed: z.array(SetupAreaId),
 })
 export type OnboardingState = z.infer<typeof OnboardingState>
 
-export const OnboardingPatch = OnboardingState.omit({ finishedAt: true, template: true }).partial()
+export const OnboardingPatch = OnboardingState.omit({
+  finishedAt: true,
+  template: true,
+  dismissed: true,
+}).partial()
 export type OnboardingPatch = z.infer<typeof OnboardingPatch>
 
 // ---------------------------------------------------------------------------------------------
@@ -255,6 +275,26 @@ export const ToolkitState = z.object({
 })
 export type ToolkitState = z.infer<typeof ToolkitState>
 
+/** Work Ace does on its own at fixed times; `active` once the owner started it. */
+export const Workflow = z.object({
+  name: z.string().min(1).max(40),
+  prompt: z.string().min(1).max(500),
+  repeat: z.enum(["daily", "weekdays", "weekly", "monthly"]),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  active: z.boolean(),
+})
+export type Workflow = z.infer<typeof Workflow>
+
+/** One row of "Set up your Agentbox": what is there already, as names (accounts, repositories …). */
+export const SetupArea = z.object({
+  id: SetupAreaId,
+  done: z.boolean(),
+  /** Waits as a card in "New": open, useful for the owner's work and not put away. */
+  card: z.boolean(),
+  names: z.array(z.string()),
+})
+export type SetupArea = z.infer<typeof SetupArea>
+
 export const Suggestion = z.object({
   selection: Selection,
   reasons: z.record(z.string(), z.string()),
@@ -286,7 +326,12 @@ export const GitHost = z.enum(["github.com", "gitlab.com"])
 export const SshStatus = z.object({
   publicKey: z.string().nullable(),
   fingerprint: z.string().nullable(),
-  registered: z.object({ "github.com": z.boolean(), "gitlab.com": z.boolean() }),
+  /** Bitbucket has no sign-in here: true once it accepted the key (`ssh.check`). */
+  registered: z.object({
+    "github.com": z.boolean(),
+    "gitlab.com": z.boolean(),
+    "bitbucket.org": z.boolean(),
+  }),
 })
 export type SshStatus = z.infer<typeof SshStatus>
 
@@ -393,6 +438,14 @@ export const GuideItem = z.discriminatedUnion("kind", [
   }),
   /** A step screen the guide opened in the chat; `done` once the user finished or skipped it. */
   GuideBase.extend({ kind: z.literal("panel"), step: OnboardingStep, done: z.boolean() }),
+  /** A question with answers to tap; writing something else answers it too. */
+  GuideBase.extend({
+    kind: z.literal("question"),
+    text: z.string(),
+    options: z.array(z.string()),
+    multi: z.boolean(),
+    answer: z.string().nullable(),
+  }),
   /** Hermes asks before a command it considers risky. */
   GuideBase.extend({
     kind: z.literal("approval"),
@@ -406,8 +459,17 @@ export const GuideItem = z.discriminatedUnion("kind", [
 ])
 export type GuideItem = z.infer<typeof GuideItem>
 
+/** A setup screen Ace opens in the chat, with the sentence that leads to it. */
+export const PlannedStep = z.object({
+  step: OnboardingStep.extract(["repos", "accounts", "soul", "agents", "browser"]),
+  say: z.string().min(1).max(500),
+})
+export type PlannedStep = z.infer<typeof PlannedStep>
+
 export const GuideState = z.object({
   items: z.array(GuideItem),
+  /** Planned screens that are not finished yet, the open one included. */
+  left: z.number().int(),
   /** Hermes is working on a turn. */
   busy: z.boolean(),
   /** Hermes is restarting (new tools); the turn goes on by itself once it is back. */
