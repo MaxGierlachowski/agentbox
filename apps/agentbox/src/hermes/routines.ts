@@ -13,6 +13,8 @@ export const Routine = z.object({
   name: z.string().min(1).max(40),
   prompt: z.string().min(1).max(500),
   repeat: z.enum(["daily", "weekdays", "weekly", "monthly"]),
+  /** Weekday of a weekly one, 0 is Sunday. Left out: Monday, the only day templates know. */
+  day: z.number().int().min(0).max(6).optional(),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   timezone: z.string().regex(/^[\w+-]+(\/[\w+-]+)*$/),
 })
@@ -21,9 +23,9 @@ export type Routine = z.infer<typeof Routine>
 const REPEATS = Object.keys(DAYS) as (keyof typeof DAYS)[]
 const intro = (name: string) => `Routine "${name}": `
 
-export function schedule({ repeat, time }: Pick<Routine, "repeat" | "time">) {
+export function schedule({ repeat, time, day = 1 }: Pick<Routine, "repeat" | "time" | "day">) {
   const [hour, minute] = time.split(":").map(Number)
-  return `${minute} ${hour} ${DAYS[repeat]}`
+  return `${minute} ${hour} ${repeat === "weekly" ? `* * ${day}` : DAYS[repeat]}`
 }
 
 /** Their results land in the inbox of the app. One that fails does not stop the others. */
@@ -88,7 +90,10 @@ const Job = z.object({
  */
 export async function readRoutines(home: string, timezone: string): Promise<Routine[]> {
   const jobs = await readJobs(home)
-  return jobs.flatMap((job) => toRoutine(timezone, job) ?? []).slice(0, 3)
+  return jobs
+    .flatMap((job) => toRoutine(timezone, job) ?? [])
+    .filter((r) => r.day === undefined)
+    .slice(0, 3)
 }
 
 async function readJobs(home: string) {
@@ -115,10 +120,12 @@ export async function listWorkflows(home: string, crons: SuggestedCron[]): Promi
 function toRoutine(timezone: string, job?: z.infer<typeof Job>) {
   const [, minute, hour, days] = job?.schedule.expr.match(/^(\d+) (\d+) (.+)$/) ?? []
   if (!job?.enabled || !minute || !hour) return
+  const day = days?.match(/^\* \* ([02-6])$/)?.[1]
   return Routine.safeParse({
     name: job.name,
     prompt: job.prompt.replace(intro(job.name), ""),
-    repeat: REPEATS.find((repeat) => DAYS[repeat] === days),
+    repeat: day ? "weekly" : REPEATS.find((repeat) => DAYS[repeat] === days),
+    ...(day && { day: Number(day) }),
     time: `${hour.padStart(2, "0")}:${minute.padStart(2, "0")}`,
     timezone: job.timezone || timezone,
   }).data

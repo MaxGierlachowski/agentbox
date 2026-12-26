@@ -21,7 +21,8 @@ opt_in:
   - mcp.stripe
 soul_role: manager
 first_task: >-
-  Read the invoices I upload next and make an overview with sums, tax and due dates.
+  Put last month's invoices into a spreadsheet with sums, tax and due dates. Use my mail if it is
+  connected, otherwise ask me to upload them.
 first_task_alternatives:
   - Compare the numbers of two months I paste next and tell me what changed and why it matters.
   - Build a spreadsheet for my monthly costs with categories and totals I can go on with.
@@ -39,12 +40,12 @@ suggested_crons:
     deliver: home
     skills: [skill.email-inbox-triage]
     enabled: false
-  - name: morning-mail
-    title: Morning mail
+  - name: morning-brief
+    title: Morning brief
     schedule: "30 8 * * 1-5"
     prompt: >-
-      Show the emails from the last 24 hours that need me, the most important first, each with a
-      drafted answer in this report. Send nothing.
+      Morning brief: today's meetings and the emails from the last 24 hours that need me, the most
+      important first, each with a drafted answer in this report. Send nothing.
     deliver: home
     skills: [skill.email-inbox-triage]
     enabled: false

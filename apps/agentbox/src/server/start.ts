@@ -114,6 +114,12 @@ export async function startServer(config: Config, webRoot: string | null) {
         .catch((err) =>
           log.warn({ name, err: (err as Error).message.slice(0, 200) }, "project not created"),
         ),
+    onRemoved: (dir) =>
+      hermes
+        .removeProject(dir)
+        .catch((err) =>
+          log.warn({ dir, err: (err as Error).message.slice(0, 200) }, "project not archived"),
+        ),
   })
   // Late-bound so the catalog can ask the toolkit what is installed.
   let toolkit: ToolkitService | null = null

@@ -341,6 +341,7 @@ export function createRouter(getState: () => MockState) {
               : day === "1-5"
                 ? ("weekdays" as const)
                 : ("weekly" as const),
+          ...(/^[02-6]$/.test(day ?? "") && { day: Number(day) }),
           time: `${hour.padStart(2, "0")}:${minute.padStart(2, "0")}`,
           active: false,
         }
@@ -967,6 +968,32 @@ export function createRouter(getState: () => MockState) {
         s().ssh.fingerprint = "SHA256:q2Vf8mB1xZ0yK7rT3uW9pL5sD4fG6hJ8kN2mA1cE7bQ"
         return s().ssh as never
       }),
+      replace: a.ssh.replace.handler(async ({ input }) => {
+        await sleep(300)
+        const { ssh, clis } = s()
+        if (!ssh.fingerprint)
+          throw new ORPCError("BAD_REQUEST", { message: "Generate a key first" })
+        const automatic = [
+          ...(ssh.registered["github.com"] && clis.gh.authed ? (["github.com"] as const) : []),
+          ...(ssh.registered["gitlab.com"] && clis.glab.authed ? (["gitlab.com"] as const) : []),
+        ]
+        const manual = ssh.registered["bitbucket.org"] ? (["bitbucket.org"] as const) : []
+        const done = input.confirm === ssh.fingerprint
+        if (done) {
+          const id = crypto.randomUUID().replaceAll("-", "")
+          ssh.publicKey = `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI${id} agentbox@agentbox-demo`
+          ssh.fingerprint = `SHA256:${id}`
+          ssh.registered["bitbucket.org"] = false
+        }
+        return {
+          done,
+          confirm: done ? null : ssh.fingerprint,
+          automatic,
+          manual: [...manual],
+          leftover: [...manual],
+          ssh: ssh as never,
+        }
+      }),
       register: a.ssh.register.handler(async ({ input }) => {
         await sleep(300)
         const cli = input.host === "github.com" ? s().clis.gh : s().clis.glab
@@ -1038,6 +1065,29 @@ export function createRouter(getState: () => MockState) {
           },
         ),
       ),
+      // The dotfiles have work that is only on the box, every other project is pushed.
+      remove: a.repos.remove.handler(async ({ input }) => {
+        await sleep(300)
+        const url = [...s().cloned].find(
+          (u) =>
+            input.path ===
+            `/home/agentbox/work/${u.replace(/^git@|\.git$/g, "").replace(":", "/")}`,
+        )
+        if (!url) throw new ORPCError("BAD_REQUEST", { message: "No such project here." })
+        const own = input.path.endsWith("/dotfiles")
+        const confirm = `state-of-${input.path}`
+        const done = input.confirm === confirm
+        if (done) s().cloned.delete(url)
+        return {
+          done,
+          confirm: done ? null : confirm,
+          changedFiles: own ? 3 : 0,
+          unpushedCommits: own ? 2 : 0,
+          stashes: own ? 1 : 0,
+          ignored: own ? [".env"] : [],
+          worktrees: [],
+        }
+      }),
     },
     profiles: {
       list: a.profiles.list.handler(() => s().profiles),

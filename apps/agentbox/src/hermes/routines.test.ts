@@ -20,6 +20,7 @@ test("a routine becomes a schedule", () => {
   expect(schedule({ repeat: "daily", time: "08:05" })).toBe("5 8 * * *")
   expect(schedule({ repeat: "weekdays", time: "00:00" })).toBe("0 0 * * 1-5")
   expect(schedule({ repeat: "weekly", time: "17:30" })).toBe("30 17 * * 1")
+  expect(schedule({ repeat: "weekly", day: 0, time: "18:00" })).toBe("0 18 * * 0")
   expect(schedule({ repeat: "monthly", time: "09:00" })).toBe("0 9 1 * *")
 })
 
@@ -67,6 +68,8 @@ test("reads the routines a template can hold", async () => {
     { ...job, schedule: { kind: "interval", minutes: 30 } },
     { ...job, schedule: { kind: "cron", expr: "*/5 * * * *" } },
     { ...job, prompt: "x".repeat(501) },
+    // Templates only know Monday.
+    { ...job, schedule: { kind: "cron", expr: "0 16 * * 5" } },
     job,
   ]
   await Bun.write(join(home, "cron", "jobs.json"), JSON.stringify({ jobs }))
@@ -89,14 +92,19 @@ test("offers the workflows of a role and knows which run already", async () => {
   const names = (list: { name: string }[]) => list.map((w) => w.name)
 
   const finance = await listWorkflows(home, catalog.workflows(["founder-ops"]))
-  expect(names(finance)).toEqual(["Morning brief", "Competitor news", "Open invoices"])
-  expect(finance.map((w) => w.active)).toEqual([true, false, false])
+  expect(names(finance)).toEqual([
+    "Morning brief",
+    "Competitor news",
+    "Weekly review",
+    "Open invoices",
+  ])
+  expect(finance.map((w) => w.active)).toEqual([true, false, false, false])
   // A running one shows its own time, not the suggested one.
   expect(finance[0]).toMatchObject({ repeat: "daily", time: "07:00" })
-  expect(finance[2]).toMatchObject({ repeat: "weekly", time: "09:00" })
+  expect(finance[2]).toMatchObject({ repeat: "weekly", day: 5, time: "16:00" })
 
   const developer = await listWorkflows(home, catalog.workflows(["developer"]))
-  expect(names(developer)).toEqual(["Pull requests to review"])
+  expect(names(developer)).toEqual(["Pull requests to review", "Errors in the evening"])
   // Every bundled one has a schedule and a length the setup can show and start.
   const all = catalog.workflows([
     "developer",
@@ -106,6 +114,7 @@ test("offers the workflows of a role and knows which run already", async () => {
     "designer-marketer",
     "finance",
     "personal",
+    "manager",
   ])
   expect(await listWorkflows(home, all)).toHaveLength(all.length)
 })

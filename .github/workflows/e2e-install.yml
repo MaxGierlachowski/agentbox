@@ -95,6 +95,32 @@ jobs:
           save() { curl -sk -b jar -H 'content-type: application/json' -H "origin: $1" "$box/soul/saveRules" -d '{"json":{"rules":["Ask first"]}}' "${@:2}"; }
           test "$(save https://example.com -o /dev/null -w '%{http_code}')" = 403
           save "https://$IP:8443" | jq -e '.json.rules == ["Ask first"]'
+      - name: Routines, SSH key and projects against the installed Hermes and git
+        run: |
+          set -o pipefail
+          IP=$(grep -oP 'https://\K[0-9.]+(?=:8443)' up.log | head -1)
+          box="https://$IP:8443/hermes/api/box"
+          post() { curl -sk -b jar -H 'content-type: application/json' -H "origin: https://$IP:8443" "$box/$1" -d "{\"json\":$2}"; }
+          asbox() { sudo -u agentbox -H env HERMES_HOME=/home/agentbox/.hermes "$@"; }
+          jobs() { sudo cat /home/agentbox/.hermes/cron/jobs.json | jq -c '[.jobs[] | select(.name == "Week ahead") | .schedule.expr]'; }
+          post workflows/start '{"name":"Week ahead","prompt":"Say hi","repeat":"weekly","day":0,"time":"18:00"}' | jq -e .json.ok
+          test "$(jobs)" = '["0 18 * * 0"]'
+          post workflows/stop '{"name":"Week ahead"}' | jq -e .json.ok
+          test "$(jobs)" = '[]'
+
+          old=$(post ssh/generate '{}' | jq -er .json.fingerprint)
+          post ssh/replace '{}' | jq -e '.json.done == false'
+          post ssh/replace "{\"confirm\":\"$old\"}" | jq -e --arg old "$old" '.json.done and .json.ssh.fingerprint != $old'
+
+          dir=/home/agentbox/work/example.com/e2e/demo
+          asbox git init -q "$dir"
+          asbox hermes project create -- demo "$dir"
+          asbox touch "$dir/only-here.txt"
+          confirm=$(post repos/remove "{\"path\":\"$dir\"}" | jq -er 'select(.json.done == false and .json.changedFiles == 1) | .json.confirm')
+          sudo test -d "$dir"
+          post repos/remove "{\"path\":\"$dir\",\"confirm\":\"$confirm\"}" | jq -e .json.done
+          sudo test ! -e "$dir"
+          asbox hermes project list --all | grep -F '(archived)' | grep -w demo
       - name: Idempotent re-run
         run: sudo agentbox up | tee up2.log && grep -q noop up2.log
       - name: Update restarts agentbox on the new binary and Caddy on its new config
