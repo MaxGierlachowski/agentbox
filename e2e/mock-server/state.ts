@@ -208,7 +208,28 @@ export function createState(preset: Preset = "fresh"): MockState {
         ]
       : [],
     pairing: null,
-    runs: new Map(),
+    runs: new Map(
+      onboarded
+        ? [
+            [
+              "run_setup",
+              {
+                summary: {
+                  id: "run_setup",
+                  kind: "apply",
+                  title: "Install 4 tools",
+                  status: "succeeded",
+                  startedAt: new Date(Date.now() - 3600_000).toISOString(),
+                  finishedAt: new Date(Date.now() - 3500_000).toISOString(),
+                  actor: "ada@example.org",
+                },
+                events: [],
+                cancelled: false,
+              },
+            ],
+          ]
+        : [],
+    ),
     installed: emptySelection(),
     soulUser: "",
     hermesClaude: connected,

@@ -79,10 +79,18 @@ function createFakeStripe() {
   const gone = () =>
     Response.json({ error: { code: "resource_missing", type: "invalid_request" } }, { status: 404 })
 
+  /** Lists by resource, newest first; tests fill them. Answered in pages of two. */
+  const lists: Record<string, StripeObject[]> = { charges: [], invoices: [], subscriptions: [] }
+
   const handle = ({ url, method, body }: Outbound): Response | undefined => {
     if (!url.startsWith(STRIPE_API)) return undefined
     const { pathname, searchParams } = new URL(url)
     const [, , resource, id = ""] = pathname.split("/")
+    if (method === "GET" && searchParams.has("customer")) {
+      const all = lists[resource ?? ""] ?? []
+      const start = all.findIndex((o) => o.id === searchParams.get("starting_after")) + 1
+      return Response.json({ data: all.slice(start, start + 2), has_more: all.length > start + 2 })
+    }
     if (resource === "subscriptions") {
       const sub = subscriptions.get(id)
       if (!sub || (method === "DELETE" && sub.status === "canceled")) return gone()
@@ -134,7 +142,17 @@ function createFakeStripe() {
       return Response.json({ url: "https://billing.stripe.com/p/session/test" })
     return Response.json({})
   }
-  return { subscriptions, sessions, customer, payments, refunded, openInvoices, declined, handle }
+  return {
+    lists,
+    subscriptions,
+    sessions,
+    customer,
+    payments,
+    refunded,
+    openInvoices,
+    declined,
+    handle,
+  }
 }
 
 export interface TestOptions {

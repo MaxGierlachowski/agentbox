@@ -150,7 +150,11 @@ export function blockedReason(boxes: Box[]) {
   const live = boxes.filter((b) => !isDeleting(b))
   const open = openOrder(live)
   if (open) return `Finish the checkout of ${open.name} first.`
-  if (live.some((b) => b.subscription.status === "trialing")) return "Available after the trial."
+  const trial = live.find((b) => b.subscription.status === "trialing")?.subscription
+  if (trial)
+    return trial.trialEndsAt
+      ? `Available after the trial, from ${shortDate(trial.trialEndsAt)}.`
+      : "Available after the trial."
   if (live.length >= MAX_BOXES) return `You can have up to ${MAX_BOXES} boxes.`
   return null
 }
@@ -177,7 +181,7 @@ export const useBuild = (id: string | null, enabled = true) =>
 /** Opens the box: its setup until that is done, the box itself after that. */
 export const useOpenBox = (id: string) =>
   useMutation({
-    mutationFn: (update: boolean) => client.boxes.openUrl({ id, update }),
+    mutationFn: (page?: "settings" | "update") => client.boxes.openUrl({ id, page }),
     onSuccess: ({ url }) => window.location.assign(url),
     onError: (err) => toast.error(errorMessage(err)),
   })

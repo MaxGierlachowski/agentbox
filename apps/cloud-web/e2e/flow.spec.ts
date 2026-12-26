@@ -65,7 +65,7 @@ test("signup through Logto, box, trial, build, panel, account", async ({ page })
   await page.goto("/")
   await expect(page).toHaveURL(/\/boxes\/provisioning\?id=/)
   await expect(page.getByRole("heading", { level: 1, name: /Building/ })).toBeVisible()
-  await expect(page.getByText("Creating your server")).toBeVisible()
+  await expect(page.getByText("What is happening")).toBeVisible()
   await page.waitForTimeout(4_000)
   await shot(page, "cloud-4-provisioning.png")
 

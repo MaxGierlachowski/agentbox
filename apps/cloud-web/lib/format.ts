@@ -51,6 +51,10 @@ export const locationLabel = (l: Location) =>
 
 export const eur = (n: number) => `€${n}`
 
+/** "€29.00" from cents. */
+export const euros = (cents: number) =>
+  (cents / 100).toLocaleString("en-US", { style: "currency", currency: "EUR" })
+
 export const sizeLabel = (s: keyof typeof SIZES) => `${SIZES[s].vcpu} vCPU · ${SIZES[s].ramGb} GB`
 
 /** "2 minutes", "3 hours", "5 days" since `iso`. */

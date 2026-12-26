@@ -372,7 +372,12 @@ test("hand-off: install starts by itself, survives a reload, never blocks Agentb
   await page.reload()
   await expect(status).toContainText(/Installing your tools, \d+ of \d+/)
   await status.getByRole("button", { name: "Details" }).click()
-  await expect(page.getByTestId("run-log")).toBeVisible()
+  const list = page.getByRole("list", { name: "Your tools" })
+  await expect(list.getByRole("listitem")).toHaveCount(15)
+  await expect(list).toContainText("Installing")
+  await expect(list).toContainText("Up next")
+  await expect(list).not.toContainText("Loading")
+  await shot(page, "11-install-details")
   const runs: { kind: string }[] = await rpc(page, "runs/list", { limit: 100 })
   expect(runs.filter((r) => r.kind === "apply")).toHaveLength(1)
 
@@ -505,7 +510,7 @@ test("console pages render", async ({ page }) => {
   }
   await expect(page.getByText("Disk 81% full")).toBeVisible()
   await page.goto("/runs/")
-  await expect(page.getByText("No runs yet.")).toBeVisible()
+  await expect(page.getByRole("link", { name: "Install 4 tools" })).toBeVisible()
   if (test.info().project.name === "mobile") {
     await page.goto("/desktop/")
     await expect(page.getByRole("link", { name: "Open anyway" })).toHaveAttribute(

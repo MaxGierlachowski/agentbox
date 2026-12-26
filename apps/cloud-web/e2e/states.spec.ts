@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test"
-import type { Billing, Box, BoxProgress } from "@workspace/cloud-contract"
+import type { Billing, BillingHistory, Box, BoxProgress } from "@workspace/cloud-contract"
 import { expectNoAxeViolations, shot } from "./helpers"
 
 /**
@@ -53,6 +53,16 @@ const building = (over: Partial<Box> = {}) =>
 const requested = (over: Partial<Box> = {}) =>
   building({ state: "requested", version: null, subscription: NO_SUB, ...over })
 
+const invoice = (id: string, day: number): BillingHistory["invoices"][number] => ({
+  id,
+  number: `AB-${id}`,
+  createdAt: days(day),
+  box: "studio",
+  totalCents: 2900,
+  status: "paid",
+  url: "https://invoice.example.com",
+})
+
 const STEPS = ["server", "boot", "install", "claim", "ready"] as const
 const LABELS = [
   "Creating your server",
@@ -79,10 +89,12 @@ type Scenario = {
   path?: string
   boxes?: Box[]
   billing?: Partial<Billing>
+  history?: BillingHistory
   steps?: BoxProgress["steps"]
   installing?: string
   eta?: number
   emails?: boolean
+  planForAce?: boolean
   see: (string | RegExp)[]
   not?: (string | RegExp)[]
 }
@@ -118,6 +130,7 @@ async function mockApi(page: Page, s: Scenario) {
     },
     "boxes/checkName": { available: true, reason: null, suggestion: null },
     "billing/get": billing,
+    "billing/history": s.history ?? { paidCents: 0, invoices: [], cards: [] },
   }
   await page.route("**/api/rpc/**", (r) => {
     const key = new URL(r.request().url()).pathname.replace("/api/rpc/", "")
@@ -133,6 +146,7 @@ async function mockApi(page: Page, s: Scenario) {
         environment: "development",
         boxDomain: "box.example.com",
         emailConfigured: s.emails ?? false,
+        planForAce: s.planForAce ?? false,
       },
     }),
   )
@@ -168,9 +182,9 @@ const SCENARIOS: Scenario[] = [
     id: "building",
     boxes: [building()],
     steps: steps(2, 4),
-    installing: "Google Chrome",
+    installing: "your browser",
     eta: 230,
-    see: ["Building", "View progress", "Installing Google Chrome · About 4 minutes left"],
+    see: ["Building", "View progress", "Installing your browser · About 4 minutes left"],
     not: ["Setup", "Connect your AI"],
   },
   {
@@ -204,7 +218,7 @@ const SCENARIOS: Scenario[] = [
   {
     id: "ready",
     boxes: [box()],
-    see: ["Running", "Open", "Up for", "2 days", "New box"],
+    see: ["Running", "Open", "Up for", "2 days", "New box", "Box settings", "€29/month"],
     not: ["Another box", "Connect your AI", "during the trial"],
   },
   {
@@ -259,6 +273,24 @@ const SCENARIOS: Scenario[] = [
   { id: "deleting", boxes: [box({ desiredState: "deleted" })], see: ["Deleting"] },
 
   {
+    id: "billing-invoices",
+    path: "/billing",
+    boxes: [box()],
+    history: {
+      paidCents: 5800,
+      invoices: [invoice("in_2", -2), invoice("in_1", -32)],
+      cards: [{ boxId: "b1", brand: "visa", last4: "4242", expMonth: 4, expYear: 2029 }],
+    },
+    see: ["Paid so far", "€58.00", "€29.00", "studio · AB-in_2", "ending in 4242", "Next charge"],
+    not: ["No invoices yet"],
+  },
+  {
+    id: "billing-trial",
+    path: "/billing",
+    boxes: [box({ subscription: TRIAL })],
+    see: ["No invoices yet", "€0.00", "Then €29 per month"],
+  },
+  {
     id: "new-trial",
     path: "/new",
     emails: true,
@@ -274,7 +306,10 @@ const SCENARIOS: Scenario[] = [
     id: "new-blocked",
     path: "/new",
     boxes: [box({ subscription: TRIAL })],
-    see: ["You cannot add another box right now. Available after the trial.", "Go to your boxes"],
+    see: [
+      "You cannot add another box right now. Available after the trial, from",
+      "Go to your boxes",
+    ],
     not: ["Continue to secure checkout", /Step \d of 3/],
   },
   {
@@ -305,14 +340,21 @@ const SCENARIOS: Scenario[] = [
     path: BUILD,
     boxes: [building({ name: LONG_NAME })],
     steps: steps(2, 4),
+    installing: "your browser",
     emails: true,
+    planForAce: true,
     eta: 230,
     see: [
       "Trial started",
       "About 4 minutes left",
       "Usually about 2 minutes",
       "we email you when it is ready",
+      "What is happening",
+      "Your private computer is reserved",
+      "Right now: your browser.",
+      "Have your Claude account ready.",
     ],
+    not: ["Build log", "AI key"],
   },
   {
     id: "build-ready",
@@ -337,7 +379,12 @@ const SCENARIOS: Scenario[] = [
       }),
     ],
     steps: steps(2, 14),
-    see: ["Payment confirmed", "Taking longer than usual", "We keep trying"],
+    see: [
+      "Payment confirmed",
+      "Taking longer than usual",
+      "We keep trying",
+      "Have your AI key ready",
+    ],
     not: ["we email you"],
   },
   {
@@ -347,7 +394,7 @@ const SCENARIOS: Scenario[] = [
     steps: steps(1, 5, "failed"),
     see: [
       "We could not build",
-      "The system did not start",
+      "It did not switch on",
       "Nothing was charged.",
       "Build it again",
       "Contact support",
@@ -546,7 +593,7 @@ test("a box with a newer release opens where the update starts", async ({ page }
   const request = page.waitForRequest("**/api/rpc/boxes/openUrl**")
   await shot(page, "box-update.png")
   await page.getByRole("button", { name: "Update to 0.5.0" }).click()
-  expect((await request).postData()).toContain('"update":true')
+  expect((await request).postData()).toContain('"page":"update"')
 })
 
 test("an error of the checkout stays on the page after the box was saved", async ({ page }) => {

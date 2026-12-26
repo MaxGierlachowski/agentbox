@@ -3,6 +3,7 @@
 import { cn } from "@workspace/ui/lib/utils"
 import Link from "next/link"
 import { useBoxes } from "@/lib/boxes"
+import { canManage, useMe } from "@/lib/session"
 import { TopBar } from "./brand-link"
 
 /**
@@ -19,6 +20,7 @@ export function FlowBar({
   boxId?: string | null
 }) {
   const boxes = useBoxes().data
+  const me = useMe().data
   const first = boxes?.every((b) => b.id === boxId)
   return (
     <div className="relative border-hairline border-b">
@@ -29,6 +31,11 @@ export function FlowBar({
             {boxes && boxes.length > 0 && (
               <Link href="/boxes" className="rounded hover:text-ink">
                 Your boxes
+              </Link>
+            )}
+            {boxes && boxes.length > 0 && canManage(me) && (
+              <Link href="/billing" className="rounded hover:text-ink max-sm:hidden">
+                Billing
               </Link>
             )}
             {first && (

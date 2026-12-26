@@ -1,0 +1,11 @@
+/* Touch screens. iPadOS and iOS zoom into a field with text below 16 px and stay zoomed. */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 1rem;
+  }
+  [data-slot="sidebar-menu-button"] {
+    min-height: 2.75rem;
+  }
+}

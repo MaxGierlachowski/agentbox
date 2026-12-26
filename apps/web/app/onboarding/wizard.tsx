@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation"
 import { parseAsStringLiteral, useQueryStates } from "nuqs"
 import { useEffect, useState } from "react"
 import { Brand } from "@/components/brand"
+import { CloudStageLink } from "@/components/cloud-links"
 import { FullPageSpinner } from "@/components/gate"
 import { RouteFocus } from "@/components/route-focus"
 import { go } from "@/lib/api"
@@ -198,6 +199,7 @@ export function Wizard() {
           {param === "apply" ? "Skip" : "Skip setup"}
         </StageLink>
       ) : null}
+      <CloudStageLink />
       <span className="hidden sm:contents">
         {param === "apply" ? <ServicesPill /> : <AcePill chat={chat} />}
       </span>

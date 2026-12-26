@@ -26,7 +26,7 @@ import {
 } from "@/lib/boxes"
 import { BUILD_TIME, DEMO_URL, SUPPORT_URL } from "@/lib/constants"
 import { errorMessage, isUnauthorized } from "@/lib/errors"
-import { clock, dateTime, eur, locationLabel, longDate } from "@/lib/format"
+import { clock, eur, locationLabel, longDate } from "@/lib/format"
 import { client, orpc } from "@/lib/orpc"
 import { SIZES } from "@/lib/plans"
 import { useConfig } from "@/lib/use-config"
@@ -222,34 +222,28 @@ export function Provisioning() {
           <section
             className={cn("grid w-full gap-5", building && "md:grid-cols-[minmax(0,1fr)_300px]")}
           >
-            <div className="overflow-hidden rounded-2xl border border-hairline bg-surface-sunken">
-              <div className="flex h-[34px] items-center gap-1.5 border-hairline border-b px-3.5 text-ink-faint text-xs">
-                <i aria-hidden className="size-[9px] rounded-full bg-hairline-strong" />
-                <i aria-hidden className="size-[9px] rounded-full bg-hairline-strong" />
-                <i aria-hidden className="size-[9px] rounded-full bg-hairline-strong" />
-                <h2 className="ml-2 truncate">
-                  {building ? "Building" : "Build log"} · {box.name}
-                </h2>
-              </div>
+            <div className="rounded-2xl border border-hairline bg-surface-raised p-[18px] sm:p-6">
+              <h2 className="font-[650] text-[17px] tracking-[-0.01em]">
+                {building ? "What is happening" : failed ? "What happened" : "All done"}
+              </h2>
               <ul
                 aria-live="polite"
-                className="flex flex-col gap-0.5 px-4 py-3.5 font-mono text-[12.5px] text-ink-muted leading-[1.75]"
+                className="mt-4 flex flex-col gap-3.5 text-[15px] leading-snug"
               >
-                {steps.map((s) => (
-                  <li key={s.id} className="flex items-center gap-2.5">
-                    <StepIcon status={s.status} />
-                    <span className={cn(s.status === "pending" && "text-ink-faint")}>
-                      {s.status === "failed" ? FAILED_STEPS[s.id] : s.label}
-                      {s.id === "install" && s.status === "running" && installing && (
-                        <span className="text-ink-faint">: {installing}</span>
+                {steps.map(({ id, status }) => (
+                  <li key={id} className="flex gap-3">
+                    <StepIcon status={status} />
+                    <div className={cn(status === "pending" && "text-ink-faint")}>
+                      {STEP_TEXT[id][status === "pending" ? "running" : status]}
+                      <span className="sr-only">: {STATUS_TEXT[status]}</span>
+                      {status === "running" && (
+                        <p className="mt-1 text-[13.5px] text-ink-muted">
+                          {id === "install" && installing
+                            ? `Right now: ${installing}.`
+                            : STEP_TEXT[id].hint}
+                        </p>
                       )}
-                    </span>
-                    {s.at && s.status !== "pending" && (
-                      <span className="ml-auto hidden text-ink-faint sm:inline">
-                        {dateTime(s.at)}
-                      </span>
-                    )}
-                    <span className="sr-only">: {s.status}</span>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -310,12 +304,39 @@ const NODE_TITLES: Record<"server" | "system" | "install", Record<Status, string
   },
 }
 
-const FAILED_STEPS: Record<Step["id"], string> = {
-  server: "The server could not be created",
-  boot: "The system did not start",
-  install: "The installation stopped",
-  claim: "The box could not be linked to your account",
-  ready: "The box did not get ready",
+/** The build in everyday words, for people who never set up a server. */
+const STEP_TEXT: Record<
+  Step["id"],
+  { running: string; done: string; failed: string; hint?: string }
+> = {
+  server: {
+    running: "Getting your own private computer",
+    done: "Your private computer is reserved",
+    failed: "We could not get a private computer for you",
+    hint: "It runs in a data center, so yours can stay off.",
+  },
+  boot: {
+    running: "Switching it on",
+    done: "It is switched on",
+    failed: "It did not switch on",
+    hint: "The first start takes a moment.",
+  },
+  install: {
+    running: "Setting up your assistant and tools",
+    done: "Your assistant and tools are set up",
+    failed: "Setting up your assistant and tools stopped",
+    hint: "Ace, your coding agents and your browser.",
+  },
+  claim: {
+    running: "Connecting it to your account",
+    done: "Connected to your account",
+    failed: "It could not be connected to your account",
+  },
+  ready: {
+    running: "Ready for you",
+    done: "Ready for you",
+    failed: "It did not get ready",
+  },
 }
 
 /** The way into a finished box. */
@@ -328,7 +349,7 @@ function OpenBox({ box }: { box: Box }) {
         arrow
         loading={open.isPending || open.isSuccess}
         disabled={!box.openable}
-        onClick={() => open.mutate(false)}
+        onClick={() => open.mutate(undefined)}
       >
         {box.setup.onboardingComplete ? "Open" : "Start setup"}
       </ShimmerButton>
@@ -422,6 +443,7 @@ function failedBilling({ subscription: sub }: Box) {
 }
 
 function WhileYouWait({ elapsed, etaSeconds }: { elapsed: number; etaSeconds: number | null }) {
+  const planForAce = useConfig()?.planForAce
   const slow = elapsed > SLOW_AFTER
   const percent =
     etaSeconds === null ? 95 : Math.min(95, Math.round((elapsed / (elapsed + etaSeconds)) * 100))
@@ -465,16 +487,22 @@ function WhileYouWait({ elapsed, etaSeconds }: { elapsed: number; etaSeconds: nu
       </div>
       <div className="rounded-2xl border border-hairline-strong border-dashed p-4 text-[13px] text-ink-muted leading-[1.55]">
         <b className="mb-1 block font-semibold text-ink">While you wait</b>
-        Have your AI key ready. Connecting it is the first step. No key yet? Create one in the{" "}
-        <a
-          href="https://console.anthropic.com/settings/keys"
-          target="_blank"
-          rel="noreferrer"
-          className="text-brand-ink underline underline-offset-4"
-        >
-          Claude Console
-        </a>
-        .
+        {planForAce ? (
+          "Have your Claude account ready. Signing in with it is the first step."
+        ) : (
+          <>
+            Have your AI key ready. Connecting it is the first step. No key yet? Create one in the{" "}
+            <a
+              href="https://console.anthropic.com/settings/keys"
+              target="_blank"
+              rel="noreferrer"
+              className="text-brand-ink underline underline-offset-4"
+            >
+              Claude Console
+            </a>
+            .
+          </>
+        )}
         <p className="mt-2.5">
           Curious?{" "}
           <a
@@ -602,18 +630,18 @@ function Node({
 }
 
 function StepIcon({ status }: { status: Status }) {
-  if (status === "done") return <Check aria-hidden className="size-3.5 shrink-0 text-live" />
-  if (status === "failed") return <X aria-hidden className="size-3.5 shrink-0 text-danger" />
+  if (status === "done") return <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-live" />
+  if (status === "failed") return <X aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />
   if (status === "running")
     return (
       <LoaderCircle
         aria-hidden
-        className="size-3.5 shrink-0 animate-spin text-brand-ink motion-reduce:animate-none"
+        className="mt-0.5 size-4 shrink-0 animate-spin text-brand-ink motion-reduce:animate-none"
       />
     )
   return (
-    <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center">
-      <i className="size-1 rounded-full bg-ink-faint" />
+    <span aria-hidden className="mt-0.5 flex size-4 shrink-0 items-center justify-center">
+      <i className="size-1.5 rounded-full bg-ink-faint" />
     </span>
   )
 }

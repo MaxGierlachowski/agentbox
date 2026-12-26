@@ -517,13 +517,20 @@ export async function boxProgress(ctx: Ctx, box: BoxRow): Promise<BoxProgress> {
   }
 }
 
+/** Pages of a box the panel can open. */
+const PAGES = {
+  start: "/hermes/",
+  settings: "/hermes/settings",
+  update: "/hermes/settings?section=about",
+}
+
 /** A box knows only its owner, so everybody in the team opens it as the owner. */
 export async function openUrl(
   ctx: Ctx,
   box: BoxRow,
   customer: CustomerRow,
   user: { id: string; name: string },
-  update = false,
+  page?: "settings" | "update",
 ) {
   const { openable, host } = await toApiBox(ctx, box)
   const key = await ctx.claimKey()
@@ -532,8 +539,7 @@ export async function openUrl(
       "PRECONDITION_FAILED",
       "Opening boxes from the panel is not available yet. We will email you when it is.",
     )
-  const start = update ? "/hermes/settings?section=about" : "/hermes/"
-  const path = box.onboardingComplete ? start : "/onboarding"
+  const path = box.onboardingComplete ? PAGES[page ?? "start"] : "/onboarding"
   const { id: boxId, endpointId } = box
   const sub = customer.userId
   const who = user.id === sub ? {} : { member: user.id, memberName: user.name }

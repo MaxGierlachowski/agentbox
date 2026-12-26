@@ -15,18 +15,20 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@workspace/ui/components/sidebar"
-import { ArrowUpRightIcon, LogOutIcon, MessageSquareIcon } from "lucide-react"
+import { ArrowUpRightIcon, CreditCardIcon, LogOutIcon, MessageSquareIcon } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { api, go } from "@/lib/api"
 import { navGroups, samePath } from "@/lib/nav"
 import { orpc } from "@/lib/orpc"
 import { Brand } from "./brand"
+import { useCloudLinks } from "./cloud-links"
 
 export function AppSidebar() {
   const pathname = usePathname()
   const me = useQuery(orpc.auth.me.queryOptions())
   const info = useQuery(orpc.system.info.queryOptions())
+  const cloud = useCloudLinks()
 
   return (
     <Sidebar collapsible="icon">
@@ -46,14 +48,25 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
-                <SidebarMenuButton asChild tooltip="Chat with Ace" className="font-medium">
+                <SidebarMenuButton asChild tooltip="Chat in Agentbox" className="font-medium">
                   <a href="/hermes/">
                     <MessageSquareIcon />
-                    <span>Chat with Ace</span>
+                    <span>Chat in Agentbox</span>
                     <ArrowUpRightIcon className="ml-auto size-3.5 opacity-60" />
                   </a>
                 </SidebarMenuButton>
               </SidebarMenuItem>
+              {cloud ? (
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild tooltip="Billing and server">
+                    <a href={cloud.dashboard} target="_blank" rel="noopener noreferrer">
+                      <CreditCardIcon />
+                      <span>Billing and server</span>
+                      <ArrowUpRightIcon className="ml-auto size-3.5 opacity-60" />
+                    </a>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ) : null}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

@@ -3,19 +3,17 @@
 import { useMutation } from "@tanstack/react-query"
 import type { RunStatus } from "@workspace/contract"
 import { Button } from "@workspace/ui/components/button"
-import { LogTerminal } from "@workspace/ui/composites/log-terminal"
 import { RunDrawer } from "@workspace/ui/composites/run-drawer"
-import { StatusBadge } from "@workspace/ui/composites/status-badge"
-import { cn } from "@workspace/ui/lib/utils"
 import { ExternalLinkIcon, SquareIcon } from "lucide-react"
 import Link from "next/link"
+import { StepList, type StepState } from "@/components/step-list"
 import { orpc } from "@/lib/orpc"
 import { type RunStreamState, useRunEvents } from "@/lib/use-run-events"
 
 export const runStatus = (s: RunStreamState): RunStatus =>
   s.status === "connecting" ? "pending" : s.status
 
-function CancelButton({ runId, status }: { runId: string; status: RunStatus }) {
+export function CancelButton({ runId, status }: { runId: string; status: RunStatus }) {
   const cancel = useMutation(orpc.runs.cancel.mutationOptions())
   if (status !== "running" && status !== "pending") return null
   return (
@@ -70,30 +68,25 @@ export function RunLogDrawer({
   )
 }
 
-/** Inline live log with a status line, for pages where the run is the main content. */
-export function InlineRunLog({
-  runId,
-  title,
-  className,
-  onFinished,
-}: {
-  runId: string
-  title: string
-  className?: string
-  onFinished?: (status: RunStatus) => void
-}) {
-  const stream = useRunEvents(runId, onFinished)
-  const status = runStatus(stream)
-  return (
-    <div className={cn("space-y-2", className)} data-testid="run-log" data-status={status}>
-      <div className="flex items-center gap-2">
-        <span className="font-medium text-sm">{title}</span>
-        <StatusBadge status={status} />
-        <div className="ml-auto">
-          <CancelButton runId={runId} status={status} />
-        </div>
-      </div>
-      <LogTerminal chunks={stream.chunks} streamKey={runId} className="h-72" />
-    </div>
-  )
+const WORDS: Record<StepState, string> = {
+  done: "Done",
+  running: "In progress",
+  next: "Up next",
+  waiting: "Waiting",
+  failed: "Did not work",
+}
+
+/** A run as a plain list of its steps, for people who should not have to read a log. */
+export function RunSteps({ runId, label }: { runId: string; label: string }) {
+  const { events, error } = useRunEvents(runId)
+  const steps = new Map<string, StepState>()
+  for (const e of events) {
+    if (e.type === "provider.started") steps.set(e.provider, "running")
+    if (e.type === "provider.finished")
+      steps.set(e.provider, e.outcome === "ok" ? "done" : "failed")
+  }
+  if (error) return <p className="text-muted-foreground text-sm">Connection lost. Trying again.</p>
+  if (!steps.size) return null
+  const items = [...steps].map(([name, state]) => ({ id: name, name, state }))
+  return <StepList label={label} items={items} words={WORDS} />
 }

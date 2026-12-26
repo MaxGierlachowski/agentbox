@@ -10,6 +10,7 @@ import { BrowserService } from "../browser/service"
 import { CATALOG, CatalogService } from "../catalog/service"
 import { CloudCallback } from "../cloud/callback"
 import { cloudMode } from "../cloud/config"
+import { cloudLinks } from "../cloud/links"
 import { readPurpose, templateLink } from "../cloud/template-link"
 import { type Config, paths } from "../config"
 import { DeviceService } from "../devices/service"
@@ -275,6 +276,7 @@ export async function startServer(config: Config, webRoot: string | null) {
       },
     },
     startRoutines: () => createRoutines(hermes, config.cloud?.template?.routines ?? []),
+    cloudLinks: cloudMode(config.cloud) ? cloudLinks(config.cloud) : null,
     templateUrl: async () => {
       if (!config.cloud || !cloudMode(config.cloud)) return null
       const { roles, firstTask: chosen, firstTaskAlternatives } = onboarding.get()

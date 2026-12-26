@@ -19,6 +19,7 @@ import { StatusBadge } from "@workspace/ui/composites/status-badge"
 import { RefreshCwIcon } from "lucide-react"
 import { type FormEvent, useState } from "react"
 import { ApiKeysCard, ClaudeAccountsCard, HermesModelCard } from "@/components/ai-settings"
+import { CloudCard, useCloudLinks } from "@/components/cloud-links"
 import { PasswordInput, PasswordMeter } from "@/components/password-field"
 import { QueryError } from "@/components/query-error"
 import { SetupList } from "@/components/setup-list"
@@ -28,6 +29,7 @@ import { passwordStrength } from "@/lib/password"
 import { DataCards } from "./data-section"
 
 export function SettingsView() {
+  const cloud = useCloudLinks()
   return (
     <>
       <PageHeader
@@ -41,6 +43,11 @@ export function SettingsView() {
           </CardContent>
         </Card>
       </Section>
+      {cloud ? (
+        <Section id="cloud" title="Subscription and server">
+          <CloudCard links={cloud} />
+        </Section>
+      ) : null}
       <Section id="ai" title="AI">
         <div className="grid gap-4 xl:grid-cols-2">
           <ClaudeAccountsCard />

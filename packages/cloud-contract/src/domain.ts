@@ -77,6 +77,37 @@ export const Billing = z.object({
 })
 export type Billing = z.infer<typeof Billing>
 
+/** What was paid so far, as Stripe has it. Amounts are euro cents. */
+export const BillingHistory = z.object({
+  /** Everything paid minus refunds. */
+  paidCents: z.number().int(),
+  /** Newest first, without the empty ones of trials. */
+  invoices: z.array(
+    z.object({
+      id: z.string(),
+      number: z.string().nullable(),
+      createdAt: z.iso.datetime(),
+      /** Name of the box it is for. */
+      box: z.string().nullable(),
+      totalCents: z.number().int(),
+      status: z.enum(["open", "paid", "uncollectible", "void"]),
+      /** Stripe's page of the invoice, with the PDF. */
+      url: z.string().nullable(),
+    }),
+  ),
+  /** The card each box is paid with. */
+  cards: z.array(
+    z.object({
+      boxId: z.string(),
+      brand: z.string(),
+      last4: z.string(),
+      expMonth: z.number().int(),
+      expYear: z.number().int(),
+    }),
+  ),
+})
+export type BillingHistory = z.infer<typeof BillingHistory>
+
 export const SetupCheck = z.object({
   claimed: z.boolean(),
   aiConnected: z.boolean(),
@@ -146,7 +177,7 @@ export const BoxProgress = z.object({
       at: z.iso.datetime().nullable(),
     }),
   ),
-  /** What the box installs right now, e.g. "Google Chrome". */
+  /** What the box installs right now, in everyday words, e.g. "your browser". */
   installing: z.string().nullable(),
   /** Rough seconds left, null when unknown. */
   etaSeconds: z.number().int().nullable(),

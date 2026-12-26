@@ -17,6 +17,14 @@ export type RoleId = z.infer<typeof RoleId>
 
 export const ListenMode = z.enum(["lan", "local"])
 
+/** Pages of the Agentbox Cloud dashboard about this box. */
+export const CloudLinks = z.object({
+  dashboard: z.string(),
+  billing: z.string(),
+  newBox: z.string(),
+})
+export type CloudLinks = z.infer<typeof CloudLinks>
+
 export const SystemInfo = z.object({
   version: z.string(),
   hostname: z.string(),

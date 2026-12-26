@@ -69,6 +69,23 @@ export class StripeError extends Error {
 /** The version the code was written against; without it the account default decides. */
 const STRIPE_VERSION = "2025-09-30.clover"
 
+/** Every object of a Stripe list, newest first. `path` has a query. */
+export async function stripeList<T extends { id: string }>(ctx: Ctx, path: string): Promise<T[]> {
+  const all: T[] = []
+  let more = true
+  while (more) {
+    const after = all.at(-1)?.id
+    const page = await stripe<{ data: T[]; has_more?: boolean }>(
+      ctx,
+      "GET",
+      `${path}&limit=100${after ? `&starting_after=${encodeURIComponent(after)}` : ""}`,
+    )
+    all.push(...page.data)
+    more = page.has_more === true && page.data.length > 0
+  }
+  return all
+}
+
 /** Minimal Stripe REST client over fetch. Never logs request bodies or keys. */
 export async function stripe<T>(
   ctx: Ctx,
