@@ -20,9 +20,7 @@ import {
   LoginFlow,
   OnboardingPatch,
   OnboardingState,
-  OnboardingStep,
   PairingWindow,
-  PlannedStep,
   Profile,
   ProfileDraft,
   RemoteRepo,
@@ -115,48 +113,18 @@ export const contract = {
     ideas: get().output(z.object({ ideas: z.array(z.string()) })),
   },
   /**
-   * The setup guide: a chat with Hermes (its API server on loopback) that walks the owner through
-   * onboarding after Connect AI. Hermes calls `guide.show` to open a step screen in the chat.
+   * Free text in the setup chat of agentbox-ui, answered by Hermes (its API server on loopback). The
+   * app leads through the steps; Ace only answers and starts nothing.
    */
   guide: {
     get: get().output(GuideState),
-    /** Says hello (a fixed text, no model call); does nothing once the chat has started. */
+    /** Prepares the box for the chat: Ace's instructions and what the box's template brings. */
     start: oc.output(GuideState),
-    /**
-     * A message from the owner, or with `note` a result from a step screen. Queued while busy.
-     * With `answerOnly` the app leads through the setup: Ace answers and starts nothing.
-     */
-    send: oc
-      .input(
-        z.object({
-          text: z.string().min(1).max(8000),
-          note: z.boolean().default(false),
-          answerOnly: z.boolean().default(false),
-        }),
-      )
-      .output(GuideState),
-    show: oc.input(z.object({ step: OnboardingStep })).output(Ok),
-    /** Asks the owner something with answers to tap. */
-    ask: oc
-      .input(
-        z.object({
-          text: z.string().min(1).max(300),
-          options: z.array(z.string().min(1).max(60)).min(2).max(6),
-          multi: z.boolean().default(false),
-        }),
-      )
-      .output(Ok),
-    /** Opens these screens one after the other; each follows as soon as the last one is closed. */
-    plan: oc.input(z.object({ steps: z.array(PlannedStep).min(1).max(4) })).output(Ok),
-    /** Marks a step screen in the chat as done and tells the guide what happened (`note`). */
-    close: oc
-      .input(z.object({ id: z.string(), note: z.string().min(1).max(2000) }))
-      .output(GuideState),
+    /** A message from the owner. Queued while busy. */
+    send: oc.input(z.object({ text: z.string().min(1).max(8000) })).output(GuideState),
     approve: oc.input(z.object({ id: z.string(), choice: z.string() })).output(GuideState),
     /** Runs the turn that failed once more. */
     retry: oc.output(GuideState),
-    /** Starts over with a new conversation. */
-    reset: oc.output(GuideState),
   },
   ai: {
     status: get().output(AiStatus),

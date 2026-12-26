@@ -37,8 +37,8 @@ function fakeHermes(
   guide = new GuideService({
     kv,
     apiKey: () => "k".repeat(32),
-    owner: () => ({ name: "Ada Example", language }),
-    describe: async (greeting) => `FACTS ${greeting}`,
+    language: () => language,
+    describe: async () => "FACTS",
     fetch: fetchFn,
     redact: (t) => t.replaceAll("s3cret", "***"),
     restartMs: 100,
@@ -60,62 +60,35 @@ test("knows whether Ace is up", async () => {
   expect(await fakeHermes([() => new Response("", { status: 503 })]).guide.reachable()).toBe(false)
 })
 
-test("says hello at once in the owner's language, without asking the model", async () => {
-  const { guide, requests } = fakeHermes([answer(delta("ok"), DONE)], { language: "German" })
-  guide.start()
-  expect(guide.get()).toMatchObject({ busy: false, items: [{ kind: "assistant" }] })
-  const [hello] = guide.get().items as { text: string }[]
-  expect(hello?.text).toStartWith("Hi Ada, ich bin Ace!")
-  guide.start()
-  expect(guide.get().items).toHaveLength(1)
-  expect(requests).toHaveLength(0)
-  // The first answer goes to the model together with the facts and that greeting.
-  guide.send("Ich baue Web Apps")
-  await idle(guide)
-  expect(requests[0]?.messages[0]).toContain(`FACTS ${hello?.text}`)
-  expect(requests[0]?.messages[0]).not.toContain("{{STATE}}")
-  expect(requests[0]?.messages[1]).toBe("Ich baue Web Apps")
-})
-
-test("a box ordered with a template is greeted as prepared, not asked", () => {
-  const guide = new GuideService({
-    kv: new Kv(openDb(":memory:")),
-    apiKey: () => null,
-    owner: () => ({ name: "Ada", language: "English" }),
-    describe: async () => "",
-    template: "Finance",
-  })
-  const [hello] = guide.start().items as { text: string }[]
-  expect(hello?.text).toContain('prepared for "Finance"')
-  expect(hello?.text).not.toContain("?")
-})
-
-test("streams the answer, tool lines and an opened screen into the transcript", async () => {
+test("streams the answer into the transcript; after a tool a new reply starts", async () => {
   const { guide, requests } = fakeHermes([
-    (g) => {
-      // Hermes opening a screen calls back into the API while the turn runs.
-      g.show("accounts")
-      return answer(
-        delta("On it! "),
-        delta("One moment."),
-        frame(
-          { toolCallId: "t1", label: "agentbox api toolkit.apply --json '{}'", status: "running" },
-          "hermes.tool.progress",
-        ),
-        frame({ toolCallId: "t1", status: "completed" }, "hermes.tool.progress"),
-        delta("Done."),
-        DONE,
-      )()
-    },
+    answer(
+      delta("One "),
+      delta("moment."),
+      frame({ toolCallId: "t1", label: "web search", status: "running" }, "hermes.tool.progress"),
+      delta("Yes."),
+      DONE,
+    ),
   ])
-  guide.send("I build web apps")
+  guide.send("Can I change that later?")
   await idle(guide)
-  expect(kinds(guide)).toEqual(["user", "panel", "assistant", "tool", "assistant"])
-  expect(guide.get().items[2]).toMatchObject({ text: "On it! One moment." })
-  // Plain words, not the command line.
-  expect(guide.get().items[3]).toMatchObject({ status: "done", label: "Starting the install" })
+  expect(kinds(guide)).toEqual(["user", "assistant", "assistant"])
+  expect(guide.get().items[1]).toMatchObject({ text: "One moment." })
+  expect(requests[0]?.messages).toEqual([
+    expect.stringContaining("FACTS"),
+    "Can I change that later?",
+  ])
+  expect(requests[0]?.messages[0]).not.toContain("{{STATE}}")
   expect(requests[0]?.headers.get("X-Hermes-Session-Id")).toStartWith("agentbox-setup-")
   expect(requests[0]?.headers.get("authorization")).toBe(`Bearer ${"k".repeat(32)}`)
+})
+
+test("a chat from before the app led through the setup still opens", () => {
+  const kv = new Kv(openDb(":memory:"))
+  const hello = { id: "1", kind: "assistant", text: "Hi" }
+  const panel = { id: "2", kind: "panel", step: "repos", done: false }
+  kv.set("guide", { sessionId: "old", items: [hello, panel], plan: [], planned: true })
+  expect(fakeHermes([refused], { kv }).guide.get().items).toEqual([hello] as never)
 })
 
 test("messages sent while Hermes works are queued and do not split the reply", async () => {
@@ -141,13 +114,6 @@ test("messages sent while Hermes works are queued and do not split the reply", a
   expect(requests).toHaveLength(2)
   expect(kinds(guide)).toEqual(["user", "assistant", "user", "assistant"])
   expect(guide.get().items[1]).toMatchObject({ text: "I picked the tools." })
-  // Screen results go out as notes.
-  guide.show("accounts")
-  const panel = guide.get().items.find((i) => i.kind === "panel")
-  guide.close(panel?.id ?? "", "Connected GitHub.")
-  await idle(guide)
-  expect(requests.at(-1)?.messages[1]).toBe("[Setup screen] Connected GitHub.")
-  expect(guide.get().items.find((i) => i.kind === "panel")).toMatchObject({ done: true })
 })
 
 test("a restarting Hermes is waited for, then the same message is sent again", async () => {
@@ -173,9 +139,8 @@ test("an answer cut off by a restart is continued, not repeated", async () => {
   ])
   guide.send("I build web apps")
   await idle(guide)
-  expect(requests.at(-1)?.messages[1]).toStartWith(
-    "[Setup screen] Interrupted by a restart. Check the state and continue.",
-  )
+  expect(requests.at(-1)?.messages[1]).toStartWith("[A restart cut your answer off.")
+  expect(requests.at(-1)?.messages[1]).toEndWith("I build web apps")
   expect(kinds(guide)).toEqual(["user", "assistant", "assistant"])
   expect(guide.get().items.at(-1)).toMatchObject({ text: "All set." })
 })
@@ -200,7 +165,7 @@ test("survives a real server that dies mid answer and comes back on the same por
   const guide = new GuideService({
     kv: new Kv(openDb(":memory:")),
     apiKey: () => "k",
-    owner: () => ({ name: "", language: "" }),
+    language: () => "",
     describe: async () => "",
     baseUrl: `http://127.0.0.1:${port}`,
     retryMs: 10,
@@ -213,7 +178,7 @@ test("survives a real server that dies mid answer and comes back on the same por
   const second = serve(port, answer(delta("All set."), DONE))
   await idle(guide)
   await second.stop(true)
-  expect(seen).toEqual(["I build web apps", expect.stringContaining("Interrupted by a restart")])
+  expect(seen).toEqual(["I build web apps", expect.stringContaining("A restart cut")])
   expect(guide.get().items.at(-1)).toMatchObject({ kind: "assistant", text: "All set." })
 })
 
@@ -326,51 +291,9 @@ test("frames split across chunks are reassembled", async () => {
   ])
 })
 
-test("planned screens open one after the other without the model", async () => {
-  const { guide, requests } = fakeHermes([answer(delta("ok"), DONE)])
-  guide.plan([
-    { step: "repos", say: "Where is your code?" },
-    { step: "soul", say: "How should I work?" },
-  ])
-  const open = () => guide.get().items.find((i) => i.kind === "panel" && !i.done)
-  expect(guide.get().left).toBe(2)
-  expect(open()).toMatchObject({ step: "repos" })
-  guide.close(open()?.id ?? "", "Done: Code and projects")
-  expect(guide.get().left).toBe(1)
-  expect(open()).toMatchObject({ step: "soul" })
-  guide.close(open()?.id ?? "", "Skipped: How Ace works")
-  expect(guide.get()).toMatchObject({ left: 0, busy: false })
-  expect(kinds(guide)).toEqual(["assistant", "panel", "note", "assistant", "panel", "note"])
-  expect(requests).toHaveLength(0)
-})
-
-test("a tapped answer is kept with its question and goes to the model", async () => {
-  const { guide, requests } = fakeHermes([answer(delta("ok"), DONE)])
-  guide.ask({ text: "What do you build with?", options: ["React", "Python"], multi: true })
-  guide.send("React")
-  await idle(guide)
-  expect(guide.get().items[0]).toMatchObject({ kind: "question", answer: "React" })
-  expect(requests[0]?.messages[1]).toBe("React")
-})
-
-test("a box ordered with a template goes straight to the questions", () => {
-  const guide = new GuideService({
-    kv: new Kv(openDb(":memory:")),
-    apiKey: () => null,
-    owner: () => ({ name: "Ada", language: "English" }),
-    describe: async () => "",
-    template: "Finance",
-    defaultPlan: () => [{ step: "accounts", say: "Which services do you use?" }],
-  })
-  expect(guide.start().items.map((i) => i.kind)).toEqual(["assistant", "assistant", "panel"])
-  // Asking for the last screen does not plan again.
-  guide.show("apply")
-  expect(guide.get().items.at(-1)).toMatchObject({ kind: "panel", step: "apply" })
-})
-
-test("while the app leads, Ace only answers and cannot start anything", async () => {
+test("while Ace answers he cannot start anything, and errors come in the owner's language", async () => {
   let refused = ""
-  const { guide, requests } = fakeHermes(
+  const { guide } = fakeHermes(
     [
       (g) => {
         try {
@@ -381,22 +304,17 @@ test("while the app leads, Ace only answers and cannot start anything", async ()
         return answer(delta("Ja, das geht."), DONE)()
       },
       () => new Response("quota exceeded", { status: 429 }),
-      answer(delta("Go on"), DONE),
     ],
     { language: "German" },
   )
-  guide.send("Kann ich das später ändern?", { answerOnly: true })
+  guide.send("Kann ich das später ändern?")
   await idle(guide)
   expect(refused).toContain("app leads")
-  expect(requests[0]?.messages[0]).toContain("You only answer")
-  expect(requests[0]?.messages[0]).toContain("FACTS")
-  // Outside of such a turn, and for callers that do not send the flag, all is as before.
   guide.mayAct()
-  guide.send("Und das?", { answerOnly: true })
+  guide.send("Und das?")
   await idle(guide)
-  expect(guide.get().items.at(-1)).toMatchObject({ kind: "error" })
-  expect((guide.get().items.at(-1) as { text: string }).text).toStartWith("Dein KI Tarif")
-  guide.send("I build web apps")
-  await idle(guide)
-  expect(requests[2]?.messages[0]).toContain("## The plan")
+  expect(guide.get().items.at(-1)).toMatchObject({
+    kind: "error",
+    text: expect.stringMatching(/^Dein KI Tarif/),
+  })
 })

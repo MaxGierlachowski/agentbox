@@ -12,8 +12,6 @@ export interface SetupFacts {
   /** Accounts the box is signed in to, and the repositories on it. */
   signedIn: string[]
   repos: string[]
-  /** What the chat opened with; the model did not write it itself. */
-  greeting: string
   /** Name of the template the box was ordered with. */
   template: string | null
 }
@@ -35,8 +33,7 @@ export function describeState(f: SetupFacts) {
   const missing = picked.filter((id) => !f.installed.has(id))
   return [
     `- Owner: ${f.owner}. Language: ${localeOf(o).language}. Timezone: ${localeOf(o).timezone}.`,
-    `- You already greeted the owner with: "${f.greeting}"`,
-    `- Completed: ${list(o.completed)}. Skipped: ${list(o.skipped)}.`,
+    `- Completed: ${list(o.completed)}. Left for later: ${list(o.later)}.`,
     `- Roles: ${list(o.roles)}. Their work, in their words: ${o.about || "not known yet"}`,
     `- Selected tools: ${list(picked)}.`,
     `- Installed: ${picked.length - missing.length} of ${picked.length}. Not installed: ${list(missing)}.`,
@@ -45,9 +42,7 @@ export function describeState(f: SetupFacts) {
     `- Signed in to: ${list(f.signedIn)}. Repositories on the box: ${list(f.repos.slice(0, 20))}.`,
     `- First task: ${o.firstTask || "none yet"}`,
     ...(f.template
-      ? [
-          `- The box was ordered for "${f.template}": roles, tools and first task are in place. Do not ask what the owner works on; adjust them to what the owner adds.`,
-        ]
+      ? [`- The box was ordered for "${f.template}": roles, tools and first task are in place.`]
       : []),
   ].join("\n")
 }

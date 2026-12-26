@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-12-07
+- Changed 2026-12-26: agentbox-ui leads through the steps with its own cards. Ace no longer opens screens,
+  asks questions or installs in this chat, he only answers free text; `guide.show/ask/plan/close` are gone.
 
 ## Context
 

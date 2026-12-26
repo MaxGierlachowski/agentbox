@@ -41,18 +41,13 @@ export function createRouter(s: Services) {
   const a = os.use(authed)
   /** Installs what is given, or everything in the saved selection. */
   const install = async (actor: string, input: Partial<ToolkitChange> = {}) => {
+    // Ace himself: not while he should only answer in the setup chat.
     if (actor === "cli") s.guide.mayAct()
     const add = input.add ?? Object.values(s.onboarding.get().selection).flat()
     const run = await s.toolkit.apply(add, input.remove ?? [], actor, input.env)
     s.onboarding.installing(run.id)
     return run
   }
-  /** What Ace calls on his own; not while the app leads through the setup. */
-  const fromAce = <T>(fn: () => T) =>
-    guard(() => {
-      s.guide.mayAct()
-      return fn()
-    })
   return os.router({
     system: {
       info: a.system.info.handler(() => s.system.info()),
@@ -136,29 +131,22 @@ export function createRouter(s: Services) {
       get: a.guide.get.handler(() => s.guide.get()),
       start: a.guide.start.handler(({ context }) =>
         guard(async () => {
-          // The assistant should know its name before the first answer; the greeting does not wait.
+          // The assistant should know its name before the first answer; the chat does not wait.
           void s.soul.ensure().catch(() => undefined)
           const { onboarding, catalog } = s
           if (onboarding.applyTemplate((roles) => catalog.suggest({ roles, refine: false }))) {
             if (onboarding.template) void s.profiles.createFrom(onboarding.template)
-            // The last screen of the setup shows a failed install and offers it again.
+            // The step for skills shows a failed install and offers it again.
             await install(context.identity.login).catch(() => undefined)
           }
-          return s.guide.start()
+          return s.guide.get()
         }),
       ),
-      send: a.guide.send.handler(({ input: { text, ...options } }) =>
-        guard(() => s.guide.send(text, options)),
-      ),
-      show: a.guide.show.handler(({ input }) => fromAce(() => s.guide.show(input.step))),
-      ask: a.guide.ask.handler(({ input }) => fromAce(() => s.guide.ask(input))),
-      plan: a.guide.plan.handler(({ input }) => fromAce(() => s.guide.plan(input.steps))),
-      close: a.guide.close.handler(({ input }) => guard(() => s.guide.close(input.id, input.note))),
+      send: a.guide.send.handler(({ input }) => guard(() => s.guide.send(input.text))),
       approve: a.guide.approve.handler(({ input }) =>
         guard(() => s.guide.approve(input.id, input.choice)),
       ),
       retry: a.guide.retry.handler(() => guard(() => s.guide.retry())),
-      reset: a.guide.reset.handler(() => guard(() => s.guide.reset())),
     },
     ai: {
       status: a.ai.status.handler(() => guard(() => s.ai.status())),

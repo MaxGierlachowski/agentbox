@@ -8,6 +8,7 @@ test("the model sees what is done, what is missing and what waits for a sign-in"
     onboarding: {
       ...defaultOnboarding(),
       language: "German",
+      later: ["repos"],
       completed: ["ai", "role"],
       roles: ["developer"],
       about: "I build web apps",
@@ -18,14 +19,12 @@ test("the model sees what is done, what is missing and what waits for a sign-in"
     needsSignIn: [{ id: "cli.gh", name: "GitHub CLI" }],
     signedIn: ["GitHub as ada"],
     repos: ["ada/shop"],
-    greeting: "Hi Ada!",
     template: null,
   })
   expect(text).toContain("Language: German")
-  expect(text).toContain("Completed: ai, role. Skipped: none.")
+  expect(text).toContain("Completed: ai, role. Left for later: repos.")
   expect(text).toContain("Installed: 2 of 3. Not installed: mcp.github.")
   expect(text).toContain("Install: running in the background.")
   expect(text).toContain("GitHub CLI (cli.gh)")
   expect(text).toContain("Signed in to: GitHub as ada. Repositories on the box: ada/shop.")
-  expect(text).toContain('"Hi Ada!"')
 })
