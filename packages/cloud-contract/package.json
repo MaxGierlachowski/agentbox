@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./constants": "./src/constants.ts",
+    "./next-path": "./src/next-path.ts",
     "./ready-templates": "./src/ready-templates.ts"
   },
   "scripts": {
