@@ -255,3 +255,17 @@ test("a box: restore a backup, restart, stop and delete, against the real server
   await dialog.getByRole("button", { name: "Delete box" }).click()
   await expect(page.getByRole("heading", { name: "No box yet" })).toBeVisible()
 })
+
+for (const journey of [true, false])
+  test(`waiting shows ${journey ? "Ace's sphere" : "the orb of the old panel"}`, async ({
+    page,
+  }) => {
+    await mockApi(page, { id: "waiting", journey, boxes: [box()], see: [] })
+    await page.route("**/api/rpc/boxes/list**", () => {})
+    await page.goto("/boxes")
+    await expect(page.getByText("Loading your boxes…")).toBeVisible()
+    const main = page.getByRole("main")
+    await expect(main.locator("[data-slot=ace-sphere]")).toHaveCount(journey ? 1 : 0)
+    await expect(main.locator(".stage-orb")).toHaveCount(journey ? 0 : 1)
+    if (journey) await shot(page, "journey-waiting.png")
+  })

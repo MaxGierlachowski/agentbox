@@ -4,7 +4,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { Box } from "@workspace/cloud-contract"
 import { toast } from "@workspace/ui/components/sonner"
 import { BeamCard } from "@workspace/ui/composites/stage/beam-card"
-import { HermesOrb } from "@workspace/ui/composites/stage/hermes-orb"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
 import { AgentboxMark } from "@workspace/ui/composites/stage/stage-top-bar"
@@ -12,6 +11,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { Check } from "lucide-react"
 import Link from "next/link"
 import { type ReactNode, useState } from "react"
+import { AceWaiting } from "@/components/ace-waiting"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Notice } from "@/components/field"
 import { TextButton } from "@/components/text-button"
@@ -253,7 +253,7 @@ function SetupChecks({ box }: { box: Box }) {
   return (
     <div className="flex flex-col gap-[9px]">
       <p className="flex items-center gap-2.5 font-semibold text-sm">
-        <HermesOrb state="thinking" />
+        <AceWaiting />
         Ace is ready to set up your box with you
       </p>
       <ul className="flex flex-col gap-[9px]">
