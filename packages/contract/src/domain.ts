@@ -127,6 +127,17 @@ export const SetupAreaId = z.enum([
 ])
 export type SetupAreaId = z.infer<typeof SetupAreaId>
 
+/** agentbox-ui before PR 208 breaks on any other part, so only an app that asks for all gets the rest. */
+export const FIRST_SETUP_AREAS: readonly SetupAreaId[] = [
+  "ai",
+  "repos",
+  "accounts",
+  "toolkit",
+  "soul",
+  "browser",
+  "devices",
+]
+
 export const OnboardingState = z.object({
   /** Step the user should see next. */
   step: OnboardingStep,

@@ -106,7 +106,9 @@ export const contract = {
     /** Marks onboarding finished; returns where to send the user (agentbox-ui with composer prefilled). */
     complete: oc.output(z.object({ redirect: z.string() })),
     /** What is set up and what is still open (the setup's end, both settings, agentbox-ui's board). */
-    overview: get().output(z.array(SetupArea)),
+    overview: get()
+      .input(z.object({ all: z.boolean().optional() }).optional())
+      .output(z.array(SetupArea)),
     /** Takes the card of an open part off the board; the part stays in the settings. */
     dismiss: oc.input(z.object({ id: SetupAreaId })).output(Ok),
     /** Tasks to start with that fit the owner's work (a new chat in agentbox-ui offers them). */

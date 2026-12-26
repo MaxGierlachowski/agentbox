@@ -9,7 +9,7 @@ import type {
   Selection,
   Workflow,
 } from "@workspace/contract"
-import { contract, FIRST_RUN_STEPS } from "@workspace/contract"
+import { contract, FIRST_RUN_STEPS, FIRST_SETUP_AREAS } from "@workspace/contract"
 import { BASE, BUNDLES, bundleIds, byId, CATALOG } from "./catalog"
 import {
   guideApprove,
@@ -468,7 +468,7 @@ export function createRouter(getState: () => MockState) {
         if (input.about !== undefined || input.roles) st.soulUser = ""
         return st.onboarding
       }),
-      overview: a.onboarding.overview.handler(() => {
+      overview: a.onboarding.overview.handler(({ input }) => {
         const st = s()
         const { completed, dismissed, later, name, roles } = st.onboarding
         const worksWithCode = !roles.length || roles.some((r) => !NO_CODE.includes(r))
@@ -506,7 +506,8 @@ export function createRouter(getState: () => MockState) {
           { id: "browser" as const, done: completed.includes("browser"), names: [] },
           { id: "devices" as const, done: devices.length > 0, names: devices },
         ]
-        return areas.map((x) => ({
+        const known = areas.filter((x) => input?.all || FIRST_SETUP_AREAS.includes(x.id))
+        return known.map((x) => ({
           ...x,
           later: !x.done && later.includes(x.id),
           card:

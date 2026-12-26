@@ -1,10 +1,10 @@
-import type { SetupArea } from "@workspace/contract"
+import { FIRST_SETUP_AREAS, type SetupArea } from "@workspace/contract"
 import type { Services } from "../services"
 
 const HOST_NAME = { gh: "GitHub", glab: "GitLab" } as const
 
 /** What is set up so far, in the order every surface lists it; the names are data, not sentences. */
-export async function setupOverview(s: Services): Promise<SetupArea[]> {
+export async function setupOverview(s: Services, all = false): Promise<SetupArea[]> {
   const { completed, later, name } = s.onboarding.get()
   const [ai, clis, ssh, routines] = await Promise.all([
     s.ai.status(),
@@ -41,9 +41,11 @@ export async function setupOverview(s: Services): Promise<SetupArea[]> {
     { id: "browser", done: completed.includes("browser"), names: [] },
     { id: "devices", done: devices.length > 0, names: devices },
   ]
-  return areas.map((a) => ({
-    ...a,
-    later: !a.done && later.includes(a.id),
-    card: !a.done && s.onboarding.offers(a.id),
-  }))
+  return areas
+    .filter((a) => all || FIRST_SETUP_AREAS.includes(a.id))
+    .map((a) => ({
+      ...a,
+      later: !a.done && later.includes(a.id),
+      card: !a.done && s.onboarding.offers(a.id),
+    }))
 }

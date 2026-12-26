@@ -1,0 +1,44 @@
+import { expect, test } from "bun:test"
+import { RPCHandler } from "@orpc/server/fetch"
+import { SetupAreaId } from "@workspace/contract"
+import { createRouter } from "../server/router"
+import type { Services } from "../services"
+
+const services = {
+  onboarding: {
+    get: () => ({ completed: [], later: ["you"], name: "Ada" }),
+    offers: () => true,
+  },
+  ai: { status: async () => ({ hermes: { ready: false, model: null } }) },
+  clis: { status: async () => [] },
+  git: { sshStatus: async () => ({ registered: {} }), listLocal: () => [] },
+  workflows: { running: async () => [] },
+  toolkit: { get: () => ({ installed: { skills: [], mcps: [], clis: [] }, connected: [] }) },
+  profiles: { list: () => [] },
+  devices: { list: () => [] },
+} as unknown as Services
+
+/** The answer an app gets that asks for the setup with this query. */
+async function setup(query = "") {
+  const { response } = await new RPCHandler(createRouter(services)).handle(
+    new Request(`http://box/api/rpc/onboarding/overview${query}`),
+    { prefix: "/api/rpc", context: { identity: { login: "ada" }, via: "lan" } as never },
+  )
+  if (response?.status !== 200) throw new Error(`answered ${response?.status}`)
+  return ((await response.json()) as { json: { id: string; card: boolean }[] }).json
+}
+
+test("an app that does not say it knows every part gets only those of the first version", async () => {
+  // SetupCards.tsx of agentbox-ui before PR 208 has a card for these and breaks on any other.
+  const cards = ["ai", "repos", "accounts", "toolkit", "soul", "browser", "devices"]
+  for (const query of ["", '?data={"json":{}}', '?data={"json":{"all":false}}']) {
+    const areas = await setup(query)
+    expect(areas.map((a) => a.id)).toEqual(cards)
+    expect(areas.every((a) => a.card)).toBe(true)
+  }
+})
+
+test("an app that asks for all parts gets every one", async () => {
+  const areas = await setup(`?data=${encodeURIComponent('{"json":{"all":true}}')}`)
+  expect(areas.map((a) => a.id)).toEqual(SetupAreaId.options)
+})
