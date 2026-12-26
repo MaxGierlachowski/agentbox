@@ -121,6 +121,7 @@ export async function applyCallback(ctx: Ctx, box: BoxRow, cb: Omit<BoxCallback,
     healthy: cb.healthy,
     onboardingComplete: cb.onboarding_complete,
     aiConnected: cb.ai_connected ?? box.aiConnected,
+    setupInApp: cb.setup_in_app ?? false,
     setupClaimed: true,
     lastSeenAt: now,
   })

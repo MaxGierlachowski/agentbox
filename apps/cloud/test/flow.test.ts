@@ -1,8 +1,14 @@
 import { describe, expect, test } from "bun:test"
-import { type Box, type BoxProgress, type Me, OpenTicket } from "@workspace/cloud-contract"
+import {
+  BOX_SETTINGS,
+  type Box,
+  type BoxProgress,
+  type Me,
+  OpenTicket,
+} from "@workspace/cloud-contract"
 import { boxes, claimTokens, customers, jobs, sessions, subscriptions } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
-import { importJWK, jwtVerify } from "jose"
+import { decodeJwt, importJWK, jwtVerify } from "jose"
 import { FAILED_MESSAGES, TRYING_MESSAGES } from "../src/boxes/state"
 import { customerWithBox, fixture, ORIGIN, setup, stripeEnv, TEST_CLAIM_PUBLIC } from "./helpers"
 
@@ -145,6 +151,46 @@ describe("signup to ready box (fake provider)", () => {
       path: "/onboarding",
     })
     expect((payload.exp ?? 0) - (payload.iat ?? 0)).toBe(60)
+
+    const pathOf = async (page?: string) => {
+      const { url } = await b.rpc<{ url: string }>("boxes/openUrl", { id: box.id, page })
+      expect(new URL(url).host).toBe("open.box.test.example")
+      return decodeJwt(new URL(url).searchParams.get("ticket") ?? "").path
+    }
+    // Until the setup is done every page leads there; newer boxes have it in their app.
+    expect(await pathOf("settings:ai")).toBe("/onboarding")
+    await set({ setupInApp: true })
+    expect(await pathOf("board")).toBe("/hermes/setup")
+    t.env.JOURNEY = "1"
+    expect(await pathOf()).toBe("/hermes/setup?intro=seen")
+    expect(await pathOf("settings:ai")).toBe("/hermes/setup?intro=seen")
+
+    await set({ onboardingComplete: true })
+    expect(await pathOf()).toBe("/hermes/")
+    expect(await pathOf("setup")).toBe("/hermes/setup?intro=seen")
+    expect(await pathOf("settings")).toBe("/hermes/settings")
+    expect(await pathOf("update")).toBe("/hermes/settings?section=about")
+    for (const section of BOX_SETTINGS)
+      expect(await pathOf(`settings:${section}`)).toBe(`/hermes/settings?section=${section}`)
+
+    // Older boxes keep some of it in their console.
+    await set({ setupInApp: false })
+    expect(await pathOf("setup")).toBe("/onboarding")
+    expect(await pathOf("settings:ai")).toBe("/settings/")
+    expect(await pathOf("settings:apps")).toBe("/toolkit/")
+    expect(await pathOf("settings:bot")).toBe("/hermes/settings?section=bot")
+
+    // Only pages on the list.
+    for (const page of [
+      "https://evil.example",
+      "//evil.example",
+      "/hermes/",
+      "settings:",
+      "settings:x&y=//evil.example",
+      "settings:../..",
+      "",
+    ])
+      expect(await b.rpcStatus("boxes/openUrl", { id: box.id, page })).toBe(400)
   })
 
   test("a webhook delivered twice changes nothing the second time", async () => {

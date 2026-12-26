@@ -166,6 +166,31 @@ export const Box = z.object({
 })
 export type Box = z.infer<typeof Box>
 
+/** Pages of the box settings the panel links to. */
+export const BOX_SETTINGS = [
+  "overview",
+  "ai",
+  "code",
+  "apps",
+  "skills",
+  "browser",
+  "bot",
+  "usage",
+  "devices",
+  "about",
+] as const
+export type BoxSettings = (typeof BOX_SETTINGS)[number]
+
+/** Where the panel may send somebody inside a box. Nothing else is accepted, so no open redirect. */
+export const BoxPage = z.enum([
+  "board",
+  "setup",
+  "settings",
+  "update",
+  ...BOX_SETTINGS.map((section) => `settings:${section}` as const),
+])
+export type BoxPage = z.infer<typeof BoxPage>
+
 /** One line of the provisioning timeline (frame Cloud 4). */
 export const BoxProgress = z.object({
   box: Box,
@@ -302,6 +327,8 @@ export const BoxCallback = z.object({
   endpoint_id: z.string().max(128),
   /** The box accepts the edge from its cloud.toml. Boxes from before the edge do not send it. */
   edge_trusted: z.boolean().optional(),
+  /** The setup runs in the app of the box (`/hermes/setup`). Older boxes set up in their console. */
+  setup_in_app: z.boolean().optional(),
   /** Team members with a paired device (since 0.1.0-rc.11). */
   members: z.array(z.string().max(64)).max(100).optional(),
 })

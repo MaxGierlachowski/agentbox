@@ -13,7 +13,7 @@ import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
 import { Mail, UserRound } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { type FormEvent, useState } from "react"
+import { type FormEvent, useEffect, useState } from "react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Field, Notice } from "@/components/field"
 import { List, Row } from "@/components/list"
@@ -24,6 +24,7 @@ import { errorMessage } from "@/lib/errors"
 import { dateTime, longDate } from "@/lib/format"
 import { client, orpc } from "@/lib/orpc"
 import { canManage } from "@/lib/session"
+import { useJourney } from "@/lib/use-config"
 
 type Member = TeamPeople["members"][number]
 
@@ -33,6 +34,12 @@ const ROLES: Record<MemberRole, string> = {
 }
 
 export function TeamView() {
+  const router = useRouter()
+  const journey = useJourney()
+  // The new panel shows the team under Access.
+  useEffect(() => {
+    if (journey) router.replace("/access")
+  }, [journey, router])
   return (
     <PanelShell
       crumb="Team"
@@ -84,7 +91,7 @@ function RoleSelect({
   )
 }
 
-function Invite() {
+export function Invite() {
   const refresh = usePeopleRefresh()
   const [email, setEmail] = useState("")
   const [role, setRole] = useState<MemberRole>("member")
@@ -164,7 +171,7 @@ function Invite() {
   )
 }
 
-function People({ me }: { me: Me }) {
+export function People({ me, description }: { me: Me; description?: string }) {
   const refresh = usePeopleRefresh()
   const people = useQuery(orpc.team.people.queryOptions())
   const [removing, setRemoving] = useState<Member | null>(null)
@@ -181,7 +188,7 @@ function People({ me }: { me: Me }) {
   })
   const manage = canManage(me)
   return (
-    <Section title="People" description={`Who works in ${me.team.name}.`}>
+    <Section title="People" description={description ?? `Who works in ${me.team.name}.`}>
       <List loading={people.isPending} error={people.error}>
         {people.data?.members.map((m) => (
           <Row
@@ -290,7 +297,7 @@ const DID: Record<TeamAction, (a: TeamActivity) => string> = {
   "team.removed": (a) => (a.by === a.target ? "left the team" : `removed ${a.target}`),
 }
 
-function Activity() {
+export function Activity() {
   const activity = useQuery(orpc.team.activity.queryOptions())
   const [all, setAll] = useState(false)
   const entries = activity.data ?? []
@@ -322,7 +329,7 @@ function Activity() {
   )
 }
 
-function Name({ me }: { me: Me }) {
+export function Name({ me }: { me: Me }) {
   const queryClient = useQueryClient()
   const [name, setName] = useState(me.team.name)
   const save = useMutation({

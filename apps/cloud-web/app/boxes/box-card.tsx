@@ -35,6 +35,7 @@ import { errorMessage } from "@/lib/errors"
 import { eur, locationLabel, longDate, since, sizeLabel } from "@/lib/format"
 import { client, orpc } from "@/lib/orpc"
 import { SIZES } from "@/lib/plans"
+import { useJourney } from "@/lib/use-config"
 import { AccessDialog } from "./access-dialog"
 import { RestoreDialog } from "./restore-dialog"
 
@@ -70,7 +71,7 @@ export function BoxCard({
     onError: (err) => toast.error(errorMessage(err)),
   })
 
-  const pill = boxStatus(box)
+  const journey = useJourney()
   const ready = box.state === "ready" && box.desiredState === "running"
   // Also a way out when a restarted box does not answer.
   const restarted = ["booting", "converging"].includes(box.state) && box.readyAt !== null
@@ -79,6 +80,10 @@ export function BoxCard({
   const setupDone = box.setup.onboardingComplete
   const deleting = isDeleting(box)
   const settingUp = ready && !setupDone
+  const pill =
+    journey && settingUp && !box.silent
+      ? ({ label: "Ready for setup", tone: "brand" } as const)
+      : boxStatus(box)
 
   return (
     <BeamCard beam={settingUp} className="p-6 sm:p-7">
@@ -133,7 +138,7 @@ export function BoxCard({
           </Notice>
         )}
 
-        {isBuilding(box) && <BuildStatus id={box.id} />}
+        {isBuilding(box) && (journey ? <BuildBar id={box.id} /> : <BuildStatus id={box.id} />)}
 
         {settingUp && <SetupChecks box={box} />}
 
@@ -144,6 +149,7 @@ export function BoxCard({
             manage={manage}
             ready={ready}
             setupDone={setupDone}
+            hint={journey ? null : "Three short steps"}
             open={() => open.mutate(undefined)}
             opening={open.isPending || open.isSuccess}
             start={() => start.mutate()}
@@ -295,6 +301,38 @@ function BuildStatus({ id }: { id: string }) {
   )
 }
 
+const BUILD_TEXT = {
+  server: "Reserving your private computer",
+  boot: "Switching it on",
+  install: "Setting up your assistant and tools",
+  claim: "Connecting it to your account",
+  ready: "Almost done",
+}
+
+/** The same with a bar, which only moves when a step of the build is done. */
+function BuildBar({ id }: { id: string }) {
+  const build = useBuild(id).data
+  if (!build) return null
+  const { steps, etaSeconds } = build
+  const step = steps.find((s) => s.status !== "done")?.id ?? "ready"
+  const done = steps.filter((s) => s.status === "done").length
+  return (
+    <div>
+      <p role="status" className="text-ink-muted text-sm">
+        {[BUILD_TEXT[step], etaSeconds !== null && timeLeft(etaSeconds)]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      <progress
+        aria-label="Build progress"
+        max={steps.length}
+        value={done + 0.5}
+        className="build-bar mt-2.5"
+      />
+    </div>
+  )
+}
+
 const deleteText = ({ subscription: sub, state }: Box) =>
   [
     "The server and its disk are destroyed. Agents, accounts and files on this box cannot be recovered.",
@@ -363,6 +401,7 @@ function PrimaryAction({
   manage,
   ready,
   setupDone,
+  hint,
   open,
   opening,
   start,
@@ -373,6 +412,7 @@ function PrimaryAction({
   manage: boolean
   ready: boolean
   setupDone: boolean
+  hint: string | null
   open: () => void
   opening: boolean
   start: () => void
@@ -393,7 +433,7 @@ function PrimaryAction({
           {setupDone ? "Open" : "Finish setup"}
         </ShimmerButton>
         <span id={`open-hint-${box.id}`} className="text-[12.5px] text-ink-faint empty:hidden">
-          {!box.openable ? "Getting the connection ready" : setupDone ? null : "Three short steps"}
+          {!box.openable ? "Getting the connection ready" : setupDone ? null : hint}
         </span>
       </div>
     )

@@ -127,7 +127,9 @@ describe("building", () => {
       ...healthy,
       onboarding_complete: true,
       ai_connected: true,
+      setup_in_app: true,
     })
+    expect(await row()).toMatchObject({ setupInApp: true })
     await t.provider.destroy((await row()).providerServerId ?? "")
     await t.advance(10)
     await b.rpc("boxes/retry", { id: box.id, confirmName: box.name })
@@ -136,7 +138,11 @@ describe("building", () => {
       aiConnected: false,
       onboardingComplete: false,
     })
-    expect(await row()).toMatchObject({ edgeTrusted: false, endpointId: null })
+    expect(await row()).toMatchObject({
+      edgeTrusted: false,
+      endpointId: null,
+      setupInApp: false,
+    })
   })
 })
 

@@ -38,7 +38,8 @@ export function Row({
       <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-hairline-strong bg-surface-sunken text-ink-muted">
         {icon}
       </span>
-      <div className="min-w-0 flex-1">
+      {/* On a phone wide actions go below instead of squeezing the text. */}
+      <div className="min-w-32 flex-1 sm:min-w-0">
         <p className="font-medium text-sm">{title}</p>
         <p className="text-ink-faint text-xs">{meta}</p>
       </div>

@@ -1,5 +1,6 @@
 import {
   type Box,
+  type BoxPage,
   type BoxProgress,
   type BoxSize,
   type BoxState,
@@ -416,6 +417,7 @@ export const REBUILD = {
   edgeTrusted: false,
   setupClaimed: false,
   aiConnected: false,
+  setupInApp: false,
   onboardingComplete: false,
 } satisfies Partial<BoxRow>
 
@@ -517,11 +519,26 @@ export async function boxProgress(ctx: Ctx, box: BoxRow): Promise<BoxProgress> {
   }
 }
 
-/** Pages of a box the panel can open. */
-const PAGES = {
-  start: "/hermes/",
-  settings: "/hermes/settings",
-  update: "/hermes/settings?section=about",
+/** Where older boxes, which still have a console, keep what is a settings page now. */
+const CONSOLE_PAGES: Partial<Record<BoxPage, string>> = {
+  "settings:ai": "/settings/",
+  "settings:code": "/settings/",
+  "settings:apps": "/toolkit/",
+  "settings:skills": "/toolkit/",
+  "settings:browser": "/desktop/",
+}
+
+function pagePath(ctx: Ctx, box: BoxRow, page: BoxPage) {
+  if (page === "setup" || !box.onboardingComplete) {
+    if (!box.setupInApp) return "/onboarding"
+    // The new journey plays the introduction in the panel while the box is built.
+    return ctx.cfg.journey ? "/hermes/setup?intro=seen" : "/hermes/setup"
+  }
+  if (page === "board") return "/hermes/"
+  if (page === "update") return "/hermes/settings?section=about"
+  const old = box.setupInApp ? undefined : CONSOLE_PAGES[page]
+  const section = page.split(":")[1]
+  return old ?? (section ? `/hermes/settings?section=${section}` : "/hermes/settings")
 }
 
 /** A box knows only its owner, so everybody in the team opens it as the owner. */
@@ -530,7 +547,7 @@ export async function openUrl(
   box: BoxRow,
   customer: CustomerRow,
   user: { id: string; name: string },
-  page?: "settings" | "update",
+  page: BoxPage = "board",
 ) {
   const { openable, host } = await toApiBox(ctx, box)
   const key = await ctx.claimKey()
@@ -539,7 +556,7 @@ export async function openUrl(
       "PRECONDITION_FAILED",
       "Opening boxes from the panel is not available yet. We will email you when it is.",
     )
-  const path = box.onboardingComplete ? PAGES[page ?? "start"] : "/onboarding"
+  const path = pagePath(ctx, box, page)
   const { id: boxId, endpointId } = box
   const sub = customer.userId
   const who = user.id === sub ? {} : { member: user.id, memberName: user.name }

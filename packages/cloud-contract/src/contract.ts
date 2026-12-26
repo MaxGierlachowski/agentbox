@@ -5,6 +5,7 @@ import {
   Billing,
   BillingHistory,
   Box,
+  BoxPage,
   BoxProgress,
   BoxSize,
   BoxSlug,
@@ -34,7 +35,7 @@ const get = () => oc.route({ method: "GET" })
  * - `POST /api/dev/start-trial`                       development only, 404 in production
  * - `POST /api/stripe/webhook`                        Stripe signature
  * - `GET  /api/billing/return?box=&session_id=&flow=`  back from Stripe, applies it, redirects to the panel
- * - `GET  /from-box?box=&to=`                       from a box to its team's boxes, billing or a new box
+ * - `GET  /from-box?box=&to=`                       from a box to its team's boxes, access, billing, a new box or the account
  * - `POST /api/box/callback`                          per box bearer token
  * - `GET  /api/edge/access?box=&user=`               asked by the edge: may this user still open the box
  * - `GET  /api/healthz`
@@ -124,11 +125,11 @@ export const cloudContract = {
     /** Limits the box to some members, or opens it to the whole team again (null). Admins only. */
     setAccess: oc.input(Id.extend({ members: z.array(z.string()).max(50).nullable() })).output(Box),
     /**
-     * URL of the box onboarding ("Finish setup") or the box itself ("Open"), with `page` at its
-     * settings or where the update starts.
+     * URL of the box itself ("Open") or one of its pages. Until the setup is done, every page leads
+     * to the setup ("Finish setup").
      */
     openUrl: get()
-      .input(Id.extend({ page: z.enum(["settings", "update"]).optional() }))
+      .input(Id.extend({ page: BoxPage.optional() }))
       .output(z.object({ url: z.string() })),
   },
   billing: {

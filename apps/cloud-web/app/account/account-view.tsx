@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation"
 import { type FormEvent, useState } from "react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Field } from "@/components/field"
+import { InTheBox } from "@/components/in-the-box"
 import { List, Row } from "@/components/list"
 import { PanelShell } from "@/components/panel-shell"
 import { Section } from "@/components/section"
@@ -17,14 +18,20 @@ import { forgetBanner } from "@/lib/banner"
 import { errorMessage } from "@/lib/errors"
 import { dateTime, deviceName, longDate } from "@/lib/format"
 import { client, orpc } from "@/lib/orpc"
-import { useConfig } from "@/lib/use-config"
+import { useConfig, useJourney } from "@/lib/use-config"
+import { useLogout } from "@/lib/use-logout"
 
 export function AccountView() {
+  const journey = useJourney()
   return (
     <PanelShell
       crumb="Account"
       title="Account"
-      description="Your profile, sign in security and signed in browsers."
+      description={
+        journey
+          ? "Your profile, how you sign in and where you are signed in."
+          : "Your profile, sign in security and signed in browsers."
+      }
     >
       {(me) => <Account me={me} />}
     </PanelShell>
@@ -37,6 +44,13 @@ function Account({ me }: { me: Me }) {
       <Profile me={me} />
       <Security />
       <Sessions />
+      <InTheBox
+        text="This is your account with us. Your Claude account, GitHub and the apps Ace uses are connected in the box, we never see them."
+        links={[
+          ["AI account", "ai"],
+          ["Apps and services", "apps"],
+        ]}
+      />
       <DangerZone me={me} />
     </div>
   )
@@ -92,9 +106,10 @@ function Profile({ me }: { me: Me }) {
 function Security() {
   const config = useConfig()
   const url = config?.accountUrl
+  const journey = useJourney()
   return (
     <Section
-      title="Security"
+      title={journey ? "Sign in" : "Security"}
       description="Password, passkeys and two-factor are managed in your Agentbox account. Change your email address there too."
       action={
         url ? (
@@ -143,6 +158,8 @@ function Sessions() {
     },
     onError: (err) => toast.error(errorMessage(err)),
   })
+  const logout = useLogout()
+  const journey = useJourney()
   const hasOthers = (sessions.data?.length ?? 0) > 1
   return (
     <Section
@@ -169,13 +186,15 @@ function Sessions() {
             }
             meta={`Signed in ${longDate(s.createdAt)} · last active ${dateTime(s.lastSeenAt)}`}
             action={
-              !s.current && (
+              (journey || !s.current) && (
                 <ShimmerButton
                   tone="ghost"
                   className="h-8 px-3 text-[13px]"
-                  aria-label={`Sign out ${deviceName(s.userAgent)}`}
-                  loading={revoke.isPending && revoke.variables === s.id}
-                  onClick={() => revoke.mutate(s.id)}
+                  aria-label={s.current ? "Sign out here" : `Sign out ${deviceName(s.userAgent)}`}
+                  loading={
+                    s.current ? logout.isPending : revoke.isPending && revoke.variables === s.id
+                  }
+                  onClick={() => (s.current ? logout.mutate() : revoke.mutate(s.id))}
                 >
                   Sign out
                 </ShimmerButton>
