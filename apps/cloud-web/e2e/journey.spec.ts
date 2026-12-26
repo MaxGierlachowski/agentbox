@@ -1,5 +1,13 @@
 import { expect, type Page, test } from "@playwright/test"
-import { completeMockLogto, freshContext, saveBox, shot, signUp, uniqueName } from "./helpers"
+import {
+  completeMockLogto,
+  freshContext,
+  saveBox,
+  shot,
+  signUp,
+  startTrial,
+  uniqueName,
+} from "./helpers"
 import {
   ACTIVE,
   box,
@@ -115,7 +123,7 @@ const SCENARIOS: Scenario[] = [
     id: "account",
     path: "/account",
     boxes: [box()],
-    see: ["Sign in", "This browser", "we never see them", "Delete account"],
+    see: ["Sign in", "Now", "This browser", "we never see them", "Delete account"],
   },
   { id: "templates", path: "/templates", boxes: [box()], see: ["Your templates", "Ready made"] },
 ]
@@ -179,7 +187,7 @@ test("access: invite, limit a box, change the role and remove, against the real 
   await expect(page).toHaveURL(/\/access$/)
   const colleague = `${uniqueName("grace")}@example.com`
   await page.getByLabel("Email address").fill(colleague)
-  await page.getByRole("button", { name: "Invite", exact: true }).click()
+  await page.getByRole("button", { name: "Send invitation" }).click()
   await expect(page.getByText(/Invited as member/)).toBeVisible()
 
   const context = await browser.newContext()
@@ -209,3 +217,55 @@ test("access: invite, limit a box, change the role and remove, against the real 
   await expect(page.getByLabel(`Role of ${colleague}`)).toHaveCount(0)
   await context.close()
 })
+
+test("a box: restore a backup, restart, stop and delete, against the real server", async ({
+  page,
+}) => {
+  test.setTimeout(240_000)
+  await journeyOn(page)
+  await signUp(page)
+  const { name, boxId } = await saveBox(page)
+  startTrial(boxId)
+  await page.goto("/boxes")
+  const card = page.getByRole("article", { name })
+  const ready = card.getByText("Ready for setup", { exact: true })
+  const dialog = page.getByRole("dialog")
+  await expect(ready).toBeVisible({ timeout: 120_000 })
+
+  await card.getByRole("button", { name: "Backups" }).click()
+  await dialog.getByRole("radio").first().check()
+  await dialog.getByLabel("Type the box name to confirm").fill(name)
+  await dialog.getByRole("button", { name: "Restore", exact: true }).click()
+  await expect(page.getByText(`${name} is being restored.`)).toBeVisible()
+  await expect(ready).toBeVisible({ timeout: 60_000 })
+
+  await card.getByRole("button", { name: "Restart box" }).click()
+  await dialog.getByRole("button", { name: "Restart box" }).click()
+  await expect(card.getByText("Your box is restarting.")).toBeVisible()
+  await expect(card.getByText("Your box is restarting.")).toBeHidden({ timeout: 60_000 })
+  await expect(ready).toBeVisible({ timeout: 60_000 })
+
+  await card.getByRole("button", { name: "Stop box" }).click()
+  await dialog.getByRole("button", { name: "Stop box" }).click()
+  await card.getByRole("button", { name: "Start box" }).click({ timeout: 60_000 })
+  await expect(ready).toBeVisible({ timeout: 60_000 })
+
+  await card.getByRole("button", { name: "Delete box" }).click()
+  await dialog.getByLabel("Type the box name to confirm").fill(name)
+  await dialog.getByRole("button", { name: "Delete box" }).click()
+  await expect(page.getByRole("heading", { name: "No box yet" })).toBeVisible()
+})
+
+for (const journey of [true, false])
+  test(`waiting shows ${journey ? "Ace's sphere" : "the orb of the old panel"}`, async ({
+    page,
+  }) => {
+    await mockApi(page, { id: "waiting", journey, boxes: [box()], see: [] })
+    await page.route("**/api/rpc/boxes/list**", () => {})
+    await page.goto("/boxes")
+    await expect(page.getByText("Loading your boxes…")).toBeVisible()
+    const main = page.getByRole("main")
+    await expect(main.locator("[data-slot=ace-sphere]")).toHaveCount(journey ? 1 : 0)
+    await expect(main.locator(".stage-orb")).toHaveCount(journey ? 0 : 1)
+    if (journey) await shot(page, "journey-waiting.png")
+  })

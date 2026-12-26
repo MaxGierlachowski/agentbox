@@ -1,4 +1,5 @@
 import {
+  type Autonomy,
   type Box,
   type BoxPage,
   type BoxProgress,
@@ -528,11 +529,12 @@ const CONSOLE_PAGES: Partial<Record<BoxPage, string>> = {
   "settings:browser": "/desktop/",
 }
 
-function pagePath(ctx: Ctx, box: BoxRow, page: BoxPage) {
+function pagePath(ctx: Ctx, box: BoxRow, page: BoxPage, autonomy?: Autonomy) {
   if (page === "setup" || !box.onboardingComplete) {
     if (!box.setupInApp) return "/onboarding"
+    if (!ctx.cfg.journey) return "/hermes/setup"
     // The new journey plays the introduction in the panel while the box is built.
-    return ctx.cfg.journey ? "/hermes/setup?intro=seen" : "/hermes/setup"
+    return `/hermes/setup?intro=seen${autonomy ? `&autonomy=${autonomy}` : ""}`
   }
   if (page === "board") return "/hermes/"
   if (page === "update") return "/hermes/settings?section=about"
@@ -548,6 +550,7 @@ export async function openUrl(
   customer: CustomerRow,
   user: { id: string; name: string },
   page: BoxPage = "board",
+  autonomy?: Autonomy,
 ) {
   const { openable, host } = await toApiBox(ctx, box)
   const key = await ctx.claimKey()
@@ -556,7 +559,7 @@ export async function openUrl(
       "PRECONDITION_FAILED",
       "Opening boxes from the panel is not available yet. We will email you when it is.",
     )
-  const path = pagePath(ctx, box, page)
+  const path = pagePath(ctx, box, page, autonomy)
   const { id: boxId, endpointId } = box
   const sub = customer.userId
   const who = user.id === sub ? {} : { member: user.id, memberName: user.name }

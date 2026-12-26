@@ -1,7 +1,7 @@
 "use client"
 
 import type { BoxSettings } from "@workspace/cloud-contract"
-import { HermesOrb } from "@workspace/ui/composites/stage/hermes-orb"
+import { AceSphere } from "@workspace/ui/composites/stage/ace-sphere"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { useState } from "react"
 import { isDeleting, useBoxes, useOpenBox } from "@/lib/boxes"
@@ -26,10 +26,10 @@ export function InTheBox({
   return (
     <aside
       aria-label="Settings in the box"
-      className="flex flex-col gap-3 rounded-2xl border border-[rgba(124,122,255,.25)] bg-brand-soft p-4 sm:flex-row sm:items-center sm:gap-4 sm:p-5"
+      className="grid grid-cols-[auto_1fr] gap-x-3.5 gap-y-3 rounded-3xl border border-[rgba(124,122,255,.25)] bg-brand-soft p-5 sm:grid-cols-[auto_1fr_auto] sm:items-center"
     >
-      <HermesOrb />
-      <div className="min-w-0 flex-1 text-sm">
+      <AceSphere />
+      <div className="min-w-0 text-sm">
         <p className="font-medium">Looking for the settings of Ace?</p>
         <p className="mt-0.5 text-ink-muted">{text}</p>
         {boxes.length > 1 && (
@@ -74,6 +74,7 @@ export function InTheBox({
         <ShimmerButton
           tone="ghost"
           arrow
+          className="col-start-2 justify-self-start sm:col-start-3"
           loading={busy}
           onClick={() => open.mutate("settings:overview")}
         >

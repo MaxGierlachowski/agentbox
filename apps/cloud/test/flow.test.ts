@@ -152,8 +152,12 @@ describe("signup to ready box (fake provider)", () => {
     })
     expect((payload.exp ?? 0) - (payload.iat ?? 0)).toBe(60)
 
-    const pathOf = async (page?: string) => {
-      const { url } = await b.rpc<{ url: string }>("boxes/openUrl", { id: box.id, page })
+    const pathOf = async (page?: string, autonomy?: string) => {
+      const { url } = await b.rpc<{ url: string }>("boxes/openUrl", {
+        id: box.id,
+        page,
+        autonomy,
+      })
       expect(new URL(url).host).toBe("open.box.test.example")
       return decodeJwt(new URL(url).searchParams.get("ticket") ?? "").path
     }
@@ -165,8 +169,14 @@ describe("signup to ready box (fake provider)", () => {
     expect(await pathOf()).toBe("/hermes/setup?intro=seen")
     expect(await pathOf("settings:ai")).toBe("/hermes/setup?intro=seen")
 
+    for (const autonomy of ["cautious", "normal", "full"])
+      expect(await pathOf("setup", autonomy)).toBe(`/hermes/setup?intro=seen&autonomy=${autonomy}`)
+    for (const autonomy of ["", "root", "full&x=1"])
+      expect(await b.rpcStatus("boxes/openUrl", { id: box.id, page: "setup", autonomy })).toBe(400)
+
     await set({ onboardingComplete: true })
     expect(await pathOf()).toBe("/hermes/")
+    expect(await pathOf("settings", "full")).toBe("/hermes/settings")
     expect(await pathOf("setup")).toBe("/hermes/setup?intro=seen")
     expect(await pathOf("settings")).toBe("/hermes/settings")
     expect(await pathOf("update")).toBe("/hermes/settings?section=about")

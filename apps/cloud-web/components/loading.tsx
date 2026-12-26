@@ -1,12 +1,23 @@
-import { HermesOrb } from "@workspace/ui/composites/stage/hermes-orb"
+"use client"
+
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
+import { cn } from "@workspace/ui/lib/utils"
 import Link from "next/link"
+import { useJourney } from "@/lib/use-config"
+import { AceWaiting } from "./ace-waiting"
 import { Notice } from "./field"
 
 export function PageLoading({ label = "Loading" }: { label?: string }) {
+  const journey = useJourney()
   return (
-    <div role="status" className="flex min-h-[50dvh] flex-1 items-center justify-center gap-3">
-      <HermesOrb state="thinking" />
+    <div
+      role="status"
+      className={cn(
+        "flex min-h-[50dvh] flex-1 items-center justify-center gap-3",
+        journey && "flex-col",
+      )}
+    >
+      <AceWaiting size={120} />
       <span className="text-ink-muted text-sm">{label}…</span>
     </div>
   )

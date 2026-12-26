@@ -4,7 +4,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { Box } from "@workspace/cloud-contract"
 import { toast } from "@workspace/ui/components/sonner"
 import { BeamCard } from "@workspace/ui/composites/stage/beam-card"
-import { HermesOrb } from "@workspace/ui/composites/stage/hermes-orb"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
 import { AgentboxMark } from "@workspace/ui/composites/stage/stage-top-bar"
@@ -12,6 +11,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { Check } from "lucide-react"
 import Link from "next/link"
 import { type ReactNode, useState } from "react"
+import { AceWaiting } from "@/components/ace-waiting"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Notice } from "@/components/field"
 import { TextButton } from "@/components/text-button"
@@ -97,7 +97,9 @@ export function BoxCard({
             >
               {box.name}
             </h2>
-            <p className="truncate font-mono text-[13px] text-ink-muted">{box.host}</p>
+            <p className={cn("truncate text-[13px] text-ink-muted", !journey && "font-mono")}>
+              {box.host}
+            </p>
           </div>
           <SignalPill tone={pill.tone} className="shrink-0 self-start sm:self-center">
             {pill.label}
@@ -142,7 +144,12 @@ export function BoxCard({
 
         {settingUp && <SetupChecks box={box} />}
 
-        <div className="flex flex-col gap-4 empty:hidden sm:flex-row-reverse sm:items-center sm:justify-between">
+        <div
+          className={cn(
+            "flex flex-col gap-4 empty:hidden sm:flex-row-reverse sm:items-center sm:justify-between",
+            journey && "items-start",
+          )}
+        >
           <PrimaryAction
             box={box}
             trialAvailable={trialAvailable}
@@ -205,8 +212,9 @@ export function BoxCard({
         open={confirmStop}
         onOpenChange={setConfirmStop}
         title={`Stop ${box.name}?`}
-        description="Running agents and scheduled jobs stop and the box cannot be opened. Your files stay, and so does the subscription. You can start it again any time."
+        description={`Running agents and ${journey ? "routines" : "scheduled jobs"} stop and the box cannot be opened. Your files stay, and so does the subscription. You can start it again any time.`}
         confirmLabel="Stop box"
+        danger
         onConfirm={async () => {
           await client.boxes.stop({ id: box.id })
           await refresh()
@@ -253,7 +261,7 @@ function SetupChecks({ box }: { box: Box }) {
   return (
     <div className="flex flex-col gap-[9px]">
       <p className="flex items-center gap-2.5 font-semibold text-sm">
-        <HermesOrb state="thinking" />
+        <AceWaiting />
         Ace is ready to set up your box with you
       </p>
       <ul className="flex flex-col gap-[9px]">

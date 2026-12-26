@@ -201,6 +201,7 @@ function Own({ me, manage, onEdit }: { me: Me; manage: boolean; onEdit: (draft: 
               title={`Delete ${deleting.name}?`}
               description="Nobody in your team can use it for a new box anymore. Boxes made from it stay as they are."
               confirmLabel="Delete template"
+              danger
               onConfirm={async () => {
                 await client.templates.delete({ id: deleting.id })
                 await queryClient.invalidateQueries({ queryKey: orpc.templates.key() })

@@ -118,3 +118,4 @@ canceled once the new one is paid.
 - Panel to box: `boxes.openUrl` with a `BoxPage` (`packages/cloud-contract/src/domain.ts`): `board`, `setup` or
   `settings:<section>` from a fixed list. Until the setup is done every page leads to it: `/hermes/setup` on
   boxes that report `setup_in_app`, `/onboarding` on older ones.
+  `autonomy` (`cautious`, `normal`, `full`) only preselects how freely Ace works in the setup.

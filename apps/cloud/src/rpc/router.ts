@@ -390,7 +390,14 @@ export const router = (() => {
       openUrl: a.boxes.openUrl.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
           const box = await sessionBox(ctx, session, input.id)
-          const opened = await openUrl(ctx, box, session.customer, session.user, input.page)
+          const opened = await openUrl(
+            ctx,
+            box,
+            session.customer,
+            session.user,
+            input.page,
+            input.autonomy,
+          )
           await ctx.teamAudit(session.customer.id, "box.opened", session.user.id, box.id)
           return opened
         }),
