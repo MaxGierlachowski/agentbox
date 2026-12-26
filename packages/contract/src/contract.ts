@@ -30,6 +30,7 @@ import {
   SetupArea,
   SetupAreaId,
   Soul,
+  SshCheck,
   SshReplacement,
   SshStatus,
   Suggestion,
@@ -262,7 +263,7 @@ export const contract = {
     replace: oc.input(z.object({ confirm: z.string().optional() })).output(SshReplacement),
     register: oc.input(z.object({ host: GitHost })).output(SshStatus),
     /** Whether the host accepts the box's key, which the owner added there by hand. */
-    check: oc.input(z.object({ host: z.literal("bitbucket.org") })).output(SshStatus),
+    check: oc.input(z.object({ host: z.literal("bitbucket.org") })).output(SshCheck),
   },
   repos: {
     list: get()

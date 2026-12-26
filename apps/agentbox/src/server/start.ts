@@ -390,7 +390,10 @@ export async function startServer(config: Config, webRoot: string | null) {
   autoUpdate.start()
   void toolkit
     .refreshOwnSkills(pkg.version)
-    .catch((err) => log.warn({ err: (err as Error).message }, "could not refresh the box skills"))
+    .then((updated) => (updated ? soul.refreshAll(profiles.slugs()) : undefined))
+    .catch((err) =>
+      log.warn({ err: (err as Error).message }, "could not refresh the box skills and facts"),
+    )
   // Boxes set up before Ace knew the timezone, and a restart that was due when this process last stopped.
   void applyTimezone().then(() => restart.whenIdle())
 

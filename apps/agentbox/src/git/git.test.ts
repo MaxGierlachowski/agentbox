@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { existsSync } from "node:fs"
-import { mkdir, mkdtemp, realpath } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, realpath } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { openDb } from "@workspace/infra/db"
@@ -173,4 +173,21 @@ test("a new key takes the old one's place once the owner confirmed that key", as
   expect(await b.git.sshStatus()).toEqual(second.ssh)
   // A second tap with the same answer changes nothing.
   expect((await b.git.sshReplace(old.fingerprint ?? "")).ssh).toEqual(second.ssh)
+})
+
+test("the key check tells an unknown key from a host that does not answer", async () => {
+  const b = await box()
+  const bin = join(b.home, "bin")
+  b.git["env"] = () => ({ HOME: b.home, PATH: `${bin}:${process.env.PATH}` })
+  const answer = async (script: string) => {
+    await Bun.write(join(bin, "ssh"), `#!/bin/sh\n${script}\n`)
+    await chmod(join(bin, "ssh"), 0o755)
+    const { reachable, registered } = await b.git.sshCheck("bitbucket.org")
+    return [reachable, registered["bitbucket.org"]]
+  }
+  expect(await answer("exit 0")).toEqual([true, true])
+  expect(await answer("echo 'Connection timed out' >&2; exit 255")).toEqual([false, true])
+  const denied = "echo 'git@bitbucket.org: Permission denied (publickey).' >&2; exit 255"
+  expect(await answer(denied)).toEqual([true, false])
+  expect(await answer("echo 'Could not resolve hostname' >&2; exit 255")).toEqual([false, false])
 })
