@@ -705,9 +705,18 @@ export class ToolkitService {
   }
 
   private async forgetConnector(item: CatalogItem) {
-    await this.d.logins.forget(mcpName(item.id))
+    await this.d.logins.forget(mcpName(item.id), this.connectorNames())
     for (const v of item.env) await this.d.secrets.delete(secretRef(item.id, v.name))
     this.d.connectors.setStatus(item.id, null)
+  }
+
+  private connectorNames() {
+    return this.installedItems("mcp").map((i) => mcpName(i.id))
+  }
+
+  /** Signs in through Agentbox's own app at Google. */
+  viaCloud(item: CatalogItem) {
+    return this.d.connectors.loginTarget(item)?.google !== undefined
   }
 
   signedInto(id: string) {
@@ -739,6 +748,8 @@ export class ToolkitService {
     // Services send people back to a safe address or to the machine itself only.
     const own = origin ? new URL(origin) : null
     const isSafe = own?.protocol === "https:" || own?.hostname === "localhost"
+    // Google sends the owner back to the control plane, so any browser of theirs will do.
+    if (target.google) return this.d.logins.start(target, "")
     // A client the owner registered knows the address of the box's own browser.
     const inBox = !own || !isSafe || target.client !== undefined
     if (inBox) {
@@ -759,7 +770,7 @@ export class ToolkitService {
 
   async signOut(id: string) {
     const item = this.connector(id)
-    await this.d.logins.forget(mcpName(id))
+    await this.d.logins.forget(mcpName(id), this.connectorNames())
     this.d.connectors.setStatus(item.id, { state: "login", message: null, tools: [] })
     return { ok: true }
   }

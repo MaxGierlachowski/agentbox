@@ -9,8 +9,9 @@ import type {
   OAuthClientInformationMixed,
   OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js"
-import type { LoginFlow } from "@workspace/contract"
+import type { GoogleService, LoginFlow } from "@workspace/contract"
 import type { SecretStore } from "@workspace/infra/secrets"
+import { type CloudGoogle, GoogleEnded } from "../cloud/google"
 import type { FlowRegistry } from "../flows/flows"
 
 export const CALLBACK_PATH = "/api/connect/callback"
@@ -23,11 +24,15 @@ export interface LoginTarget {
   /** A client the owner registered at the service. */
   client?: { client_id: string; client_secret?: string }
   scopes?: string[]
+  /** Without a client of the owner: through Agentbox's own app at Google. */
+  google?: GoogleService
 }
 
 /** One sign in, as it lies in the secret store. */
 interface Login {
   redirectUrl: string
+  /** Made by Agentbox's own app at Google, which alone can renew it. */
+  viaCloud?: boolean
   client?: OAuthClientInformationMixed
   tokens?: OAuthTokens
   discovery?: Awaited<ReturnType<NonNullable<OAuthClientProvider["discoveryState"]>>>
@@ -41,6 +46,7 @@ interface Pending {
 }
 
 const PENDING_MS = 15 * 60_000
+const COLLECT_EVERY_MS = 2000
 
 export class SignInMissing extends Error {}
 
@@ -56,6 +62,8 @@ export class McpLogins {
     private readonly d: {
       secrets: Pick<SecretStore, "has" | "reveal" | "set" | "delete">
       flows: FlowRegistry
+      google: CloudGoogle
+      collectEveryMs?: number
       /** Keeps a value out of every log. */
       redact: (value: string) => void
       onSignedIn: (name: string) => void
@@ -83,8 +91,14 @@ export class McpLogins {
     return this.read(name)?.tokens?.access_token ?? null
   }
 
-  async forget(name: string) {
-    return this.d.secrets.delete(this.ref(name))
+  /** `names`: the other connectors, which may have a sign in at Google too. */
+  async forget(name: string, names: string[] = []) {
+    const old = this.read(name)
+    const ok = await this.d.secrets.delete(this.ref(name))
+    const isLast = !names.some((other) => other !== name && this.read(other)?.viaCloud)
+    const token = old?.tokens?.refresh_token
+    if (old?.viaCloud && token && isLast) void this.d.google.revoke(token)
+    return ok
   }
 
   /** Takes over a sign in Hermes made before the box did this itself. */
@@ -140,6 +154,7 @@ export class McpLogins {
 
   /** Starts a sign in that comes back to `origin`. The old one counts until the new one is done. */
   async start(target: LoginTarget, origin: string): Promise<LoginFlow> {
+    if (target.google) return this.startAtGoogle(target.name, target.google)
     const login: Login = { redirectUrl: `${origin}${CALLBACK_PATH}` }
     const state = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url")
     const step: { state: string; verifier?: string; url?: URL } = { state }
@@ -157,6 +172,23 @@ export class McpLogins {
     const { flow, finish } = this.d.flows.startInBrowser(step.url.href)
     this.pending.set(state, { target, login, verifier: step.verifier, finish })
     setTimeout(() => this.pending.delete(state), PENDING_MS).unref()
+    return flow
+  }
+
+  private async startAtGoogle(name: string, service: GoogleService) {
+    const { url, collect } = await this.d.google.start(service)
+    const { flow, finish } = this.d.flows.startInBrowser(url)
+    const look = async () => {
+      while (this.d.flows.pending(flow.flowId)) {
+        await Bun.sleep(this.d.collectEveryMs ?? COLLECT_EVERY_MS)
+        const tokens = await collect()
+        if (!tokens) continue
+        await this.write(name, { redirectUrl: "", viaCloud: true, tokens })
+        this.d.onSignedIn(name)
+        return finish(null)
+      }
+    }
+    void look().catch((err) => finish((err as Error).message.slice(0, 300)))
     return flow
   }
 
@@ -195,12 +227,26 @@ export class McpLogins {
   private async renew(target: LoginTarget) {
     const login = this.read(target.name)
     const refreshToken = login?.tokens?.refresh_token
-    const client = target.client ?? login?.client
-    if (!login || !refreshToken || !client) throw new SignInMissing("Sign in again.")
+    if (!login || !refreshToken) throw new SignInMissing("Sign in again.")
+    const tokens = login.viaCloud
+      ? await this.d.google.refresh(refreshToken).catch((err) => {
+          throw err instanceof GoogleEnded ? new SignInMissing(err.message) : err
+        })
+      : await this.renewAtService(target, login, refreshToken)
+    // Signed out meanwhile: it stays signed out.
+    if (!this.has(target.name)) throw new SignInMissing("Sign in again.")
+    login.tokens = { ...login.tokens, ...tokens }
+    await this.write(target.name, login)
+    return tokens.access_token
+  }
+
+  private async renewAtService(target: LoginTarget, login: Login, refreshToken: string) {
+    const client = target.client ?? login.client
+    if (!client) throw new SignInMissing("Sign in again.")
     login.discovery ??= await discoverOAuthServerInfo(target.url)
     const { authorizationServerUrl, authorizationServerMetadata, resourceMetadata } =
       login.discovery
-    const tokens = await refreshAuthorization(authorizationServerUrl, {
+    return refreshAuthorization(authorizationServerUrl, {
       metadata: authorizationServerMetadata,
       clientInformation: client,
       refreshToken,
@@ -211,10 +257,5 @@ export class McpLogins {
         throw new SignInMissing(err.message.slice(0, 300))
       throw err
     })
-    // Signed out meanwhile: it stays signed out.
-    if (!this.has(target.name)) throw new SignInMissing("Sign in again.")
-    login.tokens = { ...login.tokens, ...tokens }
-    await this.write(target.name, login)
-    return tokens.access_token
   }
 }

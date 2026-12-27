@@ -8,6 +8,7 @@ import { openDb } from "@workspace/infra/db"
 import { type CatalogData, CatalogService } from "../catalog/service"
 import { SkillRepos } from "../catalog/skill-repos"
 import { acceptCode } from "../catalog/trust"
+import { CloudGoogle } from "../cloud/google"
 import { FlowRegistry } from "../flows/flows"
 import { HermesFiles } from "../hermes/config"
 import { HermesRestart } from "../hermes/restart"
@@ -15,6 +16,7 @@ import type { HostAction } from "../host/helper"
 import { Kv } from "../kv"
 import { Connectors } from "../mcp/connectors"
 import { McpLogins } from "../mcp/logins"
+import { WriteGate } from "../mcp/writes"
 import { RunService } from "../runs/service"
 import { ToolkitService } from "./service"
 
@@ -117,8 +119,12 @@ beforeEach(async () => {
   } as never
   const flows = new FlowRegistry()
   const redact = () => {}
-  const logins = new McpLogins({ secrets: store, flows, redact, onSignedIn: () => {} })
-  const connectors = new Connectors({ kv, secrets: store, logins, home, port: 7777, redact })
+  const google = new CloudGoogle({ kv, boxId: "", callback: null })
+  const writes = new WriteGate({ notify: () => {} })
+  const logins = new McpLogins({ secrets: store, flows, redact, google, onSignedIn: () => {} })
+  const connectors = new Connectors({
+    ...{ kv, secrets: store, logins, google, writes, home, port: 7777, redact },
+  })
   await connectors.init()
   connectors.check = async (item) => {
     connectors.setStatus(item.id, { state: "connected", message: null, tools: ["search"] })

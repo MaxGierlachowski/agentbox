@@ -8,7 +8,14 @@ export type HonoEnv = { Bindings: Env; Variables: { ctx: Ctx } }
 export const clientIp = (c: Context) => c.req.header("cf-connecting-ip") ?? "unknown"
 
 /** Routes that authenticate by signature or bearer token instead of the browser origin. */
-const ORIGIN_EXEMPT = ["/api/stripe/webhook", "/api/logto/webhook", "/api/box/callback"]
+const ORIGIN_EXEMPT = [
+  "/api/stripe/webhook",
+  "/api/logto/webhook",
+  "/api/box/callback",
+  "/api/box/google/start",
+  "/api/box/google/token",
+  "/api/box/google/refresh",
+]
 
 /**
  * CSRF: every /api request except GET and HEAD must come from the panel's own origin. OPTIONS is
@@ -41,7 +48,8 @@ export const apiHeaders: MiddlewareHandler<HonoEnv> = async (c, next) => {
   await next()
   const h = c.res.headers
   setBaseHeaders(h)
-  h.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+  if (!h.has("Content-Security-Policy"))
+    h.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
   if (!h.has("Cache-Control")) h.set("Cache-Control", "no-store")
 }
 

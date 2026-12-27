@@ -1,13 +1,15 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: catalog values hold ${NAME} references
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test"
 import { tmpdir } from "node:os"
-import type { CatalogItem } from "@workspace/contract"
+import type { CatalogItem, WriteRequest } from "@workspace/contract"
 import { openDb } from "@workspace/infra/db"
+import { CloudGoogle } from "../cloud/google"
 import { FlowRegistry } from "../flows/flows"
 import { Kv } from "../kv"
 import { Connectors } from "./connectors"
 import { CALLBACK_PATH, McpLogins } from "./logins"
 import { fillIn, wrapped } from "./run"
+import { WriteGate } from "./writes"
 
 /** A hosted service with a sign in: one access token counts at a time. */
 let service: ReturnType<typeof Bun.serve>
@@ -27,7 +29,16 @@ const answer = async (req: Request) => {
           capabilities: { tools: {} },
           serverInfo: { name: "s", version: "1" },
         }
-      : { tools: [{ name: "search", inputSchema: { type: "object" } }] }
+      : method === "tools/call"
+        ? { content: [{ type: "text", text: "written" }] }
+        : {
+            tools: [
+              {
+                ...{ name: "search", inputSchema: { type: "object" } },
+                annotations: { readOnlyHint: true },
+              },
+            ],
+          }
   return Response.json({ jsonrpc: "2.0", id, result })
 }
 
@@ -79,6 +90,11 @@ let logins: McpLogins
 let connectors: Connectors
 let flows: FlowRegistry
 let hidden: string[]
+let google: CloudGoogle
+let cloud: { path: string; body: string }[]
+let cloudAnswers: (path: string) => Response
+let writes: WriteGate
+let asked: WriteRequest[]
 
 const item = (name: string, path: string, extra: object = {}) =>
   ({
@@ -102,9 +118,25 @@ beforeEach(async () => {
     delete: async (k: string) => secrets.delete(k),
   } as never
   const redact = (value: string) => void hidden.push(value)
-  logins = new McpLogins({ secrets: store, flows, redact, onSignedIn: () => {} })
   const kv = new Kv(openDb(":memory:"))
-  connectors = new Connectors({ kv, secrets: store, logins, home: tmpdir(), port: 7777, redact })
+  cloud = []
+  const callback = { url: "https://cloud.test/api/box/callback", token: "box-token" }
+  const askCloud = async (url: string | URL | Request, init?: RequestInit) => {
+    const path = String(url)
+    cloud.push({ path, body: String(init?.body) })
+    return cloudAnswers(path)
+  }
+  google = new CloudGoogle({ kv, boxId: "box_1", callback, fetch: askCloud as typeof fetch })
+  asked = []
+  writes = new WriteGate({ notify: (r) => void asked.push(r), holdMs: 60 })
+  logins = new McpLogins({
+    ...{ secrets: store, flows, redact, google, collectEveryMs: 5 },
+    onSignedIn: () => {},
+  })
+  connectors = new Connectors({
+    ...{ kv, secrets: store, logins, google, writes, redact },
+    ...{ home: tmpdir(), port: 7777 },
+  })
   await connectors.init()
 })
 
@@ -157,7 +189,7 @@ test("saying no at the service keeps the old sign in", async () => {
 test("an old token is renewed once for everybody, and the refresh token stays", async () => {
   await signIn()
   accessToken = "other"
-  const answers = await Promise.all([1, 2, 3].map(() => connectors.relay(wiki(), list())))
+  const answers = await Promise.all([1, 2, 3].map(() => connectors.relay(wiki(), "ace", list())))
   expect(answers.map((r) => r.status)).toEqual([200, 200, 200])
   expect(grants).toEqual(["authorization_code", "refresh_token"])
   expect(secrets.get("mcp_login.wiki")).toContain("rt-1")
@@ -167,7 +199,7 @@ test("a sign in the service ended shows as missing, not as broken", async () => 
   await signIn()
   accessToken = "other"
   isRefusing = true
-  const res = await connectors.relay(wiki(), list())
+  const res = await connectors.relay(wiki(), "ace", list())
   expect(res.status).toBe(503)
   expect(await res.text()).toContain("Apps and services")
   expect(connectors.status("mcp.wiki")?.state).toBe("login")
@@ -176,7 +208,7 @@ test("a sign in the service ended shows as missing, not as broken", async () => 
 test("the relay passes on the request, not who asked", async () => {
   await signIn()
   const token = connectors.relayToken("agents")
-  await connectors.relay(wiki(), list({ authorization: `Bearer ${token}`, cookie: "s=1" }))
+  await connectors.relay(wiki(), "ace", list({ authorization: `Bearer ${token}`, cookie: "s=1" }))
   const last = seen.at(-1)
   expect(last?.get("authorization")).toBe("Bearer at-1")
   expect(last?.get("cookie")).toBeNull()
@@ -213,4 +245,131 @@ test("a program that does not start is an error with a reason", async () => {
   const status = await connectors.check(item("gone", "", { install }))
   expect(status.state).toBe("error")
   expect(status.message).toBeTruthy()
+})
+
+// ---- Google ------------------------------------------------------------------------------------
+
+const calendar = () =>
+  item("google-calendar", "/mcp", {
+    install: {
+      mcp: {
+        ...{ transport: "http", url: `http://127.0.0.1:${service.port}/mcp`, google: "calendar" },
+        oauth: { client_id: "${GOOGLE_OAUTH_CLIENT_ID}" },
+      },
+    },
+    env: [{ name: "GOOGLE_OAUTH_CLIENT_ID", secret: false, required: false }],
+  })
+const tokens = (access_token: string) => ({ access_token, token_type: "Bearer" })
+const throughCloud = async () => {
+  google.setOffered(true)
+  accessToken = "at-google"
+  let looks = 0
+  cloudAnswers = (path) => {
+    if (path.endsWith("/start"))
+      return Response.json({ request_id: "goo_1", url: "https://cloud.test/connect-google" })
+    if (path.endsWith("/token"))
+      return ++looks < 2
+        ? Response.json({ pending: true }, { status: 202 })
+        : Response.json({ tokens: { ...tokens("at-google"), refresh_token: "rt-google" } })
+    return Response.json({ tokens: tokens("at-google-2") })
+  }
+  const target = connectors.loginTarget(calendar())
+  if (!target) throw new Error("no target")
+  const flow = await logins.start(target, "")
+  return flows.settle(flow.flowId, 2000)
+}
+const call = (name: string, args: object) =>
+  new Request("http://127.0.0.1:7777/mcp/google-calendar", {
+    method: "POST",
+    headers: { accept: "application/json, text/event-stream" },
+    body: JSON.stringify({
+      ...{ jsonrpc: "2.0", id: 7, method: "tools/call" },
+      params: { name, arguments: args },
+    }),
+  })
+const relayed = async (req: Request) =>
+  (await connectors.relay(calendar(), "ace", req)).json() as Promise<{
+    result: { isError?: boolean; content: { text: string }[] }
+  }>
+
+test("Google goes through the control plane only where it is offered and the owner has no client", () => {
+  expect(connectors.loginTarget(calendar())?.google).toBeUndefined()
+  google.setOffered(true)
+  expect(connectors.loginTarget(calendar())?.google).toBe("calendar")
+  secrets.set("catalog.google-calendar.google_oauth_client_id", "own")
+  expect(connectors.loginTarget(calendar())?.google).toBeUndefined()
+})
+
+test("the box collects the sign in at Google, and the control plane renews it", async () => {
+  expect(await throughCloud()).toMatchObject({ state: "done" })
+  expect(hidden).toEqual(expect.arrayContaining(["at-google", "rt-google"]))
+  expect((await connectors.check(calendar())).state).toBe("connected")
+  accessToken = "at-google-2"
+  expect((await connectors.check(calendar())).state).toBe("connected")
+  expect(cloud.at(-1)?.path).toBe("https://cloud.test/api/box/google/refresh")
+  accessToken = "at-google-3"
+  cloudAnswers = () => Response.json({ error: "expired" }, { status: 409 })
+  expect((await connectors.check(calendar())).state).toBe("login")
+})
+
+test("a control plane that is down does not end the sign in", async () => {
+  await throughCloud()
+  accessToken = "other"
+  cloudAnswers = () => new Response("down", { status: 502 })
+  expect((await connectors.check(calendar())).state).toBe("error")
+  expect(logins.has("google-calendar")).toBe(true)
+})
+
+test("Google forgets the box with the last service that is signed out", async () => {
+  await throughCloud()
+  secrets.set("mcp_login.gmail", secrets.get("mcp_login.google-calendar") as string)
+  const names = ["gmail", "google-calendar"]
+  const revoked = () => cloud.filter((c) => c.path.endsWith("/revoke")).length
+  await logins.forget("google-calendar", names)
+  expect(revoked()).toBe(0)
+  await logins.forget("gmail", names)
+  expect(revoked()).toBe(1)
+})
+
+test("reading goes through, writing waits for the owner and counts once", async () => {
+  await throughCloud()
+  await connectors.check(calendar())
+  expect((await relayed(call("search", { q: "x" }))).result.isError).toBeUndefined()
+  expect(asked).toEqual([])
+
+  const event = { title: "Dentist", at: "10:00" }
+  const waiting = await relayed(call("create_event", event))
+  expect(waiting.result).toMatchObject({ isError: true })
+  expect(asked).toMatchObject([{ name: "google-calendar", tool: "create_event", args: event }])
+  // The same call again asks no second time, whatever the order of its values.
+  await relayed(call("create_event", { at: "10:00", title: "Dentist" }))
+  expect(asked).toHaveLength(1)
+
+  writes.answer(writes.list()[0]?.id ?? "", true)
+  expect(writes.list()).toEqual([])
+  // Other values are another question.
+  expect((await relayed(call("create_event", { ...event, at: "11:00" }))).result.isError).toBe(true)
+  expect((await relayed(call("create_event", event))).result.content[0]?.text).toBe("written")
+  expect((await relayed(call("create_event", event))).result.isError).toBe(true)
+})
+
+test("a yes while the call waits lets it through, a no ends it", async () => {
+  await throughCloud()
+  const first = relayed(call("create_event", { n: 1 }))
+  await Bun.sleep(10)
+  writes.answer(writes.list()[0]?.id ?? "", true)
+  expect((await first).result.content[0]?.text).toBe("written")
+  const second = relayed(call("create_event", { n: 2 }))
+  await Bun.sleep(10)
+  writes.answer(writes.list()[0]?.id ?? "", false)
+  expect((await second).result.content[0]?.text).toContain("said no")
+})
+
+test("several messages at once cannot hide a write", async () => {
+  await throughCloud()
+  const req = new Request("http://127.0.0.1:7777/mcp/google-calendar", {
+    method: "POST",
+    body: "[]",
+  })
+  expect((await connectors.relay(calendar(), "ace", req)).status).toBe(400)
 })

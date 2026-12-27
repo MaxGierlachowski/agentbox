@@ -47,7 +47,7 @@ export class Directory {
       catalog: CatalogService
       kv: Kv
       repos: SkillRepos
-      toolkit: Pick<ToolkitService, "readSkill" | "usedBy" | "skills">
+      toolkit: Pick<ToolkitService, "viaCloud" | "readSkill" | "usedBy" | "skills">
     },
   ) {}
 
@@ -151,6 +151,7 @@ export class Directory {
       : skill.source === "git"
         ? await this.d.repos.read(skill.repo ?? "", skill.sha ?? "", skill.path)
         : await this.d.toolkit.readSkill(item)
+    const viaCloud = this.d.toolkit.viaCloud(item)
     return {
       ...this.found(item),
       accept: isCommunity(item) ? acceptCode(item) : null,
@@ -158,7 +159,7 @@ export class Directory {
       installedVersion: this.installedVersion(id),
       targets: this.d.toolkit.usedBy(id),
       runs: runsOf(item),
-      keys: item.env.map((v) => ({
+      keys: (viaCloud ? [] : item.env).map((v) => ({
         name: v.name,
         about: v.description ?? null,
         secret: v.secret,
@@ -166,6 +167,7 @@ export class Directory {
         helpUrl: v.help_url ?? null,
       })),
       signIn: item.auth.type === "oauth",
+      viaCloud,
       text: content?.text ?? null,
       files: content?.files ?? [],
     }

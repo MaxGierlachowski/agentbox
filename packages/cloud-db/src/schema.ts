@@ -204,6 +204,26 @@ export const boxes = sqliteTable(
   ],
 )
 
+/**
+ * A box asks its owner to allow Google (src/google/routes.ts in apps/cloud): 10 minutes, collected
+ * once. Holds the code Google sent back until the box fetches the tokens; never a token.
+ */
+export const googleRequests = sqliteTable("google_requests", {
+  id: text("id").primaryKey(),
+  boxId: text("box_id")
+    .notNull()
+    .references(() => boxes.id),
+  service: text("service", { enum: ["gmail", "calendar", "drive"] }).notNull(),
+  codeChallenge: text("code_challenge").notNull(),
+  /** Set when the owner goes on to Google, together with the session they did that in. */
+  stateHash: text("state_hash").unique(),
+  sessionId: text("session_id"),
+  code: text("code"),
+  error: text("error"),
+  createdAt: time("created_at").notNull(),
+  expiresAt: time("expires_at").notNull(),
+})
+
 export const boxEvents = sqliteTable(
   "box_events",
   {

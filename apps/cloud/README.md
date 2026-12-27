@@ -30,6 +30,8 @@ and tests; the Worker treats `mock` as "not configured".
 | `GET /api/billing/return?box=&session_id=&flow=` | session cookie | where Checkout and the portal send the customer: reads the result from Stripe (no webhook needed), copies a new default card to the subscriptions and pays their overdue invoices with it, redirects to the panel |
 | `POST /api/stripe/webhook` | Stripe-Signature | an event only says which subscription changed: its state is read from Stripe, so order and repeats do not matter; the event id is recorded after processing. A live subscription without a box to pay for (deleted box, second checkout) is refunded and canceled |
 | `POST /api/box/callback` | per-box bearer | ADR 0016 callback |
+| `POST /api/box/google/start`, `/token`, `/refresh` | per-box bearer | ADR 0023: a box asks for a consent at Google, collects the tokens once, renews them; 404 without the app at Google |
+| `GET /connect-google?request=`, `POST /api/google/open`, `GET /api/google/callback` | session cookie of the box's owner | the consent page, the way to Google and back |
 | `GET /api/healthz`, `GET /api/config` | public | version and last cron run; public settings |
 | `POST /api/dev/start-trial` | session cookie | `ENVIRONMENT=development` only (404 otherwise): trialing like the webhook, for e2e |
 | everything else | | Workers Static Assets (`env.ASSETS`); misses get `404.html` from the Worker with the security headers and a script-free fallback CSP |
@@ -64,6 +66,7 @@ Secrets (`wrangler secret put`, all optional):
 | `LOGTO_WEBHOOK_SECRET` | `/api/logto/webhook` answers 503 (email changes then reach us at the next sign in) |
 | `CLAIM_SIGNING_KEY` (Ed25519 private JWK JSON) | fake mode uses an ephemeral key; `hetzner` refuses to provision |
 | `HCLOUD_TOKEN` | `hetzner` jobs fail |
+| `GOOGLE_CLIENT_SECRET` (with the var `GOOGLE_CLIENT_ID`; staging only until Google has verified the app) | boxes do not offer Gmail, Calendar and Drive through Agentbox's app |
 | `ALLOWED_EMAILS` (staging: comma separated addresses; ends open sessions of all others) | everybody can sign up; with the var `INVITE_ONLY=1` (staging) nobody |
 | `RESEND_API_KEY` (with the var `MAIL_FROM`, e.g. `Agentbox <no-reply@example.com>`, its domain verified in Resend) | no emails (box ready, build failed, trial ends in 2 days, payment failed); `/api/config` says `emailConfigured: false` |
 

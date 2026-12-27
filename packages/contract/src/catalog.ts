@@ -102,6 +102,10 @@ export const McpStdioInstall = z.object({
 })
 export type McpStdioInstall = z.infer<typeof McpStdioInstall>
 
+/** What a hosted box can reach through Agentbox's own app at Google. */
+export const GoogleService = z.enum(["gmail", "calendar", "drive"])
+export type GoogleService = z.infer<typeof GoogleService>
+
 export const McpHttpInstall = z.object({
   transport: z.literal("http"),
   url: z.string().regex(/^https?:\/\/\S+$/, "Use an http(s) URL"),
@@ -114,6 +118,8 @@ export const McpHttpInstall = z.object({
       scopes: z.array(z.string()).optional(),
     })
     .optional(),
+  /** A Google service: hosted boxes need no client of the owner, and every writing call asks first. */
+  google: GoogleService.optional(),
 })
 export type McpHttpInstall = z.infer<typeof McpHttpInstall>
 

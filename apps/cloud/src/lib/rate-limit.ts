@@ -10,6 +10,9 @@ export const LIMITS = {
   createBox: { limit: 20, windowMs: 60 * 60_000 },
   checkout: { limit: 20, windowMs: 60 * 60_000 },
   invite: { limit: 20, windowMs: 60 * 60_000 },
+  /** Per box: consents it asks for, and calls for a fresh token (one an hour per service). */
+  googleStart: { limit: 30, windowMs: 60 * 60_000 },
+  googleRefresh: { limit: 120, windowMs: 60 * 60_000 },
 } as const
 
 export type LimitName = keyof typeof LIMITS

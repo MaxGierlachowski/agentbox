@@ -4,6 +4,7 @@ import {
   boxes,
   claimTokens,
   customers,
+  googleRequests,
   jobs,
   oidcFlows,
   sessions,
@@ -548,6 +549,7 @@ async function releaseEndedBoxes(ctx: Ctx) {
 async function pruneOldRows(ctx: Ctx) {
   const now = ctx.now()
   await ctx.db.delete(oidcFlows).where(lt(oidcFlows.expiresAt, now - 60 * 60_000))
+  await ctx.db.delete(googleRequests).where(lt(googleRequests.expiresAt, now))
   await ctx.db.delete(sessions).where(lt(sessions.expiresAt, now))
   await ctx.db
     .delete(jobs)

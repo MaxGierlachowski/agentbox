@@ -365,7 +365,7 @@ export function createApp({
     if (!target) return c.text("Unauthorized", 403)
     const item = toolkit.connectorFor(c.req.param("name"), target)
     if (!item) return c.text("This connection is not there for you.", 404)
-    return connectors.relay(item, c.req.raw)
+    return connectors.relay(item, target, c.req.raw)
   })
 
   app.all("/api/*", (c) => c.json({ error: "not found" }, 404))

@@ -232,6 +232,12 @@ export function createRouter(s: Services) {
           guard(() => s.toolkit.addServer(input, context.identity.login)),
         ),
     },
+    writes: {
+      list: a.writes.list.handler(() => s.writes.list()),
+      answer: a.writes.answer
+        .use(ownerOnly)
+        .handler(({ input }) => guard(() => s.writes.answer(input.id, input.allow))),
+    },
     skills: {
       table: a.skills.table.handler(() => guard(() => s.skillTable.get())),
       saveTable: a.skills.saveTable

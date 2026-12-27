@@ -10,6 +10,7 @@ function box(installed: string[] = []) {
   const catalog = new CatalogService(kv, () => new Set(installed))
   const toolkit = {
     readSkill: async () => ({ text: "", files: [] }),
+    viaCloud: () => false,
     usedBy: () => ["ace" as const],
     skills: () => [],
   }

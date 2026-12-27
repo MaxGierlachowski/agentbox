@@ -44,6 +44,7 @@ import {
   Target,
   ToolkitState,
   Workflow,
+  WriteRequest,
 } from "./domain"
 import { RunEvent, RunStatus } from "./events"
 
@@ -276,6 +277,12 @@ export const contract = {
     addServer: oc
       .input(OwnServer.extend({ targets: z.array(Target).optional() }))
       .output(z.object({ id: z.string(), run: RunSummary })),
+  },
+  /** Writing calls of connectors that ask the owner every time (Google). */
+  writes: {
+    list: get().output(z.array(WriteRequest)),
+    /** Counts for this one call. Only the owner may. */
+    answer: oc.input(z.object({ id: z.string(), allow: z.boolean() })).output(Ok),
   },
   skills: {
     table: get().output(SkillTable),

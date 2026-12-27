@@ -367,7 +367,7 @@ items:
   - id: mcp.gmail
     kind: mcp
     name: Gmail
-    summary: Search and read mail, manage labels and create drafts. Needs your own Google OAuth client.
+    summary: Search and read mail and create drafts.
     source: [curated]
     tier: T0
     licence: Proprietary
@@ -376,18 +376,25 @@ items:
       mcp:
         transport: http
         url: https://gmailmcp.googleapis.com/mcp/v1
+        google: gmail
         oauth:
           client_id: ${GOOGLE_OAUTH_CLIENT_ID}
           client_secret: ${GOOGLE_OAUTH_CLIENT_SECRET}
+          scopes:
+            - https://www.googleapis.com/auth/gmail.readonly
+            - https://www.googleapis.com/auth/gmail.compose
     auth: { type: oauth }
     env: &google-oauth-client
       - name: GOOGLE_OAUTH_CLIENT_ID
         secret: false
-        description: OAuth client id (Desktop app) from your Google Cloud project.
+        description: >-
+          In your own Google Cloud project, turn on the service and its MCP server, choose personal
+          mode for the consent screen, and create an OAuth client of the type desktop app with the
+          option for an AI powered agent. This is its id; it works for Gmail, Calendar and Drive.
         help_url: https://developers.google.com/workspace/guides/configure-mcp-servers
       - name: GOOGLE_OAUTH_CLIENT_SECRET
         secret: true
-        description: The matching OAuth client secret.
+        description: The secret Google shows next to the id.
         help_url: https://developers.google.com/workspace/guides/configure-mcp-servers
     targets: [hermes]
     pinned_version: null
@@ -401,7 +408,7 @@ items:
   - id: mcp.google-calendar
     kind: mcp
     name: Google Calendar
-    summary: Read and create calendar events. Needs your own Google OAuth client.
+    summary: Read and create calendar events.
     source: [curated]
     tier: T0
     licence: Proprietary
@@ -410,9 +417,14 @@ items:
       mcp:
         transport: http
         url: https://calendarmcp.googleapis.com/mcp/v1
+        google: calendar
         oauth:
           client_id: ${GOOGLE_OAUTH_CLIENT_ID}
           client_secret: ${GOOGLE_OAUTH_CLIENT_SECRET}
+          scopes:
+            - https://www.googleapis.com/auth/calendar.calendarlist.readonly
+            - https://www.googleapis.com/auth/calendar.events.freebusy
+            - https://www.googleapis.com/auth/calendar.events
     auth: { type: oauth }
     env: *google-oauth-client
     targets: [hermes]
@@ -424,7 +436,7 @@ items:
   - id: mcp.google-drive
     kind: mcp
     name: Google Drive
-    summary: Search, read and create files in Google Drive. Needs your own Google OAuth client.
+    summary: Search, read and create files in Google Drive.
     source: [curated]
     tier: T0
     licence: Proprietary
@@ -433,9 +445,13 @@ items:
       mcp:
         transport: http
         url: https://drivemcp.googleapis.com/mcp/v1
+        google: drive
         oauth:
           client_id: ${GOOGLE_OAUTH_CLIENT_ID}
           client_secret: ${GOOGLE_OAUTH_CLIENT_SECRET}
+          scopes:
+            - https://www.googleapis.com/auth/drive.file
+            - https://www.googleapis.com/auth/drive.readonly
     auth: { type: oauth }
     env: *google-oauth-client
     targets: [hermes]

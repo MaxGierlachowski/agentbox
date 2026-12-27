@@ -348,6 +348,8 @@ export const FoundDetail = Found.extend({
   ),
   /** Needs a sign in at the service (`toolkit.connect`) once it is installed. */
   signIn: z.boolean(),
+  /** Signs in through Agentbox's own app at Google: opens in the owner's own browser, anywhere. */
+  viaCloud: z.boolean(),
   /** A skill: its SKILL.md, the text the assistant reads, and the names of all its files. */
   text: z.string().nullable(),
   files: z.array(z.string()),
@@ -375,6 +377,22 @@ export const Connection = z.object({
   publisher: z.string().nullable(),
 })
 export type Connection = z.infer<typeof Connection>
+
+/** A connector wants to write, and waits for the owner. */
+export const WriteRequest = z.object({
+  id: z.string(),
+  /** Id and name of the connector. */
+  connector: z.string(),
+  name: z.string(),
+  /** Who asks. */
+  target: Target,
+  /** The service's own name for what it would do. */
+  tool: z.string(),
+  /** The values, as they would be sent. */
+  args: z.unknown(),
+  askedAt: z.iso.datetime(),
+})
+export type WriteRequest = z.infer<typeof WriteRequest>
 
 /** A connector the owner enters by hand. `secrets` are written to the secret store only. */
 export const OwnServer = z.object({

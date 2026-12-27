@@ -10,6 +10,7 @@ import type { FlowRegistry } from "./flows/flows"
 import type { CliService } from "./git/clis"
 import type { GitService } from "./git/git"
 import type { GuideService } from "./guide/service"
+import type { WriteGate } from "./mcp/writes"
 import type { OnboardingService } from "./onboarding/service"
 import type { AgentHomes } from "./paseo/homes"
 import type { ProfileService } from "./profiles/service"
@@ -34,6 +35,7 @@ export interface Services {
   directory: Directory
   toolkit: ToolkitService
   skillTable: SkillTableService
+  writes: WriteGate
   soul: SoulService
   /** Recurring tasks for the owner's work, and starting one. */
   workflows: {

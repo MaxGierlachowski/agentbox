@@ -51,6 +51,8 @@ export const BOX_PROCEDURES = [
   "toolkit/targets",
   "toolkit/setTargets",
   "toolkit/addServer",
+  "writes/list",
+  "writes/answer",
   "skills/table",
   "skills/saveTable",
   "workflows/list",

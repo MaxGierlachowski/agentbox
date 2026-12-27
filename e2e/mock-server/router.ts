@@ -813,6 +813,7 @@ export function createRouter(getState: () => MockState) {
             helpUrl: e.help_url ?? null,
           })),
           signIn: item.auth.type === "oauth",
+          viaCloud: false,
           text: isSkill ? `# ${item.name}\n\n${item.summary}` : null,
           files: isSkill ? ["SKILL.md"] : [],
         }
@@ -863,6 +864,10 @@ export function createRouter(getState: () => MockState) {
             .filter((x): x is CatalogHit => !!x),
         }
       }),
+    },
+    writes: {
+      list: a.writes.list.handler(() => []),
+      answer: a.writes.answer.handler(() => ({ ok: true })),
     },
     skills: {
       table: a.skills.table.handler(() => {

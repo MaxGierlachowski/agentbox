@@ -28,9 +28,9 @@ items:
   mcp.aws-knowledge: { summary: "Dokumentation, API Referenzen und Empfehlungen zur Architektur von AWS." }
   mcp.cloudflare: { summary: "Cloudflare Konten, Workers, DNS und Logs." }
   mcp.vercel: { summary: "Projekte, Deployments und Build Logs bei Vercel." }
-  mcp.gmail: { summary: "Mails suchen und lesen, Labels verwalten und Entwürfe anlegen. Braucht deinen eigenen OAuth Client bei Google." }
-  mcp.google-calendar: { name: "Google Kalender", summary: "Termine lesen und anlegen. Braucht deinen eigenen OAuth Client bei Google." }
-  mcp.google-drive: { summary: "Dateien in Google Drive suchen, lesen und anlegen. Braucht deinen eigenen OAuth Client bei Google." }
+  mcp.gmail: { summary: "Mails suchen und lesen und Entwürfe anlegen." }
+  mcp.google-calendar: { name: "Google Kalender", summary: "Termine lesen und anlegen." }
+  mcp.google-drive: { summary: "Dateien in Google Drive suchen, lesen und anlegen." }
   mcp.slack: { summary: "Slack durchsuchen, Kanäle und Threads lesen und Nachrichten senden. Braucht deine eigene Slack App." }
   mcp.notion: { summary: "Seiten und Datenbanken in Notion suchen, lesen und bearbeiten." }
   mcp.linear: { summary: "Issues, Projekte, Cycles und Kommentare in Linear." }
