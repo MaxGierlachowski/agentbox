@@ -38,6 +38,7 @@ import { log } from "../log"
 import { localeOf, OnboardingService } from "../onboarding/service"
 import { PaseoConfig } from "../paseo/accounts"
 import { listWorkingAgents } from "../paseo/agents"
+import { AgentHomes } from "../paseo/homes"
 import { ProfileService } from "../profiles/service"
 import { RunService } from "../runs/service"
 import type { Services } from "../services"
@@ -257,8 +258,17 @@ export async function startServer(config: Config, webRoot: string | null) {
     hermesSrc: "/opt/agentbox/vendor/hermes-agent/current",
     cacheDir: join(config.dataDir, "cache"),
     selection: () => onboarding.get().selection,
-    afterChange: () => soul.refreshAll(profiles.slugs()),
+    afterChange: async () => {
+      await agentHomes.sync()
+      await soul.refreshAll(profiles.slugs())
+    },
     restart,
+  })
+  const agentHomes = new AgentHomes({
+    home: config.home,
+    paseo,
+    kv,
+    servers: () => toolkit?.agentServers() ?? {},
   })
 
   const system = new SystemService(config, new Date())
@@ -311,6 +321,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     profiles,
     system,
     autoUpdate,
+    agentHomes,
     ai: new AiService({
       flows,
       paseo,
@@ -323,6 +334,7 @@ export async function startServer(config: Config, webRoot: string | null) {
         : config.cloud.planForAce
           ? "shared"
           : "never",
+      accountAdded: () => agentHomes.sync(),
       shareLogin: async (dir, wait) => {
         await files.setEnv({ CLAUDE_CONFIG_DIR: dir ?? "" })
         if (!wait) return restart.now()
@@ -388,8 +400,10 @@ export async function startServer(config: Config, webRoot: string | null) {
       : null
   callback?.start()
   autoUpdate.start()
+  // Also brings accounts from before an update up to date.
   void toolkit
     .refreshOwnSkills(pkg.version)
+    .finally(() => agentHomes.sync())
     .then((updated) => (updated ? soul.refreshAll(profiles.slugs()) : undefined))
     .catch((err) =>
       log.warn({ err: (err as Error).message }, "could not refresh the box skills and facts"),

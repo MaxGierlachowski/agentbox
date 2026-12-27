@@ -76,6 +76,7 @@ beforeEach(async () => {
 const create = (planForAce: "shared" | "settings" | "never") =>
   new AiService({
     planForAce,
+    accountAdded: async () => {},
     shareLogin: async (dir, whenIdle) => void shared.push({ dir, whenIdle }),
     flows: new FlowRegistry(),
     paseo,

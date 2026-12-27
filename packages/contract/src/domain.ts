@@ -228,6 +228,25 @@ export const AiStatus = z.object({
 })
 export type AiStatus = z.infer<typeof AiStatus>
 
+/** The connections of the owner's claude.ai accounts that the coding agents can use. */
+export const AgentConnections = z.object({
+  /** Whether new coding agents get them. */
+  enabled: z.boolean(),
+  accounts: z.array(
+    z.object({
+      /** The account, as in `AiStatus.accounts`. */
+      slug: z.string(),
+      /** null: not read yet, ask again in some seconds. */
+      connections: z
+        .array(
+          z.object({ name: z.string(), state: z.enum(["connected", "needs-login", "failed"]) }),
+        )
+        .nullable(),
+    }),
+  ),
+})
+export type AgentConnections = z.infer<typeof AgentConnections>
+
 export const LoginFlow = z.object({
   flowId: z.string(),
   /** URL the user opens in their own browser. */

@@ -22,6 +22,7 @@ import { renderAccess } from "../devices/service"
 import { exec, execOk } from "../exec"
 import { HermesFiles, quoteEnv } from "../hermes/config"
 import { boxWiring, namedProfiles, wireProfile } from "../hermes/profiles"
+import { PRIVATE_TOOLS } from "../paseo/homes"
 import { artifactDir, releaseArtifacts } from "../release"
 import {
   type Arch,
@@ -44,6 +45,9 @@ const ETC = "/etc/agentbox"
 const CLOUD_TOML = `${ETC}/cloud.toml`
 const PASEO_HOME = `${SVC_HOME}/.paseo`
 const HERMES_HOME = `${SVC_HOME}/.hermes`
+/** Rules of Claude Code that belong to root, so no agent can lift them. */
+const CLAUDE_POLICY = "/etc/claude-code/managed-settings.d/50-agentbox.json"
+const CLAUDE_RULES = `${JSON.stringify({ permissions: { ask: [PRIVATE_TOOLS] } }, null, 2)}\n`
 const PASEO_MCP_PORT = 6790
 const BRIDGE_PORT = 8645
 const HERMES_API_PORT = 8642
@@ -695,7 +699,8 @@ async function start(ctx: Ctx) {
           ["claude-accounts-usage", accounts],
         ].filter((p): p is [string, Artifact] => Boolean(p[1]))
         // Settings and plugins first: the daemon then loads the plugins by itself when it starts.
-        let changed = paseoMcp ? await configurePaseoMcp(ctx, paseoMcp) : false
+        let changed = await writeIfChanged(CLAUDE_POLICY, CLAUDE_RULES)
+        if (paseoMcp) changed = (await configurePaseoMcp(ctx, paseoMcp)) || changed
         changed = (await presetPaseo(ctx, plugins)) || changed
         changed = (await restartIfChanged(ctx, "agentbox-paseo.service")) || changed
         await waitFor("Coding agents", httpOk("http://127.0.0.1:6767/api/health"))
@@ -861,6 +866,7 @@ async function configurePaseoMcp(ctx: Ctx, a: Artifact) {
     ],
     allowedRoots: [`${SVC_HOME}/work`],
     originLabel: "hermes",
+    defaultMode: "auto",
   }
   changed =
     (await writeIfChanged(
@@ -873,6 +879,10 @@ async function configurePaseoMcp(ctx: Ctx, a: Artifact) {
     allowedRoots: [`${SVC_HOME}/work`],
     originLabel: "hermes",
     defaultProvider: "claude",
+    // Agents work on their own in the project. Their private claude.ai connections ask, and Ace
+    // must not answer for the owner.
+    defaultMode: "auto",
+    ownerOnly: [PRIVATE_TOOLS],
     events: { enabled: true },
   }
   changed =

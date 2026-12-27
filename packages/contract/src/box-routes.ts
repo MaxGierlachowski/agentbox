@@ -28,6 +28,8 @@ export const BOX_PROCEDURES = [
   "ai/hermesLoginStart",
   "ai/accountRemove",
   "ai/accountSetDefault",
+  "ai/connections",
+  "ai/setConnections",
   "ai/setApiKey",
   "ai/removeApiKey",
   "ai/setHermesModel",
