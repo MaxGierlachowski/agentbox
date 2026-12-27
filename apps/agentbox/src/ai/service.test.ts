@@ -11,7 +11,7 @@ import type { RunService } from "../runs/service"
 import { chatModels, claudeModels, defaultModel, FALLBACK_MODELS } from "./models"
 import { AiService, explainProbe } from "./service"
 
-/** Behaves like `hermes auth` v0.23.4: appends keys, knows "openai-api" but not "openai". */
+/** Behaves like `hermes auth` v1.1.1: appends keys, knows "openai-api" but not "openai". */
 class FakeHermes {
   home = "/nonexistent"
   pool: Record<string, (HermesCredential & { key: string })[]> = {}

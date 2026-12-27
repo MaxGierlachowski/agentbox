@@ -1,4 +1,4 @@
-// The SOUL.md texts Hermes itself seeds (hermes_cli/default_soul.py, Hermes v0.23.x): DEFAULT_SOUL_MD,
+// The SOUL.md texts Hermes itself seeds (hermes_cli/default_soul.py, Hermes v0.23 to v1.1): DEFAULT_SOUL_MD,
 // its ASCII-dashed install.ps1 variant, the previous generation of it, and the comment-only scaffolds
 // older installers wrote. A SOUL.md that is byte-identical to one of these (or empty) carries no user
 // intent, so agentbox may replace it. Anything else is the user's and is never overwritten implicitly.

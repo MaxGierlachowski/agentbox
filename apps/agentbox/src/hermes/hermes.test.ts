@@ -29,7 +29,7 @@ test("READY check works in any language and case", () => {
   expect(readyReply("already done", "a1b2c3d4")).toBe(false)
 })
 
-test("parseCredentials reads `hermes auth list` (v0.23.4 output)", () => {
+test("parseCredentials reads `hermes auth list` (v1.1.1 output)", () => {
   const out = `anthropic (2 credentials):
   #1  api-key-1            api_key id=b918df priority=0 manual ←
   #2  me@example.org       oauth   id=b185b7 priority=1 hermes_pkce rate-limited (3m left)
