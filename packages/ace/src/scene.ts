@@ -22,6 +22,8 @@ export type SceneText = {
   cta: Record<SceneStep, string>
   /** [label, title, text, status] */
   cards: string[][]
+  /** The board's columns: [name, what a card there means], in the order new, doing, waiting, done. */
+  columns: string[][]
   labels: string[]
   /** [who, when, title, text] */
   notes: string[][]
@@ -64,6 +66,10 @@ export function mountScene(host: HTMLElement | ShadowRoot, init: SceneInit, send
 .glow{color:var(--color-onb-glow)}
 .sub{font-size:var(--text-touch);line-height:1.5;color:var(--color-muted-foreground);margin-top:14px;max-width:330px}
 .ln.s{font-size:var(--text-onb-hero);line-height:1.15}
+.cols{position:absolute;left:0;right:0;top:488px;display:grid;gap:9px}
+.cols div{display:flex;align-items:baseline;gap:8px;font-size:var(--text-sm);line-height:19px;color:var(--color-muted-foreground)}
+.cols .dot{align-self:center;flex:none}
+.cols b{width:58px;flex:none;font-weight:var(--font-weight-semibold);color:var(--color-foreground)}
 .small{font-size:var(--text-onb-hero);font-weight:var(--font-weight-bold);letter-spacing:-.03em;line-height:1.1}
 .stage{position:absolute;left:0;right:0;top:330px;height:400px}
 .card{position:absolute;left:50%;top:60px;width:262px;margin-left:-131px;padding:16px;border-radius:var(--radius-sheet);background:rgba(24,24,27,.86);border:1px solid rgba(255,255,255,.09);box-shadow:0 30px 60px -20px rgba(0,0,0,.7);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);transform-origin:50% 120%}
@@ -106,6 +112,9 @@ canvas{position:absolute;left:0;top:0;pointer-events:none}
 .sub{font-size:var(--text-base);max-width:420px}
 .small{font-size:var(--text-onb-display)}
 .ln.s{font-size:var(--text-onb-display)}
+.cols{position:static;margin-top:32px;gap:14px}
+.cols div{font-size:var(--text-base);line-height:22px;gap:10px}
+.cols b{width:70px}
 .stage{transform:scale(1.45);transform-origin:50% 40%}
 .stage{left:auto;right:80px;top:170px;width:560px;height:560px}
 .card{top:150px}.ghost{top:150px}
@@ -133,6 +142,7 @@ canvas{position:absolute;left:0;top:0;pointer-events:none}
   const esc = (s: string) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
   const B = (attrs: string) => `role="button" tabindex="0" ${attrs}`
 
+  const COLUMN = ['muted-foreground', 'info', 'warning', 'success']
   // The frame's markup, its copy from the app (translations, Ace's name).
   const title = (id: SceneStep, n: number) => {
     const ls = T.lines[id], sub = T.sub[id] ? `<p class="sub">${esc(T.sub[id]!)}</p>` : ''
@@ -141,7 +151,7 @@ canvas{position:absolute;left:0;top:0;pointer-events:none}
     return `<div class="sc" id="t${n}">${ls.map((l, i) => {
       const glow = i === ls.length - 1 ? ' glow' : ''
       return big ? `<span class="ln${glow}"><span>${esc(l)}</span></span>` : `<span class="ln s"><span class="small${glow}">${esc(l)}</span></span>`
-    }).join('')}${sub}</div>`
+    }).join('')}${sub}${id === 'how' ? `<div class="cols">${T.columns.map(([name, text], i) => `<div><i class="dot" style="background:var(--color-${COLUMN[i]})"></i><b>${esc(name)}</b><span>${esc(text)}</span></div>`).join('')}</div>` : ''}</div>`
   }
   const CARD = [['.75', '16', '-14', 'rgba(59,130,246,.15)', 'blue', 'success'], ['.55', '15', '11', 'rgba(236,72,153,.15)', 'pink', 'info'], ['.3', '14', '-3', 'rgba(245,158,11,.15)', 'amber', 'warning']]
   const NOTE = ['', 'background:var(--color-warning);color:var(--color-onb-stage)', 'background:var(--color-success)']
@@ -289,6 +299,7 @@ ${T.ace.helpers.map((h, i) => `<div class="hl"><i class="dot" style="background:
     const [a2, b2] = SC[1], v2 = win(t, a2, b2, 0.3, 0.5); S($('#s2'), { opacity: v2 })
     $$('#s2 .card').forEach((c, i) => { const z = +c.dataset.z!, w = +c.dataset.w!, ang = +c.dataset.a!; const st = a2 + 0.5 + (2 - i) * 0.06; const p = spr(t - st, z, w); const back = eio(pr(t, b2 - 1, b2 - 0.2)); const ap = lerp(p, 0, back); const rise = eo(pr(t, a2, a2 + 0.6)); S(c, { transform: `translateY(${(1 - rise) * 80 + (2 - i) * -6}px) rotate(${-4 + (ang + 4) * ap}deg) translateX(${(i - 1) * ap * (D ? 70 : 34)}px)`, zIndex: i }) })
     S($('#gh'), { opacity: pr(t, a2 + 0.9, a2 + 1.4) * (1 - pr(t, b2 - 1, b2 - 0.6)), transform: 'rotate(-3deg)' })
+    $$('.cols>div').forEach((e, i) => S(e, { opacity: win(t, a2 + 0.9 + i * 0.12, b2, 0.5, 0.45) }))
     ace(t, a)
     const [a4, b4] = SC[3], v4 = win(t, a4, b4, 0.2, 0.5); S(s4, { opacity: v4 }); const sw4 = $('.stage').clientWidth
     $$('#s4 .lab').forEach((e, i) => { const col = i % 2, row = Math.floor(i / 2); const tx = sw4 / 2 + (col ? 8 : -8) - (col ? 0 : e.offsetWidth) + (row % 2 ? 18 : -18), ty = (D ? 190 : 70) + row * 52; const sx = sw4 / 2 + scat[i][0] * sw4 * 0.7, sy = ty + scat[i][1] * 260; const p = spr(t - a4 - 0.25 - i * 0.09, 0.55, 12), q = eio(pr(t, b4 - 1, b4 - 0.3)); const pp = lerp(p, 0, q); const arc = Math.sin(cl(pp) * Math.PI) * -40; S(e, { transform: `translate(${lerp(sx, tx, pp)}px,${lerp(sy, ty, pp) + arc}px) rotate(${scat[i][2] * (1 - pp)}deg)`, opacity: cl(pp * 2) }) })
