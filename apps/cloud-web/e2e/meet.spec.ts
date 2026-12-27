@@ -254,6 +254,19 @@ test("a box that is ready before the introduction ends opens right after it", as
   expect(asked[0], "skipped, so no answer to pass on").not.toContain("autonomy")
 })
 
+test("going on without Ace is passed on to the box", async ({ page }) => {
+  const asked = askedLinks(page)
+  await seen(page, 2)
+  await mock(page, READY)
+  await fakeBox(page)
+  await page.goto(MEET)
+  await button(page, "Continue without Ace").click()
+  await expect(button(page, "Continue")).toBeVisible()
+  await button(page, "Skip").click()
+  await expect(page.getByRole("heading", { name: "Chat with Ace" })).toBeVisible()
+  expect(asked[0]).toContain('"autonomy":"off"')
+})
+
 test("a build that fails leaves the introduction and offers a new start", async ({ page }) => {
   await mock(page, BUILDING)
   await page.goto(MEET)

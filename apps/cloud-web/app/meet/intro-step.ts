@@ -29,10 +29,10 @@ export function saveIntroStep(boxId: string, step: number) {
   } catch {}
 }
 
-const LEVELS: Autonomy[] = ["cautious", "normal", "full"]
+const LEVELS: Autonomy[] = ["cautious", "normal", "full", "off"]
 const levelKey = (boxId: string) => `ab_autonomy_${boxId}`
 
-/** How much Ace may decide alone, as answered in the introduction. The chat asks to confirm it. */
+/** How much Ace may decide alone, as answered in the introduction. */
 export function introAutonomy(boxId: string) {
   try {
     const saved = localStorage.getItem(levelKey(boxId))
