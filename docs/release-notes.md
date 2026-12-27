@@ -1,5 +1,16 @@
-Release candidate 16 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
+Release candidate 17 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
+
+Changes since rc.16:
+- **Find and connect apps in one place:** one search for apps and skills, in the setup and in the settings. What Agentbox
+  checked comes first, anything else needs your yes. An app counts as connected only after it has answered.
+- **Skills for each repository:** choose what your coding agents know in which repository. Nothing is written into it.
+- **Gmail, Calendar and Drive** connect with one sign in where the hosted offer has it. Before anything changes there,
+  Agentbox asks you.
+- **A calmer setup:** nothing waits, repositories arrive one by one while you go on, and routines run on the weekdays you
+  pick. The new tour ends in your first task.
+- **Agentbox 0.33.0:** Ace suggests apps and skills in the first two weeks, usage works with current list prices, and you
+  see the private connections of your claude.ai account and can switch them off.
 
 Changes since rc.15:
 - **Coding agents know your box:** they get the skills and connectors you chose and work in a project without asking at
