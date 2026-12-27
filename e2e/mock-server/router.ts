@@ -9,7 +9,7 @@ import type {
   Selection,
   Workflow,
 } from "@workspace/contract"
-import { contract, FIRST_SETUP_AREAS } from "@workspace/contract"
+import { contract, FIRST_SETUP_AREAS, stepsOf } from "@workspace/contract"
 import { bundleIds, catalogIn } from "./catalog"
 import { guideApprove, guideRetry, guideSend, guideView } from "./guide"
 import { DEFAULT_MODELS, type MockState, type RunEntry } from "./state"
@@ -312,7 +312,7 @@ export function createRouter(getState: () => MockState) {
     [...s().flows.values()].find((e) => e.kind === kind && e.flow.state === "waiting")?.flow ?? null
   /** The suggestions of the owner's bundles; one that runs keeps its own time. */
   function workflows(): Workflow[] {
-    const crons = catalog()
+    const crons: Workflow[] = catalog()
       .bundles.filter((b) => b.roles.some((r) => s().onboarding.roles.includes(r)))
       .flatMap((b) => b.suggested_crons)
       .map(({ title, prompt, schedule }) => {
@@ -331,7 +331,9 @@ export function createRouter(getState: () => MockState) {
           active: false,
         }
       })
-    return crons.map((w) => s().routines.get(w.name) ?? w)
+    return crons
+      .map((w) => s().routines.get(w.name) ?? w)
+      .map((w) => ({ ...w, days: w.repeat === "weekly" ? (w.days ?? [w.day ?? 1]) : [] }))
   }
 
   const cliFor = (id: "gh" | "glab"): CliStatus => s().clis[id]
@@ -1142,7 +1144,7 @@ export function createRouter(getState: () => MockState) {
       get: a.runs.get.handler(({ input }) => {
         const r = s().runs.get(input.id)
         if (!r) throw new ORPCError("NOT_FOUND", { message: "Unknown run" })
-        return r.summary
+        return { ...r.summary, steps: stepsOf(r.events) }
       }),
       cancel: a.runs.cancel.handler(({ input }) => {
         const r = s().runs.get(input.id)

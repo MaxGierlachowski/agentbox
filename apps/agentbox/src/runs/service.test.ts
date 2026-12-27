@@ -118,3 +118,20 @@ test("multi-line secrets are redacted when logged line by line; extras survive a
   for await (const e of runs.stream(run.id, 0))
     if (e.type === "check.result") expect(e.message).toBe("bad key ***")
 })
+
+test("a run tells how far each of its steps is", async () => {
+  const runs = new RunService(openDb(":memory:"))
+  const second = Promise.withResolvers<void>()
+  const run = runs.start("t", "test", async (ctx) => {
+    await ctx.step("a/one", async () => {})
+    await ctx.step("a/two", () => second.promise).catch(() => {})
+  })
+  await Bun.sleep(5)
+  expect(runs.steps(run.id)).toEqual([
+    { name: "a/one", state: "done" },
+    { name: "a/two", state: "running" },
+  ])
+  second.reject(new Error("no access"))
+  await runs.wait(run.id)
+  expect(runs.steps(run.id)[1]).toEqual({ name: "a/two", state: "failed" })
+})

@@ -295,6 +295,8 @@ export const Workflow = z.object({
   repeat: z.enum(["daily", "weekdays", "weekly", "monthly"]),
   /** Weekday of a weekly one, 0 is Sunday. Left out: Monday. */
   day: z.number().int().min(0).max(6).optional(),
+  /** All weekdays of a weekly one; counts before `day`. Always in answers, empty where it is not weekly. */
+  days: z.array(z.number().int().min(0).max(6)).max(7).optional(),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   active: z.boolean(),
 })

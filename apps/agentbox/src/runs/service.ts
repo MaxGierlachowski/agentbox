@@ -1,4 +1,4 @@
-import type { RunEvent, RunSummary } from "@workspace/contract"
+import { type RunEvent, type RunStep, type RunSummary, stepsOf } from "@workspace/contract"
 import type { Db } from "@workspace/infra/db"
 import { schema } from "@workspace/infra/db"
 import { and, asc, desc, eq, gte, inArray, lt, max } from "drizzle-orm"
@@ -226,6 +226,22 @@ export class RunService {
     const run = this.db.select().from(schema.runs).where(eq(schema.runs.id, id)).get()
     if (!run) throw new Error(`Run ${id} not found`)
     return toSummary(run)
+  }
+
+  /** How far its steps are. */
+  steps(id: string): RunStep[] {
+    const rows = this.db
+      .select()
+      .from(schema.runEvents)
+      .where(
+        and(
+          eq(schema.runEvents.runId, id),
+          inArray(schema.runEvents.type, ["provider.started", "provider.finished"]),
+        ),
+      )
+      .orderBy(asc(schema.runEvents.seq))
+      .all()
+    return stepsOf(rows.map((row) => row.payload as RunEvent))
   }
 
   list(limit: number): RunSummary[] {
