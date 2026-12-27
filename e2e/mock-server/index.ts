@@ -187,10 +187,11 @@ const server = Bun.serve({
 <p data-testid="compose"><code>${Bun.escapeHTML(compose) || "(empty)"}</code></p></main>`,
       )
     }
-    if (path.startsWith("/browser")) {
+    if (path.startsWith("/browser/stream")) {
       return page(
         "Browser (mock)",
-        `<div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        `<script>parent.postMessage({ action: "connection_state", value: "connected" }, "*")</script>
+<div id="noVNC_container"></div><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span>
 <span class="url">https://github.com/login</span></div>
 <main><h2>Sign in to GitHub</h2><p>This is a stand-in for the box's Chrome, streamed through KasmVNC at <code>/browser/</code>.</p></main>`,
       )
