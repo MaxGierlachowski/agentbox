@@ -1,5 +1,6 @@
 import type {
   AiStatus,
+  CatalogItem,
   CliStatus,
   Device,
   GuideState,
@@ -10,6 +11,7 @@ import type {
   RunEvent,
   RunSummary,
   Selection,
+  Target,
   Workflow,
 } from "@workspace/contract"
 
@@ -79,6 +81,12 @@ export interface MockState {
   issues: Map<string, "failed" | "waiting">
   /** OAuth MCPs that finished `toolkit.connect`. */
   oauth: Set<string>
+  /** Connectors entered by hand. */
+  ownItems: CatalogItem[]
+  /** Who may use an item, where the owner chose. */
+  targets: Map<string, Target[]>
+  /** The saved skill table: `ace` or a repository → skills. */
+  skillChoice: Map<string, string[]>
   /** Item id → env names supplied with `toolkit.apply` (values are dropped). */
   envSet: Map<string, string[]>
   /** The setup chat (see guide.ts). */
@@ -244,6 +252,9 @@ export function createState(preset: Preset = "fresh"): MockState {
     failItems: [],
     issues: new Map(),
     oauth: new Set(),
+    ownItems: [],
+    targets: new Map(),
+    skillChoice: new Map(),
     envSet: new Map(),
     guide: { items: [], busy: false, restarting: false },
   }

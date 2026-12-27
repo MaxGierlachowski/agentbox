@@ -50,6 +50,7 @@ suggested_crons:
     prompt: >-
       Morning brief: today's meetings, emails from the last 24 hours that need me, and the three
       most important things for today. Draft nothing.
+    needs: [mcp.gmail, mcp.google-calendar]
     deliver: home
     skills: [skill.email-inbox-triage]
     enabled: false
@@ -73,6 +74,7 @@ suggested_crons:
     prompt: >-
       List incoming invoices that are not paid yet and outgoing ones that are overdue, with amount and
       due date. Draft a friendly reminder for each overdue one. Do not send or pay anything.
+    needs: [mcp.gmail]
     deliver: home
     skills: [skill.email-inbox-triage]
     enabled: false

@@ -51,6 +51,7 @@ suggested_crons:
     prompt: >-
       Morning brief: today's meetings with one line of context each, emails from the last 24
       hours that need my answer, and the three most important things for today. Draft nothing.
+    needs: [mcp.gmail, mcp.google-calendar]
     deliver: home
     skills: [skill.email-inbox-triage]
     enabled: false

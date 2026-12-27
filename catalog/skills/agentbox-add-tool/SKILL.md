@@ -5,7 +5,7 @@ license: MIT
 compatibility: Runs on an Agentbox host. Needs the `agentbox` CLI on PATH.
 metadata:
   author: agentbox
-  version: "1.0"
+  version: "1.1"
 ---
 
 # Add or remove a tool
@@ -22,9 +22,13 @@ non-zero on errors.
 1. **Search.** `catalog.search {"q": "<what the user asked for>"}`. Narrow with
    `"kind": "skill" | "mcp" | "cli"` if the user named a kind. If nothing fits, say so and stop;
    do not invent ids or install from elsewhere.
-2. **Pick.** If several items match, show up to five as one line each: name, kind, tier
-   (T0 curated, T1 official, T2 community, T3 unverified), licence, and whether it needs an
-   account. Prefer T0/T1. Items of tier T3 need an explicit "yes, unverified is fine".
+2. **Pick.** If several items match, show up to five as one line each: name, kind, and whether it
+   needs an account. You can install only what Agentbox has checked: items whose `source` holds
+   `mcp-registry`, `skills-sh` or `git` come from public directories, and anybody can publish
+   there. The box refuses them from you. Tell the user the name, say that Agentbox has not checked
+   it, and send them to **Settings → Apps and services** (a skill: **Settings → Skills**), where
+   they can look at it and confirm it themselves. The same goes for a server they run on their own:
+   it is added there with "Own connection". Do not look for a way round this.
 3. **Show the diff.** `catalog.get {"id": "<id>"}` and tell the user, before installing:
    - what runs: the command and package version, or the hosted URL;
    - what it needs: `requires` (other items that will be installed too), `auth.type`, and the
@@ -38,10 +42,13 @@ non-zero on errors.
    - `none`: nothing to do.
    - `device` (gh, glab): use the `agentbox-auth-cli` skill.
    - `derived`: make sure the item named in `auth.from` is installed and signed in.
-   - `api_key` or `oauth`: send the user to Settings → Apps and services in the app. **Never ask
-     for keys, tokens or client secrets in chat.**
-6. **Verify.** Call `system.doctor` and report the line for the new tool. New MCP servers are
-   available in the next chat with Ace.
+   - `api_key` or `oauth`: tell the user to open **Settings → Apps and services** in the app and
+     press **Connect** there. **Never ask for keys, tokens or client secrets in chat**, and never
+     give the user a terminal command for this.
+6. **Verify.** For a connector, `toolkit.check {"id": "<id>"}` asks the service. Say "connected"
+   only when `state` is `connected`; with `login` or `key` the user still has to press **Connect**.
+   For anything else, call `system.doctor` and report its line. New connectors are available in the
+   next chat with Ace.
 
 ## Remove
 

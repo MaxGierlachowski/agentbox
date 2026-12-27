@@ -2,7 +2,10 @@ import { implement, ORPCError, withEventMeta } from "@orpc/server"
 import type {
   AgentConnections,
   CatalogHit,
+  CatalogItem,
   CliStatus,
+  Connection,
+  Found,
   LoginFlow,
   ProfileDraft,
   RunEvent,
@@ -12,6 +15,7 @@ import type {
 } from "@workspace/contract"
 import { contract, FIRST_SETUP_AREAS } from "@workspace/contract"
 import { bundleIds, catalogIn } from "./catalog"
+import { COMMUNITY, INSTALLS } from "./community"
 import { guideApprove, guideRetry, guideSend, guideView } from "./guide"
 import { DEFAULT_MODELS, type MockState, type RunEntry } from "./state"
 
@@ -60,7 +64,11 @@ const connections = (s: MockState): AgentConnections => ({
 
 export function createRouter(getState: () => MockState) {
   const s = () => getState()
-  const catalog = () => catalogIn(s().onboarding.language)
+  const catalog = () => {
+    const own = catalogIn(s().onboarding.language)
+    const added = [...COMMUNITY, ...s().ownItems].map((i) => [i.id, i] as const)
+    return { ...own, byId: new Map([...own.byId, ...added]) }
+  }
 
   const authed = os.middleware(({ context, next }) => {
     if (!context.session || !s().sessions.has(context.session)) {
@@ -89,6 +97,58 @@ export function createRouter(getState: () => MockState) {
       homepage: item.homepage ?? null,
     }
   }
+
+  const isCommunity = (item: CatalogItem) => !item.source.includes("curated")
+  const acceptOf = (item: CatalogItem) => (isCommunity(item) ? `accept-${item.id}` : null)
+  const found = (id: string): Found => {
+    const item = catalog().byId.get(id)
+    if (!item) throw new ORPCError("NOT_FOUND", { message: `Unknown item ${id}` })
+    return {
+      ...(hit(id) as CatalogHit),
+      trust: item.source.includes("own") ? "own" : isCommunity(item) ? "community" : "verified",
+      publisher: isCommunity(item) ? "example" : "Agentbox",
+      installs: INSTALLS[id] ?? null,
+      blocked: null,
+    }
+  }
+  const runs = ({ install }: CatalogItem) => {
+    if ("skill" in install) return install.skill.repo ?? install.skill.path
+    if (!("mcp" in install)) return ""
+    const { mcp } = install
+    return mcp.transport === "http" ? mcp.url : [mcp.command, ...mcp.args].join(" ")
+  }
+  const everybody = () => [
+    { id: "ace" as const, name: "Ace" },
+    ...s()
+      .profiles.filter((p) => !p.isDefault)
+      .map((p) => ({ id: `profile:${p.slug}` as const, name: p.name })),
+    { id: "agents" as const, name: "Coding agents" },
+  ]
+  const connection = (id: string): Connection => {
+    const { name, summary, trust, publisher } = found(id)
+    const item = catalog().byId.get(id) as CatalogItem
+    const signIn = item.auth.type === "oauth"
+    const waitsForKey = s().issues.get(id) === "waiting"
+    return {
+      ...{ id, name, summary, trust, publisher, signIn },
+      state: waitsForKey ? "key" : signIn && !s().oauth.has(id) ? "login" : "connected",
+      message: null,
+      checkedAt: now(),
+      targets: s().targets.get(id) ?? everybody().map((t) => t.id),
+      tools: ["search", "read", "create"],
+      runs: runs(item),
+      version: item.pinned_version,
+    }
+  }
+  const localRepos = () =>
+    [...s().cloned].map((url) => {
+      const m = /^git@([^:]+):(.+)\.git$/.exec(url)
+      return {
+        host: m?.[1] ?? "",
+        fullName: m?.[2] ?? url,
+        path: `/home/agentbox/work/${m?.[1]}/${m?.[2]}`,
+      }
+    })
 
   // ---- runs --------------------------------------------------------------------------------
 
@@ -723,6 +783,44 @@ export function createRouter(getState: () => MockState) {
         if (!h) throw new ORPCError("NOT_FOUND", { message: `Unknown item ${input.id}` })
         return { ...h, detail: catalog().byId.get(input.id) }
       }),
+      find: a.catalog.find.handler(async ({ input }) => {
+        await sleep(150)
+        const q = input.q.trim().toLowerCase()
+        const hits = [...catalog().byId.values()]
+          .filter((i) => i.kind === input.kind && (q || !isCommunity(i)))
+          .filter((i) => `${i.name} ${i.summary}`.toLowerCase().includes(q))
+          .sort((x, y) => Number(isCommunity(x)) - Number(isCommunity(y)))
+        return { hits: hits.slice(0, 30).map((i) => found(i.id)), offline: q === "offline" }
+      }),
+      look: a.catalog.look.handler(async ({ input }) => {
+        await sleep(300)
+        const item = catalog().byId.get(input.id)
+        const hit = found(input.id)
+        if (!item) throw new ORPCError("NOT_FOUND", { message: `Unknown item ${input.id}` })
+        const isSkill = item.kind === "skill"
+        return {
+          ...hit,
+          accept: acceptOf(item),
+          version: item.pinned_version,
+          installedVersion: hit.installed ? item.pinned_version : null,
+          targets: s().targets.get(input.id) ?? everybody().map((t) => t.id),
+          runs: runs(item),
+          keys: item.env.map((e) => ({
+            name: e.name,
+            about: e.description ?? null,
+            secret: e.secret,
+            required: e.required,
+            helpUrl: e.help_url ?? null,
+          })),
+          signIn: item.auth.type === "oauth",
+          viaCloud: false,
+          text: isSkill ? `# ${item.name}\n\n${item.summary}` : null,
+          files: isSkill ? ["SKILL.md"] : [],
+        }
+      }),
+      repoSkills: a.catalog.repoSkills.handler(() =>
+        COMMUNITY.filter((i) => i.kind === "skill").map((i) => found(i.id)),
+      ),
       suggest: a.catalog.suggest.handler(async ({ input }) => {
         await sleep(input.refine ? 900 : 200)
         const { base } = catalog()
@@ -767,7 +865,77 @@ export function createRouter(getState: () => MockState) {
         }
       }),
     },
+    writes: {
+      list: a.writes.list.handler(() => []),
+      answer: a.writes.answer.handler(() => ({ ok: true })),
+    },
+    skills: {
+      table: a.skills.table.handler(() => {
+        const suggestions = ["skill.frontend-design", "skill.webapp-testing"]
+        const coding = [...suggestions, "skill.systematic-debugging"]
+        const ids = [...new Set([...s().installed.skills, ...coding])]
+        const kinds = [
+          { kind: "web" as const, tech: ["Next.js", "Playwright"], suggested: suggestions },
+          {
+            kind: "api" as const,
+            tech: ["Go", "Docker"],
+            suggested: ["skill.systematic-debugging"],
+          },
+        ]
+        const target = (id: string, name: string, about: (typeof kinds)[number] | null) => {
+          const suggested = about?.suggested ?? ids.filter((skill) => !coding.includes(skill))
+          const chosen = s().skillChoice.get(id)
+          return {
+            ...{ id, name, suggested, kind: about?.kind ?? null, tech: about?.tech ?? [] },
+            reading: false,
+            selected: chosen ?? s().installed.skills,
+            saved: chosen !== undefined,
+          }
+        }
+        return {
+          skills: ids.filter((id) => catalog().byId.has(id)).map(found),
+          targets: [
+            target("ace", "Ace", null),
+            ...localRepos().map((r, i) => target(r.path, r.fullName, kinds[i % 2] ?? null)),
+          ],
+        }
+      }),
+      saveTable: a.skills.saveTable.handler(({ input: { targets } }) => {
+        for (const [id, skills] of Object.entries(targets)) s().skillChoice.set(id, skills)
+        const wanted = Object.values(targets).flat()
+        s().installed.skills = [...new Set([...s().installed.skills, ...wanted])]
+        return { run: null }
+      }),
+    },
     toolkit: {
+      connections: a.toolkit.connections.handler(() => {
+        const waiting = [...s().issues].filter(([, state]) => state === "waiting").map(([id]) => id)
+        return [...s().installed.mcps, ...waiting.filter((id) => id.startsWith("mcp."))]
+          .filter((id) => id !== "mcp.paseo")
+          .map(connection)
+      }),
+      check: a.toolkit.check.handler(async ({ input }) => {
+        await sleep(400)
+        return connection(input.id)
+      }),
+      signOut: a.toolkit.signOut.handler(({ input }) => ({ ok: s().oauth.delete(input.id) })),
+      targets: a.toolkit.targets.handler(everybody),
+      setTargets: a.toolkit.setTargets.handler(({ input }) => {
+        s().targets.set(input.id, input.targets)
+        return { ok: true }
+      }),
+      addServer: a.toolkit.addServer.handler(({ input }) => {
+        const slug = input.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")
+        const id = `mcp.own-${slug}`
+        const item = { ...COMMUNITY[0], id, name: input.name, source: ["own"] } as CatalogItem
+        s().ownItems.push({ ...item, install: { mcp: input.server } })
+        if (input.targets) s().targets.set(id, input.targets)
+        const lines = [`added ${input.name}`]
+        const run = startRun("apply", `Add ${input.name}`, [{ provider: id, lines }], () => {
+          s().installed.mcps.push(id)
+        })
+        return { id, run }
+      }),
       get: a.toolkit.get.handler(() => ({
         selection: s().onboarding.selection,
         installed: s().installed,
@@ -780,6 +948,14 @@ export function createRouter(getState: () => MockState) {
         run: runningInstall(),
       })),
       apply: a.toolkit.apply.handler(({ input }) => {
+        for (const id of input.add ?? []) {
+          const item = catalog().byId.get(id)
+          const accept = item && acceptOf(item)
+          if (accept && input.accept?.[id] !== accept)
+            throw new ORPCError("BAD_REQUEST", { message: `Look at ${item.name} and confirm it.` })
+        }
+        for (const [id, targets] of Object.entries(input.targets ?? {}))
+          s().targets.set(id, targets)
         const active = runningInstall() && s().install
         const wanted = input.add ?? selectionIds(s().onboarding.selection)
         const add = wanted.filter((id) => !selectionIds(s().installed).includes(id))
@@ -1020,16 +1196,7 @@ export function createRouter(getState: () => MockState) {
           }
         })
       }),
-      local: a.repos.local.handler(() =>
-        [...s().cloned].map((url) => {
-          const m = /^git@([^:]+):(.+)\.git$/.exec(url)
-          return {
-            host: m?.[1] ?? "",
-            fullName: m?.[2] ?? url,
-            path: `/home/agentbox/work/${m?.[1]}/${m?.[2]}`,
-          }
-        }),
-      ),
+      local: a.repos.local.handler(localRepos),
       clone: a.repos.clone.handler(({ input }) =>
         startRun(
           "apply",

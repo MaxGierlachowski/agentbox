@@ -11,11 +11,9 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { openDb } from "@workspace/infra/db"
-import { CATALOG } from "../catalog/service"
-import { exec } from "../exec"
 import { Kv } from "../kv"
 import { PaseoConfig } from "./accounts"
-import { AgentHomes, agentServer, PRIVATE_TOOLS, parseConnections } from "./homes"
+import { AgentHomes, PRIVATE_TOOLS, parseConnections } from "./homes"
 
 let home: string
 let paseo: PaseoConfig
@@ -23,6 +21,8 @@ let servers: Record<string, Record<string, unknown>>
 let output: string
 let reads: number
 let homes: AgentHomes
+let boxSkills: string[]
+let hook: string | null
 
 const account = async (id: string) => {
   const configDir = join(home, ".claude-accounts", id)
@@ -44,11 +44,15 @@ beforeEach(() => {
   servers = { docs: { type: "http", url: "https://docs.test/mcp" } }
   output = "claude.ai Gmail: https://g.test/mcp - ✔ Connected\n"
   reads = 0
+  boxSkills = []
+  hook = null
   homes = new AgentHomes({
     home,
     paseo,
     kv: new Kv(openDb(":memory:")),
     servers: () => servers,
+    skills: () => ({ store: join(home, "store"), names: boxSkills }),
+    startHook: () => hook,
     list: async () => {
       reads++
       return output
@@ -155,20 +159,30 @@ github: https://g.test/mcp (HTTP) - ✔ Connected`
   ])
 })
 
-test("catalog connectors in Claude Code's format, without a stored token", async () => {
-  const server = (id: string) => {
-    const item = CATALOG.items.find((i) => i.id === id)
-    return item ? agentServer(item) : null
-  }
-  expect(server("mcp.context7")).toEqual({ type: "http", url: "https://mcp.context7.com/mcp" })
-  expect(server("mcp.playwright")).toMatchObject({ type: "stdio", command: "npx" })
-  expect(server("mcp.sentry")).toBeNull()
-  expect(server("mcp.paseo")).toBeNull()
+test("a connector that changed on the box changes in the accounts", async () => {
+  const dir = await account("claude-a")
+  await homes.sync()
+  servers = { docs: { type: "http", url: "https://new.test/mcp" } }
+  await homes.sync()
+  expect(json(dir, ".claude.json").mcpServers).toEqual(servers)
+})
 
-  const github = server("mcp.github") as { headersHelper: string }
-  const bin = join(home, "bin")
-  mkdirSync(bin)
-  writeFileSync(join(bin, "gh"), "#!/bin/sh\necho tok-$1-$2\n", { mode: 0o755 })
-  const r = await exec(["sh", "-c", `PATH=${bin}:$PATH; ${github.headersHelper}`])
-  expect(JSON.parse(r.stdout)).toEqual({ Authorization: "Bearer tok-auth-token" })
+test("skills of the box come and go, and the hook replaces them once repositories choose", async () => {
+  const dir = await account("claude-a")
+  mkdirSync(join(home, "store", "review"), { recursive: true })
+  writeFileSync(join(home, "store", "review", "SKILL.md"), "review")
+  const mine = { hooks: [{ type: "command", command: "mine" }] }
+  writeFileSync(join(dir, "settings.json"), JSON.stringify({ hooks: { SessionStart: [mine] } }))
+  boxSkills = ["review"]
+  await homes.sync()
+  expect(readFileSync(join(dir, "skills/review/SKILL.md"), "utf8")).toBe("review")
+  expect(json(dir, "settings.json").hooks.SessionStart).toEqual([mine])
+
+  boxSkills = []
+  hook = "agentbox repo-skills"
+  await homes.sync()
+  await homes.sync()
+  expect(existsSync(join(dir, "skills/review"))).toBe(false)
+  const start = json(dir, "settings.json").hooks.SessionStart
+  expect(start).toEqual([mine, { hooks: [{ type: "command", command: hook, timeout: 20 }] }])
 })
