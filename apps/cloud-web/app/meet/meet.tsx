@@ -107,7 +107,10 @@ function Meet({ progress, offline }: { progress: BoxProgress; offline: boolean }
               if (event.type === "next" && event.step === "ace")
                 saveIntroAutonomy(box.id, level.current)
               if (event.type === "next") seen(INTRO.indexOf(event.step) + 1)
-              if (event.type === "without") seen(INTRO.indexOf("ace") + 1)
+              if (event.type === "without") {
+                saveIntroAutonomy(box.id, "off")
+                seen(INTRO.indexOf("ace") + 1)
+              }
               if (event.type === "skip") seen(INTRO.length)
             }}
           />
