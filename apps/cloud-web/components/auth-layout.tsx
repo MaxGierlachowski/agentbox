@@ -1,9 +1,11 @@
+"use client"
+
 import { BeamCard } from "@workspace/ui/composites/stage/beam-card"
 import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
 import { cn } from "@workspace/ui/lib/utils"
 import { CreditCard, Lock, Server } from "lucide-react"
 import type { ReactNode } from "react"
-import { BUILD_TIME } from "@/lib/constants"
+import { t } from "@/lib/i18n"
 import { TopBar } from "./brand-link"
 
 const STEPS = [
@@ -17,22 +19,22 @@ const STEPS = [
   },
   {
     title: "We build it, Ace sets it up with you",
-    body: `A private server in Germany or Finland with your assistant Ace, coding agents and Chrome. Usually ${BUILD_TIME}.`,
+    body: "A private server in Germany or Finland with your assistant Ace, coding agents and Chrome. Usually about 2 minutes.",
   },
-]
+] as const
 
 /** Frame Cloud 2: form on the left, "What happens next" on a dotted stage on the right. */
 export function AuthLayout({ children, active = 0 }: { children: ReactNode; active?: number }) {
   return (
     <div className="relative grid min-h-dvh lg:grid-cols-[minmax(0,680fr)_minmax(0,760fr)]">
       <div className="flex flex-col">
-        <TopBar crumb="Cloud" className="h-[72px] pl-5 sm:pl-12" />
+        <TopBar crumb={t("Cloud")} className="h-[72px] pl-5 sm:pl-12" />
         <main className="flex flex-1 items-center px-5 pt-6 pb-16 sm:px-12 lg:pl-[150px]">
           <div className="w-full max-w-[380px]">{children}</div>
         </main>
       </div>
       <aside
-        aria-label="What happens next"
+        aria-label={t("What happens next")}
         className="relative hidden overflow-hidden border-hairline border-l lg:flex lg:items-center lg:justify-center"
       >
         <div
@@ -48,9 +50,9 @@ export function AuthLayout({ children, active = 0 }: { children: ReactNode; acti
             <div className="flex flex-col gap-[22px] p-2">
               <div className="flex items-center justify-between">
                 <h2 className="text-ink-faint text-xs uppercase tracking-[.08em]">
-                  What happens next
+                  {t("What happens next")}
                 </h2>
-                <SignalPill tone="brand">3 steps</SignalPill>
+                <SignalPill tone="brand">{t("3 steps")}</SignalPill>
               </div>
               <ol className="flex flex-col gap-[22px]">
                 {STEPS.map((s, i) => (
@@ -72,8 +74,10 @@ export function AuthLayout({ children, active = 0 }: { children: ReactNode; acti
                       />
                     )}
                     <div>
-                      <h3 className="font-semibold text-[15px]">{s.title}</h3>
-                      <p className="mt-0.5 text-[13.5px] text-ink-muted leading-normal">{s.body}</p>
+                      <h3 className="font-semibold text-[15px]">{t(s.title)}</h3>
+                      <p className="mt-0.5 text-[13.5px] text-ink-muted leading-normal">
+                        {t(s.body)}
+                      </p>
                     </div>
                   </li>
                 ))}
@@ -83,15 +87,15 @@ export function AuthLayout({ children, active = 0 }: { children: ReactNode; acti
           <ul className="mt-[22px] flex flex-wrap justify-center gap-[18px] text-[12.5px] text-ink-faint">
             <li className="flex items-center gap-1.5">
               <Lock aria-hidden className="size-3.5" />
-              Secrets never leave your box
+              {t("Secrets never leave your box")}
             </li>
             <li className="flex items-center gap-1.5">
               <Server aria-hidden className="size-3.5" />
-              EU hosting on Hetzner
+              {t("EU hosting on Hetzner")}
             </li>
             <li className="flex items-center gap-1.5">
               <CreditCard aria-hidden className="size-3.5" />
-              Billing by Stripe
+              {t("Billing by Stripe")}
             </li>
           </ul>
         </div>

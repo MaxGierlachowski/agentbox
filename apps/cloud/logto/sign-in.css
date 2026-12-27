@@ -1,0 +1,57 @@
+/*
+ * Custom CSS of the Logto sign in pages, so they look like the panel: always dark, same font.
+ * Set it with PATCH /api/sign-in-exp (`customCss`), see docs/cloud-logto-setup.md.
+ */
+@font-face {
+  font-family: "Geist";
+  src:
+    url("https://app.agentbox.mxgi.io/brand/geist.woff2") format("woff2"),
+    url("https://staging.agentbox.mxgi.io/brand/geist.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/* Both themes of Logto get our dark one: a device in light mode must not change it. */
+html body[class] {
+  color-scheme: dark;
+  font-family: Geist, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --color-bg-body-base: #07070a;
+  --color-bg-body: #07070a;
+  --color-bg-body-overlay: #111115;
+  --color-bg-layer-1: #111115;
+  --color-bg-layer-2: #18181e;
+  --color-bg-float-base: #07070a;
+  --color-bg-float: #111115;
+  --color-bg-float-overlay: #18181e;
+  --color-bg-mask: rgba(0, 0, 0, 0.6);
+  --color-bg-toast: #2a2a33;
+  --color-bg-state-unselected: #2a2a33;
+  --color-bg-state-disabled: rgba(247, 248, 248, 0.08);
+  --color-type-primary: #f4f4f6;
+  --color-type-secondary: #9d9da8;
+  --color-type-disable: rgba(247, 248, 248, 0.35);
+  --color-type-link: #a3a1ff;
+  --color-line-divider: #212127;
+  --color-line-border: #3a3a45;
+  --color-danger-default: #ff897a;
+  --color-overlay-neutral-hover: rgba(247, 248, 248, 0.08);
+  --color-overlay-neutral-pressed: rgba(247, 248, 248, 0.12);
+  --color-overlay-neutral-focused: rgba(247, 248, 248, 0.16);
+}
+
+html body .logto_main-content {
+  border: 1px solid #212127;
+  border-radius: 22px;
+}
+html body :is(button, input) {
+  font-family: inherit;
+}
+/* Pills like the buttons of the panel. The class names carry a hash, their ends do not change. */
+html body button[type="submit"],
+html body .logto_main-content button[class*="_secondary"] {
+  border-radius: 999px;
+}
+/* The brand color itself is too dark for text on this background. */
+html body a[class*="_link"][class*="_primary"] {
+  color: #a3a1ff;
+}

@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test"
 import {
   completeMockLogto,
+  expectNoAxeViolations,
   freshContext,
   saveBox,
   shot,
@@ -286,4 +287,42 @@ test("a box whose setup is open leads to the introduction", async ({ page }) => 
   )
   await page.getByRole("button", { name: "Open studio" }).click()
   await expect(page).toHaveURL(/\/meet\/?\?id=b1$/)
+})
+
+test("the access dialog shows who is invited but has not joined", async ({ page }) => {
+  const invites = [
+    { id: "i1", email: "sam@example.com", role: "admin", expiresAt: days(14) },
+  ] as const
+  await mockApi(page, {
+    id: "invited",
+    journey: true,
+    boxes: [box()],
+    alone: true,
+    invites: [...invites],
+    see: [],
+  })
+  await page.goto("/boxes")
+  await page.getByRole("button", { name: "Access" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByText("sam@example.com · Admin")).toBeVisible()
+  await expect(dialog.getByText("nobody to choose yet")).toBeVisible()
+  await expect(dialog.getByText("no members yet")).toHaveCount(0)
+  await shot(page, "journey-access-invited.png")
+  await expectNoAxeViolations(page)
+})
+
+test("coming back from the box, its button is usable again", async ({ page }) => {
+  await mockApi(page, { id: "back", journey: true, boxes: [box()], see: [] })
+  await page.route("**/api/rpc/boxes/openUrl**", (r) =>
+    r.fulfill({ json: { json: { url: "#box" }, meta: [] } }),
+  )
+  await page.goto("/boxes")
+  const open = page.getByRole("button", { name: "Open", exact: true })
+  await open.click()
+  await expect(open).toBeDisabled()
+  // What the browser sends when it brings the page back as it was.
+  await page.evaluate(() =>
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })),
+  )
+  await expect(open).toBeEnabled()
 })

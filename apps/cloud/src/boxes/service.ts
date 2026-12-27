@@ -367,12 +367,14 @@ export async function setBoxState(
   if (firstReady)
     await sendMail(ctx, box.customerId, `ready-${box.id}-${now}`, {
       subject: `Your box ${box.name} is ready`,
-      text: ["Your box is up and running. Open it here:", `${ctx.cfg.appUrl}/boxes`],
+      text: ["Your box is up and running."],
+      button: { label: "Open your box", url: `${ctx.cfg.appUrl}/boxes` },
     })
   if (state === "failed")
     await sendMail(ctx, box.customerId, `failed-${box.id}-${now}`, {
       subject: `Your box ${box.name} needs your attention`,
-      text: [patch.error ?? "Something went wrong with your box.", `${ctx.cfg.appUrl}/boxes`],
+      text: [patch.error ?? "Something went wrong with your box."],
+      button: { label: "See your box", url: `${ctx.cfg.appUrl}/boxes` },
     })
   return true
 }
@@ -548,7 +550,7 @@ export async function openUrl(
   ctx: Ctx,
   box: BoxRow,
   customer: CustomerRow,
-  user: { id: string; name: string },
+  user: { id: string; name: string; email: string },
   page: BoxPage = "board",
   autonomy?: Autonomy,
 ) {
@@ -562,7 +564,7 @@ export async function openUrl(
   const path = pagePath(ctx, box, page, autonomy)
   const { id: boxId, endpointId } = box
   const sub = customer.userId
-  const who = user.id === sub ? {} : { member: user.id, memberName: user.name }
+  const who = user.id === sub ? {} : { member: user.id, memberName: user.name || user.email }
   return { url: await openLink(ctx, key, host, { sub, ...who, boxId, endpointId, path }) }
 }
 

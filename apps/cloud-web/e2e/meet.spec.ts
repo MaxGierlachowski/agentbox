@@ -32,6 +32,7 @@ const mock = (page: Page, s: Omit<Scenario, "id" | "see">) =>
 const seen = (page: Page, step = 5) =>
   page.addInitScript((n) => localStorage.setItem("ab_intro_b1", String(n)), step)
 const bar = (page: Page) => page.getByRole("progressbar")
+const share = async (page: Page) => Number(await bar(page).getAttribute("aria-valuenow"))
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true })
 
 /** Stands in for the box behind the link. Call it after `mock`, whose routes would win otherwise. */
@@ -64,7 +65,7 @@ const SCENARIOS: (Scenario & { intro?: number })[] = [
       "Meet Ace while we build",
       "The build goes on behind it.",
       "Setting up your assistant and tools",
-      "Have your Claude account ready.",
+      "Have your AI access ready",
     ],
     not: ["Look around the live demo"],
   },
@@ -124,8 +125,8 @@ const SCENARIOS: (Scenario & { intro?: number })[] = [
     id: "order",
     path: "/new",
     planForAce: true,
-    see: ["You also need a Claude account."],
-    not: [/API key/],
+    see: ["You also need your own AI access"],
+    not: [/from Anthropic/],
   },
 ]
 
@@ -145,7 +146,7 @@ for (const [device, viewport] of DEVICES)
       await page.getByRole("link", { name: "Meet Ace while we build" }).click()
       await expect(page).toHaveURL(/\/meet\?id=b1$/)
       await expect(page.getByText("Setting up your Agentbox")).toBeVisible()
-      await expect(bar(page)).toHaveAttribute("aria-valuenow", "50")
+      await expect.poll(() => share(page)).toBeGreaterThan(30)
       for (const name of ["Let's go", "Continue", "Turn on Ace", "Continue", "Continue"]) {
         await expect(button(page, name)).toBeVisible()
         await shot(page, `meet-intro-${device}.png`)
@@ -188,24 +189,34 @@ for (const [device, viewport] of DEVICES)
     })
   })
 
-test("the progress follows the build, not the clock", async ({ page }) => {
-  await seen(page)
-  await page.clock.install()
-  for (const path of [MEET, BUILD]) {
-    await mock(page, BUILDING)
+for (const [name, path] of [
+  ["introduction", MEET],
+  ["build page", BUILD],
+] as const)
+  test(`${name}: the progress keeps moving, but never past what the build has finished`, async ({
+    page,
+  }) => {
+    await seen(page)
+    await page.clock.install()
+    await mock(page, { ...BUILDING, steps: steps(2, 0) })
     await page.goto(path)
-    await expect(bar(page)).toHaveAttribute("aria-valuenow", "50")
-    await page.clock.runFor(120_000)
-    await expect(bar(page)).toHaveAttribute("aria-valuenow", "50")
-    await mock(page, { ...BUILDING, steps: steps(3, 1) })
-    await page.clock.runFor(3_000)
-    await expect(bar(page)).toHaveAttribute("aria-valuenow", "70")
+    await expect(bar(page)).toBeVisible()
+    let last = await share(page)
+    expect(last).toBeGreaterThanOrEqual(30)
+    for (let i = 0; i < 10; i++) {
+      await page.clock.runFor(10_000)
+      const next = await share(page)
+      expect(next).toBeGreaterThan(last)
+      last = next
+    }
+    await page.clock.fastForward(3_600_000)
+    expect(await share(page)).toBeLessThan(95)
+    if (path === BUILD) return
     await mock(page, { ...READY, boxes: [{ ...fresh, openable: false }] })
-    if (path === BUILD) continue
     await page.clock.runFor(3_000)
-    await expect(bar(page)).toHaveAttribute("aria-valuenow", "95")
-  }
-})
+    await expect.poll(() => share(page)).toBeGreaterThanOrEqual(95)
+    expect(await share(page)).toBeLessThan(100)
+  })
 
 test("a reload goes on at the same step, a new tab after the introduction waits", async ({
   page,

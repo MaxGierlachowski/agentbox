@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { Suspense } from "react"
+import { T } from "@/components/translated"
 import { NewBox, NewBoxBar } from "./new-box"
 
 export const metadata: Metadata = { title: "Configure your box" }
@@ -20,10 +21,10 @@ export default function NewBoxPage() {
             id="new-box-title"
             className="font-[680] text-[32px] leading-tight tracking-display sm:text-4xl"
           >
-            Configure your box
+            <T text="Configure your box" />
           </h1>
           <p className="mt-2 text-[15.5px] text-ink-muted">
-            Name and location are fixed once the box is built.
+            <T text="Name and location are fixed once the box is built." />
           </p>
         </div>
         <Suspense>

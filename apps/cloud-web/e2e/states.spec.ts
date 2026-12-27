@@ -224,7 +224,7 @@ const SCENARIOS: Scenario[] = [
       "What is happening",
       "Your private computer is reserved",
       "Right now: your browser.",
-      "Have your Claude account ready.",
+      "Have your AI access ready",
     ],
     not: ["Build log", "AI key"],
   },
