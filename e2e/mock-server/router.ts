@@ -1,5 +1,6 @@
 import { implement, ORPCError, withEventMeta } from "@orpc/server"
 import type {
+  AgentConnections,
   CatalogHit,
   CliStatus,
   LoginFlow,
@@ -42,6 +43,20 @@ const SSH_KEY =
 const NO_CODE = ["manager", "founder-ops", "support", "designer-marketer", "finance", "personal"]
 
 const selectionIds = (s: Selection) => [...s.skills, ...s.mcps, ...s.clis]
+
+const CONNECTIONS = [
+  { name: "Gmail", state: "connected" as const },
+  { name: "Notion", state: "connected" as const },
+  { name: "Slack", state: "needs-login" as const },
+]
+
+const connections = (s: MockState): AgentConnections => ({
+  enabled: !s.connectionsOff,
+  accounts: s.ai.accounts.map(({ slug }) => ({
+    slug,
+    connections: s.connectionsOff ? [] : CONNECTIONS,
+  })),
+})
 
 export function createRouter(getState: () => MockState) {
   const s = () => getState()
@@ -600,6 +615,11 @@ export function createRouter(getState: () => MockState) {
       accountSetDefault: a.ai.accountSetDefault.handler(({ input }) => {
         for (const x of s().ai.accounts) x.isDefault = x.slug === input.slug
         return { ok: true }
+      }),
+      connections: a.ai.connections.handler(() => connections(s())),
+      setConnections: a.ai.setConnections.handler(({ input }) => {
+        s().connectionsOff = !input.enabled
+        return connections(s())
       }),
       setApiKey: a.ai.setApiKey.handler(async ({ input }) => {
         await sleep(400)

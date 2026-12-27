@@ -1,9 +1,9 @@
 [
   {
     "name": "paseo-mcp",
-    "version": "0.9.2",
-    "url": "https://github.com/MaxGierlachowski/paseo-mcp/releases/download/v0.9.2/paseo-mcp-0.9.2.tgz",
-    "sha256": "3978f625d75fdeba020e05b0ff93434bcb83a0b8c3a9f9c6b8492c99ab57b673",
+    "version": "0.10.0",
+    "url": "https://github.com/MaxGierlachowski/paseo-mcp/releases/download/v0.10.0/paseo-mcp-0.10.0.tgz",
+    "sha256": "68a71fa6c47812fb5c67ce5b526c943080b772589dc5ed6935104840f55c724f",
     "dir": "paseo-mcp"
   },
   {

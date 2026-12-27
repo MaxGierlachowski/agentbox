@@ -65,9 +65,7 @@ export class BrowserService {
       running: unit.stdout.trim() === "active",
       cdp: await this.cdp(),
       locked: statSync(this.lockPath, { throwIfNoEntry: false }) !== undefined,
-      // KasmVNC client settings: websocket under our prefix, connect at once. The config UI
-      // scales the 1600x900 desktop to its panel.
-      path: "/browser/?path=browser/websockify&autoconnect=1",
+      path: "/browser/",
     }
   }
 

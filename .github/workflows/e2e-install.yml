@@ -85,7 +85,7 @@ jobs:
           test "$(curl -sk -b jar -o /dev/null -w '%{http_code}' "https://$IP:8443/hermes/")" = 200
           curl -sk -b jar "https://$IP:8443/api/rpc/system/services" | jq .
           # Other sites must not show the box's browser in a frame.
-          curl -sk -b jar -o /dev/null -D - "https://$IP:8443/browser/?path=browser/websockify" | tee /dev/stderr | grep -i "frame-ancestors 'self'"
+          curl -sk -b jar -o /dev/null -D - "https://$IP:8443/browser/stream/" | tee /dev/stderr | grep -i "frame-ancestors 'self'"
           # The edge runs with the config of this version.
           curl -fsk -b jar "https://$IP:8443/hermes/api/box/update" | jq -e '.json.auto == false'
           box="https://$IP:8443/hermes/api/box"
@@ -110,6 +110,21 @@ jobs:
           save() { curl -sk -b jar -H 'content-type: application/json' -H "origin: $1" "$box/soul/saveRules" -d '{"json":{"rules":["Ask first"]}}' "${@:2}"; }
           test "$(save https://example.com -o /dev/null -w '%{http_code}')" = 403
           save "https://$IP:8443" | jq -e '.json.rules == ["Ask first"]'
+      - name: What the coding agents get
+        run: |
+          # Private claude.ai connections ask, by a rule the agents can read but not change.
+          rules=/etc/claude-code/managed-settings.d/50-agentbox.json
+          sudo -u agentbox jq -e '.permissions.ask == ["mcp__claude_ai_*"]' "$rules"
+          test "$(stat -c %U:%a "$rules")" = root:644
+          home=/home/agentbox
+          sudo jq -e '.permissions.ask == ["mcp__claude_ai_*"]' "$home/.claude/settings.json"
+          sudo jq -e '.defaultMode == "auto" and .ownerOnly == ["mcp__claude_ai_*"]' "$home/.config/paseo-mcp/config.json"
+          IP=$(grep -oP 'https://\K[0-9.]+(?=:8443)' up.log | head -1)
+          box="https://$IP:8443/hermes/api/box/ai"
+          curl -fsk -b jar "$box/connections" | jq -e '.json == {enabled: true, accounts: []}'
+          curl -fsk -b jar -H 'content-type: application/json' -H "origin: https://$IP:8443" \
+            "$box/setConnections" -d '{"json":{"enabled":false}}' | jq -e '.json.enabled == false'
+          sudo jq -e .disableClaudeAiConnectors "$home/.claude/settings.json"
       - name: Routines, SSH key and projects against the installed Hermes and git
         run: |
           set -o pipefail

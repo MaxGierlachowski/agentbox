@@ -78,6 +78,7 @@ beforeEach(async () => {
 const create = (planForAce: "shared" | "settings" | "never") =>
   new AiService({
     planForAce,
+    accountAdded: async () => {},
     shareLogin: async (dir, whenIdle) => void shared.push({ dir, whenIdle }),
     shareModel: async (gone) => void models.push(gone ?? hermes.config["model.default"]),
     flows: new FlowRegistry(),

@@ -18,6 +18,7 @@ import type { Hermes } from "../hermes/hermes"
 import type { HermesRestart } from "../hermes/restart"
 import { hostApply } from "../host/helper"
 import type { Kv } from "../kv"
+import { agentServer } from "../paseo/homes"
 import type { JobContext, RunService } from "../runs/service"
 
 const INSTALLED = "toolkit.installed"
@@ -84,6 +85,17 @@ export class ToolkitService {
   /** Installed items, including the core ones `agentbox up` sets up (paseo MCP, git). */
   installed() {
     return new Set([...CORE, ...(this.d.kv.get<string[]>(INSTALLED) ?? [])])
+  }
+
+  /** The installed connectors that also go to the coding agents, by name. */
+  agentServers() {
+    const servers: Record<string, Record<string, unknown>> = {}
+    for (const id of this.installed()) {
+      const item = this.d.catalog.item(id)
+      const server = item && agentServer(item)
+      if (server) servers[mcpName(id)] = server
+    }
+    return servers
   }
 
   private markInstalled(id: string, installed: boolean) {

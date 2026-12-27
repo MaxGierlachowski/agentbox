@@ -49,6 +49,8 @@ export interface MockState {
   sessions: Set<string>
   onboarding: OnboardingState
   ai: AiStatus
+  /** The coding agents do not get the claude.ai connections. */
+  connectionsOff: boolean
   apiKeyValues: Map<string, string>
   flows: Map<string, FlowEntry>
   clis: Record<"gh" | "glab", CliStatus>
@@ -128,6 +130,7 @@ export function createState(preset: Preset = "fresh"): MockState {
       dismissed: [],
       later: [],
     },
+    connectionsOff: false,
     ai: {
       accounts: connected
         ? [

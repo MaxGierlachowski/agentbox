@@ -74,7 +74,7 @@ st_claim() {
   ok "/setup is gone"
   [ "$(code -b "$JAR" "https://$HOST:8443/hermes/")" = 200 ] || fail "Agentbox with session"
   ok "Agentbox behind the login"
-  [ "$(code -b "$JAR" "https://$HOST:8443/browser/?path=browser/websockify")" = 200 ] || fail "browser stream with session"
+  [ "$(code -b "$JAR" "https://$HOST:8443/browser/stream/")" = 200 ] || fail "browser stream with session"
   ok "browser stream behind the login"
 }
 
@@ -104,7 +104,7 @@ st_iroh() {
   ok "config API over iroh (paired device)"
   [ "$(code http://localhost:18080/hermes/)" = 200 ] || fail "Agentbox over iroh"
   ok "Agentbox over iroh"
-  [ "$(code http://localhost:18080/browser/?path=browser/websockify)" = 200 ] || fail "browser stream over iroh"
+  [ "$(code http://localhost:18080/browser/stream/)" = 200 ] || fail "browser stream over iroh"
   ok "browser stream over iroh"
   dev="$(curl -sk -b "$JAR" "https://$HOST:8443/api/rpc/devices/list" | jq -r '.json[0].id')"
   curl -sk -b "$JAR" -H 'content-type: application/json' -H "origin: https://$HOST:8443" \

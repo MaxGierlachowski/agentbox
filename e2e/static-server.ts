@@ -1,5 +1,5 @@
 /**
- * Serves the static export (apps/web/out) and proxies /api, /auth, /hermes, /browser to the mock
+ * Serves the static export (apps/web/out) and proxies /api, /auth, /hermes, /browser/stream to the mock
  * server, like `next dev` rewrites do. Used by Playwright so tests never wait for cold dev compiles.
  *
  *   WEB_PORT=3199 MOCK_PORT=7799 bun e2e/static-server.ts
@@ -10,7 +10,7 @@ import { join, normalize } from "node:path"
 const PORT = Number(process.env.WEB_PORT ?? 3199)
 const MOCK = `http://127.0.0.1:${process.env.MOCK_PORT ?? 7799}`
 const ROOT = join(import.meta.dir, "../apps/web/out")
-const PROXIED = ["/api/", "/auth/", "/hermes", "/browser", "/__mock/"]
+const PROXIED = ["/api/", "/auth/", "/hermes", "/browser/stream", "/__mock/"]
 
 if (!existsSync(join(ROOT, "index.html"))) {
   console.error(`No static export at ${ROOT}. Run: bun run --cwd apps/web build`)

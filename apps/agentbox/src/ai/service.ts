@@ -78,6 +78,8 @@ export class AiService {
       shareLogin: (configDir: string | null, whenIdle: boolean) => Promise<void>
       /** Gives the other assistants the model of Ace. `gone`: a provider that has no key any more. */
       shareModel: (gone?: string) => Promise<void>
+      /** Gives a new account the skills and connectors of the box. */
+      accountAdded: () => Promise<void>
     },
   ) {
     this.models = new ModelCatalog(deps.kv, (provider) => this.keyOf(provider))
@@ -232,6 +234,7 @@ export class AiService {
     )
     // From here on it is a real account: a new sign in must not clean its directory up.
     this.pending.delete(flowId)
+    await this.deps.accountAdded()
     await this.syncAgentsKey()
     await this.replaceDeadDefault(id)
     await step("Signed in, but Ace could not be set up. Try again.", () => this.borrowLogin(id))
