@@ -37,6 +37,10 @@ interface ToolkitChange {
   env: Record<string, Record<string, string>>
 }
 
+const soon = () => {
+  throw new ORPCError("NOT_IMPLEMENTED")
+}
+
 export function createRouter(s: Services) {
   const a = os.use(authed)
   /** Installs what is given, or everything in the saved selection. */
@@ -190,6 +194,9 @@ export function createRouter(s: Services) {
       search: a.catalog.search.handler(({ input }) => guard(() => s.catalog.search(input))),
       get: a.catalog.get.handler(({ input }) => guard(() => s.catalog.get(input.id))),
       suggest: a.catalog.suggest.handler(({ input }) => guard(() => s.catalog.suggest(input))),
+      find: a.catalog.find.handler(soon),
+      look: a.catalog.look.handler(soon),
+      repoSkills: a.catalog.repoSkills.handler(soon),
     },
     toolkit: {
       get: a.toolkit.get.handler(() => guard(() => s.toolkit.get())),
@@ -197,6 +204,16 @@ export function createRouter(s: Services) {
         guard(() => install(context.identity.login, input)),
       ),
       connect: a.toolkit.connect.handler(({ input }) => guard(() => s.toolkit.connect(input.id))),
+      signOut: a.toolkit.signOut.handler(soon),
+      connections: a.toolkit.connections.handler(soon),
+      check: a.toolkit.check.handler(soon),
+      targets: a.toolkit.targets.handler(soon),
+      setTargets: a.toolkit.setTargets.handler(soon),
+      addServer: a.toolkit.addServer.handler(soon),
+    },
+    skills: {
+      table: a.skills.table.handler(soon),
+      saveTable: a.skills.saveTable.handler(soon),
     },
     soul: {
       get: a.soul.get.handler(() => guard(() => s.soul.get())),

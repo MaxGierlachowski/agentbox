@@ -12,7 +12,10 @@ import {
   CliId,
   CliStatus,
   CloudLinks,
+  Connection,
   Device,
+  Found,
+  FoundDetail,
   GitHost,
   GitIdentity,
   GuideState,
@@ -21,6 +24,7 @@ import {
   LoginFlow,
   OnboardingPatch,
   OnboardingState,
+  OwnServer,
   PairingWindow,
   Profile,
   ProfileDraft,
@@ -30,12 +34,14 @@ import {
   ServiceStatus,
   SetupArea,
   SetupAreaId,
+  SkillTable,
   Soul,
   SshCheck,
   SshReplacement,
   SshStatus,
   Suggestion,
   SystemInfo,
+  Target,
   ToolkitState,
   Workflow,
 } from "./domain"
@@ -210,6 +216,22 @@ export const contract = {
         }),
       )
       .output(Suggestion),
+    /**
+     * The search for people: connectors from the catalog and the MCP Registry, skills from the
+     * catalog and skills.sh. Without words: what is popular. `offline`: the directory did not answer,
+     * so only the catalog of the box was searched.
+     */
+    find: get()
+      .input(z.object({ q: z.string().max(200).default(""), kind: z.enum(["mcp", "skill"]) }))
+      .output(z.object({ hits: z.array(Found), offline: z.boolean() })),
+    /** Fetches what would be installed, without installing or running it. Takes seconds for a skill. */
+    look: get()
+      .input(z.object({ id: z.string() }))
+      .output(FoundDetail),
+    /** The skills in a Git repository the owner names. */
+    repoSkills: get()
+      .input(z.object({ url: z.url({ protocol: /^https$/ }) }))
+      .output(z.array(Found)),
   },
   toolkit: {
     get: get().output(ToolkitState),
@@ -225,14 +247,48 @@ export const contract = {
           remove: z.array(z.string()).default([]),
           /** Values for items' `env` (API keys etc.), keyed by item id then variable name. Write-only. */
           env: z.record(z.string(), z.record(z.string(), z.string())).optional(),
+          /** Community items: `accept` of `catalog.look`, by item id. Refused without it. */
+          accept: z.record(z.string(), z.string()).optional(),
+          /** Who may use the new items, by item id; omitted: everybody. */
+          targets: z.record(z.string(), z.array(Target)).optional(),
         }),
       )
       .output(RunSummary),
     /**
-     * Signs an installed OAuth MCP server in (Gmail, Slack, …): the consent page opens in the box's
-     * browser (embed `/browser/`), so the localhost callback lands on the box.
+     * Signs an installed connector in; open `url`, then poll `flows.get`. With `origin`, the address
+     * the owner has this box open at, the consent page belongs in their own browser and comes back to
+     * the box. Without it, it opens in the box's browser (embed `/browser/`).
      */
-    connect: oc.input(z.object({ id: z.string() })).output(LoginFlow),
+    connect: oc.input(z.object({ id: z.string(), origin: z.url().optional() })).output(LoginFlow),
+    /** Forgets the sign in; the connector stays. */
+    signOut: oc.input(z.object({ id: z.string() })).output(Ok),
+    /** The installed connectors with their last known state. Old states are asked again meanwhile. */
+    connections: get().output(z.array(Connection)),
+    /** Asks the service now. */
+    check: oc.input(z.object({ id: z.string() })).output(Connection),
+    /** Everybody who can use connectors and skills on this box. */
+    targets: get().output(z.array(z.object({ id: Target, name: z.string() }))),
+    setTargets: oc.input(z.object({ id: z.string(), targets: z.array(Target) })).output(Ok),
+    /** Adds a connector the owner enters by hand; only the owner may. */
+    addServer: oc
+      .input(OwnServer.extend({ targets: z.array(Target).optional() }))
+      .output(z.object({ id: z.string(), run: RunSummary })),
+  },
+  skills: {
+    table: get().output(SkillTable),
+    /**
+     * Replaces the choice of the targets it names. Installs what is missing (`run`) and counts for
+     * coding agents that start from now on.
+     */
+    saveTable: oc
+      .input(
+        z.object({
+          targets: z.record(z.string(), z.array(z.string())),
+          /** For community skills that are not installed yet, like in `toolkit.apply`. */
+          accept: z.record(z.string(), z.string()).optional(),
+        }),
+      )
+      .output(z.object({ run: RunSummary.nullable() })),
   },
   soul: {
     get: get().output(Soul),

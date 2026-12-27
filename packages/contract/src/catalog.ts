@@ -28,7 +28,15 @@ export type CatalogEntryKind = z.infer<typeof CatalogEntryKind>
 export const CatalogItemKind = z.enum(["skill", "mcp", "cli"])
 export type CatalogItemKind = z.infer<typeof CatalogItemKind>
 
-export const CatalogSource = z.enum(["curated", "mcp-registry", "anthropics-skills", "hermes"])
+export const CatalogSource = z.enum([
+  "curated",
+  "mcp-registry",
+  "anthropics-skills",
+  "hermes",
+  "skills-sh",
+  "git",
+  "own",
+])
 export type CatalogSource = z.infer<typeof CatalogSource>
 
 /**
@@ -254,6 +262,8 @@ export const SuggestedCron = z.object({
   prompt: z.string().trim().min(1),
   deliver: z.enum(["home", "origin", "local"]),
   skills: z.array(CatalogItemId).default([]),
+  /** Connectors it cannot work without. */
+  needs: z.array(CatalogItemId).default([]),
   enabled: z.literal(false),
 })
 export type SuggestedCron = z.infer<typeof SuggestedCron>

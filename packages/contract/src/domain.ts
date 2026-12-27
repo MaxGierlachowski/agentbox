@@ -285,6 +285,123 @@ export const CatalogHit = z.object({
 })
 export type CatalogHit = z.infer<typeof CatalogHit>
 
+/** `verified`: picked and tried by Agentbox. `community`: from a public directory, by anybody. */
+export const Trust = z.enum(["verified", "community"])
+export type Trust = z.infer<typeof Trust>
+
+export const Found = CatalogHit.extend({
+  trust: Trust,
+  /** Who offers it: a domain, a GitHub owner or a company. */
+  publisher: z.string().nullable(),
+  /** How often a skill was installed worldwide, where the directory tells. */
+  installs: z.number().int().nullable(),
+  /** Why the owner cannot connect it yet, although it is listed. */
+  blocked: z.string().nullable(),
+})
+export type Found = z.infer<typeof Found>
+
+/** Everything the owner should see before something is installed. */
+export const FoundDetail = Found.extend({
+  /**
+   * Stands for exactly this version, address and command. `toolkit.apply` takes a community item only
+   * with it. Null: nothing to confirm.
+   */
+  accept: z.string().nullable(),
+  version: z.string().nullable(),
+  /** Address of a hosted connector, or the program that would run on the box. */
+  runs: z.string().nullable(),
+  /** Values the owner has to enter, with `toolkit.apply` as `env`. */
+  keys: z.array(
+    z.object({
+      name: z.string(),
+      about: z.string().nullable(),
+      secret: z.boolean(),
+      required: z.boolean(),
+      helpUrl: z.string().nullable(),
+    }),
+  ),
+  /** Needs a sign in at the service (`toolkit.connect`) once it is installed. */
+  signIn: z.boolean(),
+  /** A skill: its SKILL.md, the text the assistant reads, and the names of all its files. */
+  text: z.string().nullable(),
+  files: z.array(z.string()),
+})
+export type FoundDetail = z.infer<typeof FoundDetail>
+
+/** Who may use a connector or a skill: Ace, another assistant, or the coding agents. */
+export const Target = z.union([
+  z.literal("ace"),
+  z.literal("agents"),
+  z.templateLiteral(["profile:", z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/)]),
+])
+export type Target = z.infer<typeof Target>
+
+/** An installed connector. `connected` only after the service really answered. */
+export const Connection = z.object({
+  id: z.string(),
+  name: z.string(),
+  summary: z.string(),
+  trust: Trust,
+  /** `login`: waits for a sign in, `key`: for a value, `checking`: not asked yet. */
+  state: z.enum(["connected", "login", "key", "error", "checking"]),
+  /** What went wrong, for "Details". Never holds a key. */
+  message: z.string().nullable(),
+  checkedAt: z.iso.datetime().nullable(),
+  /** Can be signed in and out (`toolkit.connect`, `toolkit.signOut`). */
+  signIn: z.boolean(),
+  targets: z.array(Target),
+  /** What the service offers, as its own names. */
+  tools: z.array(z.string()),
+  runs: z.string(),
+  version: z.string().nullable(),
+  publisher: z.string().nullable(),
+})
+export type Connection = z.infer<typeof Connection>
+
+/** A connector the owner enters by hand. `secrets` are written to the secret store only. */
+export const OwnServer = z.object({
+  name: z.string().trim().min(1).max(60),
+  server: z.discriminatedUnion("transport", [
+    z.object({ transport: z.literal("http"), url: z.url({ protocol: /^https?$/ }) }),
+    z.object({
+      transport: z.literal("stdio"),
+      command: z.string().trim().min(1).max(300),
+      args: z.array(z.string().max(2000)).max(50).default([]),
+    }),
+  ]),
+  /** Headers of an address or environment variables of a program. */
+  secrets: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/), z.string().max(8000)),
+  /** The owner said that they know where it comes from. */
+  accept: z.literal(true),
+})
+export type OwnServer = z.infer<typeof OwnServer>
+
+export const RepoKind = z.enum(["web", "app", "api", "infra", "data", "library", "docs", "other"])
+export type RepoKind = z.infer<typeof RepoKind>
+
+/** Which skills Ace has and which the coding agents have in each repository. */
+export const SkillTable = z.object({
+  skills: z.array(Found),
+  targets: z.array(
+    z.object({
+      /** `ace`, or the path of a repository from `repos.local`. */
+      id: z.string(),
+      name: z.string(),
+      /** What kind of project it is and what the box found in it, e.g. "Next.js", "Playwright". */
+      kind: RepoKind.nullable(),
+      tech: z.array(z.string()),
+      /** Is being copied to the box; kind, tech and suggestion follow. */
+      reading: z.boolean(),
+      suggested: z.array(z.string()),
+      /** What counts now. */
+      selected: z.array(z.string()),
+      /** The owner chose. Until then the coding agents have every skill of the box there. */
+      saved: z.boolean(),
+    }),
+  ),
+})
+export type SkillTable = z.infer<typeof SkillTable>
+
 /** A picked item that is not on the box: its install failed, or it waits for a sign-in or key. */
 export const ToolkitIssue = z.object({
   id: z.string(),
@@ -316,6 +433,8 @@ export const Workflow = z.object({
   day: z.number().int().min(0).max(6).optional(),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   active: z.boolean(),
+  /** Names of the apps it needs that are not connected. Only in answers. */
+  missing: z.array(z.string()).optional(),
 })
 export type Workflow = z.infer<typeof Workflow>
 
