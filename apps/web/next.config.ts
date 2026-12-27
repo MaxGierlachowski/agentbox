@@ -26,7 +26,7 @@ export default function config(phase: string): NextConfig {
         { source: "/auth/:path*", destination: `${API}/auth/:path*` },
         // Other apps on the same origin in production (Caddy); the mock server stands in.
         { source: "/hermes/:path*", destination: `${API}/hermes/:path*` },
-        { source: "/browser/:path*", destination: `${API}/browser/:path*` },
+        { source: "/browser/stream/:path*", destination: `${API}/browser/stream/:path*` },
       ],
     }
   }

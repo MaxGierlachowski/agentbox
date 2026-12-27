@@ -13,9 +13,9 @@ import type {
   ToolkitState,
 } from "@workspace/contract"
 import type { SecretStore } from "@workspace/infra/secrets"
-import { acceptCode, isCommunity, publisherOfItem, runsOf, trustOf } from "../catalog/directory"
 import type { CatalogService } from "../catalog/service"
 import { type SkillRepos, shortHash } from "../catalog/skill-repos"
+import { acceptCode, isCommunity, publisherOfItem, runsOf, trustOf } from "../catalog/trust"
 import type { FlowRegistry } from "../flows/flows"
 import { HermesFiles } from "../hermes/config"
 import type { HermesRestart } from "../hermes/restart"

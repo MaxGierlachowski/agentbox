@@ -113,6 +113,18 @@ case "$source" in
   *) echo "unknown AGENTBOX_BROWSER_SOURCE=$source" >&2; exit 1 ;;
 esac
 
+# Nothing of Chrome itself may lie over a page someone signs in to.
+install -d -m 0755 /etc/opt/chrome/policies/managed
+cat >/etc/opt/chrome/policies/managed/agentbox.json <<'JSON'
+{
+  "TranslateEnabled": false,
+  "SigninInterceptionEnabled": false,
+  "PasswordManagerEnabled": false,
+  "PromotionsEnabled": false
+}
+JSON
+chmod 0644 /etc/opt/chrome/policies/managed/agentbox.json
+
 # Persistent profile, private to the service user.
 if getent passwd "$AB_USER" >/dev/null; then
   install -d -o "$AB_USER" -g "$AB_USER" -m 0700 "$PROFILE_DIR"

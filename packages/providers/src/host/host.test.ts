@@ -32,6 +32,17 @@ test("the edge config binds loopback except the LAN block and strips spoofable h
   expect(CADDYFILE.match(/import app_down/g)).toHaveLength(3)
 })
 
+test("agentbox's own page shows the browser stream, behind the login", () => {
+  expect(CADDYFILE).toContain("@protected path /hermes/* /browser/*")
+  expect(CADDYFILE).toContain("handle_path /browser/stream/* {")
+  expect(CADDYFILE).not.toContain("handle_path /browser/* {")
+})
+
+test("Chrome on the box shows no windows of its own over a page", () => {
+  const json = SCRIPTS.browser.match(/agentbox\.json <<'JSON'\n([\s\S]*?)\nJSON/)?.[1] ?? ""
+  expect(JSON.parse(json)).toMatchObject({ TranslateEnabled: false })
+})
+
 test("install scripts are strict bash; helpers exist", () => {
   for (const [name, text] of Object.entries(SCRIPTS)) {
     expect(text.startsWith("#!/usr/bin/env bash"), name).toBe(true)

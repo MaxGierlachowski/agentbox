@@ -59,12 +59,6 @@
 	}
 	redir /hermes /hermes/ 308
 	redir /browser /browser/ 308
-	# KasmVNC builds its WebSocket URL from the "path" setting (default absolute "websockify").
-	@kasm_no_path {
-		path /browser/
-		not query path=*
-	}
-	redir @kasm_no_path /browser/?path=browser/websockify 302
 	# agentbox-ui and the streamed browser: agentbox decides (session cookie or paired device).
 	@protected path /hermes/* /browser/*
 	forward_auth @protected 127.0.0.1:7777 {
@@ -159,7 +153,8 @@
 		respond "not found" 404
 	}
 	# Only agentbox itself has a use for the edge's identity.
-	handle_path /browser/* {
+	# The page at /browser/ is agentbox's own and shows this stream in a frame.
+	handle_path /browser/stream/* {
 		request_header -X-Agentbox-Edge-Identity
 		# Only pages of the box itself may show the browser in a frame: a click in it acts with the
 		# owner's logins.
@@ -223,7 +218,7 @@ http://:8081 {
 		import edge iroh
 		# KasmVNC answers an upgrade without Origin with 404; iroh clients may send none.
 		@kasm_no_origin {
-			path /browser/*
+			path /browser/stream/*
 			header !Origin
 		}
 		request_header @kasm_no_origin Origin "http://127.0.0.1:6901"
