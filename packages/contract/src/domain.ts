@@ -303,6 +303,14 @@ export const Found = CatalogHit.extend({
 })
 export type Found = z.infer<typeof Found>
 
+/** Who may use a connector or a skill: Ace, another assistant, or the coding agents. */
+export const Target = z.union([
+  z.literal("ace"),
+  z.literal("agents"),
+  z.templateLiteral(["profile:", z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/)]),
+])
+export type Target = z.infer<typeof Target>
+
 /** Everything the owner should see before something is installed. */
 export const FoundDetail = Found.extend({
   /**
@@ -311,6 +319,10 @@ export const FoundDetail = Found.extend({
    */
   accept: z.string().nullable(),
   version: z.string().nullable(),
+  /** What the box has; a different one is an update, which a community item needs `accept` for again. */
+  installedVersion: z.string().nullable(),
+  /** Who may use it. */
+  targets: z.array(Target),
   /** Address of a hosted connector, or the program that would run on the box. */
   runs: z.string().nullable(),
   /** Values the owner has to enter, with `toolkit.apply` as `env`. */
@@ -330,14 +342,6 @@ export const FoundDetail = Found.extend({
   files: z.array(z.string()),
 })
 export type FoundDetail = z.infer<typeof FoundDetail>
-
-/** Who may use a connector or a skill: Ace, another assistant, or the coding agents. */
-export const Target = z.union([
-  z.literal("ace"),
-  z.literal("agents"),
-  z.templateLiteral(["profile:", z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/)]),
-])
-export type Target = z.infer<typeof Target>
 
 /** An installed connector. `connected` only after the service really answered. */
 export const Connection = z.object({

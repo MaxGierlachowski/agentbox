@@ -105,7 +105,7 @@ export function createRouter(getState: () => MockState) {
     if (!item) throw new ORPCError("NOT_FOUND", { message: `Unknown item ${id}` })
     return {
       ...(hit(id) as CatalogHit),
-      trust: isCommunity(item) ? "community" : "verified",
+      trust: item.source.includes("own") ? "own" : isCommunity(item) ? "community" : "verified",
       publisher: isCommunity(item) ? "example" : "Agentbox",
       installs: INSTALLS[id] ?? null,
       blocked: null,
@@ -802,6 +802,8 @@ export function createRouter(getState: () => MockState) {
           ...hit,
           accept: acceptOf(item),
           version: item.pinned_version,
+          installedVersion: hit.installed ? item.pinned_version : null,
+          targets: s().targets.get(input.id) ?? everybody().map((t) => t.id),
           runs: runs(item),
           keys: item.env.map((e) => ({
             name: e.name,

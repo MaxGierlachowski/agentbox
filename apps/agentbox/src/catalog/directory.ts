@@ -11,6 +11,20 @@ import { acceptCode, isCommunity, publisherOfItem, runsOf, trustOf } from "./tru
 const SKILLS_SH = "https://skills.sh/api/search"
 const LIMIT = 30
 
+/** Shown first while nothing is searched. The public directories have no list like this for us. */
+const POPULAR = [
+  ...["github", "notion", "linear", "gmail", "google-calendar", "google-drive", "slack", "sentry"],
+  ...["stripe", "atlassian", "figma", "canva"],
+].map((name) => `mcp.${name}`)
+const POPULAR_SKILLS = [
+  ...["frontend-design", "microsoft-office", "pdf", "webapp-testing", "humanizer", "skill-creator"],
+  ...["canvas-design", "requesting-code-review", "systematic-debugging", "claude-api"],
+].map((name) => `skill.${name}`)
+const popularity = (item: CatalogItem) => {
+  const at = [...POPULAR, ...POPULAR_SKILLS].indexOf(item.id)
+  return at < 0 ? Number.POSITIVE_INFINITY : at
+}
+
 /** A skill of skills.sh: it becomes an item once somebody looks at it, with the commit of that moment. */
 interface Listed {
   id: string
@@ -31,7 +45,7 @@ export class Directory {
       catalog: CatalogService
       kv: Kv
       repos: SkillRepos
-      toolkit: Pick<ToolkitService, "readSkill">
+      toolkit: Pick<ToolkitService, "readSkill" | "usedBy">
     },
   ) {}
 
@@ -49,6 +63,7 @@ export class Directory {
   async find({ q, kind }: { q: string; kind: "mcp" | "skill" }) {
     const words = q.trim()
     const own = this.d.catalog.curated({ q: words, kind }).filter((i) => i.id !== "mcp.paseo")
+    if (!words) own.sort((a, b) => popularity(a) - popularity(b) || 0)
     const verified = own.map((item) => this.found(item))
     // Two letters fit thousands of entries and none of them well.
     if (words.length < 2) return { hits: verified, offline: false }
@@ -132,6 +147,8 @@ export class Directory {
       ...this.found(item),
       accept: isCommunity(item) ? acceptCode(item) : null,
       version: item.pinned_version,
+      installedVersion: this.installedVersion(id),
+      targets: this.d.toolkit.usedBy(id),
       runs: runsOf(item),
       keys: item.env.map((v) => ({
         name: v.name,
@@ -144,6 +161,11 @@ export class Directory {
       text: content?.text ?? null,
       files: content?.files ?? [],
     }
+  }
+
+  private installedVersion(id: string) {
+    const item = this.d.catalog.item(id)
+    return item && this.d.catalog.hit(item).installed ? item.pinned_version : null
   }
 
   private async newest({ id, repo, name }: Listed) {

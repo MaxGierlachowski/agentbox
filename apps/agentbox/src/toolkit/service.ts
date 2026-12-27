@@ -136,6 +136,11 @@ export class ToolkitService {
     return !this.off()[id]?.includes(target)
   }
 
+  /** Everybody who may use this item. */
+  usedBy(id: string) {
+    return this.targets().flatMap((t) => (this.allows(id, t.id) ? [t.id] : []))
+  }
+
   private choose(id: string, targets: Target[]) {
     const off = this.targets().flatMap((t) => (targets.includes(t.id) ? [] : [t.id]))
     const { [id]: _old, ...rest } = this.off()
@@ -776,7 +781,7 @@ export class ToolkitService {
       message: issue?.message ?? status?.message ?? null,
       checkedAt: status?.at ?? null,
       signIn: item.auth.type === "oauth" || state === "login" || this.signedInto(id),
-      targets: this.targets().flatMap((t) => (this.allows(id, t.id) ? [t.id] : [])),
+      targets: this.usedBy(id),
       tools: status?.tools ?? [],
       runs: runsOf(item) ?? "",
       version: item.pinned_version,

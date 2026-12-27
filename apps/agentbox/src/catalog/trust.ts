@@ -10,8 +10,9 @@ export function acceptCode(item: CatalogItem) {
     .digest("hex")
 }
 
-export const isCommunity = (item: CatalogItem) =>
-  item.source.some((s) => s === "mcp-registry" || s === "skills-sh" || s === "git")
+export const isCommunity = ({ source }: CatalogItem) =>
+  !source.includes("curated") &&
+  source.some((s) => s === "mcp-registry" || s === "skills-sh" || s === "git")
 
 export const trustOf = (item: CatalogItem) =>
   item.source.includes("own") ? "own" : isCommunity(item) ? "community" : "verified"
