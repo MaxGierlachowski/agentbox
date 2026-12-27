@@ -948,6 +948,14 @@ async function installBridge(ctx: Ctx, bridge: Artifact) {
   return changed
 }
 
+/** Gives the service user what root wrote. `chown -R` fails when a database file of the running Ace vanishes meanwhile. */
+const ownHermesHome = () =>
+  execOk([
+    ...["find", HERMES_HOME, "-ignore_readdir_race"],
+    ...["(", "!", "-user", "agentbox", "-o", "!", "-group", "agentbox", ")"],
+    ...["-exec", "chown", "-h", "agentbox:agentbox", "{}", "+"],
+  ])
+
 /** Hermes: the paseo MCP server and the bridge in every profile, browser CDP and the agentbox skills. */
 async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
   let changed = false
@@ -960,7 +968,7 @@ async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
   // Written directly: every CLI call starts Python and costs seconds on a new box.
   if (await files.setValues(HERMES_SETTINGS)) changed = true
   // Once for everything: a `sudo hermes` may have left files that the service user cannot write.
-  await execOk(["chown", "-R", "agentbox:agentbox", HERMES_HOME])
+  await ownHermesHome()
   if (bridge) {
     changed = (await installBridge(ctx, bridge)) || changed
     const settings = {
@@ -1026,7 +1034,7 @@ async function configureHermes(ctx: Ctx, bridge: Artifact | null) {
           (await writeIfChanged(join(root, rel), content, { mode: 0o644, owner: "agentbox" })) ||
           changed
   }
-  await execOk(["chown", "-R", "agentbox:agentbox", HERMES_HOME])
+  await ownHermesHome()
   // Hermes reads config.yaml and .env at start: a change needs a restart on an existing box too.
   if (changed) ctx.state["unit.agentbox-hermes.service"] = "restart"
   return changed
