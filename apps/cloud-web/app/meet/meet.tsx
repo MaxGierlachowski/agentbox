@@ -98,7 +98,7 @@ function Meet({ progress, offline }: { progress: BoxProgress; offline: boolean }
                 : slow
                   ? "Taking a bit longer"
                   : "Setting up your Agentbox",
-              progress: buildShare(progress),
+              progress: buildShare(progress, now),
             }}
             onEvent={(event) => {
               if (event.type === "pick") level.current = event.level

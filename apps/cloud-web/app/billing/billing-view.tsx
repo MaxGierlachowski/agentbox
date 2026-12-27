@@ -130,7 +130,7 @@ function BillingDetails() {
         }
       />
       <InTheBox
-        text="This is what your boxes cost. What Ace uses of your Claude plan, and a limit for it, you find in the box."
+        text="This is what your boxes cost. What Ace uses of your AI access, and a limit for it, you find in the box."
         links={[
           ["Usage of Ace", "usage"],
           ["AI account", "ai"],

@@ -38,6 +38,8 @@ import { client, orpc } from "@/lib/orpc"
 import { SIZES } from "@/lib/plans"
 import { useJourney } from "@/lib/use-config"
 import { AccessDialog } from "./access-dialog"
+import { buildShare, useNow } from "./provisioning/build"
+import { BuildBar } from "./provisioning/parts"
 import { RestoreDialog } from "./restore-dialog"
 
 const CHECKS = [
@@ -141,7 +143,7 @@ export function BoxCard({
           </Notice>
         )}
 
-        {isBuilding(box) && (journey ? <BuildBar id={box.id} /> : <BuildStatus id={box.id} />)}
+        {isBuilding(box) && (journey ? <BuildWithBar id={box.id} /> : <BuildStatus id={box.id} />)}
 
         {settingUp && <SetupChecks box={box} />}
 
@@ -318,26 +320,21 @@ const BUILD_TEXT = {
   ready: "Almost done",
 }
 
-/** The same with a bar, which only moves when a step of the build is done. */
-function BuildBar({ id }: { id: string }) {
+/** The same with a bar. */
+function BuildWithBar({ id }: { id: string }) {
   const build = useBuild(id).data
+  const now = useNow()
   if (!build) return null
   const { steps, etaSeconds } = build
   const step = steps.find((s) => s.status !== "done")?.id ?? "ready"
-  const done = steps.filter((s) => s.status === "done").length
   return (
     <div>
-      <p role="status" className="text-ink-muted text-sm">
+      <p role="status" className="mb-2.5 text-ink-muted text-sm">
         {[BUILD_TEXT[step], etaSeconds !== null && timeLeft(etaSeconds)]
           .filter(Boolean)
           .join(" · ")}
       </p>
-      <progress
-        aria-label="Build progress"
-        max={steps.length}
-        value={done + 0.5}
-        className="build-bar mt-2.5"
-      />
+      <BuildBar share={buildShare(build, now)} live />
     </div>
   )
 }

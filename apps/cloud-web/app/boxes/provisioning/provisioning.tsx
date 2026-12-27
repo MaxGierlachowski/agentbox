@@ -10,7 +10,7 @@ import { ArrowRight, CreditCard, Package, Power, Server } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQueryState } from "nuqs"
-import { type ReactNode, useEffect, useState } from "react"
+import { Fragment, type ReactNode, useEffect, useState } from "react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Notice } from "@/components/field"
 import { FlowBar } from "@/components/flow-bar"
@@ -30,6 +30,12 @@ import { BuildBar, type Status, StepIcon } from "./parts"
 
 /** Stripe's webhook normally lands within seconds; after this we offer a way out. */
 const PAYMENT_WAIT = 2 * 60
+
+const KEY_PAGES = [
+  ["Anthropic", "https://console.anthropic.com/settings/keys"],
+  ["OpenAI", "https://platform.openai.com/api-keys"],
+  ["OpenRouter", "https://openrouter.ai/settings/keys"],
+] as const
 
 type Step = BoxProgress["steps"][number]
 
@@ -438,14 +444,10 @@ function failedBilling({ subscription: sub }: Box) {
 
 function WhileYouWait({ elapsed, progress }: { elapsed: number; progress: BoxProgress }) {
   const { etaSeconds } = progress
+  const now = useNow()
   const planForAce = useConfig()?.planForAce
   const journey = useJourney()
   const slow = elapsed > SLOW_AFTER
-  const percent = journey
-    ? Math.round(buildShare(progress) * 100)
-    : etaSeconds === null
-      ? 95
-      : Math.min(95, Math.round((elapsed / (elapsed + etaSeconds)) * 100))
   return (
     <div className="flex flex-col gap-3.5">
       <div className="rounded-2xl border border-hairline bg-surface-raised p-[18px]">
@@ -470,23 +472,28 @@ function WhileYouWait({ elapsed, progress }: { elapsed: number; progress: BoxPro
             `Usually ${BUILD_TIME}.`
           )}
         </p>
-        <BuildBar percent={percent} live={journey} />
+        <BuildBar share={buildShare(progress, now)} live={journey} />
       </div>
       <div className="rounded-2xl border border-hairline-strong border-dashed p-4 text-[13px] text-ink-muted leading-[1.55]">
         <b className="mb-1 block font-semibold text-ink">While you wait</b>
         {planForAce ? (
-          "Have your Claude account ready. Signing in with it is the first step."
+          "Have your AI access ready, for example a Claude subscription or an API key. Connecting it is the first step."
         ) : (
           <>
-            Have your AI key ready. Connecting it is the first step. No key yet? Create one in the{" "}
-            <a
-              href="https://console.anthropic.com/settings/keys"
-              target="_blank"
-              rel="noreferrer"
-              className="text-brand-ink underline underline-offset-4"
-            >
-              Claude Console
-            </a>
+            Have your AI key ready. Connecting it is the first step. No key yet? Create one at{" "}
+            {KEY_PAGES.map(([provider, url], i) => (
+              <Fragment key={provider}>
+                {i > 0 && (i === KEY_PAGES.length - 1 ? " or " : ", ")}
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-brand-ink underline underline-offset-4"
+                >
+                  {provider}
+                </a>
+              </Fragment>
+            ))}
             .
           </>
         )}

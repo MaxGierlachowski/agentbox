@@ -35,17 +35,19 @@ export interface ClaimInput {
   boxId: string
   userId: string
   email: string
+  /** The real name, if the account has one. */
+  name?: string
   /** Unix milliseconds. */
   now: number
   ttlSeconds?: number
 }
 
-/** Signs the single-use claim token (ADR 0016): iss, aud = box id, sub = user id, email, exp, jti. */
+/** Signs the single-use claim token (ADR 0016): iss, aud = box id, sub = user id, email, name, exp, jti. */
 export async function signClaimToken(key: ClaimKey, input: ClaimInput) {
   const iat = Math.floor(input.now / 1000)
   const ttl = Math.min(input.ttlSeconds ?? CLAIM_TTL_SECONDS, CLAIM_TTL_SECONDS)
   const jti = newId("clm")
-  const token = await new SignJWT({ email: input.email })
+  const token = await new SignJWT({ email: input.email, name: input.name || undefined })
     .setProtectedHeader({ alg: ALG, typ: "JWT" })
     .setIssuer(input.issuer)
     .setAudience(input.boxId)

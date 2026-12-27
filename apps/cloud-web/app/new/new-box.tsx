@@ -15,7 +15,7 @@ import { Field, Notice } from "@/components/field"
 import { FlowBar } from "@/components/flow-bar"
 import { PageError, PageLoading } from "@/components/loading"
 import { TextButton } from "@/components/text-button"
-import { blockedReason, isPaid, openOrder, useBoxes } from "@/lib/boxes"
+import { blockedReason, isPaid, openOrder, useBoxes, useResetOnReturn } from "@/lib/boxes"
 import { BOX_DOMAIN } from "@/lib/constants"
 import { errorMessage, isUnauthorized } from "@/lib/errors"
 import { eur, locationLabel, nextMonth, shortDate, trialDates } from "@/lib/format"
@@ -76,13 +76,15 @@ export function NewBox() {
   }, [open, setBoxId])
 
   // Lives here because saving remounts the form, and an error of the checkout must outlast that.
-  const checkout = useMutation({
-    mutationFn: async (save: () => Promise<Box>) => {
-      const box = await save()
-      const { url } = await client.billing.checkout({ boxId: box.id })
-      window.location.assign(url)
-    },
-  })
+  const checkout = useResetOnReturn(
+    useMutation({
+      mutationFn: async (save: () => Promise<Box>) => {
+        const box = await save()
+        const { url } = await client.billing.checkout({ boxId: box.id })
+        window.location.assign(url)
+      },
+    }),
+  )
 
   const failed = [me, boxes, saved].find((q) => q.isLoadingError && !isUnauthorized(q.error))
   if (failed)
@@ -339,10 +341,12 @@ function Configure({
             <PriceTimeline trial={trial} price={price} />
             {/* Below the button on a phone, so the button is on the first screen. */}
             <p className={cn("text-[13px] text-ink-muted", journey && "max-sm:order-last")}>
-              {SPEC.vcpu} vCPU, {SPEC.ramGb} GB memory, {SPEC.diskGb} GB disk. You also need{" "}
+              {SPEC.vcpu} vCPU, {SPEC.ramGb} GB memory, {SPEC.diskGb} GB disk. You also need your
+              own AI access,{" "}
               {planForAce
-                ? "a Claude account. Claude bills its plan separately."
-                : "an API key from Anthropic, OpenAI or OpenRouter. They bill usage separately."}
+                ? "for example a Claude subscription or an API key."
+                : "an API key from Anthropic, OpenAI or OpenRouter."}{" "}
+              It is billed separately.
             </p>
             {!billingConfigured && (
               <Notice tone="caution" role="status">

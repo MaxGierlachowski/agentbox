@@ -167,11 +167,12 @@ export function Invite() {
       {tell && (
         <Notice
           role="status"
-          tone="live"
+          tone="caution"
           className="mt-4 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between"
         >
           <span className="wrap-anywhere">
-            {tell} is invited. Send them the link, they join after signing in with that address.
+            {tell} is invited, but we could not send the email. Send them the link yourself, they
+            join after signing in with that address.
           </span>
           <ShimmerButton tone="ghost" onClick={copy}>
             Copy invitation

@@ -20,7 +20,12 @@ import { BoxCard } from "./box-card"
 
 export function BoxesView() {
   return (
-    <PanelShell crumb="Boxes" title="Your boxes" description={<Description />} action={<Actions />}>
+    <PanelShell
+      crumb="Boxes"
+      title="Your boxes"
+      description={<Description />}
+      action={<NewBoxAction />}
+    >
       {(me) => <Boxes me={me} />}
     </PanelShell>
   )
@@ -35,19 +40,6 @@ function Description() {
   return trial
     ? "One box during the trial, up to three after it."
     : "One per project or client keeps agents, accounts and secrets apart."
-}
-
-function Actions() {
-  const journey = useJourney()
-  if (!journey) return <NewBoxAction />
-  return (
-    <div className="flex flex-wrap items-start gap-2.5">
-      <ShimmerButton tone="ghost" asChild>
-        <Link href="/templates">Templates</Link>
-      </ShimmerButton>
-      <NewBoxAction />
-    </div>
-  )
 }
 
 /** "New box" in the heading; disabled with its reason while another box is not possible. */
@@ -105,7 +97,7 @@ function Boxes({ me }: { me: Me }) {
           )}
           <div className="mt-[18px]">
             <InTheBox
-              text="Here you manage your boxes themselves. What Ace knows, your Claude account, GitHub, apps, skills and routines live inside the box."
+              text="Here you manage your boxes themselves. What Ace knows, your AI access, GitHub, apps, skills and routines live inside the box."
               links={[
                 ["AI account", "ai"],
                 ["Code and projects", "code"],

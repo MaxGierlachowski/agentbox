@@ -22,7 +22,9 @@ import { LegalFooter } from "./legal"
 import { PageError, PageLoading } from "./loading"
 import { TeamSwitch } from "./team-switch"
 
-const TABS: { href: string; label: string; also?: string }[] = [
+type Tab = { href: string; label: string; also?: string }
+
+const TABS: Tab[] = [
   { href: "/boxes", label: "Boxes" },
   { href: "/templates", label: "Templates" },
   { href: "/team", label: "Team" },
@@ -30,9 +32,10 @@ const TABS: { href: string; label: string; also?: string }[] = [
   { href: "/account", label: "Account" },
 ]
 
-/** Templates belong to the boxes, the team to the access. */
-const JOURNEY_TABS = [
-  { href: "/boxes", label: "Boxes", also: "/templates" },
+/** The team belongs to the access. */
+const JOURNEY_TABS: Tab[] = [
+  { href: "/boxes", label: "Boxes" },
+  { href: "/templates", label: "Templates" },
   { href: "/access", label: "Access", also: "/team" },
   { href: "/billing", label: "Billing" },
   { href: "/account", label: "Account" },
@@ -108,7 +111,7 @@ export function PanelShell({
       />
       <nav
         aria-label="Panel"
-        className="flex gap-6 overflow-x-auto border-hairline border-b px-4 text-sm sm:px-7"
+        className="flex gap-5 overflow-x-auto border-hairline border-b px-4 text-sm sm:gap-6 sm:px-7"
       >
         {tabs
           .filter((t) => t.href !== "/billing" || canManage(me.data))

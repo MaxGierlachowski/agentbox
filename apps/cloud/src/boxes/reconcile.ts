@@ -212,7 +212,7 @@ async function runCreate(ctx: Ctx, box: BoxRow) {
   const key = await ctx.claimKey()
   if (!key) throw new PermanentError("claim signing key missing")
   const [user] = await ctx.db
-    .select({ id: users.id, email: users.email })
+    .select({ id: users.id, email: users.email, name: users.name })
     .from(customers)
     .innerJoin(users, eq(users.id, customers.userId))
     .where(eq(customers.id, box.customerId))
@@ -225,6 +225,8 @@ async function runCreate(ctx: Ctx, box: BoxRow) {
     boxId: box.id,
     userId: user.id,
     email: user.email,
+    // Older accounts without a name got the start of their email address instead.
+    name: user.name === user.email.split("@")[0] ? undefined : user.name,
     now: ctx.now(),
   })
   const callbackToken = randomToken()
@@ -501,8 +503,9 @@ async function tellAboutSilentBoxes(ctx: Ctx) {
       subject: `Your box ${box.name} does not answer`,
       text: [
         "Your box has not answered for a while, so Ace cannot work there right now. Your files are safe.",
-        `A restart usually helps. You find it here: ${ctx.cfg.appUrl}/boxes`,
+        "A restart usually helps.",
       ],
+      button: { label: "See your box", url: `${ctx.cfg.appUrl}/boxes` },
     })
     // Without the event the next run tries again.
     if (sent || !ctx.cfg.mail) await ctx.boxEvent(box.id, "silent", "no report")

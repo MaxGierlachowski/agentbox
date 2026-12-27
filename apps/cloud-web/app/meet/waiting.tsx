@@ -14,7 +14,7 @@ import { SUPPORT_URL } from "@/lib/constants"
 import { errorMessage } from "@/lib/errors"
 import { client } from "@/lib/orpc"
 import { useConfig } from "@/lib/use-config"
-import { buildShare, isOpen } from "../boxes/provisioning/build"
+import { buildShare, isOpen, useNow } from "../boxes/provisioning/build"
 import { BuildBar, StepIcon } from "../boxes/provisioning/parts"
 import { introAutonomy } from "./intro-step"
 
@@ -45,7 +45,7 @@ export function Waiting({
   const emails = useConfig()?.emailConfigured
   const ready = isOpen(box)
   const [wasReady] = useState(ready)
-  const percent = Math.round(buildShare(progress) * 100)
+  const share = buildShare(progress, useNow())
 
   // The link into the box is single use and expires, so it is fetched at the last moment.
   const { mutate: open, error } = useMutation({
@@ -108,9 +108,9 @@ export function Waiting({
         )}
 
         <div className="flex w-full flex-col gap-2">
-          <BuildBar percent={percent} live />
+          <BuildBar share={share} live />
           <p className="flex justify-between text-sm text-white/70 tabular-nums">
-            <span>{percent} %</span>
+            <span>{Math.floor(share * 100)} %</span>
             <span>
               {ready
                 ? "Done"

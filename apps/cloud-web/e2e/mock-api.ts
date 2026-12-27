@@ -1,5 +1,11 @@
 import { expect, type Page } from "@playwright/test"
-import type { Billing, BillingHistory, Box, BoxProgress } from "@workspace/cloud-contract"
+import type {
+  Billing,
+  BillingHistory,
+  Box,
+  BoxProgress,
+  TeamPeople,
+} from "@workspace/cloud-contract"
 import { expectNoAxeViolations, shot } from "./helpers"
 
 /** The panel API answered by route mocks, for states that need a Stripe event or a failure. */
@@ -77,7 +83,7 @@ export const steps = (
     id,
     label: LABELS[i] ?? id,
     status: i < done ? "done" : i === done ? current : "pending",
-    at: i < done ? at(-minutesAgo) : null,
+    at: i < done || (i === done && current === "running") ? at(-minutesAgo) : null,
   }))
 
 export type Scenario = {
@@ -93,6 +99,9 @@ export type Scenario = {
   emails?: boolean
   planForAce?: boolean
   journey?: boolean
+  /** Nobody else is in the team. */
+  alone?: boolean
+  invites?: TeamPeople["invites"]
   see: (string | RegExp)[]
   not?: (string | RegExp)[]
 }
@@ -118,7 +127,10 @@ export async function mockApi(page: Page, s: Scenario) {
   const you = { userId: "u1", name: "Ada", email: user.email, role: team.role, you: true }
   const grace = { userId: "u2", name: "Grace", email: "grace@example.com", role: "member" }
   const answers: Record<string, unknown> = {
-    "team/people": { members: [you, { ...grace, you: false }], invites: [] },
+    "team/people": {
+      members: [you, { ...grace, you: false }].slice(0, s.alone ? 1 : 2),
+      invites: s.invites ?? [],
+    },
     "team/activity": [],
     "account/sessions": [
       { id: "s1", current: true, userAgent: "", createdAt: days(-1), lastSeenAt: at(0) },

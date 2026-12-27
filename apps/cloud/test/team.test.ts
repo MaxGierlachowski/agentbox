@@ -31,10 +31,16 @@ describe("invitations", () => {
       emailed: true,
     })
     const mail = t.outbound.find((c) => c.url.includes("resend"))
-    expect(JSON.parse(mail?.body ?? "{}")).toMatchObject({
+    const sent = JSON.parse(mail?.body ?? "{}")
+    expect(sent).toMatchObject({
       to: ["bob@example.com"],
       subject: "Join Test User team on Agentbox",
     })
+    for (const body of [sent.text, sent.html]) {
+      expect(body).toContain("alice@example.com invited you")
+      expect(body).toMatch(/https?:\/\/[^"\s]+\/team/)
+    }
+    expect(sent.html).toContain("&#34;Test User team&#34;")
 
     const bob = await t.signUp("bob@example.com", "Bob")
     const eve = await t.signUp("eve@example.com", "Eve")

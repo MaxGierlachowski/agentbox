@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { Box, BoxPage, BoxSubscription } from "@workspace/cloud-contract"
 import { toast } from "@workspace/ui/components/sonner"
 import type { SignalTone } from "@workspace/ui/composites/stage/signal-pill"
+import { useEffect } from "react"
 import { errorMessage } from "./errors"
 import { eur, longDate, plural, shortDate } from "./format"
 import { client, orpc } from "./orpc"
@@ -178,13 +179,29 @@ export const useBuild = (id: string | null, enabled = true) =>
     refetchIntervalInBackground: true,
   })
 
+/**
+ * For buttons that lead to another site and keep loading until it shows. Going back brings this
+ * page up exactly as it was left, so the button has to be told that the person is here again.
+ */
+export function useResetOnReturn<T extends { reset: () => void }>(mutation: T) {
+  const { reset } = mutation
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => e.persisted && reset()
+    window.addEventListener("pageshow", onShow)
+    return () => window.removeEventListener("pageshow", onShow)
+  }, [reset])
+  return mutation
+}
+
 /** Opens the box: its setup until that is done, the box itself after that. */
 export const useOpenBox = (id: string) =>
-  useMutation({
-    mutationFn: (page?: BoxPage) => client.boxes.openUrl({ id, page }),
-    onSuccess: ({ url }) => window.location.assign(url),
-    onError: (err) => toast.error(errorMessage(err)),
-  })
+  useResetOnReturn(
+    useMutation({
+      mutationFn: (page?: BoxPage) => client.boxes.openUrl({ id, page }),
+      onSuccess: ({ url }) => window.location.assign(url),
+      onError: (err) => toast.error(errorMessage(err)),
+    }),
+  )
 
 /** The introduction to Ace, if this browser has not seen it, then the setup in the box. */
 export const meetUrl = (id: string) => `/meet?id=${encodeURIComponent(id)}`
@@ -193,11 +210,13 @@ type PortalTask = { boxId?: string; flow?: "cancel" | "payment_method" }
 
 /** Stripe's customer portal: invoices and card, or directly one task. */
 export const usePortal = () =>
-  useMutation({
-    mutationFn: (task: PortalTask) => client.billing.portal(task),
-    onSuccess: ({ url }) => window.location.assign(url),
-    onError: (err) => toast.error(errorMessage(err)),
-  })
+  useResetOnReturn(
+    useMutation({
+      mutationFn: (task: PortalTask) => client.billing.portal(task),
+      onSuccess: ({ url }) => window.location.assign(url),
+      onError: (err) => toast.error(errorMessage(err)),
+    }),
+  )
 
 /** Takes back the cancellation of a box's subscription. */
 export function useKeepSubscription(box: Box) {
@@ -213,8 +232,10 @@ export function useKeepSubscription(box: Box) {
 }
 
 export const useCheckout = (boxId: string) =>
-  useMutation({
-    mutationFn: () => client.billing.checkout({ boxId }),
-    onSuccess: ({ url }) => window.location.assign(url),
-    onError: (err) => toast.error(errorMessage(err)),
-  })
+  useResetOnReturn(
+    useMutation({
+      mutationFn: () => client.billing.checkout({ boxId }),
+      onSuccess: ({ url }) => window.location.assign(url),
+      onError: (err) => toast.error(errorMessage(err)),
+    }),
+  )

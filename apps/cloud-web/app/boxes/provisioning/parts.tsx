@@ -21,21 +21,21 @@ export function StepIcon({ status }: { status: Status }) {
 }
 
 /** `live`: light runs along the bar, so a long step does not look stuck. */
-export function BuildBar({ percent, live = false }: { percent: number; live?: boolean }) {
+export function BuildBar({ share, live = false }: { share: number; live?: boolean }) {
   return (
     <div
       role="progressbar"
       aria-label="Build progress"
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={percent}
+      aria-valuenow={Math.floor(share * 100)}
       className="h-1.5 overflow-hidden rounded-full bg-hairline"
     >
       <i
-        className="relative block h-full overflow-hidden rounded-full bg-[linear-gradient(90deg,var(--brand),#c4c3ff)] shadow-[0_0_16px_var(--brand-glow)] transition-[width] duration-700"
-        style={{ width: `${percent}%` }}
+        className="relative block h-full overflow-hidden rounded-full bg-[linear-gradient(90deg,var(--brand),#c4c3ff)] shadow-[0_0_16px_var(--brand-glow)] transition-[width] duration-1000 ease-linear"
+        style={{ width: `${share * 100}%` }}
       >
-        {live && percent < 100 && <span className="stage-shine" />}
+        {live && share < 1 && <span className="stage-shine" />}
       </i>
     </div>
   )

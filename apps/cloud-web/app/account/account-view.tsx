@@ -48,7 +48,7 @@ function Account({ me }: { me: Me }) {
       {journey ? <SignIn /> : <Security />}
       <Sessions />
       <InTheBox
-        text="This is your account with us. Your Claude account, GitHub and the apps Ace uses are connected in the box, we never see them."
+        text="This is your account with us. Your AI access, GitHub and the apps Ace uses are connected in the box, we never see them."
         links={[
           ["AI account", "ai"],
           ["Apps and services", "apps"],
