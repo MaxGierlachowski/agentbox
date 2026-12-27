@@ -141,7 +141,9 @@ export class Directory {
   /** What exactly would be installed. Nothing of it runs. */
   async look(id: string): Promise<FoundDetail> {
     const listed = this.d.kv.get<Listed>(`catalog.listed.${id}`)
-    const item = listed ? await this.newest(listed) : this.d.catalog.offered(id)
+    // The owner's own connections are offered nowhere, only installed.
+    const known = this.d.catalog.offered(id) ?? this.d.catalog.item(id)
+    const item = listed ? await this.newest(listed) : known
     if (!item) throw new Error("This entry is gone. Search again.")
     const skill = "skill" in item.install ? item.install.skill : null
     const content = !skill
