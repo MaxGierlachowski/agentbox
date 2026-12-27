@@ -34,7 +34,7 @@ export const SCENE_EN: SceneText = {
   },
   "sub": {
     "welcome": "Agentbox gets things done for you and checks in when it needs you.",
-    "how": "It becomes a card. Your assistant takes care of it.",
+    "how": "Every task is a card on your board. Its column shows how far it is.",
     "labels": "Labels sort your cards. Travel, household, family.",
     "notifications": "Done, a question or an approval. Otherwise it stays quiet.",
     "ready": "What should your assistant start with?"
@@ -58,13 +58,31 @@ export const SCENE_EN: SceneText = {
       "Family",
       "Gift for Mum",
       "Something to read, up to €40",
-      "Running"
+      "Doing"
     ],
     [
       "Household",
       "Table for Saturday",
       "7:30 pm, four people",
-      "Waiting for you"
+      "Waiting"
+    ]
+  ],
+  "columns": [
+    [
+      "New",
+      "Not started yet."
+    ],
+    [
+      "Doing",
+      "Your assistant is working on it."
+    ],
+    [
+      "Waiting",
+      "It needs an answer from you."
+    ],
+    [
+      "Done",
+      "The result is in the card."
     ]
   ],
   "labels": [

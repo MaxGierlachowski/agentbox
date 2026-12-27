@@ -15,17 +15,19 @@ export function sceneText(name: string, t: Translate): SceneText {
     },
     sub: {
       welcome: t('Agentbox erledigt Aufgaben für dich und meldet sich, wenn es dich braucht.'),
-      how: t('Daraus wird eine Karte. Dein Assistent kümmert sich.'),
+      how: t('Jede Aufgabe ist eine Karte auf deinem Board. Die Spalte zeigt, wie weit sie ist.'),
       labels: t('Labels sortieren deine Karten. Reisen, Haushalt, Familie.'),
       notifications: t('Fertig, Frage oder Freigabe. Sonst bleibt es still.'),
       ready: t('Womit soll dein Assistent anfangen?'),
     },
     cta: { welcome: t("Los geht's"), how: t('Fortfahren'), ace: t('{name} einschalten', { name }), labels: t('Fortfahren'), notifications: t('Fortfahren'), ready: t('Aufgabe starten') },
     cards: [
-      [t('Reisen'), t('Zugtickets Hamburg'), t('Freitag, 2 Personen'), t('Fertig')],
-      [t('Familie'), t('Geschenk für Mama'), t('Etwas zum Lesen, bis 40 €'), t('Läuft')],
-      [t('Haushalt'), t('Tisch für Samstag'), t('19:30, vier Personen'), t('Wartet auf dich')],
+      [t('Reisen'), t('Zugtickets Hamburg'), t('Freitag, 2 Personen'), 'Done'],
+      [t('Familie'), t('Geschenk für Mama'), t('Etwas zum Lesen, bis 40 €'), 'Doing'],
+      [t('Haushalt'), t('Tisch für Samstag'), t('19:30, vier Personen'), 'Waiting'],
     ],
+    // Named as on the board, which has them in English only.
+    columns: [['New', t('Noch nicht angefangen.')], ['Doing', t('Dein Assistent arbeitet daran.')], ['Waiting', t('Er braucht eine Antwort von dir.')], ['Done', t('Das Ergebnis liegt in der Karte.')]],
     labels: ['Reisen', 'Haushalt', 'Arbeit', 'Familie', 'Gesundheit', 'Freunde'].map((l) => t(l)),
     notes: [
       ['AGENTBOX', t('jetzt'), t('Tisch für Samstag'), t('Reserviert für 19:30, vier Personen.')],
