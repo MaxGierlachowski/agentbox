@@ -80,14 +80,23 @@ export class SoulService {
     private readonly deps: {
       hermesHome: string
       templates: CatalogData["soul"]
-      /** Current box facts (user, accounts, repos, CLIs, MCPs…). */
-      values: () => Promise<SoulValues>
+      /** Current box facts (user, accounts, repos, CLIs) and the connectors of this profile. */
+      values: (profile: string | null) => Promise<SoulValues>
       /** Role template for the default profile. */
       role: () => string
       /** What the box is for, for a SOUL composed from scratch. */
       purpose?: string
     },
   ) {}
+
+  private last: Promise<unknown> = Promise.resolve()
+
+  /** One change at a time: each reads the file first, and would undo what another wrote meanwhile. */
+  private inTurn<T>(change: () => Promise<T>): Promise<T> {
+    const run = this.last.then(change)
+    this.last = run.catch(() => undefined)
+    return run
+  }
 
   private file(profile: string | null = null) {
     return profile
@@ -115,7 +124,7 @@ export class SoulService {
   }
 
   async get() {
-    const values = await this.deps.values()
+    const values = await this.deps.values(null)
     const generated = generatedBlock(this.deps.templates, values)
     // A foreign SOUL is shown as it is, so saving from the editor keeps the user's text.
     const markdown =
@@ -125,7 +134,11 @@ export class SoulService {
     return { markdown, generated }
   }
 
-  async save(markdown: string, profile: string | null = null) {
+  save(markdown: string, profile: string | null = null) {
+    return this.inTurn(() => this.write(markdown, profile))
+  }
+
+  private async write(markdown: string, profile: string | null = null) {
     const file = this.file(profile)
     await mkdir(dirname(file), { recursive: true })
     await writeFileAtomic(file, markdown.endsWith("\n") ? markdown : `${markdown}\n`, 0o644)
@@ -136,39 +149,47 @@ export class SoulService {
     return { rules: rulesIn((await this.get()).markdown) }
   }
 
-  async saveRules(rules: string[]) {
-    await this.save(withRules((await this.get()).markdown, rules))
-    return this.rules()
+  saveRules(rules: string[]) {
+    return this.inTurn(async () => {
+      await this.write(withRules((await this.get()).markdown, rules))
+      return this.rules()
+    })
   }
 
   /**
    * Explicit reset: composes a new SOUL from the templates and the owner's answers. The replaced
    * file stays next to it (never overwriting an earlier backup).
    */
-  async regenerate() {
-    await this.backUp()
-    return this.save(await this.composed())
+  regenerate() {
+    return this.inTurn(async () => {
+      await this.backUp()
+      return this.write(await this.composed())
+    })
   }
 
   /**
    * At the start and end of the setup: refreshes our SOUL, or takes over a missing, empty or stock
    * SOUL. A foreign SOUL stays exactly as it is.
    */
-  async ensure() {
+  ensure() {
+    return this.inTurn(() => this.takeOver())
+  }
+
+  private async takeOver() {
     if (this.foreign()) return { ...(await this.get()), written: false }
     const current = this.ours()
     if (!current) await this.backUp()
     const markdown = current
-      ? refreshGenerated(current, generatedBlock(this.deps.templates, await this.deps.values()))
+      ? refreshGenerated(current, generatedBlock(this.deps.templates, await this.deps.values(null)))
       : await this.composed()
-    return { ...(await this.save(markdown)), written: true }
+    return { ...(await this.write(markdown)), written: true }
   }
 
   private async composed() {
     return compose(
       this.deps.templates,
       this.deps.role(),
-      await this.deps.values(),
+      await this.deps.values(null),
       this.deps.purpose,
     )
   }
@@ -189,17 +210,22 @@ export class SoulService {
   }
 
   /** Composes a profile SOUL (agent profiles on onboarding screen 8). */
-  async composeProfile(role: string, name: string, purpose: string) {
-    const values = { ...(await this.deps.values()), "agent.name": name }
+  async composeProfile(role: string, name: string, purpose: string, profile: string) {
+    const values = { ...(await this.deps.values(profile)), "agent.name": name }
     return compose(this.deps.templates, role, values, purpose)
   }
 
   /** Refreshes box facts in every SOUL on the box after a change (accounts, repos, MCPs). */
-  async refreshAll(profiles: string[]) {
-    const block = generatedBlock(this.deps.templates, await this.deps.values())
-    for (const p of [null, ...profiles]) {
+  refreshAll(profiles: string[]) {
+    return this.inTurn(() => this.refresh([null, ...profiles]))
+  }
+
+  private async refresh(profiles: (string | null)[]) {
+    for (const p of profiles) {
       const current = this.ours(p)
-      if (current) await writeFileAtomic(this.file(p), refreshGenerated(current, block), 0o644)
+      if (!current) continue
+      const block = generatedBlock(this.deps.templates, await this.deps.values(p))
+      await writeFileAtomic(this.file(p), refreshGenerated(current, block), 0o644)
     }
   }
 }

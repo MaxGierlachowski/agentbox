@@ -75,7 +75,7 @@ export async function upsertLogtoUser(ctx: Ctx, claims: IdClaims): Promise<UserR
     ctx.db.insert(users).values({
       id,
       email,
-      name: (claims.name ?? email.split("@")[0] ?? "").slice(0, 80),
+      name: (claims.name ?? "").slice(0, 80),
       emailVerified: claims.emailVerified,
       logtoSub: claims.sub,
       createdAt: now,

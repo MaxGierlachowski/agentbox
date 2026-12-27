@@ -24,6 +24,7 @@ import {
 } from "@/lib/boxes"
 import { errorMessage } from "@/lib/errors"
 import { eur, euros, longDate, plural, shortDate, since } from "@/lib/format"
+import { t, tx } from "@/lib/i18n"
 import { orpc } from "@/lib/orpc"
 import { SIZES, TRIAL_DAYS } from "@/lib/plans"
 import { canManage } from "@/lib/session"
@@ -34,15 +35,18 @@ type Card = BillingHistory["cards"][number]
 export function BillingView() {
   return (
     <PanelShell
-      crumb="Billing"
-      title="Billing"
-      description={`${eur(SIZES.standard.priceEur)} per box and month. The first box starts with a ${TRIAL_DAYS} day trial. Stripe handles cards and invoices.`}
+      crumb={t("Billing")}
+      title={t("Billing")}
+      description={t(
+        "{price} per box and month. The first box starts with a {trialDays} day trial. Stripe handles cards and invoices.",
+        { price: eur(SIZES.standard.priceEur), trialDays: TRIAL_DAYS },
+      )}
     >
       {(me) =>
         canManage(me) ? (
           <BillingDetails />
         ) : (
-          <Notice>The admins of {me.team.name} take care of billing.</Notice>
+          <Notice>{t("The admins of {team} take care of billing.", { team: me.team.name })}</Notice>
         )
       }
     </PanelShell>
@@ -58,7 +62,7 @@ function BillingDetails() {
   const failed = [billing, boxes].find((q) => q.isLoadingError)
   if (failed)
     return <PageError message={errorMessage(failed.error)} onRetry={() => failed.refetch()} />
-  if (!billing.data || !boxes.data) return <PageLoading label="Loading billing" />
+  if (!billing.data || !boxes.data) return <PageLoading label={t("Loading billing")} />
   const b = billing.data
   const known = b.status !== "none"
   const subscribed = boxes.data.filter(
@@ -69,25 +73,25 @@ function BillingDetails() {
     <div className="flex flex-col gap-[18px]">
       {!b.configured && (
         <Notice tone="caution" role="status">
-          Billing is not set up on this server yet. Trials and payments start once it is.
+          {t("Billing is not set up on this server yet. Trials and payments start once it is.")}
         </Notice>
       )}
       {journey && <Stats boxes={boxes.data} history={history.data} />}
       <Section
-        title="Subscriptions"
+        title={t("Subscriptions")}
         description={
           subscribed.length > 0
-            ? "Every box has its own subscription. Deleting a box ends it right away."
+            ? t("Every box has its own subscription. Deleting a box ends it right away.")
             : b.trialAvailable
-              ? "No active subscription. Your trial starts at the checkout of your first box."
-              : "No active subscription, nothing is charged."
+              ? t("No active subscription. Your trial starts at the checkout of your first box.")
+              : t("No active subscription, nothing is charged.")
         }
         action={
           journey &&
           !blockedReason(boxes.data) && (
             <ShimmerButton tone="ghost" asChild>
               <Link href="/new">
-                {boxes.data.length > 0 ? "Add another box" : "Configure a box"}
+                {boxes.data.length > 0 ? t("Add another box") : t("Configure a box")}
               </Link>
             </ShimmerButton>
           )
@@ -107,8 +111,8 @@ function BillingDetails() {
       </Section>
       {known && b.configured && <Invoices />}
       <Section
-        title="Payment method and billing address"
-        description="Change your card, address and tax number at Stripe."
+        title={t("Payment method and billing address")}
+        description={t("Change your card, address and tax number at Stripe.")}
         action={
           known ? (
             <ShimmerButton
@@ -118,22 +122,24 @@ function BillingDetails() {
               disabled={!b.configured}
               onClick={() => portal.mutate({})}
             >
-              {journey ? "Manage at Stripe" : "Manage billing"}
+              {journey ? t("Manage at Stripe") : t("Manage billing")}
             </ShimmerButton>
           ) : (
             !journey && (
               <ShimmerButton asChild arrow>
-                <Link href="/new">Configure a box</Link>
+                <Link href="/new">{t("Configure a box")}</Link>
               </ShimmerButton>
             )
           )
         }
       />
       <InTheBox
-        text="This is what your boxes cost. What Ace uses of your Claude plan, and a limit for it, you find in the box."
+        text={t(
+          "This is what your boxes cost. What Ace uses of your AI access, and a limit for it, you find in the box.",
+        )}
         links={[
-          ["Usage of Ace", "usage"],
-          ["AI account", "ai"],
+          [t("Usage of Ace"), "usage"],
+          [t("AI account"), "ai"],
         ]}
       />
     </div>
@@ -164,19 +170,19 @@ function Stats({ boxes, history }: { boxes: Box[]; history?: BillingHistory }) {
   return (
     <dl className="grid gap-[18px] sm:grid-cols-3">
       <Stat
-        label="Paid so far"
+        label={t("Paid so far")}
         value={history ? euros(history.paidCents) : "–"}
-        note={paid ? plural(paid, "invoice") : history ? "Nothing charged yet" : ""}
+        note={paid ? plural(paid, "invoice") : history ? t("Nothing charged yet") : ""}
       />
       <Stat
-        label="Next payment"
+        label={t("Next payment")}
         value={euros(next?.cents ?? 0)}
-        note={next ? shortDate(next.day) : "Nothing planned"}
+        note={next ? shortDate(next.day) : t("Nothing planned")}
       />
       <Stat
-        label="Boxes"
+        label={t("Boxes")}
         value={String(boxes.length)}
-        note={oldest ? `Oldest since ${longDate(oldest)}` : "None yet"}
+        note={oldest ? t("Oldest since {date}", { date: longDate(oldest) }) : t("None yet")}
       />
     </dl>
   )
@@ -208,12 +214,15 @@ function Subscription({ box, card }: { box: Box; card?: Card }) {
       </div>
       <p className="text-[13.5px] text-ink-muted">
         {text}
-        {journey && box.upSince && ` Running for ${since(box.upSince)}.`}
+        {journey && box.upSince && ` ${t("Running for {time}.", { time: since(box.upSince) })}`}
       </p>
       {card && (
         <p className="text-[13.5px] text-ink-muted">
-          Paid with <span className="capitalize">{card.brand}</span> ending in {card.last4}, valid
-          until {card.expMonth}/{card.expYear}.
+          {tx("Paid with {brand} ending in {last4}, valid until {expiry}.", {
+            brand: <span className="capitalize">{card.brand}</span>,
+            last4: card.last4,
+            expiry: `${card.expMonth}/${card.expYear}`,
+          })}
         </p>
       )}
       {needsCard(box.subscription) && (
@@ -222,27 +231,27 @@ function Subscription({ box, card }: { box: Box; card?: Card }) {
           disabled={busy}
           onClick={() => portal.mutate({ boxId: box.id, flow: "payment_method" })}
         >
-          Update card
+          {t("Update card")}
         </TextButton>
       )}
       {canKeep(box.subscription) && (
         <TextButton
           className="self-start text-brand-ink underline"
           disabled={keep.isPending}
-          aria-label={`Keep subscription of ${box.name}`}
+          aria-label={t("Keep subscription of {name}", { name: box.name })}
           onClick={() => keep.mutate()}
         >
-          Keep subscription
+          {t("Keep subscription")}
         </TextButton>
       )}
       {canCancel(box.subscription) && (
         <TextButton
           className="self-start underline"
           disabled={busy}
-          aria-label={`Cancel subscription of ${box.name}`}
+          aria-label={t("Cancel subscription of {name}", { name: box.name })}
           onClick={() => portal.mutate({ boxId: box.id, flow: "cancel" })}
         >
-          Cancel subscription
+          {t("Cancel subscription")}
         </TextButton>
       )}
       {box.subscription.status === "canceled" && (
@@ -250,7 +259,7 @@ function Subscription({ box, card }: { box: Box; card?: Card }) {
           href="/boxes"
           className="self-start text-[13.5px] text-brand-ink underline underline-offset-4"
         >
-          Reactivate on the Boxes page
+          {t("Reactivate on the Boxes page")}
         </Link>
       )}
     </li>
@@ -259,9 +268,9 @@ function Subscription({ box, card }: { box: Box; card?: Card }) {
 
 const INVOICE_STATUS = {
   paid: { label: "Paid", tone: "live" },
-  open: { label: "Open", tone: "caution" },
+  open: { label: "Not paid yet", tone: "caution" },
   uncollectible: { label: "Not paid", tone: "caution" },
-  void: { label: "Canceled", tone: "muted" },
+  void: { label: "Voided", tone: "muted" },
 } as const
 
 function Invoices() {
@@ -269,20 +278,20 @@ function Invoices() {
   const history = useQuery(orpc.billing.history.queryOptions())
   if (history.isLoadingError)
     return <PageError message={errorMessage(history.error)} onRetry={() => history.refetch()} />
-  if (!history.data) return <PageLoading label="Loading invoices" />
+  if (!history.data) return <PageLoading label={t("Loading invoices")} />
   const { paidCents, invoices } = history.data
   return (
     <Section
-      title="Invoices"
+      title={t("Invoices")}
       description={
         invoices.length > 0
-          ? "Open an invoice to download it as a PDF."
-          : "No invoices yet. The first one comes with your first payment."
+          ? t("Open an invoice to download it as a PDF.")
+          : t("No invoices yet. The first one comes with your first payment.")
       }
       action={
         !journey && (
           <p className="sm:text-right">
-            <span className="block text-ink-faint text-xs">Paid so far</span>
+            <span className="block text-ink-faint text-xs">{t("Paid so far")}</span>
             <span className="font-[650] text-xl tabular-nums">{euros(paidCents)}</span>
           </p>
         )
@@ -311,20 +320,20 @@ function Invoice({ invoice }: { invoice: BillingHistory["invoices"][number] }) {
           {[invoice.box, invoice.number].filter(Boolean).join(" · ")}
         </p>
       </div>
-      <SignalPill tone={tone}>{label}</SignalPill>
+      <SignalPill tone={tone}>{t(label)}</SignalPill>
       <span className="tabular-nums">{euros(invoice.totalCents)}</span>
       {invoice.url && (
         <a
           href={invoice.url}
           target="_blank"
           rel="noreferrer"
-          aria-label={`Open invoice of ${date}`}
+          aria-label={t("Open invoice of {date}", { date })}
           className={cn(
             "text-brand-ink underline-offset-4",
             journey ? "text-[13px] hover:underline" : "underline",
           )}
         >
-          Open
+          {t("Open")}
         </a>
       )}
     </li>

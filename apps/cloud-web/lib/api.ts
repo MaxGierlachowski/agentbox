@@ -1,4 +1,5 @@
 import type { LogoutResponse, PublicConfig, SessionProbeResponse } from "@workspace/cloud-contract"
+import { t } from "./i18n"
 
 /**
  * Plain routes of the control plane (they set cookies, so they live outside oRPC). Sign in is a
@@ -25,8 +26,8 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
   if (!res.ok) {
     const fallback =
       res.status === 429
-        ? "Too many attempts. Wait a minute and try again."
-        : "Something went wrong."
+        ? t("Too many attempts. Wait a minute and try again.")
+        : t("Something went wrong.")
     throw new ApiError(data.error ?? fallback, res.status)
   }
   return data as T

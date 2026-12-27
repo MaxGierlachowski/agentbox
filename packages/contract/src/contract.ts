@@ -51,13 +51,16 @@ const RunSummary = z.object({
   id: z.string(),
   kind: z.enum(["plan", "apply", "verify"]),
   title: z.string(),
+  /** What the title says as data, so that every surface can write it in its own language. */
+  action: z.enum(["install", "remove", "clone"]).nullable().optional(),
+  count: z.number().nullable().optional(),
   status: RunStatus,
   startedAt: z.iso.datetime(),
   finishedAt: z.iso.datetime().nullable(),
   actor: z.string(),
 })
 
-/** One sentence each, in the order the owner sees them. */
+/** One line each, in the order the owner sees them. */
 const Rules = z.object({
   rules: z
     .array(
@@ -65,7 +68,7 @@ const Rules = z.object({
         .string()
         .trim()
         .min(1)
-        .max(300)
+        .max(1000)
         .regex(/^[^\r\n]*$/),
     )
     .max(30),

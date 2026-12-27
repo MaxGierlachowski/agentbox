@@ -62,7 +62,11 @@ export class Auth {
   ) {}
 
   owner() {
-    return this.db.select().from(schema.users).where(eq(schema.users.role, "owner")).get() ?? null
+    const row = this.db.select().from(schema.users).where(eq(schema.users.role, "owner")).get()
+    if (!row) return null
+    // Older versions took the start of the address for a name when the account had none.
+    const guessed = row.authProvider === "cloud" && row.name === row.email.split("@")[0]
+    return guessed ? { ...row, name: "" } : row
   }
 
   hasOwner() {
@@ -83,7 +87,7 @@ export class Auth {
       if (!owner) return null
       const { member, memberName } = device
       if (device.kind !== "edge")
-        return { login: owner.email, name: owner.name, via: "device", member, memberName }
+        return { login: owner.email, name: owner.name || null, via: "device", member, memberName }
       // The edge serves many users: it counts only with a token that names this box's owner.
       const { cloud } = this.config
       if (!cloudMode(cloud)) return null
@@ -91,7 +95,7 @@ export class Auth {
       if (owner.authProvider !== "cloud" || !user || owner.externalId !== user.sub) return null
       return {
         login: owner.email,
-        name: owner.name,
+        name: owner.name || null,
         via: "session",
         member: user.member,
         memberName: user.memberName,
@@ -111,7 +115,7 @@ export class Auth {
       if (session) {
         this.touch(session.id, session.expiresAt.getTime() - session.createdAt.getTime())
         const owner = this.owner()
-        return { login: session.login, name: owner?.name ?? null, via: "session" }
+        return { login: session.login, name: owner?.name || null, via: "session" }
       }
     }
     if (this.config.devIdentity)

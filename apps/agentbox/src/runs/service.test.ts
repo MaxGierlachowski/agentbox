@@ -118,3 +118,11 @@ test("multi-line secrets are redacted when logged line by line; extras survive a
   for await (const e of runs.stream(run.id, 0))
     if (e.type === "check.result") expect(e.message).toBe("bad key ***")
 })
+
+test("a run says what it did as data, so that every surface can translate it", () => {
+  const runs = new RunService(openDb(":memory:"))
+  const of = (title: string) => runs.get(runs.create("apply", "test", title).id)
+  expect(of("Install 1 tool")).toMatchObject({ action: "install", count: 1 })
+  expect(of("Clone 6 repositories")).toMatchObject({ action: "clone", count: 6 })
+  expect(of("Something else")).toMatchObject({ action: null, count: null })
+})

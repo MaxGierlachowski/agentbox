@@ -5,6 +5,7 @@ import type { Me } from "@workspace/cloud-contract"
 import { toast } from "@workspace/ui/components/sonner"
 import { useRouter } from "next/navigation"
 import { errorMessage } from "@/lib/errors"
+import { t } from "@/lib/i18n"
 import { client } from "@/lib/orpc"
 
 /** Changes the team this browser works in. Only for people in more than one. */
@@ -23,7 +24,7 @@ export function TeamSwitch({ me }: { me: Me }) {
   if (me.teams.length < 2) return null
   return (
     <select
-      aria-label="Team"
+      aria-label={t("Team")}
       value={me.team.id}
       disabled={change.isPending}
       onChange={(e) => change.mutate(e.target.value)}

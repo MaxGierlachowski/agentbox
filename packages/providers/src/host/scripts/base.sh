@@ -15,6 +15,11 @@ if [ "${#missing[@]}" -gt 0 ]; then
   apt-get -o DPkg::Lock::Timeout=600 install -y -qq --no-install-recommends "${missing[@]}" >/dev/null
 fi
 
+# After an update Ubuntu restarts every service that uses a new library, also while Ace and the coding
+# agents work. Ours wait for a quiet moment at night instead (`agentbox host apply restart-outdated`).
+install -d -m 0755 /etc/needrestart/conf.d
+echo '$nrconf{override_rc}{qr(^agentbox-)} = 0;' > /etc/needrestart/conf.d/agentbox.conf
+
 # Service user (agents, Hermes, Paseo, browser) and edge user (Caddy, iroh-gateway).
 id agentbox >/dev/null 2>&1 || useradd --uid "${AGENTBOX_UID:-10001}" --user-group --create-home --shell /bin/bash agentbox
 getent passwd agentbox-edge >/dev/null || \

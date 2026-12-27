@@ -3,11 +3,12 @@
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { cn } from "@workspace/ui/lib/utils"
 import Link from "next/link"
+import { t } from "@/lib/i18n"
 import { useJourney } from "@/lib/use-config"
 import { AceWaiting } from "./ace-waiting"
 import { Notice } from "./field"
 
-export function PageLoading({ label = "Loading" }: { label?: string }) {
+export function PageLoading({ label = t("Loading") }: { label?: string }) {
   const journey = useJourney()
   return (
     <div
@@ -40,11 +41,11 @@ export function PageError({
     >
       <p className="max-w-md text-ink-muted">{message}</p>
       <ShimmerButton tone="ghost" onClick={onRetry}>
-        Try again
+        {t("Try again")}
       </ShimmerButton>
       {boxesLink && (
         <Link href="/boxes" className="text-[13.5px] text-brand-ink underline underline-offset-4">
-          Go to your boxes
+          {t("Go to your boxes")}
         </Link>
       )}
     </div>
@@ -55,7 +56,7 @@ export function PageError({
 export function ConnectionLost({ className }: { className?: string }) {
   return (
     <Notice tone="caution" role="status" className={className}>
-      The connection is lost. We keep trying, this page may be out of date.
+      {t("The connection is lost. We keep trying, this page may be out of date.")}
     </Notice>
   )
 }

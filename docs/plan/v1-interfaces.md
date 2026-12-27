@@ -10,7 +10,7 @@ Source of truth: `packages/providers/src/host/components.ts` and `apps/agentbox/
 | Component | Version |
 |---|---|
 | Paseo (`@getpaseo/cli`, `@getpaseo/client`, `@getpaseo/plugin`, `@getpaseo/server`) | **0.19.1** exact (paseo-mcp and paseo-multi-account require `>=0.19.0`) |
-| Hermes agent | upstream NousResearch **v0.23.4** (commit `8fc0374`, checked at install) |
+| Hermes agent | upstream NousResearch **v1.1.1** (commit `4f19896`, checked at install; the wrapper forbids it to install plugins on its own) |
 | paseo-mcp | 0.10.0 (release tarball) |
 | paseo-multi-account | 1.1.3 (release tarball) |
 | hermes-paseo-bridge | 0.3.3 (release tarball; one per Hermes profile) |
@@ -19,7 +19,7 @@ Source of truth: `packages/providers/src/host/components.ts` and `apps/agentbox/
 | iroh-gateway / iroh-fetch | 0.6.4 |
 | Caddy | 2.11.9 |
 | KasmVNC | 1.5.2 |
-| Claude Code `@anthropic-ai/claude-code` | 2.1.330 |
+| Claude Code `@anthropic-ai/claude-code` | 2.1.358 |
 | gh | 2.105.0 · glab 1.131.0 |
 
 ## Host layout (Ubuntu 24.04, x64 + arm64)
@@ -66,7 +66,7 @@ keep `hermes-ui`: docs/HANDOFF.md §9.
 - `?compose=<urlencoded text>` on the app URL prefills the composer of a new chat (not sent automatically).
 - PWA over iroh (phone): pairing link `<ui_url>/#iroh=<endpointId>&pair=<code>&base=/hermes[&relay=<url>]`. The PWA uses a persistent iroh identity, calls `POST {base}/api/pair/redeem {code,name}` through iroh-fetch (agentbox's Caddy maps that path to agentbox's device registry and returns `{ok:true}`), then prefixes every API call with `{base}`. Without `base`, behaviour is unchanged (standalone agentbox-ui).
 - Box update from agentbox-ui (Settings → About): `GET {base}/api/box/update` and `POST {base}/api/box/update/start {json:{version}}` (oRPC RPC encoding; the answer is `{json: …}`). Caddy maps them, behind the usual forward_auth, to agentbox's `system.update` and `system.updateStart`. `update` answers `{current, latest, available, running, failed}`; `updateStart` accepts only the `latest` it offered and runs that release's `install.sh` with `AGENTBOX_UP=1` in the transient root unit `agentbox-update.service` (`sudo agentbox host apply update <version>`). Boxes before this release answer 404: the app then keeps showing the command.
-- Automatic updates: `update` also answers `auto`, and `POST {base}/api/box/update/auto {json:{on}}` (`system.updateAuto`) sets it. A new release then installs itself between 3 and 5 on the owner's clock, when neither Ace nor a coding agent works. Boxes before rc.13 answer no `auto` and the app shows no switch.
+- Automatic updates: `update` also answers `auto`, and `POST {base}/api/box/update/auto {json:{on}}` (`system.updateAuto`) sets it. A new release then installs itself between 3 and 5 on the owner's clock, when neither Ace nor a coding agent works. In the same hours services that still use libraries replaced by an Ubuntu update are restarted, whether automatic updates are on or not; needrestart itself leaves `agentbox-*` alone. Boxes before rc.13 answer no `auto` and the app shows no switch.
 - Links to Agentbox Cloud in agentbox-ui (Settings → Subscription & server): `GET {base}/api/box/cloud` answers `{json: {dashboard, access, billing, account, newBox}}` (`dashboard` is the list of boxes), or `{json: null}` on a self-hosted box, from agentbox's `system.cloud`. The links go to `/from-box?box=&to=` of the control plane, which switches to the team of the box first. Boxes before rc.15 answer 404 and the app shows no section.
 - Ideas for a new chat in agentbox-ui: `GET {base}/api/box/ideas` answers `{json: {ideas: string[]}}`, up to three tasks that fit the owner's work, from agentbox's `onboarding.ideas`. Same path through Caddy as the box update; boxes before rc.11 answer 404 and the app shows none.
 - The setup at a glance: `GET {base}/api/box/setup` answers `{json: [{id, done, later, names, card}]}`, the ten parts of "Set up your Agentbox" in a fixed order (`ai`, `you`, `repos`, `accounts`, `toolkit`, `soul`, `routines`, `agents`, `browser`, `devices`), from agentbox's `onboarding.overview`. Each part has its own page in the app; the app links to no page of agentbox for them, and old addresses of the console lead into the app (`apps/web/lib/moved.ts`). With `card` a part is open, fits the owner's work and waits as a card in "New"; `POST {base}/api/box/setup/dismiss {json:{id}}` (`onboarding.dismiss`) puts that card away. Older boxes answer 404 and the app shows nothing.
@@ -87,6 +87,8 @@ Everything agentbox-ui needs for the setup chat, the setup cards and the box set
 - Without a session or a paired device every route answers 401, a route that is not listed 404. Boxes before rc.15 answer 404 to all of them.
 - A changing request from another origin gets 403, and no procedure that changes something answers to GET.
 - Secrets go in only: a key comes back as `set` and `last4`.
+- For lists people read (optional fields, missing on older boxes): `ai/status` has `modelInfo` per provider with `id`, `name` and `current` (the newest of its family, not older than a year). `profiles/list` has `model`, `provider` and `followsAce` (false: it was given its own model) and leaves out `default-ace`, the helper in the background. `runs/list` has `action` (`install`, `remove`, `clone`) and `count`, for a translated title. `system/doctor` has a check `assistant.<slug>` per assistant.
+- `default-ace` must not listen on the port of Ace's bridge: agentbox takes `hermes-paseo-bridge` out of its enabled plugins at every start.
 
 | Part in the app | Setup id | Routes |
 |---|---|---|
@@ -96,7 +98,7 @@ Everything agentbox-ui needs for the setup chat, the setup cards and the box set
 | apps, skills | `accounts`, `toolkit` | `catalog/suggest` with `roles` (`items` with `needsAuth` are the apps), `toolkit/get`, `toolkit/apply`; the search and the states are described below. `catalog/search` and `catalog/get` stay for Ace and older apps |
 | routines | `routines` | `workflows/list`, `workflows/start` (replaces the one with the same name; `day` is the weekday of a weekly one, 0 is Sunday, left out Monday), `workflows/stop` |
 | phone | `devices` | `devices/pairStart`, `devices/list`, `devices/rename`, `devices/revoke` |
-| rules | `soul` | `soul/rules`, `soul/saveRules` (`{rules: string[]}`, one sentence each); the whole text: `soul/get`, `soul/save`, `soul/regenerate` |
+| rules | `soul` | `soul/rules`, `soul/saveRules` (`{rules: string[]}`, one line each, up to 1000 characters); the whole text: `soul/get`, `soul/save`, `soul/regenerate` |
 | browser | `browser` | `browser/status`, `browser/setLock`, `browser/open`; the page `/browser/` shows the stream `/browser/stream/`, which only pages of the box's own origin may show in a frame (`frame-ancestors 'self'`, set by Caddy). Done: `onboarding/save` with `completed: ["browser"]` |
 | health | | `system/info`, `system/doctor`, `system/services`, `runs/list`, `runs/get`, `runs/cancel`, `runs/events` (POST, server sent events) |
 | data | | `GET data/download` (a file), `POST data/restore` (the file as body), `soul/templateUrl` (hosted only, else `null`) |

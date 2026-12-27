@@ -9,6 +9,7 @@ import { Field, Notice, TextField } from "@/components/field"
 import { Section } from "@/components/section"
 import { TextButton } from "@/components/text-button"
 import { errorMessage } from "@/lib/errors"
+import { type Text, t } from "@/lib/i18n"
 import { client, orpc } from "@/lib/orpc"
 import {
   MAX_ASSISTANTS,
@@ -24,7 +25,7 @@ import {
 /** What the editor starts with; without an id it becomes a new template. */
 export type Draft = TemplateText & { id?: string }
 
-const ROLES = Object.entries(TEMPLATE_ROLES) as [TemplateRole, string][]
+const ROLES = Object.entries(TEMPLATE_ROLES) as [TemplateRole, Text][]
 const MAX_ROLES = 3
 
 export function TemplateEditor({
@@ -52,7 +53,7 @@ export function TemplateEditor({
   const save = useMutation({
     mutationFn: () => client.templates.save({ ...value, assistants, routines }),
     onSuccess: async () => {
-      toast.success("Template saved.")
+      toast.success(t("Template saved."))
       await queryClient.invalidateQueries({ queryKey: orpc.templates.key() })
       onClose()
     },
@@ -65,35 +66,36 @@ export function TemplateEditor({
 
   return (
     <Section
-      title={draft.id ? "Edit template" : "New template"}
-      description="A new box starts with this. You can still change everything on the box."
+      title={draft.id ? t("Edit template") : t("New template")}
+      description={t("A new box starts with this. You can still change everything on the box.")}
     >
       {shared && (
         <Notice>
-          This template came with a link. Read it before you save it: Ace will work by it on your
-          boxes.
+          {t(
+            "This template came with a link. Read it before you save it: Ace will work by it on your boxes.",
+          )}
         </Notice>
       )}
       <form noValidate onSubmit={submit} className="flex max-w-2xl flex-col gap-5">
         <Field
-          label="Name"
+          label={t("Name")}
           autoFocus
           maxLength={40}
-          placeholder="Monthly close"
+          placeholder={t("Monthly close")}
           value={name}
           onChange={(e) => set({ name: e.target.value })}
-          error={touched && !name.trim() ? "Enter a name." : null}
+          error={touched && !name.trim() ? t("Enter a name.") : null}
         />
         <Field
-          label="Short description"
-          hint="Optional"
+          label={t("Short description")}
+          hint={t("Optional")}
           maxLength={120}
           value={description}
           onChange={(e) => set({ description: e.target.value })}
         />
         <fieldset>
           <legend className="mb-2.5 font-medium text-[13.5px]">
-            What is it for? Ace gets the tools for it.
+            {t("What is it for? Ace gets the tools for it.")}
           </legend>
           <div className="flex flex-wrap gap-2">
             {ROLES.map(([id, label]) => {
@@ -112,20 +114,20 @@ export function TemplateEditor({
                     on && "border-brand bg-brand-soft text-ink",
                   )}
                 >
-                  {label}
+                  {t(label)}
                 </button>
               )
             })}
           </div>
           {touched && roles.length === 0 && (
             <p role="alert" className="mt-2 text-[13px] text-danger">
-              Pick at least one.
+              {t("Pick at least one.")}
             </p>
           )}
         </fieldset>
         <TextField
-          label="How should Ace work on this box?"
-          hint="Rules, tone, where things are. Do not write passwords or keys here."
+          label={t("How should Ace work on this box?")}
+          hint={t("Rules, tone, where things are. Do not write passwords or keys here.")}
           maxLength={2000}
           rows={6}
           value={instructions}
@@ -134,18 +136,18 @@ export function TemplateEditor({
         <Assistants value={value.assistants} onChange={(assistants) => set({ assistants })} />
         {touched && !complete && (
           <p role="alert" className="text-[13px] text-danger">
-            Every assistant needs a name and a job.
+            {t("Every assistant needs a name and a job.")}
           </p>
         )}
         <Routines value={value.routines} onChange={(routines) => set({ routines })} />
         {touched && !planned && (
           <p role="alert" className="text-[13px] text-danger">
-            Every routine needs a name, a task and a time.
+            {t("Every routine needs a name, a task and a time.")}
           </p>
         )}
         <TextField
-          label="First task"
-          hint="Optional. It waits in the chat at the end of the setup until you send it."
+          label={t("First task")}
+          hint={t("Optional. It waits in the chat at the end of the setup until you send it.")}
           maxLength={500}
           value={firstTask}
           onChange={(e) => set({ firstTask: e.target.value })}
@@ -157,10 +159,10 @@ export function TemplateEditor({
         )}
         <div className="flex flex-wrap gap-3">
           <ShimmerButton type="submit" loading={save.isPending}>
-            Save template
+            {t("Save template")}
           </ShimmerButton>
           <ShimmerButton type="button" tone="ghost" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </ShimmerButton>
         </div>
       </form>
@@ -181,9 +183,9 @@ function Assistants({
     onChange(value.map((a, i) => (i === index ? { ...a, ...patch } : a)))
   return (
     <fieldset className="flex flex-col gap-3">
-      <legend className="mb-1 font-medium text-[13.5px]">Extra assistants</legend>
+      <legend className="mb-1 font-medium text-[13.5px]">{t("Extra assistants")}</legend>
       <p className="text-[12.5px] text-ink-faint">
-        Optional. Each one does a single job next to Ace, for example check invoices.
+        {t("Optional. Each one does a single job next to Ace, for example check invoices.")}
       </p>
       {value.map((a, i) => (
         <div
@@ -192,14 +194,14 @@ function Assistants({
           className="flex flex-col gap-4 rounded-2xl border border-hairline p-4"
         >
           <Field
-            label={`Name of assistant ${i + 1}`}
+            label={t("Name of assistant {n}", { n: i + 1 })}
             maxLength={40}
-            placeholder="Invoice checker"
+            placeholder={t("Invoice checker")}
             value={a.name}
             onChange={(e) => change(i, { name: e.target.value })}
           />
           <TextField
-            label="What does it do?"
+            label={t("What does it do?")}
             maxLength={300}
             value={a.purpose}
             onChange={(e) => change(i, { purpose: e.target.value })}
@@ -207,10 +209,10 @@ function Assistants({
           <TextButton
             danger
             className="self-start"
-            aria-label={`Remove ${a.name || `assistant ${i + 1}`}`}
+            aria-label={t("Remove {name}", { name: a.name || t("assistant {n}", { n: i + 1 }) })}
             onClick={() => onChange(value.filter((_, at) => at !== i))}
           >
-            Remove
+            {t("Remove")}
           </TextButton>
         </div>
       ))}
@@ -219,7 +221,7 @@ function Assistants({
           className="self-start"
           onClick={() => onChange([...value, { name: "", purpose: "" }])}
         >
-          Add an assistant
+          {t("Add an assistant")}
         </TextButton>
       )}
     </fieldset>
@@ -239,10 +241,11 @@ function Routines({ value, onChange }: { value: Routine[]; onChange: (value: Rou
     onChange(value.map((r, i) => (i === index ? { ...r, ...patch } : r)))
   return (
     <fieldset className="flex flex-col gap-3">
-      <legend className="mb-1 font-medium text-[13.5px]">Routines</legend>
+      <legend className="mb-1 font-medium text-[13.5px]">{t("Routines")}</legend>
       <p className="text-[12.5px] text-ink-faint">
-        Optional. Ace does these on its own once the setup is done and puts the result into the
-        inbox. Each run uses the AI account of the box.
+        {t(
+          "Optional. Ace does these on its own once the setup is done and puts the result into the inbox. Each run uses the AI account of the box.",
+        )}
       </p>
       {value.map((r, i) => (
         <div
@@ -251,22 +254,24 @@ function Routines({ value, onChange }: { value: Routine[]; onChange: (value: Rou
           className="flex flex-col gap-4 rounded-2xl border border-hairline p-4"
         >
           <Field
-            label={`Name of routine ${i + 1}`}
+            label={t("Name of routine {n}", { n: i + 1 })}
             maxLength={40}
-            placeholder="Cash overview"
+            placeholder={t("Cash overview")}
             value={r.name}
             onChange={(e) => change(i, { name: e.target.value })}
           />
           <TextField
-            label="What should Ace do?"
+            label={t("What should Ace do?")}
             maxLength={500}
-            placeholder="Read the bank exports of last week and list what came in, what went out and what is overdue."
+            placeholder={t(
+              "Read the bank exports of last week and list what came in, what went out and what is overdue.",
+            )}
             value={r.prompt}
             onChange={(e) => change(i, { prompt: e.target.value })}
           />
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="flex flex-col gap-2 font-medium text-[13.5px]">
-              How often?
+              {t("How often?")}
               <select
                 value={r.repeat}
                 onChange={(e) => change(i, { repeat: e.target.value as Repeat })}
@@ -274,13 +279,13 @@ function Routines({ value, onChange }: { value: Routine[]; onChange: (value: Rou
               >
                 {Object.entries(REPEATS).map(([id, label]) => (
                   <option key={id} value={id}>
-                    {label}
+                    {t(label)}
                   </option>
                 ))}
               </select>
             </label>
             <Field
-              label="When?"
+              label={t("When?")}
               hint={r.timezone.replaceAll("_", " ")}
               type="time"
               value={r.time}
@@ -290,16 +295,16 @@ function Routines({ value, onChange }: { value: Routine[]; onChange: (value: Rou
           <TextButton
             danger
             className="self-start"
-            aria-label={`Remove ${r.name || `routine ${i + 1}`}`}
+            aria-label={t("Remove {name}", { name: r.name || t("routine {n}", { n: i + 1 }) })}
             onClick={() => onChange(value.filter((_, at) => at !== i))}
           >
-            Remove
+            {t("Remove")}
           </TextButton>
         </div>
       ))}
       {value.length < MAX_ROUTINES && (
         <TextButton className="self-start" onClick={() => onChange([...value, newRoutine()])}>
-          Add a routine
+          {t("Add a routine")}
         </TextButton>
       )}
     </fieldset>

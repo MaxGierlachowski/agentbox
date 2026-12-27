@@ -316,11 +316,19 @@ function errorMessage(err: unknown) {
   return err instanceof Error ? err.message : String(err)
 }
 
+/** Reads "Install 3 tools" back into data. Works for runs from before the data existed, too. */
+export function describeTitle(title: string): Pick<RunSummary, "action" | "count"> {
+  const [, verb, count] = /^(Install|Remove|Clone) (\d+) /.exec(title) ?? []
+  if (!verb) return { action: null, count: null }
+  return { action: verb.toLowerCase() as RunSummary["action"], count: Number(count) }
+}
+
 function toSummary(run: typeof schema.runs.$inferSelect): RunSummary {
   return {
     id: run.id,
     kind: run.kind,
     title: run.title,
+    ...describeTitle(run.title),
     status: run.status,
     startedAt: run.startedAt,
     finishedAt: run.finishedAt,

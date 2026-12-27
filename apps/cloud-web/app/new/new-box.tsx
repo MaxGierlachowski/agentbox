@@ -15,21 +15,22 @@ import { Field, Notice } from "@/components/field"
 import { FlowBar } from "@/components/flow-bar"
 import { PageError, PageLoading } from "@/components/loading"
 import { TextButton } from "@/components/text-button"
-import { blockedReason, isPaid, openOrder, useBoxes } from "@/lib/boxes"
+import { blockedReason, isPaid, openOrder, useBoxes, useResetOnReturn } from "@/lib/boxes"
 import { BOX_DOMAIN } from "@/lib/constants"
 import { errorMessage, isUnauthorized } from "@/lib/errors"
 import { eur, locationLabel, nextMonth, shortDate, trialDates } from "@/lib/format"
+import { serverText, type Text, t, tx } from "@/lib/i18n"
 import { randomBoxName } from "@/lib/names"
 import { client, orpc } from "@/lib/orpc"
 import { BOX_SLUG, SIZES } from "@/lib/plans"
 import { canManage, useMe } from "@/lib/session"
-import { READY_TEMPLATES, whenRoutine } from "@/lib/templates"
+import { readyTemplates, whenRoutine } from "@/lib/templates"
 import { useConfig, useJourney } from "@/lib/use-config"
 
 /** One size for now, and one data center per country. */
 const SIZE = "standard"
 const SPEC = SIZES[SIZE]
-const PLACES: { id: Location; note: string }[] = [
+const PLACES: { id: Location; note: Text }[] = [
   { id: "fsn1", note: "Central Europe" },
   { id: "hel1", note: "Northern Europe" },
 ]
@@ -39,8 +40,8 @@ const sameCountry = (a: Location, b: Location) => locationLabel(a) === locationL
 function useDebounced<T>(value: T, ms = 300) {
   const [debounced, setDebounced] = useState(value)
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(value), ms)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setDebounced(value), ms)
+    return () => clearTimeout(timer)
   }, [value, ms])
   return debounced
 }
@@ -51,7 +52,7 @@ const EMPTY = "empty"
 
 export function NewBoxBar() {
   const [boxId] = useQueryState("box")
-  return <FlowBar crumb="New box" step={2} boxId={boxId} />
+  return <FlowBar crumb={t("New box")} step={2} boxId={boxId} />
 }
 
 export function NewBox() {
@@ -76,13 +77,15 @@ export function NewBox() {
   }, [open, setBoxId])
 
   // Lives here because saving remounts the form, and an error of the checkout must outlast that.
-  const checkout = useMutation({
-    mutationFn: async (save: () => Promise<Box>) => {
-      const box = await save()
-      const { url } = await client.billing.checkout({ boxId: box.id })
-      window.location.assign(url)
-    },
-  })
+  const checkout = useResetOnReturn(
+    useMutation({
+      mutationFn: async (save: () => Promise<Box>) => {
+        const box = await save()
+        const { url } = await client.billing.checkout({ boxId: box.id })
+        window.location.assign(url)
+      },
+    }),
+  )
 
   const failed = [me, boxes, saved].find((q) => q.isLoadingError && !isUnauthorized(q.error))
   if (failed)
@@ -98,12 +101,12 @@ export function NewBox() {
   if (done || open || (boxId && saved.isPending) || !boxes.data || !me.data)
     return (
       <div className="lg:col-start-1">
-        <PageLoading label="Loading your box" />
+        <PageLoading label={t("Loading your box")} />
       </div>
     )
   const member = !canManage(me.data)
   const reason = member
-    ? `Only admins of ${me.data.team.name} can order boxes.`
+    ? t("Only admins of {team} can order boxes.", { team: me.data.team.name })
     : boxId
       ? null
       : blockedReason(boxes.data)
@@ -125,10 +128,10 @@ function Blocked({ reason }: { reason: string }) {
   return (
     <div className="flex flex-col items-start gap-4 lg:col-start-1">
       <Notice role="status" className="w-full">
-        You cannot add another box right now. {reason}
+        {t("You cannot add another box right now.")} {reason}
       </Notice>
       <ShimmerButton asChild>
-        <Link href="/boxes">Go to your boxes</Link>
+        <Link href="/boxes">{t("Go to your boxes")}</Link>
       </ShimmerButton>
     </div>
   )
@@ -187,13 +190,13 @@ function Configure({
   const nameError = !touched
     ? null
     : !slug
-      ? "Enter a name for your box."
+      ? t("Enter a name for your box.")
       : !valid
-        ? "Use 3 to 32 characters: a to z, 0 to 9 and dashes, not at the start or end."
+        ? t("Use 3 to 32 characters: a to z, 0 to 9 and dashes, not at the start or end.")
         : !checking && !available && check.data
-          ? (check.data.reason ?? "This name is not available.")
+          ? serverText(check.data.reason ?? "This name is not available.")
           : !checking && !ownName && check.isError
-            ? "We could not check this name. Check your connection and try again."
+            ? t("We could not check this name. Check your connection and try again.")
             : null
 
   const save = async () => {
@@ -240,13 +243,13 @@ function Configure({
       >
         {initial && !checkout.isPending && (
           <Notice role="status" tabIndex={-1} ref={savedNotice} className="outline-none">
-            Your box is saved. Nothing was charged, continue to checkout when you are ready.
+            {t("Your box is saved. Nothing was charged, continue to checkout when you are ready.")}
           </Notice>
         )}
 
         <Field
-          label="Name"
-          hint="Keep it or pick your own"
+          label={t("Name")}
+          hint={t("Keep it or pick your own")}
           name="box-name"
           autoComplete="off"
           spellCheck={false}
@@ -275,18 +278,18 @@ function Configure({
                 {slug &&
                   valid &&
                   (checking ? (
-                    <SignalPill tone="muted">Checking</SignalPill>
+                    <SignalPill tone="muted">{t("Checking")}</SignalPill>
                   ) : available ? (
-                    <SignalPill tone="live">Available</SignalPill>
+                    <SignalPill tone="live">{t("Available")}</SignalPill>
                   ) : check.data ? (
-                    <SignalPill tone="caution">Not available</SignalPill>
+                    <SignalPill tone="caution">{t("Not available")}</SignalPill>
                   ) : check.isError ? (
                     <button
                       type="button"
                       onClick={() => check.refetch()}
                       className="cursor-pointer rounded text-[12.5px] text-brand-ink underline underline-offset-4"
                     >
-                      Check again
+                      {t("Check again")}
                     </button>
                   ) : null)}
               </span>
@@ -295,15 +298,17 @@ function Configure({
         />
         {!checking && check.data?.suggestion && !available && (
           <p className="-mt-3.5 text-[13px] text-ink-muted">
-            How about{" "}
-            <button
-              type="button"
-              className="cursor-pointer rounded font-mono text-brand-ink underline underline-offset-4"
-              onClick={() => setTyped(check.data?.suggestion ?? "")}
-            >
-              {check.data.suggestion}
-            </button>
-            ?
+            {tx("How about {name}?", {
+              name: (
+                <button
+                  type="button"
+                  className="cursor-pointer rounded font-mono text-brand-ink underline underline-offset-4"
+                  onClick={() => setTyped(check.data?.suggestion ?? "")}
+                >
+                  {check.data.suggestion}
+                </button>
+              ),
+            })}
           </p>
         )}
 
@@ -316,38 +321,46 @@ function Configure({
           <div className="flex flex-col gap-4 sm:gap-5">
             <div className="flex items-baseline justify-between gap-3">
               <h2 className="shrink-0 font-semibold text-[15px]">
-                {trial ? "Your trial" : "Your subscription"}
+                {trial ? t("Your trial") : t("Your subscription")}
               </h2>
               <p className="min-w-0 truncate text-[13px] text-ink-faint">
-                {slug || "your box"} · {locationLabel(location)}
+                {slug || t("your box")} · {locationLabel(location)}
               </p>
             </div>
             <p className="flex items-baseline gap-2 sm:mt-1">
               <span className="font-[680] text-[40px] leading-none tracking-[-0.04em] sm:text-[52px]">
-                {trial ? "€0" : price}
+                {trial ? eur(0) : price}
               </span>
               <span className="text-ink-muted text-sm">
-                {trial ? "today" : "today, then monthly"}
+                {trial ? t("today") : t("today, then monthly")}
               </span>
             </p>
             {billing.trialRefused && (
               <Notice tone="caution" role="status">
-                Your card already had a free trial, so this one did not start and nothing was
-                charged. You can still subscribe for {price} per month.
+                {t(
+                  "Your card already had a free trial, so this one did not start and nothing was charged. You can still subscribe for {price} per month.",
+                  { price },
+                )}
               </Notice>
             )}
             <PriceTimeline trial={trial} price={price} />
             {/* Below the button on a phone, so the button is on the first screen. */}
             <p className={cn("text-[13px] text-ink-muted", journey && "max-sm:order-last")}>
-              {SPEC.vcpu} vCPU, {SPEC.ramGb} GB memory, {SPEC.diskGb} GB disk. You also need{" "}
+              {t("{vcpu} vCPU, {ramGb} GB memory, {diskGb} GB disk.", SPEC)}{" "}
               {planForAce
-                ? "a Claude account. Claude bills its plan separately."
-                : "an API key from Anthropic, OpenAI or OpenRouter. They bill usage separately."}
+                ? t(
+                    "You also need your own AI access, for example a Claude subscription or an API key.",
+                  )
+                : t(
+                    "You also need your own AI access, an API key from Anthropic, OpenAI or OpenRouter.",
+                  )}{" "}
+              {t("It is billed separately.")}
             </p>
             {!billingConfigured && (
               <Notice tone="caution" role="status">
-                Billing is not set up on this server yet, so checkout is not possible. Save your box
-                now and continue later.
+                {t(
+                  "Billing is not set up on this server yet, so checkout is not possible. Save your box now and continue later.",
+                )}
               </Notice>
             )}
             {error && (
@@ -364,7 +377,7 @@ function Configure({
               loading={checkout.isPending || checkout.isSuccess}
               disabled={!billingConfigured || busy}
             >
-              Continue to secure checkout
+              {t("Continue to secure checkout")}
             </ShimmerButton>
             {!billingConfigured && (
               <ShimmerButton
@@ -377,12 +390,12 @@ function Configure({
                   if (validate()) saveOnly.mutate()
                 }}
               >
-                {saveOnly.isSuccess ? "Saved" : "Save box for later"}
+                {saveOnly.isSuccess ? t("Saved") : t("Save box for later")}
               </ShimmerButton>
             )}
             <p className="flex items-center justify-center gap-1.5 text-center text-ink-faint text-xs">
               <CreditCard aria-hidden className="size-3.5 shrink-0" />
-              Payments by Stripe · cancel any time in two clicks
+              {t("Payments by Stripe · cancel any time in two clicks")}
             </p>
           </div>
         </BeamCard>
@@ -395,41 +408,46 @@ function Configure({
 function TemplateChoice({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   const own = useQuery(orpc.templates.list.queryOptions())
   const templates = [
-    { id: EMPTY, name: "Not sure yet", description: "Ace asks what you work on.", routines: [] },
+    {
+      id: EMPTY,
+      name: t("Not sure yet"),
+      description: t("Ace asks what you work on."),
+      routines: [],
+    },
     ...(own.data ?? []),
     // A customized one keeps its name: the original beside it would look the same.
-    ...READY_TEMPLATES.filter(
-      (t) => t.id === value || !own.data?.some((mine) => mine.name === t.name),
+    ...readyTemplates().filter(
+      (ready) => ready.id === value || !own.data?.some((mine) => mine.name === ready.name),
     ),
   ]
-  const chosen = templates.find((t) => t.id === value)
+  const chosen = templates.find((template) => template.id === value)
   return (
     <fieldset>
-      <legend className="mb-2.5 font-medium text-[13.5px]">What is it for?</legend>
+      <legend className="mb-2.5 font-medium text-[13.5px]">{t("What is it for?")}</legend>
       {/* One row to swipe on a phone, so the order button stays on the first screen. */}
       <div className="-mx-1 flex gap-2 overflow-x-auto p-1 sm:flex-wrap">
-        {templates.map((t) => (
+        {templates.map(({ id, name }) => (
           <label
-            key={t.id}
+            key={id}
             className="flex min-h-11 max-w-64 shrink-0 cursor-pointer items-center rounded-full border border-hairline-strong px-3.5 text-[13.5px] text-ink-muted transition-colors hover:text-ink has-checked:border-brand has-checked:bg-brand-soft has-checked:text-ink has-focus-visible:shadow-[0_0_0_4px_rgba(124,122,255,.12)] sm:min-h-9"
           >
             <input
               type="radio"
               name="template"
-              checked={t.id === value}
-              onChange={() => onChange(t.id)}
+              checked={id === value}
+              onChange={() => onChange(id)}
               className="sr-only"
             />
-            <span className="truncate">{t.name}</span>
+            <span className="truncate">{name}</span>
           </label>
         ))}
       </div>
       <p aria-live="polite" className="mt-1.5 truncate text-[13px] text-ink-muted">
-        {chosen?.description || (chosen || own.isPending ? "" : "This template was deleted.")}
+        {chosen?.description || (chosen || own.isPending ? "" : t("This template was deleted."))}
       </p>
       {chosen && chosen.routines.length > 0 && (
         <p className="mt-1 text-[13px] text-ink-muted">
-          Runs on its own after the setup:{" "}
+          {t("Runs on its own after the setup:")}{" "}
           {chosen.routines.map((r) => `${r.name} (${whenRoutine(r)})`).join(", ")}
         </p>
       )}
@@ -449,21 +467,21 @@ function LocationChoice({
     return (
       <p className="flex items-center justify-between gap-3 text-[13.5px]">
         <span>
-          <span className="font-medium">Location</span>
+          <span className="font-medium">{t("Location")}</span>
           <span className="ml-3 text-ink-muted">{locationLabel(value)}</span>
         </span>
         <TextButton
           className="text-brand-ink"
-          aria-label="Change location"
+          aria-label={t("Change location")}
           onClick={() => setChoosing(true)}
         >
-          Change
+          {t("Change")}
         </TextButton>
       </p>
     )
   return (
     <fieldset>
-      <legend className="mb-2.5 font-medium text-[13.5px]">Location</legend>
+      <legend className="mb-2.5 font-medium text-[13.5px]">{t("Location")}</legend>
       <div className="grid grid-cols-2 gap-2.5">
         {PLACES.map(({ id, note }) => (
           <Option
@@ -473,7 +491,7 @@ function LocationChoice({
             onChange={() => onChange(id)}
           >
             <b className="font-[550] text-sm">{locationLabel(id)}</b>
-            <small className="text-[12.5px] text-ink-muted">{note}</small>
+            <small className="text-[12.5px] text-ink-muted">{t(note)}</small>
           </Option>
         ))}
       </div>
@@ -513,17 +531,17 @@ function PriceTimeline({ trial, price }: { trial: boolean; price: string }) {
     <ol className="flex flex-col sm:mt-2">
       <TimelineItem
         active
-        title="Today"
-        note="We build your box, full access"
-        amount={trial ? "€0" : price}
+        title={t("Today")}
+        note={t("We build your box, full access")}
+        amount={trial ? eur(0) : price}
       />
       {trial && emails && (
-        <TimelineItem title={shortDate(dates.reminder)} note="We email you a reminder" />
+        <TimelineItem title={shortDate(dates.reminder)} note={t("We email you a reminder")} />
       )}
       <TimelineItem
         last
         title={shortDate(trial ? dates.trialEnd : nextMonth())}
-        note={trial ? "Trial ends, monthly billing starts" : "Next monthly charge"}
+        note={trial ? t("Trial ends, monthly billing starts") : t("Next monthly charge")}
         amount={price}
       />
     </ol>

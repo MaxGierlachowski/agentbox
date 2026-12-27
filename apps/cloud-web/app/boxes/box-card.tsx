@@ -34,10 +34,13 @@ import {
 } from "@/lib/boxes"
 import { errorMessage } from "@/lib/errors"
 import { eur, locationLabel, longDate, since, sizeLabel } from "@/lib/format"
+import { serverText, t } from "@/lib/i18n"
 import { client, orpc } from "@/lib/orpc"
 import { SIZES } from "@/lib/plans"
 import { useJourney } from "@/lib/use-config"
 import { AccessDialog } from "./access-dialog"
+import { buildShare, useNow } from "./provisioning/build"
+import { BuildBar } from "./provisioning/parts"
 import { RestoreDialog } from "./restore-dialog"
 
 const CHECKS = [
@@ -83,7 +86,7 @@ export function BoxCard({
   const settingUp = ready && !setupDone
   const pill =
     journey && settingUp && !box.silent
-      ? ({ label: "Ready for setup", tone: "brand" } as const)
+      ? ({ label: t("Ready for setup"), tone: "brand" } as const)
       : boxStatus(box)
 
   return (
@@ -108,19 +111,19 @@ export function BoxCard({
         </header>
 
         <dl className="grid grid-cols-2 gap-4 border-hairline border-y py-4 sm:grid-cols-3">
-          <Kv label="Location" value={locationLabel(box.location)} />
-          <Kv label="Size" value={sizeLabel(box.size)} />
-          <Kv label="Version" value={box.version ? `agentbox ${box.version}` : "–"} />
-          <Kv label="Up for" value={box.upSince && ready ? since(box.upSince) : "–"} />
-          <Kv label="Created" value={longDate(box.createdAt)} />
+          <Kv label={t("Location")} value={locationLabel(box.location)} />
+          <Kv label={t("Size")} value={sizeLabel(box.size)} />
+          <Kv label={t("Version")} value={box.version ? `agentbox ${box.version}` : "–"} />
+          <Kv label={t("Up for")} value={box.upSince && ready ? since(box.upSince) : "–"} />
+          <Kv label={t("Created")} value={longDate(box.createdAt)} />
           {manage && (
             <Kv
-              label="Plan"
+              label={t("Plan")}
               value={
                 <Link href="/billing" className="text-brand-ink underline underline-offset-4">
                   {box.subscription.status === "trialing"
-                    ? `Trial, then ${eur(SIZES[box.size].priceEur)}/month`
-                    : `${eur(SIZES[box.size].priceEur)}/month`}
+                    ? t("Trial, then {price}/month", { price: eur(SIZES[box.size].priceEur) })
+                    : t("{price}/month", { price: eur(SIZES[box.size].priceEur) })}
                 </Link>
               }
             />
@@ -135,13 +138,20 @@ export function BoxCard({
             tone="caution"
             className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between"
           >
-            {box.name} has not answered for {since(box.lastSeenAt ?? box.createdAt)}. Your files are
-            safe, a restart usually helps.
-            <ShimmerButton onClick={() => setConfirmRestart(true)}>Restart box</ShimmerButton>
+            {t(
+              "{name} has not answered for {time}. Your files are safe, a restart usually helps.",
+              {
+                name: box.name,
+                time: since(box.lastSeenAt ?? box.createdAt),
+              },
+            )}
+            <ShimmerButton onClick={() => setConfirmRestart(true)}>
+              {t("Restart box")}
+            </ShimmerButton>
           </Notice>
         )}
 
-        {isBuilding(box) && (journey ? <BuildBar id={box.id} /> : <BuildStatus id={box.id} />)}
+        {isBuilding(box) && (journey ? <BuildWithBar id={box.id} /> : <BuildStatus id={box.id} />)}
 
         {settingUp && <SetupChecks box={box} />}
 
@@ -167,29 +177,31 @@ export function BoxCard({
             <div className="flex flex-wrap gap-x-6 sm:mr-auto">
               {box.update && box.openable && setupDone && (
                 <TextButton disabled={open.isPending} onClick={() => open.mutate("update")}>
-                  Update to {box.update}
+                  {t("Update to {version}", { version: box.update })}
                 </TextButton>
               )}
               {ready && box.openable && setupDone && (
                 <TextButton disabled={open.isPending} onClick={() => open.mutate("settings")}>
-                  Box settings
+                  {t("Box settings")}
                 </TextButton>
               )}
               {canRestart && !box.silent && (
-                <TextButton onClick={() => setConfirmRestart(true)}>Restart box</TextButton>
+                <TextButton onClick={() => setConfirmRestart(true)}>{t("Restart box")}</TextButton>
               )}
-              {canStop && <TextButton onClick={() => setConfirmStop(true)}>Stop box</TextButton>}
+              {canStop && (
+                <TextButton onClick={() => setConfirmStop(true)}>{t("Stop box")}</TextButton>
+              )}
               {manage && box.backups && (
-                <TextButton onClick={() => setShowBackups(true)}>Backups</TextButton>
+                <TextButton onClick={() => setShowBackups(true)}>{t("Backups")}</TextButton>
               )}
               {manage && (
                 <TextButton onClick={() => setShowAccess(true)}>
-                  {box.access ? "Limited access" : "Access"}
+                  {box.access ? t("Limited access") : t("Access")}
                 </TextButton>
               )}
               {manage && (
                 <TextButton danger onClick={() => setConfirmDelete(true)}>
-                  Delete box
+                  {t("Delete box")}
                 </TextButton>
               )}
             </div>
@@ -201,9 +213,11 @@ export function BoxCard({
       <ConfirmDialog
         open={confirmRestart}
         onOpenChange={setConfirmRestart}
-        title={`Restart ${box.name}?`}
-        description="Whatever Ace and the agents are doing right now stops. Your files stay. The box is back in a few minutes."
-        confirmLabel="Restart box"
+        title={t("Restart {name}?", { name: box.name })}
+        description={t(
+          "Whatever Ace and the agents are doing right now stops. Your files stay. The box is back in a few minutes.",
+        )}
+        confirmLabel={t("Restart box")}
         onConfirm={async () => {
           await client.boxes.restart({ id: box.id })
           await refresh()
@@ -212,9 +226,11 @@ export function BoxCard({
       <ConfirmDialog
         open={confirmStop}
         onOpenChange={setConfirmStop}
-        title={`Stop ${box.name}?`}
-        description={`Running agents and ${journey ? "routines" : "scheduled jobs"} stop and the box cannot be opened. Your files stay, and so does the subscription. You can start it again any time.`}
-        confirmLabel="Stop box"
+        title={t("Stop {name}?", { name: box.name })}
+        description={t(
+          "Running agents and routines stop and the box cannot be opened. Your files stay, and so does the subscription. You can start it again any time.",
+        )}
+        confirmLabel={t("Stop box")}
         danger
         onConfirm={async () => {
           await client.boxes.stop({ id: box.id })
@@ -224,32 +240,32 @@ export function BoxCard({
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        title={`Delete ${box.name}?`}
+        title={t("Delete {name}?", { name: box.name })}
         description={deleteText(box)}
         alternative={
           canCancel(box.subscription) &&
           box.state !== "failed" && (
             <p className="text-ink-muted text-sm">
               {box.subscription.status === "trialing"
-                ? "Want to use the rest of your trial?"
-                : "Want to use the time you paid for?"}{" "}
+                ? t("Want to use the rest of your trial?")
+                : t("Want to use the time you paid for?")}{" "}
               <button
                 type="button"
                 disabled={portal.isPending || portal.isSuccess}
                 onClick={() => portal.mutate({ boxId: box.id, flow: "cancel" })}
                 className="cursor-pointer rounded text-brand-ink underline underline-offset-4"
               >
-                Cancel the subscription instead
+                {t("Cancel the subscription instead")}
               </button>
               .
             </p>
           )
         }
-        typed={{ expected: box.name, label: "Type the box name to confirm" }}
-        confirmLabel="Delete box"
+        typed={{ expected: box.name, label: t("Type the box name to confirm") }}
+        confirmLabel={t("Delete box")}
         onConfirm={async (typed) => {
           await client.boxes.delete({ id: box.id, confirmName: typed })
-          toast.success(`${box.name} is being deleted.`)
+          toast.success(t("{name} is being deleted.", { name: box.name }))
           await queryClient.invalidateQueries()
         }}
       />
@@ -263,7 +279,7 @@ function SetupChecks({ box }: { box: Box }) {
     <div className="flex flex-col gap-[9px]">
       <p className="flex items-center gap-2.5 font-semibold text-sm">
         <AceWaiting />
-        Ace is ready to set up your box with you
+        {t("Ace is ready to set up your box with you")}
       </p>
       <ul className="flex flex-col gap-[9px]">
         {CHECKS.map((c) => {
@@ -283,8 +299,8 @@ function SetupChecks({ box }: { box: Box }) {
                   className="size-[18px] shrink-0 rounded-full border-[1.5px] border-hairline-strong"
                 />
               )}
-              {c.label}
-              <span className="sr-only">{done ? "(done)" : "(to do)"}</span>
+              {t(c.label)}
+              <span className="sr-only">({done ? t("done") : t("to do")})</span>
             </li>
           )
         })}
@@ -299,7 +315,12 @@ function BuildStatus({ id }: { id: string }) {
   if (!build) return null
   const step = build.steps.find((s) => s.status === "running")
   const text = [
-    step && (build.installing ? `Installing ${build.installing}` : step.label),
+    step &&
+      (build.installing
+        ? t("Installing {installing}", {
+            installing: serverText(build.installing),
+          })
+        : serverText(step.label)),
     build.etaSeconds !== null && timeLeft(build.etaSeconds),
   ].filter(Boolean)
   if (text.length === 0) return null
@@ -316,39 +337,37 @@ const BUILD_TEXT = {
   install: "Setting up your assistant and tools",
   claim: "Connecting it to your account",
   ready: "Almost done",
-}
+} as const
 
-/** The same with a bar, which only moves when a step of the build is done. */
-function BuildBar({ id }: { id: string }) {
+/** The same with a bar. */
+function BuildWithBar({ id }: { id: string }) {
   const build = useBuild(id).data
+  const now = useNow()
   if (!build) return null
   const { steps, etaSeconds } = build
   const step = steps.find((s) => s.status !== "done")?.id ?? "ready"
-  const done = steps.filter((s) => s.status === "done").length
   return (
     <div>
-      <p role="status" className="text-ink-muted text-sm">
-        {[BUILD_TEXT[step], etaSeconds !== null && timeLeft(etaSeconds)]
+      <p role="status" className="mb-2.5 text-ink-muted text-sm">
+        {[t(BUILD_TEXT[step]), etaSeconds !== null && timeLeft(etaSeconds)]
           .filter(Boolean)
           .join(" · ")}
       </p>
-      <progress
-        aria-label="Build progress"
-        max={steps.length}
-        value={done + 0.5}
-        className="build-bar mt-2.5"
-      />
+      <BuildBar share={buildShare(build, now)} live />
     </div>
   )
 }
 
 const deleteText = ({ subscription: sub, state }: Box) =>
   [
-    "The server and its disk are destroyed. Agents, accounts and files on this box cannot be recovered.",
-    state === "ready" && "To keep your work, open the box first and download it in the settings.",
-    sub.status === "trialing" && "Your trial ends now and you are not charged.",
+    t(
+      "The server and its disk are destroyed. Agents, accounts and files on this box cannot be recovered.",
+    ),
+    state === "ready" &&
+      t("To keep your work, open the box first and download it in the settings."),
+    sub.status === "trialing" && t("Your trial ends now and you are not charged."),
     ["active", "past_due", "unpaid"].includes(sub.status) &&
-      "The subscription of this box ends now. The rest of the month is not refunded.",
+      t("The subscription of this box ends now. The rest of the month is not refunded."),
   ]
     .filter(Boolean)
     .join(" ")
@@ -364,12 +383,14 @@ function Notes({ box, manage }: { box: Box; manage: boolean }) {
     <>
       {box.error && (
         <Notice role="status" tone={box.state === "failed" ? "danger" : "caution"}>
-          {box.error}
+          {serverText(box.error)}
         </Notice>
       )}
       {!manage && (needsCard(sub) || ended) && (
         <Notice role="status" tone="caution">
-          This box is off or about to go off because of its payment. Tell an admin of your team.
+          {t(
+            "This box is off or about to go off because of its payment. Tell an admin of your team.",
+          )}
         </Notice>
       )}
       {manage && (needsCard(sub) || ended || canKeep(sub)) && (
@@ -384,18 +405,18 @@ function Notes({ box, manage }: { box: Box; manage: boolean }) {
               loading={checkout.isPending || checkout.isSuccess}
               onClick={() => checkout.mutate()}
             >
-              Reactivate for {eur(SIZES[box.size].priceEur)}/month
+              {t("Reactivate for {price}/month", { price: eur(SIZES[box.size].priceEur) })}
             </ShimmerButton>
           ) : needsCard(sub) ? (
             <ShimmerButton
               loading={portal.isPending || portal.isSuccess}
               onClick={() => portal.mutate({ boxId: box.id, flow: "payment_method" })}
             >
-              Update card
+              {t("Update card")}
             </ShimmerButton>
           ) : (
             <ShimmerButton tone="ghost" loading={keep.isPending} onClick={() => keep.mutate()}>
-              Keep subscription
+              {t("Keep subscription")}
             </ShimmerButton>
           )}
         </Notice>
@@ -432,7 +453,7 @@ function PrimaryAction({
     return (
       <ShimmerButton asChild arrow size="lg">
         <Link href={meetUrl(box.id)}>
-          Finish setup
+          {t("Finish setup")}
           <ArrowRight aria-hidden className="size-4" />
         </Link>
       </ShimmerButton>
@@ -449,24 +470,28 @@ function PrimaryAction({
           onClick={open}
           aria-describedby={`open-hint-${box.id}`}
         >
-          {setupDone ? "Open" : "Finish setup"}
+          {setupDone ? t("Open") : t("Finish setup")}
         </ShimmerButton>
         <span id={`open-hint-${box.id}`} className="text-[12.5px] text-ink-faint empty:hidden">
-          {!box.openable ? "Getting the connection ready" : setupDone ? null : "Three short steps"}
+          {!box.openable
+            ? t("Getting the connection ready")
+            : setupDone
+              ? null
+              : t("Three short steps")}
         </span>
       </div>
     )
   if (box.state === "stopped" && box.desiredState === "stopped" && isPaid(box.subscription))
     return (
       <ShimmerButton size="lg" loading={starting} onClick={start}>
-        Start box
+        {t("Start box")}
       </ShimmerButton>
     )
   if (isBuilding(box) || box.state === "failed")
     return (
       <ShimmerButton asChild tone={box.state === "failed" ? "brand" : "ghost"} arrow>
         <Link href={`/boxes/provisioning?id=${encodeURIComponent(box.id)}`}>
-          {box.state === "failed" ? "See what happened" : "View progress"}
+          {box.state === "failed" ? t("See what happened") : t("View progress")}
         </Link>
       </ShimmerButton>
     )
@@ -474,7 +499,7 @@ function PrimaryAction({
     return (
       <ShimmerButton asChild arrow size="lg">
         <Link href={`/new?box=${encodeURIComponent(box.id)}`}>
-          {trialAvailable ? "Start trial" : "Go to checkout"}
+          {trialAvailable ? t("Start trial") : t("Go to checkout")}
         </Link>
       </ShimmerButton>
     )

@@ -169,7 +169,7 @@ describe("signup to ready box (fake provider)", () => {
     expect(await pathOf()).toBe("/hermes/setup?intro=seen")
     expect(await pathOf("settings:ai")).toBe("/hermes/setup?intro=seen")
 
-    for (const autonomy of ["cautious", "normal", "full"])
+    for (const autonomy of ["cautious", "normal", "full", "off"])
       expect(await pathOf("setup", autonomy)).toBe(`/hermes/setup?intro=seen&autonomy=${autonomy}`)
     for (const autonomy of ["", "root", "full&x=1"])
       expect(await b.rpcStatus("boxes/openUrl", { id: box.id, page: "setup", autonomy })).toBe(400)

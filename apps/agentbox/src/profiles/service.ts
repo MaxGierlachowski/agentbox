@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from "node:fs"
-import { join } from "node:path"
+import { existsSync } from "node:fs"
 import {
+  type Check,
   type Profile,
   type ProfileDraft,
   ProfileDraft as ProfileDraftSchema,
@@ -9,13 +9,24 @@ import {
 import { z } from "zod"
 import type { BoxTemplate } from "../cloud/config"
 import type { Hermes } from "../hermes/hermes"
-import { namedProfiles } from "../hermes/profiles"
+import {
+  assistants,
+  describeProfile,
+  descriptionOf,
+  modelOf,
+  profileHome,
+  sameModel,
+} from "../hermes/profiles"
 import type { Kv } from "../kv"
 import { log } from "../log"
 import type { SoulService } from "../soul/service"
 
 const META = "profiles.meta"
-const RESERVED = new Set(["default", "ace", "hermes", "root", "admin", "agentbox"])
+const ACE = {
+  name: "Ace",
+  purpose: "Your main assistant: plans, hands coding to agents and reports.",
+}
+const RESERVED = new Set(["default", "ace", "hermes", "root", "admin", "agentbox", "default-ace"])
 
 type Meta = Record<string, { name: string; role: string; purpose: string }>
 
@@ -135,25 +146,61 @@ export class ProfileService {
   }
 
   list(): Profile[] {
-    const dir = join(this.d.hermes.home, "profiles")
-    const slugs = namedProfiles(this.d.hermes.home)
+    const { home } = this.d.hermes
     const meta = this.meta()
+    const ace = modelOf(home)
+    const thinksWith = (dir: string) => {
+      const own = modelOf(dir)
+      return {
+        model: own?.model ?? null,
+        provider: own?.provider ?? null,
+        followsAce: !own || sameModel(own, ace),
+      }
+    }
     return [
       {
         slug: "default",
-        name: "Ace",
+        ...ACE,
         role: "orchestrator",
-        purpose: "Your main assistant: plans, hands coding to agents and reports.",
         isDefault: true,
+        ...thinksWith(home),
       },
-      ...slugs.map((slug) => ({
-        slug,
-        name: meta[slug]?.name ?? slug,
-        role: meta[slug]?.role ?? "custom",
-        purpose: meta[slug]?.purpose ?? readDescription(join(dir, slug)),
-        isDefault: false,
-      })),
+      ...assistants(home).map((slug) => {
+        const dir = profileHome(home, slug)
+        const { name, purpose } = descriptionOf(dir)
+        return {
+          slug,
+          name: name ?? meta[slug]?.name ?? slug,
+          role: meta[slug]?.role ?? "custom",
+          purpose: purpose || meta[slug]?.purpose || "",
+          isDefault: false,
+          ...thinksWith(dir),
+        }
+      }),
     ]
+  }
+
+  /** Readable names for assistants from before they were written to their files. */
+  async describe() {
+    const { home } = this.d.hermes
+    const repair = async (dir: string, { name, purpose }: typeof ACE) => {
+      if (existsSync(dir) && !descriptionOf(dir).name) await describeProfile(dir, name, purpose)
+    }
+    await repair(home, ACE)
+    for (const [slug, meta] of Object.entries(this.meta()))
+      await repair(profileHome(home, slug), meta)
+  }
+
+  /** Can every assistant answer? Only once Ace can: before that the setup is not done. */
+  checks(): Check[] {
+    if (!modelOf(this.d.hermes.home)) return []
+    return this.list()
+      .filter((p) => !p.isDefault)
+      .map(({ slug, name, model }) => ({
+        id: `assistant.${slug}`,
+        level: model ? "ok" : "fail",
+        message: model ? `${name}: ready` : `${name}: has no model and cannot answer`,
+      }))
   }
 
   private template(): ProfileDraft[] {
@@ -222,7 +269,7 @@ export class ProfileService {
 
   async create(d: ProfileDraft): Promise<Profile> {
     if (RESERVED.has(d.slug)) throw new Error(`"${d.slug}" is reserved`)
-    const dir = join(this.d.hermes.home, "profiles", d.slug)
+    const dir = profileHome(this.d.hermes.home, d.slug)
     if (existsSync(dir)) throw new Error(`An assistant called "${d.slug}" already exists`)
     await this.d.hermes.runOk(
       ["profile", "create", d.slug, "--no-alias", "--description", d.purpose.slice(0, 200)],
@@ -238,13 +285,14 @@ export class ProfileService {
       )
     const soul = d.soul.trim()
       ? d.soul
-      : await this.d.soul.composeProfile(d.role, d.name, d.purpose)
+      : await this.d.soul.composeProfile(d.role, d.name, d.purpose, d.slug)
     await this.d.soul.save(soul, d.slug)
     this.d.kv.set(META, {
       ...this.meta(),
       [d.slug]: { name: d.name, role: d.role, purpose: d.purpose },
     })
-    return { slug: d.slug, name: d.name, role: d.role, purpose: d.purpose, isDefault: false }
+    await describeProfile(dir, d.name, d.purpose)
+    return this.list().find((p) => p.slug === d.slug) as Profile
   }
 
   /** The assistants of the box's template. One that fails or exists does not stop the others. */
@@ -288,9 +336,4 @@ export class ProfileService {
       .filter((p) => !p.isDefault)
       .map((p) => p.slug)
   }
-}
-
-function readDescription(dir: string) {
-  const file = join(dir, "description.txt")
-  return existsSync(file) ? readFileSync(file, "utf8").trim() : ""
 }

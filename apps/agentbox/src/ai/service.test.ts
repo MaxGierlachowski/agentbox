@@ -11,7 +11,7 @@ import type { RunService } from "../runs/service"
 import { chatModels, claudeModels, defaultModel, FALLBACK_MODELS } from "./models"
 import { AiService, explainProbe } from "./service"
 
-/** Behaves like `hermes auth` v0.23.4: appends keys, knows "openai-api" but not "openai". */
+/** Behaves like `hermes auth` v1.1.1: appends keys, knows "openai-api" but not "openai". */
 class FakeHermes {
   home = "/nonexistent"
   pool: Record<string, (HermesCredential & { key: string })[]> = {}
@@ -54,6 +54,7 @@ let secrets: Map<string, string>
 let kv: Map<string, unknown>
 let ai: AiService
 let shared: { dir: string | null; whenIdle: boolean }[]
+let models: (string | undefined)[]
 let ready: Set<string>
 let answer: (url: string) => Response
 
@@ -70,6 +71,7 @@ beforeEach(async () => {
   answer = () => Response.json({ data: [{ id: "claude-sonnet-9", created_at: "2030-01-01" }] })
   globalThis.fetch = (async (url: string) => answer(String(url))) as unknown as typeof fetch
   shared = []
+  models = []
   ready = new Set()
   ai = create("settings")
 })
@@ -78,6 +80,7 @@ const create = (planForAce: "shared" | "settings" | "never") =>
     planForAce,
     accountAdded: async () => {},
     shareLogin: async (dir, whenIdle) => void shared.push({ dir, whenIdle }),
+    shareModel: async (gone) => void models.push(gone ?? hermes.config["model.default"]),
     flows: new FlowRegistry(),
     paseo,
     hermes: hermes as unknown as Hermes,
@@ -167,6 +170,7 @@ test("replacing a key removes the old one, removing it leaves nothing behind", a
   expect(hermes.pool.anthropic?.map((c) => c.key)).toEqual(["sk-ant-second"])
   await ai.probe()
   await ai.removeApiKey("anthropic")
+  expect(models).toEqual(["claude-sonnet-9", "claude-sonnet-9", "anthropic"])
   expect(hermes.pool.anthropic).toEqual([])
   expect((await ai.status()).hermes).toMatchObject({ source: "none", ready: false })
   expect(agentsEnv()).toEqual({})
@@ -244,13 +248,29 @@ test("chatModels: newest first, only what Ace can chat with", () => {
     { id: "text-embedding-4", created: 7 },
     { id: "sora-3", created: 8 },
   ]
-  expect(chatModels("openai", { data })).toEqual(["gpt-6.2-sol", "gpt-6-luna"])
+  const now = Date.parse("2026-12-27")
+  expect(chatModels("openai", { data }).map((m) => [m.id, m.name])).toEqual([
+    ["gpt-6.2-sol", "GPT-6.2 Sol"],
+    ["gpt-6-luna", "GPT-6 Luna"],
+  ])
   const claude = [
     { id: "claude-opus-5-6", created_at: "2026-11-01T00:00:00Z" },
     { id: "claude-haiku-5-5", created_at: "2026-12-01T00:00:00Z" },
-    { id: "claude-sonnet-5-6", created_at: "2026-10-01T00:00:00Z" },
+    {
+      id: "claude-sonnet-5-6",
+      created_at: "2026-10-01T00:00:00Z",
+      display_name: "Claude Sonnet 5.6",
+    },
+    { id: "claude-opus-5-5", created_at: "2026-09-01T00:00:00Z" },
+    { id: "claude-ancient-3", created_at: "2024-03-01T00:00:00Z" },
   ]
-  const ids = chatModels("anthropic", { data: claude })
+  const list = chatModels("anthropic", { data: claude }, now)
+  expect(list.filter((m) => m.current).map((m) => m.name)).toEqual([
+    "Claude Haiku 5.5",
+    "Claude Opus 5.6",
+    "Claude Sonnet 5.6",
+  ])
+  const ids = list.map((m) => m.id)
   expect(ids[0]).toBe("claude-haiku-5-5")
   expect(defaultModel("anthropic", ids)).toBe("claude-sonnet-5-6")
   expect(chatModels("anthropic", null)).toEqual([])
@@ -391,7 +411,7 @@ test("a subscription without a key still gets the current Claude models", () => 
     { id: "openai/gpt-6", created: 5 },
     { id: "anthropic/claude-sonnet-5.6", created: 2 },
   ]
-  expect(claudeModels({ data })).toEqual([
+  expect(claudeModels({ data }).map((m) => m.id)).toEqual([
     "claude-opus-5-6",
     "claude-sonnet-5-6",
     "claude-sonnet-5-5",

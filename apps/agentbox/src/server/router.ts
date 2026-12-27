@@ -60,7 +60,11 @@ export function createRouter(s: Services) {
   return os.router({
     system: {
       info: a.system.info.handler(() => s.system.info()),
-      doctor: a.system.doctor.handler(() => guard(() => s.system.doctor())),
+      doctor: a.system.doctor.handler(() =>
+        guard(async () => ({
+          checks: [...(await s.system.doctor()).checks, ...s.profiles.checks()],
+        })),
+      ),
       services: a.system.services.handler(() => guard(() => s.system.services())),
       update: a.system.update.handler(() =>
         guard(async () => ({ ...(await s.system.update()), auto: s.autoUpdate.on })),
