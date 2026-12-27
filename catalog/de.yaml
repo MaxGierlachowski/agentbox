@@ -40,7 +40,9 @@ items:
   mcp.todoist: { summary: "Eigene und geteilte Aufgaben und Projekte in Todoist." }
   mcp.intercom: { summary: "Gespräche, Kontakte und Hilfeartikel in Intercom." }
   mcp.stripe: { summary: "Kunden, Zahlungen, Abos und die Dokumentation von Stripe." }
-  mcp.figma: { summary: "Designs, Variablen und Code Connect aus Dateien in Figma." }
+  mcp.figma:
+    summary: "Designs, Variablen und Code Connect aus Dateien in Figma."
+    blocked: "Figma lässt nur Apps zu, die es selbst freigegeben hat, und Agentbox gehört noch nicht dazu. Melde dich bis dahin im Browser der Box bei Figma an."
   mcp.canva: { summary: "Designs in Canva suchen, erstellen und exportieren." }
   mcp.miro: { summary: "Inhalte auf Miro Boards lesen und erstellen." }
   mcp.exa: { name: "Exa Suche", summary: "Sucht im Web, in Code und nach Firmen und liefert saubere Seiteninhalte." }

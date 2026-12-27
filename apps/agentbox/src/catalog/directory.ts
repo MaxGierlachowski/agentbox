@@ -1,0 +1,226 @@
+import { createHash } from "node:crypto"
+import { basename } from "node:path"
+import type { CatalogItem, Found, FoundDetail } from "@workspace/contract"
+import { parseRepoUrl } from "../git/git"
+import type { Kv } from "../kv"
+import { log } from "../log"
+import type { ToolkitService } from "../toolkit/service"
+import type { CatalogService } from "./service"
+import { type SkillRepos, shortHash } from "./skill-repos"
+
+const SKILLS_SH = "https://skills.sh/api/search"
+const LIMIT = 30
+
+/** A skill of skills.sh: it becomes an item once somebody looks at it, with the commit of that moment. */
+interface Listed {
+  id: string
+  repo: string
+  name: string
+  installs: number
+}
+
+/** Stands for exactly what `item` would put on the box. */
+export function acceptCode(item: CatalogItem) {
+  const { id, install, requires } = item
+  const env = item.env.map((v) => v.name)
+  return createHash("sha256")
+    .update(JSON.stringify([id, install, env, requires]))
+    .digest("hex")
+}
+
+export const isCommunity = (item: CatalogItem) =>
+  item.source.some((s) => s === "mcp-registry" || s === "skills-sh" || s === "git")
+
+export const trustOf = (item: CatalogItem) =>
+  item.source.includes("own") ? "own" : isCommunity(item) ? "community" : "verified"
+
+export function publisherOfItem({ publisher, homepage }: CatalogItem) {
+  const site = homepage ? new URL(homepage).hostname.replace(/^(www|docs)\./, "") : null
+  return publisher ?? site
+}
+
+/** What the item runs or reads, in one line. */
+export function runsOf({ install }: CatalogItem) {
+  if ("cli" in install) return null
+  if ("skill" in install) {
+    const { repo, path } = install.skill
+    return repo ? `${repo.replace(/\.git$/, "")}/${path}` : null
+  }
+  const { mcp } = install
+  return mcp.transport === "http" ? mcp.url : [mcp.command, ...mcp.args].join(" ")
+}
+
+const address = (item: CatalogItem) =>
+  "mcp" in item.install && item.install.mcp.transport === "http"
+    ? new URL(item.install.mcp.url).href
+    : null
+
+/** The search for people: our catalog first, then the public directories. */
+export class Directory {
+  constructor(
+    private readonly d: {
+      catalog: CatalogService
+      kv: Kv
+      repos: SkillRepos
+      toolkit: Pick<ToolkitService, "readSkill">
+    },
+  ) {}
+
+  found(item: CatalogItem): Found {
+    const listed = this.d.kv.get<Listed>(`catalog.listed.${item.id}`)
+    return {
+      ...this.d.catalog.hit(item),
+      trust: trustOf(item),
+      publisher: publisherOfItem(item),
+      installs: listed?.installs ?? null,
+      blocked: item.blocked ?? null,
+    }
+  }
+
+  async find({ q, kind }: { q: string; kind: "mcp" | "skill" }) {
+    const words = q.trim()
+    const own = this.d.catalog.curated({ q: words, kind }).filter((i) => i.id !== "mcp.paseo")
+    const verified = own.map((item) => this.found(item))
+    // Two letters fit thousands of entries and none of them well.
+    if (words.length < 2) return { hits: verified, offline: false }
+    try {
+      const more = kind === "mcp" ? await this.connectors(words) : await this.skills(words)
+      return { hits: [...verified, ...more].slice(0, LIMIT + verified.length), offline: false }
+    } catch (err) {
+      log.warn({ kind, err: (err as Error).message.slice(0, 200) }, "directory not reachable")
+      return { hits: verified, offline: true }
+    }
+  }
+
+  private async connectors(q: string) {
+    // The same service under another name: ours is the one we tried.
+    const known = new Set(this.d.catalog.data.items.map(address))
+    const items = await this.d.catalog.registry(q)
+    return items
+      .filter((i) => !address(i) || !known.has(address(i)))
+      .slice(0, LIMIT)
+      .map((item) => this.found(item))
+  }
+
+  private async skills(q: string): Promise<Found[]> {
+    const query = new URLSearchParams({ q, limit: String(LIMIT) })
+    const res = await fetch(`${SKILLS_SH}?${query}`, { signal: AbortSignal.timeout(6000) })
+    if (!res.ok) throw new Error(`skills.sh answered ${res.status}`)
+    const { skills = [] } = (await res.json()) as {
+      skills?: { id: string; name: string; installs?: number; source: string }[]
+    }
+    const own = new Set(
+      this.d.catalog.data.items.flatMap((i) =>
+        "skill" in i.install && i.install.skill.repo
+          ? [`${parseRepoUrl(i.install.skill.repo)?.fullName}/${basename(i.install.skill.path)}`]
+          : [],
+      ),
+    )
+    return skills
+      .filter((s) => /^[\w.-]+\/[\w.-]+$/.test(s.source) && !own.has(`${s.source}/${s.name}`))
+      .map((s) => {
+        const repo = `https://github.com/${s.source}`
+        const listed = { id: skillId(repo, s.name), repo, name: s.name, installs: s.installs ?? 0 }
+        this.d.kv.set(`catalog.listed.${listed.id}`, listed)
+        return this.found(
+          this.d.catalog.item(listed.id) ??
+            skillItem({ ...listed, sha: "0".repeat(40), path: s.name, summary: s.name }),
+        )
+      })
+      .map((hit) => (hit.summary === hit.name ? { ...hit, summary: "" } : hit))
+  }
+
+  /** The skills of a repository the owner names. */
+  async repoSkills(url: string) {
+    const target = parseRepoUrl(url)
+    if (!target) throw new Error("This is not the address of a repository.")
+    // `/tree/main/skills/x` behind the repository is where people copy the address from.
+    const [owner, name] = target.fullName.split("/")
+    const isGithub = target.host === "github.com"
+    const repo = `https://${target.host}/${isGithub ? `${owner}/${name}` : target.fullName}`
+    const sha = await this.d.repos.head(repo)
+    const skills = await this.d.repos.list(repo, sha)
+    return skills.map(({ path, name, description }) => {
+      const id = skillId(repo, basename(path))
+      const item = skillItem({ id, repo, sha, path, name, summary: description })
+      this.d.catalog.remember(item)
+      return this.found(item)
+    })
+  }
+
+  /** What exactly would be installed. Nothing of it runs. */
+  async look(id: string): Promise<FoundDetail> {
+    const listed = this.d.kv.get<Listed>(`catalog.listed.${id}`)
+    const item = listed ? await this.newest(listed) : this.d.catalog.offered(id)
+    if (!item) throw new Error("This entry is gone. Search again.")
+    const skill = "skill" in item.install ? item.install.skill : null
+    const content = !skill
+      ? null
+      : skill.source === "git"
+        ? await this.d.repos.read(skill.repo ?? "", skill.sha ?? "", skill.path)
+        : await this.d.toolkit.readSkill(item)
+    return {
+      ...this.found(item),
+      accept: isCommunity(item) ? acceptCode(item) : null,
+      version: item.pinned_version,
+      runs: runsOf(item),
+      keys: item.env.map((v) => ({
+        name: v.name,
+        about: v.description ?? null,
+        secret: v.secret,
+        required: v.required,
+        helpUrl: v.help_url ?? null,
+      })),
+      signIn: item.auth.type === "oauth",
+      text: content?.text ?? null,
+      files: content?.files ?? [],
+    }
+  }
+
+  private async newest({ id, repo, name }: Listed) {
+    const sha = await this.d.repos.head(repo)
+    const known = this.d.catalog.offered(id)
+    if (known?.pinned_version === sha) return known
+    const all = await this.d.repos.list(repo, sha)
+    const skill = all.find((s) => basename(s.path) === name) ?? all.find((s) => s.name === name)
+    if (!skill) throw new Error("This skill is no longer in its repository.")
+    const { path, description } = skill
+    const item = skillItem({ id, repo, sha, path, name: skill.name, summary: description })
+    this.d.catalog.remember(item)
+    return item
+  }
+}
+
+const skillId = (repo: string, name: string) => {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-")
+  return `skill.s-${slug.replace(/^-+|-+$/g, "").slice(0, 40)}-${shortHash(`${repo}/${name}`)}`
+}
+
+const skillItem = (s: {
+  id: string
+  repo: string
+  sha: string
+  path: string
+  name: string
+  summary: string
+}): CatalogItem => ({
+  id: s.id,
+  kind: "skill",
+  name: s.name,
+  summary: (s.summary || s.name).slice(0, 200),
+  source: ["git"],
+  tier: "T3",
+  licence: "unknown",
+  roles: [],
+  install: {
+    skill: { source: "git", repo: s.repo, sha: s.sha, path: s.path, category: "imported" },
+  },
+  auth: { type: "none" },
+  env: [],
+  targets: ["hermes", "paseo", "claude"],
+  pinned_version: s.sha,
+  homepage: s.repo,
+  requires: [],
+  tags: [],
+  publisher: s.repo.replace(/^https:\/\//, ""),
+})

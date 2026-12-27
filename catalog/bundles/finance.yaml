@@ -37,6 +37,7 @@ suggested_crons:
     prompt: >-
       List the invoices that have to be paid this week with amount and due date, and flag what looks
       odd, such as double tax or a new bank account. Do not send or pay anything.
+    needs: [mcp.gmail]
     deliver: home
     skills: [skill.email-inbox-triage]
     enabled: false
@@ -46,6 +47,7 @@ suggested_crons:
     prompt: >-
       Morning brief: today's meetings and the emails from the last 24 hours that need me, the most
       important first, each with a drafted answer in this report. Send nothing.
+    needs: [mcp.gmail, mcp.google-calendar]
     deliver: home
     skills: [skill.email-inbox-triage]
     enabled: false

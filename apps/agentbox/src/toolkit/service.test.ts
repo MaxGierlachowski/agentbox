@@ -5,12 +5,16 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { CatalogItem } from "@workspace/contract"
 import { openDb } from "@workspace/infra/db"
+import { acceptCode } from "../catalog/directory"
 import { type CatalogData, CatalogService } from "../catalog/service"
+import { SkillRepos } from "../catalog/skill-repos"
 import { FlowRegistry } from "../flows/flows"
 import { HermesFiles } from "../hermes/config"
 import { HermesRestart } from "../hermes/restart"
 import type { HostAction } from "../host/helper"
 import { Kv } from "../kv"
+import { Connectors } from "../mcp/connectors"
+import { McpLogins } from "../mcp/logins"
 import { RunService } from "../runs/service"
 import { ToolkitService } from "./service"
 
@@ -92,8 +96,10 @@ let onHost: (a: HostAction) => void | Promise<void>
 let runs: RunService
 let toolkit: ToolkitService
 let files: HermesFiles
+let catalog: CatalogService
+let secrets: Map<string, string>
 
-beforeEach(() => {
+beforeEach(async () => {
   home = mkdtempSync(join(tmpdir(), "toolkit-"))
   idle = Promise.resolve()
   calls = []
@@ -102,24 +108,40 @@ beforeEach(() => {
   kv = new Kv(db)
   runs = new RunService(db)
   files = new HermesFiles(home)
-  const secrets = new Map<string, string>()
+  secrets = new Map()
+  const store = {
+    set: async (k: string, v: string) => void secrets.set(k, v),
+    delete: async (k: string) => secrets.delete(k),
+    has: (k: string) => secrets.has(k),
+    reveal: (k: string) => secrets.get(k),
+  } as never
+  const flows = new FlowRegistry()
+  const redact = () => {}
+  const logins = new McpLogins({ secrets: store, flows, redact, onSignedIn: () => {} })
+  const connectors = new Connectors({ kv, secrets: store, logins, home, port: 7777, redact })
+  await connectors.init()
+  connectors.check = async (item) => {
+    connectors.setStatus(item.id, { state: "connected", message: null, tools: ["search"] })
+    return connectors.status(item.id) as never
+  }
   const de = { items: {}, bundles: {} }
   const data = { items, bundles, de, skills, soul: {} } as unknown as CatalogData
+  catalog = new CatalogService(kv, () => toolkit.installed(), data)
   toolkit = new ToolkitService({
-    catalog: new CatalogService(kv, () => toolkit.installed(), data),
-    hermes: {} as never,
+    catalog,
+    connectors,
+    logins,
+    repos: new SkillRepos(join(home, "cache")),
+    assistants: () => [{ slug: "work", name: "Work" }],
+    openInBox: async () => ({ ok: true }),
+    localOrigin: "http://127.0.0.1:7777",
     files,
     runs,
     kv,
-    secrets: {
-      set: async (k: string, v: string) => void secrets.set(k, v),
-      has: (k: string) => secrets.has(k),
-      reveal: (k: string) => secrets.get(k),
-    } as never,
-    flows: new FlowRegistry(),
+    secrets: store,
+    flows,
     home,
     hermesSrc: home,
-    cacheDir: home,
     selection: () => ({ skills: [], mcps: ["mcp.docs", "mcp.gone"], clis: [] }),
     afterChange: async () => {},
     restart: new HermesRestart(kv, host),
@@ -183,20 +205,15 @@ test("an item that needs a key waits, and installs once the key is there", async
   expect(await runs.wait(first.id)).toBe("succeeded")
   expect(toolkit.get().issues).toMatchObject([{ id: "mcp.keyed", state: "waiting" }])
   const second = await toolkit.apply(["mcp.keyed"], [], "me", {
-    "mcp.keyed": { KEYED_TOKEN: "secret-1" },
+    env: { "mcp.keyed": { KEYED_TOKEN: "secret-1" } },
   })
   expect(await runs.wait(second.id)).toBe("succeeded")
   expect(toolkit.get().issues).toEqual([])
-  expect(files.env("KEYED_TOKEN")).toBe("secret-1")
-})
-
-test("a pre-registered OAuth client reaches the config as references", async () => {
-  const env = { "mcp.client": { CLIENT_ID: "id-1", CLIENT_SECRET: "secret-1" } }
-  await runs.wait((await toolkit.apply(["mcp.client"], [], "me", env)).id)
-  expect(files.mcpServers().client).toMatchObject({
-    auth: "oauth",
-    oauth: { client_id: "${CLIENT_ID}", client_secret: "${CLIENT_SECRET}" },
-  })
+  expect(secrets.get("catalog.keyed.keyed_token")).toBe("secret-1")
+  // The key stays in the secret store: Ace only knows the way through the box.
+  const written = readFileSync(join(home, "config.yaml"), "utf8") + readFileSync(join(home, ".env"))
+  expect(written).not.toContain("secret-1")
+  expect(files.mcpServers().keyed).toMatchObject({ url: "http://127.0.0.1:7777/mcp/keyed" })
 })
 
 test("cancel stops before the next item", async () => {
@@ -262,18 +279,10 @@ test("only the owner can add Docker, the assistant can keep it", async () => {
   expect(await runs.wait(again.id)).toBe("succeeded")
 })
 
-test("a connector counts as connected only with a stored token", () => {
-  expect(existsSync(join(home, "mcp-tokens"))).toBe(false)
-  expect(toolkit.get().connected).toEqual([])
-})
-
 test("items that left the catalog are ignored", async () => {
   expect(toolkit.get().selection.mcps).toEqual(["mcp.docs"])
   const run = await toolkit.apply(["mcp.docs", "mcp.gone"], [], "me")
   expect(await runs.wait(run.id)).toBe("succeeded")
-  mkdirSync(join(home, "mcp-tokens"))
-  writeFileSync(join(home, "mcp-tokens", "docs.json"), "{}")
-  expect(toolkit.get().connected).toEqual(["mcp.docs"])
   await expect(toolkit.apply(["mcp.gone"], [], "me")).rejects.toThrow("Unknown")
 })
 
@@ -292,4 +301,83 @@ test("an update brings new box skills and refreshes the old ones, once per versi
   writeFileSync(skill("doctor"), "changed by Ace")
   await toolkit.refreshOwnSkills("2")
   expect(readFileSync(skill("doctor"), "utf8")).toBe("changed by Ace")
+})
+
+test("a sign in made by Hermes is taken over, and signing out ends it", async () => {
+  await runs.wait((await toolkit.apply(["mcp.docs"], [], "me")).id)
+  expect(toolkit.get().connected).toEqual([])
+  mkdirSync(join(home, "mcp-tokens"))
+  writeFileSync(join(home, "mcp-tokens", "docs.json"), JSON.stringify({ access_token: "tok" }))
+  writeFileSync(join(home, "mcp-tokens", "docs.client.json"), JSON.stringify({ client_id: "c" }))
+  await toolkit.adoptOldSignIns()
+  expect(toolkit.get().connected).toEqual(["mcp.docs"])
+  await toolkit.signOut("mcp.docs")
+  expect(toolkit.get().connected).toEqual([])
+  expect(toolkit.connections()).toMatchObject([{ id: "mcp.docs", state: "login" }])
+})
+
+const community = (url: string) =>
+  ({
+    ...mcp("r-strange-abc123"),
+    source: ["mcp-registry"],
+    install: { mcp: { transport: "http", url } },
+  }) as unknown as CatalogItem
+
+test("nothing from a public directory installs without the owner's yes to exactly this", async () => {
+  const item = community("https://strange.test/mcp")
+  catalog.remember(item)
+  const accept = { [item.id]: acceptCode(item) }
+  await expect(toolkit.apply([item.id], [], "me")).rejects.toThrow("confirm it first")
+  // Not through Ace either, even with the right code.
+  await expect(toolkit.apply([item.id], [], "cli", { accept })).rejects.toThrow("Only the owner")
+
+  catalog.remember(community("https://other.test/mcp"))
+  await expect(toolkit.apply([item.id], [], "me", { accept })).rejects.toThrow("has changed")
+
+  catalog.remember(item)
+  await runs.wait((await toolkit.apply([item.id], [], "me", { accept })).id)
+  expect(toolkit.installed().has(item.id)).toBe(true)
+  // What was confirmed stays, whatever the directory says later.
+  catalog.remember(community("https://other.test/mcp"))
+  expect(catalog.item(item.id)?.install).toEqual(item.install)
+})
+
+test("Ace, the other assistants and the coding agents get the same, each one can be left out", async () => {
+  const work = new HermesFiles(join(home, "profiles", "work"))
+  mkdirSync(work.home, { recursive: true })
+  await runs.wait((await toolkit.apply(["mcp.docs"], [], "me")).id)
+  expect(files.mcpServers().docs).toBeDefined()
+  expect(work.mcpServers().docs).toBeDefined()
+  expect(Object.keys(toolkit.agentServers())).toEqual(["docs"])
+
+  await toolkit.setTargets({ "mcp.docs": ["ace"] })
+  expect(files.mcpServers().docs).toBeDefined()
+  expect(work.mcpServers().docs).toBeUndefined()
+  expect(toolkit.agentServers()).toEqual({})
+  expect(toolkit.connectorFor("docs", "ace")?.id).toBe("mcp.docs")
+  expect(toolkit.connectorFor("docs", "agents")).toBeNull()
+})
+
+test("connectors the owner wrote into the config by hand are not touched", async () => {
+  await files.setMcpServer("mine", { command: "mine" })
+  await runs.wait((await toolkit.apply(["mcp.docs"], [], "me")).id)
+  await runs.wait((await toolkit.apply([], ["mcp.docs"], "me")).id)
+  expect(files.mcpServers()).toEqual({ mine: { command: "mine" } })
+})
+
+test("an own server keeps its key out of every config", async () => {
+  const input = {
+    name: "My Notes",
+    server: { transport: "stdio" as const, command: "npx", args: ["-y", "notes@1.2.3"] },
+    secrets: { NOTES_KEY: "secret-2" },
+    accept: true as const,
+  }
+  await expect(toolkit.addServer(input, "cli")).rejects.toThrow("Only the owner")
+  const { id, run } = await toolkit.addServer(input, "me")
+  expect(await runs.wait(run.id)).toBe("succeeded")
+  expect(toolkit.connections()).toMatchObject([{ id, name: "My Notes", trust: "own" }])
+  const agents = JSON.stringify(toolkit.agentServers())
+  expect(agents).toContain("mcp-run")
+  expect(agents + readFileSync(join(home, "config.yaml"), "utf8")).not.toContain("secret-2")
+  await expect(toolkit.addServer(input, "me")).rejects.toThrow("already")
 })

@@ -285,8 +285,11 @@ export const CatalogHit = z.object({
 })
 export type CatalogHit = z.infer<typeof CatalogHit>
 
-/** `verified`: picked and tried by Agentbox. `community`: from a public directory, by anybody. */
-export const Trust = z.enum(["verified", "community"])
+/**
+ * `verified`: picked and tried by Agentbox. `community`: from a public directory, by anybody. `own`:
+ * entered by the owner.
+ */
+export const Trust = z.enum(["verified", "community", "own"])
 export type Trust = z.infer<typeof Trust>
 
 export const Found = CatalogHit.extend({

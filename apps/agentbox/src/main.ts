@@ -1,10 +1,11 @@
 #!/usr/bin/env bun
+import { homedir } from "node:os"
 import { Command, Option } from "@commander-js/extra-typings"
 import pc from "picocolors"
 import pkg from "../package.json" with { type: "json" }
 import { apiClient, callByName } from "./cli/api"
 import { accessBlock } from "./cli/first-run"
-import { loadConfig } from "./config"
+import { loadConfig, paths } from "./config"
 import { log } from "./log"
 import { startServer } from "./server/start"
 import { resolveWebRoot } from "./web-root"
@@ -121,6 +122,26 @@ program
     } catch (err) {
       fail(err)
     }
+  })
+
+program
+  .command("mcp-run", { hidden: true })
+  .description("Start a connector with its key from the secret store (Ace and coding agents do)")
+  .argument("<server>", "command, arguments and names of the keys as JSON")
+  .action(async (server) => {
+    const { runWrapped } = await import("./mcp/run")
+    const { SecretStore } = await import("@workspace/infra/secrets")
+    const store = new SecretStore(paths(loadConfig("production")).secrets)
+    process.exit(await runWrapped(server, store).catch(fail))
+  })
+
+program
+  .command("repo-skills", { hidden: true })
+  .description("Give a coding agent the skills of its repository (Claude Code runs it)")
+  .action(async () => {
+    const { repoSkillsHook } = await import("./skills/repo-links")
+    const answer = await repoSkillsHook(homedir(), await Bun.stdin.text()).catch(fail)
+    if (answer) console.log(answer)
   })
 
 program

@@ -172,6 +172,7 @@ async function app(cloudConfig: CloudConfig | null) {
     router,
     devices,
     archive,
+    tools: {} as never,
     proxySecret: () => "p",
     webRoot,
   })

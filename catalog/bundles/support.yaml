@@ -40,6 +40,7 @@ suggested_crons:
     prompt: >-
       Summarize today's support emails by topic, flag anything urgent or unanswered for more than a
       day, and list questions that deserve a help-center article.
+    needs: [mcp.gmail]
     deliver: home
     skills: [skill.email-inbox-triage]
     enabled: false

@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs"
 import { mkdir, rm, symlink } from "node:fs/promises"
 import { join } from "node:path"
-import type { AgentConnections, CatalogItem } from "@workspace/contract"
+import type { AgentConnections } from "@workspace/contract"
 import { writeFileAtomic } from "@workspace/infra/fs"
 import { exec } from "../exec"
 import type { Kv } from "../kv"
@@ -25,21 +25,6 @@ interface AgentHome {
   dir: string
   /** Claude Code's own file, which holds the user's connectors. */
   mcpFile: string
-}
-
-/**
- * A connector the way Claude Code writes it, or null when it needs a key: that stays with Ace. The
- * GitHub token is read at every connection, so it is not stored and a new sign in counts at once.
- */
-export function agentServer(item: CatalogItem): Json | null {
-  if (!("mcp" in item.install) || !item.targets.includes("paseo") || item.env.length) return null
-  const m = item.install.mcp
-  if (m.transport === "stdio")
-    return { type: "stdio", command: m.command, args: m.args, env: m.env ?? {} }
-  const headers = JSON.stringify(m.headers ?? {})
-  const helper = headers.replace(/\$\{(gh|glab)\.token\}/g, `'"$($1 auth token)"'`)
-  if (helper !== headers) return { type: "http", url: m.url, headersHelper: `echo '${helper}'` }
-  return { type: "http", url: m.url, ...(m.headers ? { headers: m.headers } : {}) }
 }
 
 /** The claude.ai connections in the output of `claude mcp list`. */
@@ -96,6 +81,10 @@ export class AgentHomes {
       kv: Kv
       /** Connectors the agents get, by name. */
       servers: () => Record<string, Json>
+      /** Skills of the box that count in every folder, by name, and where they lie. */
+      skills: () => { store: string; names: string[] }
+      /** Gives each repository its own skills when an agent starts; null: all have the same. */
+      startHook: () => string | null
       /** Output of `claude mcp list`; replaced in tests. */
       list?: (home: AgentHome) => Promise<string>
     },
@@ -134,36 +123,49 @@ export class AgentHomes {
     // lies in the directory and goes with it when the account is removed.
     const record = join(home.dir, "agentbox.json")
     const given = readJson(record)
-    const skills =
-      home.dir === this.shared ? [] : await this.linkSkills(home, (given.skills ?? []) as string[])
+    const skills = await this.linkSkills(home, (given.skills ?? []) as string[])
     const servers = this.d.servers()
     const known = (given.servers ?? []) as string[]
     await editJson(home.mcpFile, (data) => {
       const own = { ...((data.mcpServers ?? {}) as Json) }
       for (const name of known) if (!servers[name]) delete own[name]
+      // One that is still there follows the box, for example when its version changes.
       for (const [name, server] of Object.entries(servers))
-        if (!known.includes(name)) own[name] ??= server
+        if (!known.includes(name) ? !own[name] : own[name]) own[name] = server
       if (data.mcpServers || Object.keys(own).length) data.mcpServers = own
     })
     await editJson(join(home.dir, "settings.json"), (data) => this.applySettings(data))
     await editJson(record, (data) => Object.assign(data, { skills, servers: Object.keys(servers) }))
   }
 
-  /** Links the box's skills, so that an update reaches every account. */
+  /**
+   * Links the box's skills, so that an update reaches every account, and the owner's own ones from
+   * `~/.claude/skills`.
+   */
   private async linkSkills(home: AgentHome, known: string[]) {
-    const source = join(this.shared, "skills")
+    const { store, names } = this.d.skills()
+    const own = join(this.shared, "skills")
     const target = join(home.dir, "skills")
-    const names = existsSync(source) ? readdirSync(source).filter((n) => !n.startsWith(".")) : []
+    const isBoxLink = (path: string) => isLink(path) && readlinkSync(path).startsWith(`${store}/`)
+    const sources = new Map(names.map((name) => [name, join(store, name)]))
+    if (home.dir !== this.shared && existsSync(own))
+      for (const name of readdirSync(own))
+        if (!name.startsWith(".") && !isBoxLink(join(own, name))) sources.set(name, join(own, name))
     await mkdir(target, { recursive: true })
-    for (const name of names)
-      if (!known.includes(name) && !lstatSync(join(target, name), { throwIfNoEntry: false }))
-        await symlink(join(source, name), join(target, name))
     for (const name of known) {
       const link = join(target, name)
-      const ours = isLink(link) && readlinkSync(link) === join(source, name)
-      if (ours && !names.includes(name)) await rm(link)
+      const from = isLink(link) ? readlinkSync(link) : null
+      const isOurs = from !== null && [join(store, name), join(own, name)].includes(from)
+      if (isOurs && from !== sources.get(name)) {
+        await rm(link)
+        const next = sources.get(name)
+        if (next) await symlink(next, link)
+      }
     }
-    return names
+    for (const [name, source] of sources)
+      if (!known.includes(name) && !lstatSync(join(target, name), { throwIfNoEntry: false }))
+        await symlink(source, join(target, name))
+    return [...sources.keys()]
   }
 
   /**
@@ -177,6 +179,20 @@ export class AgentHomes {
       data.permissions = { ...permissions, ask: [...ask, PRIVATE_TOOLS] }
     if (this.enabled) delete data.disableClaudeAiConnectors
     else data.disableClaudeAiConnectors = true
+    this.applyHook(data)
+  }
+
+  private applyHook(data: Json) {
+    const hooks = (data.hooks ?? {}) as Record<string, { hooks?: { command?: string }[] }[]>
+    const isOurs = (h: { command?: string }) => h.command?.endsWith(" repo-skills") === true
+    const others = (hooks.SessionStart ?? []).filter((entry) => !entry.hooks?.some(isOurs))
+    const command = this.d.startHook()
+    const own = command ? [{ hooks: [{ type: "command", command, timeout: 20 }] }] : []
+    const { SessionStart: _old, ...rest } = hooks
+    const all = [...others, ...own]
+    const next = all.length ? { ...rest, SessionStart: all } : rest
+    if (Object.keys(next).length) data.hooks = next
+    else delete data.hooks
   }
 
   // ---- private connections -------------------------------------------------------------------

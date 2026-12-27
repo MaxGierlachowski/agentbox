@@ -181,6 +181,10 @@ export const CatalogItem = z
     tags: z.array(z.string()).default([]),
     /** Caveats shown in the UI (account requirements, unverified details, …). */
     notes: z.string().optional(),
+    /** Who offers it, where the homepage does not tell. */
+    publisher: z.string().optional(),
+    /** Why nobody can connect it yet, although the service has a connector. */
+    blocked: z.string().optional(),
   })
   .superRefine((item, ctx) => {
     if (!item.id.startsWith(`${item.kind}.`)) {
@@ -296,7 +300,10 @@ const Text = z.string().trim().min(1)
 
 /** `catalog/de.yaml`: what a German owner reads. Whatever is missing stays English. */
 export const CatalogTexts = z.object({
-  items: z.record(CatalogItemId, z.object({ name: Text.optional(), summary: Text.max(200) })),
+  items: z.record(
+    CatalogItemId,
+    z.object({ name: Text.optional(), summary: Text.max(200), blocked: Text.optional() }),
+  ),
   bundles: z.record(
     BundleId,
     z.object({

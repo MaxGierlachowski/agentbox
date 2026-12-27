@@ -1,5 +1,5 @@
 import { implement, ORPCError, withEventMeta } from "@orpc/server"
-import { contract, type Identity } from "@workspace/contract"
+import { contract, type Identity, type Target } from "@workspace/contract"
 import type { Via } from "../auth/auth"
 import { setupOverview } from "../onboarding/overview"
 import type { Services } from "../services"
@@ -14,6 +14,13 @@ const os = implement(contract).$context<RpcContext>()
 const authed = os.middleware(({ context, next }) => {
   if (!context.identity) throw new ORPCError("UNAUTHORIZED")
   return next({ context: { identity: context.identity } })
+})
+
+/** Not Ace: only the owner decides who may use what, and what comes from outside. */
+const ownerOnly = os.middleware(({ context, next }) => {
+  if (context.identity?.via === "cli")
+    throw new ORPCError("FORBIDDEN", { message: "Only the owner can do this, in the app." })
+  return next()
 })
 
 const cliOnly = os.middleware(({ context, next }) => {
@@ -35,10 +42,8 @@ interface ToolkitChange {
   add: string[]
   remove: string[]
   env: Record<string, Record<string, string>>
-}
-
-const soon = () => {
-  throw new ORPCError("NOT_IMPLEMENTED")
+  accept: Record<string, string>
+  targets: Record<string, Target[]>
 }
 
 export function createRouter(s: Services) {
@@ -48,7 +53,7 @@ export function createRouter(s: Services) {
     // Ace himself: not while he should only answer in the setup chat.
     if (actor === "cli") s.guide.mayAct()
     const add = input.add ?? Object.values(s.onboarding.get().selection).flat()
-    const run = await s.toolkit.apply(add, input.remove ?? [], actor, input.env)
+    const run = await s.toolkit.apply(add, input.remove ?? [], actor, input)
     s.onboarding.installing(run.id)
     return run
   }
@@ -194,26 +199,42 @@ export function createRouter(s: Services) {
       search: a.catalog.search.handler(({ input }) => guard(() => s.catalog.search(input))),
       get: a.catalog.get.handler(({ input }) => guard(() => s.catalog.get(input.id))),
       suggest: a.catalog.suggest.handler(({ input }) => guard(() => s.catalog.suggest(input))),
-      find: a.catalog.find.handler(soon),
-      look: a.catalog.look.handler(soon),
-      repoSkills: a.catalog.repoSkills.handler(soon),
+      find: a.catalog.find.handler(({ input }) => guard(() => s.directory.find(input))),
+      look: a.catalog.look.handler(({ input }) => guard(() => s.directory.look(input.id))),
+      repoSkills: a.catalog.repoSkills.handler(({ input }) =>
+        guard(() => s.directory.repoSkills(input.url)),
+      ),
     },
     toolkit: {
       get: a.toolkit.get.handler(() => guard(() => s.toolkit.get())),
       apply: a.toolkit.apply.handler(({ input, context }) =>
         guard(() => install(context.identity.login, input)),
       ),
-      connect: a.toolkit.connect.handler(({ input }) => guard(() => s.toolkit.connect(input.id))),
-      signOut: a.toolkit.signOut.handler(soon),
-      connections: a.toolkit.connections.handler(soon),
-      check: a.toolkit.check.handler(soon),
-      targets: a.toolkit.targets.handler(soon),
-      setTargets: a.toolkit.setTargets.handler(soon),
-      addServer: a.toolkit.addServer.handler(soon),
+      connect: a.toolkit.connect.handler(({ input }) =>
+        guard(() => s.toolkit.connect(input.id, input.origin)),
+      ),
+      signOut: a.toolkit.signOut
+        .use(ownerOnly)
+        .handler(({ input }) => guard(() => s.toolkit.signOut(input.id))),
+      connections: a.toolkit.connections.handler(() => guard(() => s.toolkit.connections())),
+      check: a.toolkit.check.handler(({ input }) => guard(() => s.toolkit.check(input.id))),
+      targets: a.toolkit.targets.handler(() => guard(() => s.toolkit.targets())),
+      setTargets: a.toolkit.setTargets
+        .use(ownerOnly)
+        .handler(({ input }) => guard(() => s.toolkit.setTargets({ [input.id]: input.targets }))),
+      addServer: a.toolkit.addServer
+        .use(ownerOnly)
+        .handler(({ input, context }) =>
+          guard(() => s.toolkit.addServer(input, context.identity.login)),
+        ),
     },
     skills: {
-      table: a.skills.table.handler(soon),
-      saveTable: a.skills.saveTable.handler(soon),
+      table: a.skills.table.handler(() => guard(() => s.skillTable.get())),
+      saveTable: a.skills.saveTable
+        .use(ownerOnly)
+        .handler(({ input, context }) =>
+          guard(() => s.skillTable.save(input.targets, context.identity.login, input.accept)),
+        ),
     },
     soul: {
       get: a.soul.get.handler(() => guard(() => s.soul.get())),

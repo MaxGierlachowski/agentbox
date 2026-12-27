@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test"
 import { openDb } from "@workspace/infra/db"
 import { Kv } from "../kv"
-import { CATALOG, CatalogService, registryItem, textScore } from "./service"
+import { registryItem } from "./registry"
+import { CATALOG, CatalogService, textScore } from "./service"
 
 const catalog = () => new CatalogService(new Kv(openDb(":memory:")), () => new Set(["skill.pdf"]))
 

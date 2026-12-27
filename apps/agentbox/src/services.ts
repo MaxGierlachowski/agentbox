@@ -3,6 +3,7 @@ import type { SecretStore } from "@workspace/infra/secrets"
 import type { AiService } from "./ai/service"
 import type { Auth } from "./auth/auth"
 import type { BrowserService } from "./browser/service"
+import type { Directory } from "./catalog/directory"
 import type { CatalogService } from "./catalog/service"
 import type { DeviceService } from "./devices/service"
 import type { FlowRegistry } from "./flows/flows"
@@ -13,6 +14,7 @@ import type { OnboardingService } from "./onboarding/service"
 import type { AgentHomes } from "./paseo/homes"
 import type { ProfileService } from "./profiles/service"
 import type { RunService } from "./runs/service"
+import type { SkillTableService } from "./skills/table"
 import type { SoulService } from "./soul/service"
 import type { AutoUpdate } from "./system/auto-update"
 import type { SystemService } from "./system/service"
@@ -29,7 +31,9 @@ export interface Services {
   agentHomes: AgentHomes
   flows: FlowRegistry
   catalog: CatalogService
+  directory: Directory
   toolkit: ToolkitService
+  skillTable: SkillTableService
   soul: SoulService
   /** Recurring tasks for the owner's work, and starting one. */
   workflows: {

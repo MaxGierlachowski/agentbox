@@ -7,7 +7,9 @@ import pkg from "../../package.json" with { type: "json" }
 import { AiService } from "../ai/service"
 import { Auth, randomToken } from "../auth/auth"
 import { BrowserService } from "../browser/service"
+import { Directory } from "../catalog/directory"
 import { CATALOG, CatalogService } from "../catalog/service"
+import { SkillRepos } from "../catalog/skill-repos"
 import { CloudCallback } from "../cloud/callback"
 import { cloudMode } from "../cloud/config"
 import { cloudLinks } from "../cloud/links"
@@ -35,6 +37,8 @@ import {
 import { hostApply } from "../host/helper"
 import { Kv } from "../kv"
 import { log } from "../log"
+import { Connectors } from "../mcp/connectors"
+import { McpLogins } from "../mcp/logins"
 import { localeOf, OnboardingService } from "../onboarding/service"
 import { PaseoConfig } from "../paseo/accounts"
 import { listWorkingAgents } from "../paseo/agents"
@@ -42,12 +46,14 @@ import { AgentHomes } from "../paseo/homes"
 import { ProfileService } from "../profiles/service"
 import { RunService } from "../runs/service"
 import type { Services } from "../services"
+import { skillStore } from "../skills/repo-links"
+import { SkillTableService } from "../skills/table"
 import { boxHostname, SoulService, type SoulValues } from "../soul/service"
 import { AutoUpdate, boxIsBusy } from "../system/auto-update"
 import { downloadStream } from "../system/download"
 import { restore } from "../system/restore"
 import { SystemService } from "../system/service"
-import { mcpName, ToolkitService } from "../toolkit/service"
+import { ToolkitService } from "../toolkit/service"
 import { createApp } from "./app"
 import { createRouter } from "./router"
 
@@ -226,8 +232,7 @@ export async function startServer(config: Config, webRoot: string | null) {
         if (item.kind === "cli") return !signedIn.some((c) => `cli.${c.id}` === id)
         if (item.auth.type === "derived")
           return !signedIn.some((c) => `cli.${c.id}` === item.auth.from)
-        if (item.auth.type === "oauth")
-          return !existsSync(join(p.hermesHome, "mcp-tokens", `${mcpName(id)}.json`))
+        if (item.auth.type === "oauth") return !toolkit?.signedInto(id)
         return !have.has(id)
       }
       const { skills, mcps, clis: tools } = state.selection
@@ -246,9 +251,25 @@ export async function startServer(config: Config, webRoot: string | null) {
     },
     redact: (text) => runs.redactText(text),
   })
+  const redact = (value: string) => runs.addRedaction(value)
+  const logins = new McpLogins({
+    ...{ secrets, flows, redact },
+    onSignedIn: (name) => void toolkit?.signedInAt(name).catch(() => undefined),
+  })
+  const connectors = new Connectors({
+    ...{ kv, secrets, logins, redact, home: config.home, port: config.port },
+  })
+  await connectors.init()
+  const browser = new BrowserService(p.browserLock)
+  const skillRepos = new SkillRepos(join(config.dataDir, "cache"))
   toolkit = new ToolkitService({
     catalog,
-    hermes,
+    connectors,
+    logins,
+    repos: skillRepos,
+    assistants: () => profiles.list().filter((a) => !a.isDefault),
+    openInBox: (url) => browser.open(url),
+    localOrigin: `http://127.0.0.1:${config.port}`,
     files,
     runs,
     kv,
@@ -256,9 +277,9 @@ export async function startServer(config: Config, webRoot: string | null) {
     flows,
     home: config.home,
     hermesSrc: "/opt/agentbox/vendor/hermes-agent/current",
-    cacheDir: join(config.dataDir, "cache"),
     selection: () => onboarding.get().selection,
     afterChange: async () => {
+      await skillTable.publish()
       await agentHomes.sync()
       await soul.refreshAll(profiles.slugs())
     },
@@ -269,6 +290,20 @@ export async function startServer(config: Config, webRoot: string | null) {
     paseo,
     kv,
     servers: () => toolkit?.agentServers() ?? {},
+    skills: () => ({
+      store: skillStore(config.home),
+      names: [
+        ...(toolkit?.boxSkills() ?? []),
+        ...(skillTable.saved ? [] : (toolkit?.agentSkills() ?? [])),
+      ],
+    }),
+    startHook: () => (skillTable.saved ? "/usr/local/bin/agentbox repo-skills" : null),
+  })
+  const directory = new Directory({ catalog, kv, repos: skillRepos, toolkit })
+  const skillTable = new SkillTableService({
+    ...{ kv, home: config.home, catalog, directory, toolkit },
+    repos: () => git.listLocal(),
+    arriving: () => [...git.arriving.values()],
   })
 
   const system = new SystemService(config, new Date())
@@ -292,7 +327,12 @@ export async function startServer(config: Config, webRoot: string | null) {
     soul,
     applyTimezone,
     workflows: {
-      list: () => listWorkflows(hermes.home, catalog.workflows(onboarding.get().roles)),
+      list: () =>
+        listWorkflows(
+          hermes.home,
+          catalog.workflows(onboarding.get().roles),
+          toolkit?.missing ?? (() => []),
+        ),
       start: async (workflow) => {
         const { timezone } = localeOf(onboarding.get())
         await startRoutine(hermes, { ...workflow, timezone })
@@ -342,7 +382,9 @@ export async function startServer(config: Config, webRoot: string | null) {
         void restart.whenIdle()
       },
     }),
-    browser: new BrowserService(p.browserLock),
+    browser,
+    directory,
+    skillTable,
   }
 
   const proxySecret = () => {
@@ -365,7 +407,10 @@ export async function startServer(config: Config, webRoot: string | null) {
         },
       }),
   }
-  const app = createApp({ config, auth, router, devices, archive, proxySecret, webRoot })
+  const app = createApp({
+    ...{ config, auth, router, devices, archive, proxySecret, webRoot },
+    tools: { connectors, logins, toolkit },
+  })
 
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -401,9 +446,12 @@ export async function startServer(config: Config, webRoot: string | null) {
   callback?.start()
   autoUpdate.start()
   // Also brings accounts from before an update up to date.
-  void toolkit
-    .refreshOwnSkills(pkg.version)
-    .finally(() => agentHomes.sync())
+  const installedTools = toolkit
+  void installedTools
+    .adoptOldSignIns()
+    .then(() => installedTools.adoptOldSkills())
+    .then(() => installedTools.refreshOwnSkills(pkg.version))
+    .finally(() => installedTools.share())
     .then((updated) => (updated ? soul.refreshAll(profiles.slugs()) : undefined))
     .catch((err) =>
       log.warn({ err: (err as Error).message }, "could not refresh the box skills and facts"),
