@@ -1,0 +1,225 @@
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs"
+import { mkdir, rm, symlink } from "node:fs/promises"
+import { join } from "node:path"
+import type { AgentConnections, CatalogItem } from "@workspace/contract"
+import { writeFileAtomic } from "@workspace/infra/fs"
+import { exec } from "../exec"
+import type { Kv } from "../kv"
+import { log } from "../log"
+import type { PaseoConfig } from "./accounts"
+
+type Json = Record<string, unknown>
+type Connection = NonNullable<AgentConnections["accounts"][number]["connections"]>[number]
+
+/** Claude Code's names for the tools of the connections in the owner's claude.ai account. */
+export const PRIVATE_TOOLS = "mcp__claude_ai_*"
+
+const DISABLED = "agents.connectionsOff"
+const FRESH_MS = 5 * 60_000
+const RETRY_MS = 30_000
+
+/** A Claude Code directory the coding agents run in. */
+interface AgentHome {
+  /** Account it belongs to; null: the one agents use without an account (with an API key). */
+  slug: string | null
+  dir: string
+  /** Claude Code's own file, which holds the user's connectors. */
+  mcpFile: string
+}
+
+/**
+ * A connector the way Claude Code writes it, or null when it needs a key: that stays with Ace. The
+ * GitHub token is read at every connection, so it is not stored and a new sign in counts at once.
+ */
+export function agentServer(item: CatalogItem): Json | null {
+  if (!("mcp" in item.install) || !item.targets.includes("paseo") || item.env.length) return null
+  const m = item.install.mcp
+  if (m.transport === "stdio")
+    return { type: "stdio", command: m.command, args: m.args, env: m.env ?? {} }
+  const headers = JSON.stringify(m.headers ?? {})
+  const helper = headers.replace(/\$\{(gh|glab)\.token\}/g, `'"$($1 auth token)"'`)
+  if (helper !== headers) return { type: "http", url: m.url, headersHelper: `echo '${helper}'` }
+  return { type: "http", url: m.url, ...(m.headers ? { headers: m.headers } : {}) }
+}
+
+/** The claude.ai connections in the output of `claude mcp list`. */
+export function parseConnections(output: string): Connection[] {
+  return [...output.matchAll(/^claude\.ai (.+?): (.*)$/gm)].map(([, name = "", rest = ""]) => ({
+    name,
+    state: /Needs authentication|Not configured/.test(rest)
+      ? "needs-login"
+      : / - \S+ Connected/.test(rest)
+        ? "connected"
+        : "failed",
+  }))
+}
+
+async function claudeMcpList(home: AgentHome, cwd: string) {
+  const r = await exec(["claude", "mcp", "list"], {
+    cwd,
+    env: { HOME: cwd, CLAUDE_CONFIG_DIR: home.dir, DISABLE_AUTOUPDATER: "1" },
+    timeoutMs: 90_000,
+  })
+  if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().slice(-300))
+  return r.stdout
+}
+
+function readJson(file: string) {
+  const text = existsSync(file) ? readFileSync(file, "utf8") : ""
+  return (text.trim() ? JSON.parse(text) : {}) as Json
+}
+
+/** Changes a JSON file of Claude Code. A file that does not parse is an error and stays as it is. */
+async function editJson(file: string, edit: (data: Json) => void) {
+  const data = readJson(file)
+  const old = JSON.stringify(data)
+  edit(data)
+  if (JSON.stringify(data) !== old)
+    await writeFileAtomic(file, `${JSON.stringify(data, null, 2)}\n`, 0o600)
+}
+
+const isLink = (path: string) => lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()
+
+/**
+ * Gives every Claude account of the coding agents what was picked for the box: Claude Code reads
+ * skills and connectors only from the directory of the account it runs on.
+ */
+export class AgentHomes {
+  private work: Promise<void> = Promise.resolve()
+  private readonly lists = new Map<string, { at: number; list: Connection[] | null }>()
+  private readonly reading = new Set<string>()
+
+  constructor(
+    private readonly d: {
+      home: string
+      paseo: PaseoConfig
+      kv: Kv
+      /** Connectors the agents get, by name. */
+      servers: () => Record<string, Json>
+      /** Output of `claude mcp list`; replaced in tests. */
+      list?: (home: AgentHome) => Promise<string>
+    },
+  ) {}
+
+  private get shared() {
+    return join(this.d.home, ".claude")
+  }
+
+  private homes(): AgentHome[] {
+    const accounts = this.d.paseo.accounts().map(({ id, configDir }) => ({
+      slug: id,
+      dir: configDir,
+      mcpFile: join(configDir, ".claude.json"),
+    }))
+    return [
+      { slug: null, dir: this.shared, mcpFile: join(this.d.home, ".claude.json") },
+      ...accounts,
+    ]
+  }
+
+  /** Brings all directories up to date, one call after the other. */
+  sync() {
+    this.work = this.work.then(async () => {
+      for (const home of this.homes())
+        await this.syncHome(home).catch((err) =>
+          log.warn({ dir: home.dir, err: (err as Error).message }, "coding agents not updated"),
+        )
+    })
+    return this.work
+  }
+
+  private async syncHome(home: AgentHome) {
+    await mkdir(home.dir, { recursive: true, mode: 0o700 })
+    // Every item is given once, so what the owner takes away from an account stays away. The record
+    // lies in the directory and goes with it when the account is removed.
+    const record = join(home.dir, "agentbox.json")
+    const given = readJson(record)
+    const skills =
+      home.dir === this.shared ? [] : await this.linkSkills(home, (given.skills ?? []) as string[])
+    const servers = this.d.servers()
+    const known = (given.servers ?? []) as string[]
+    await editJson(home.mcpFile, (data) => {
+      const own = { ...((data.mcpServers ?? {}) as Json) }
+      for (const name of known) if (!servers[name]) delete own[name]
+      for (const [name, server] of Object.entries(servers))
+        if (!known.includes(name)) own[name] ??= server
+      if (data.mcpServers || Object.keys(own).length) data.mcpServers = own
+    })
+    await editJson(join(home.dir, "settings.json"), (data) => this.applySettings(data))
+    await editJson(record, (data) => Object.assign(data, { skills, servers: Object.keys(servers) }))
+  }
+
+  /** Links the box's skills, so that an update reaches every account. */
+  private async linkSkills(home: AgentHome, known: string[]) {
+    const source = join(this.shared, "skills")
+    const target = join(home.dir, "skills")
+    const names = existsSync(source) ? readdirSync(source).filter((n) => !n.startsWith(".")) : []
+    await mkdir(target, { recursive: true })
+    for (const name of names)
+      if (!known.includes(name) && !lstatSync(join(target, name), { throwIfNoEntry: false }))
+        await symlink(join(source, name), join(target, name))
+    for (const name of known) {
+      const link = join(target, name)
+      const ours = isLink(link) && readlinkSync(link) === join(source, name)
+      if (ours && !names.includes(name)) await rm(link)
+    }
+    return names
+  }
+
+  /**
+   * Every use of a private connection asks, also in auto mode. `agentbox up` sets the same rule for
+   * the whole box; Claude Code skips that file for accounts whose organization manages the settings.
+   */
+  private applySettings(data: Json) {
+    const permissions = (data.permissions ?? {}) as Json
+    const ask = (permissions.ask ?? []) as string[]
+    if (!ask.includes(PRIVATE_TOOLS))
+      data.permissions = { ...permissions, ask: [...ask, PRIVATE_TOOLS] }
+    if (this.enabled) delete data.disableClaudeAiConnectors
+    else data.disableClaudeAiConnectors = true
+  }
+
+  // ---- private connections -------------------------------------------------------------------
+
+  private get enabled() {
+    return this.d.kv.get<boolean>(DISABLED) !== true
+  }
+
+  /** The claude.ai connections of each account. Reading takes seconds, so it runs in the background. */
+  connections(): AgentConnections {
+    const enabled = this.enabled
+    const accounts = this.homes().flatMap((home) => {
+      if (!home.slug) return []
+      if (enabled) this.refresh(home)
+      const connections = enabled ? (this.lists.get(home.dir)?.list ?? null) : []
+      return [{ slug: home.slug, connections }]
+    })
+    return { enabled, accounts }
+  }
+
+  async setConnections(enabled: boolean) {
+    this.d.kv.set(DISABLED, !enabled)
+    this.lists.clear()
+    await this.sync()
+    return this.connections()
+  }
+
+  private refresh(home: AgentHome) {
+    const last = this.lists.get(home.dir)
+    const age = Date.now() - (last?.at ?? 0)
+    if (this.reading.has(home.dir) || age < (last?.list ? FRESH_MS : RETRY_MS)) return
+    this.reading.add(home.dir)
+    const read = this.d.list ?? ((h: AgentHome) => claudeMcpList(h, this.d.home))
+    void read(home)
+      .then(parseConnections)
+      .catch((err) => {
+        log.warn({ account: home.slug, err: (err as Error).message }, "connections not read")
+        return last?.list ?? null
+      })
+      .then((list) => {
+        this.reading.delete(home.dir)
+        // Switched off meanwhile: the list would be empty for the wrong reason.
+        if (this.enabled) this.lists.set(home.dir, { at: Date.now(), list })
+      })
+  }
+}

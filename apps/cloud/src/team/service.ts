@@ -184,10 +184,10 @@ export async function invite(
     subject: `Join ${name} on Agentbox`,
     text: [
       `${user.email} invited you to the team "${name}" on Agentbox.`,
-      `Sign in or sign up with this email address (${email}) to join:`,
-      `${ctx.cfg.appUrl}/team`,
-      "The invitation is valid for 14 days. If you do not know the sender, ignore this email.",
+      `Sign in or sign up with this email address (${email}) to join.`,
     ],
+    button: { label: "Join the team", url: `${ctx.cfg.appUrl}/team` },
+    note: "The invitation is valid for 14 days. If you do not know the sender, ignore this email.",
   })
   return { emailed }
 }

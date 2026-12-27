@@ -51,7 +51,11 @@ export function createRouter(s: Services) {
   return os.router({
     system: {
       info: a.system.info.handler(() => s.system.info()),
-      doctor: a.system.doctor.handler(() => guard(() => s.system.doctor())),
+      doctor: a.system.doctor.handler(() =>
+        guard(async () => ({
+          checks: [...(await s.system.doctor()).checks, ...s.profiles.checks()],
+        })),
+      ),
       services: a.system.services.handler(() => guard(() => s.system.services())),
       update: a.system.update.handler(() =>
         guard(async () => ({ ...(await s.system.update()), auto: s.autoUpdate.on })),
@@ -168,6 +172,10 @@ export function createRouter(s: Services) {
       ),
       accountSetDefault: a.ai.accountSetDefault.handler(({ input }) =>
         guard(() => s.ai.accountSetDefault(input.slug)),
+      ),
+      connections: a.ai.connections.handler(() => guard(() => s.agentHomes.connections())),
+      setConnections: a.ai.setConnections.handler(({ input }) =>
+        guard(() => s.agentHomes.setConnections(input.enabled)),
       ),
       setApiKey: a.ai.setApiKey.handler(({ input }) => guard(() => s.ai.setApiKey(input))),
       removeApiKey: a.ai.removeApiKey.handler(({ input }) =>

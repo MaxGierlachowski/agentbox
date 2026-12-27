@@ -12,6 +12,7 @@ import { meetUrl, needsCard, useBoxes, useOpenBox, usePortal } from "@/lib/boxes
 import { SUPPORT_URL, WEBSITE_URL } from "@/lib/constants"
 import { errorMessage, isUnauthorized } from "@/lib/errors"
 import { daysUntil, eur, plural, shortDate } from "@/lib/format"
+import { type Text, t } from "@/lib/i18n"
 import { SIZES } from "@/lib/plans"
 import { canManage, useMe } from "@/lib/session"
 import { useJourney } from "@/lib/use-config"
@@ -22,7 +23,9 @@ import { LegalFooter } from "./legal"
 import { PageError, PageLoading } from "./loading"
 import { TeamSwitch } from "./team-switch"
 
-const TABS: { href: string; label: string; also?: string }[] = [
+type Tab = { href: string; label: Text; also?: string }
+
+const TABS: Tab[] = [
   { href: "/boxes", label: "Boxes" },
   { href: "/templates", label: "Templates" },
   { href: "/team", label: "Team" },
@@ -30,9 +33,10 @@ const TABS: { href: string; label: string; also?: string }[] = [
   { href: "/account", label: "Account" },
 ]
 
-/** Templates belong to the boxes, the team to the access. */
-const JOURNEY_TABS = [
-  { href: "/boxes", label: "Boxes", also: "/templates" },
+/** The team belongs to the access. */
+const JOURNEY_TABS: Tab[] = [
+  { href: "/boxes", label: "Boxes" },
+  { href: "/templates", label: "Templates" },
   { href: "/access", label: "Access", also: "/team" },
   { href: "/billing", label: "Billing" },
   { href: "/account", label: "Account" },
@@ -75,7 +79,7 @@ export function PanelShell({
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <section aria-label="Billing status" className="banner-slot">
+      <section aria-label={t("Billing status")} className="banner-slot">
         {me.data && canManage(me.data) && <BillingBanner me={me.data} />}
       </section>
       <TopBar
@@ -84,20 +88,22 @@ export function PanelShell({
           <>
             {me.data && <TeamSwitch me={me.data} />}
             <a href={WEBSITE_URL} className="hidden rounded hover:text-ink sm:inline">
-              Website
+              {t("Website")}
             </a>
             <a
               href={SUPPORT_URL}
               className={cn("rounded hover:text-ink", journey && "hidden sm:inline")}
             >
-              Support
+              {t("Support")}
             </a>
             {me.data && <SignOut className="hidden sm:inline" />}
             {journey && <OpenBox />}
             {me.data && !journey && (
               <Link
                 href="/account"
-                aria-label={`${initials(me.data.user.name, me.data.user.email)}, your account`}
+                aria-label={t("{initials}, your account", {
+                  initials: initials(me.data.user.name, me.data.user.email),
+                })}
                 className="inline-flex size-[30px] items-center justify-center rounded-full border border-hairline-strong bg-surface-raised font-semibold text-ink text-xs"
               >
                 {initials(me.data.user.name, me.data.user.email)}
@@ -107,26 +113,26 @@ export function PanelShell({
         }
       />
       <nav
-        aria-label="Panel"
-        className="flex gap-6 overflow-x-auto border-hairline border-b px-4 text-sm sm:px-7"
+        aria-label={t("Panel")}
+        className="flex gap-5 overflow-x-auto border-hairline border-b px-4 text-sm sm:gap-6 sm:px-7"
       >
         {tabs
-          .filter((t) => t.href !== "/billing" || canManage(me.data))
-          .map((t) => {
-            const active = [t.href, t.also].some(
+          .filter((tab) => tab.href !== "/billing" || canManage(me.data))
+          .map((tab) => {
+            const active = [tab.href, tab.also].some(
               (p) => p && (path === p || path.startsWith(`${p}/`)),
             )
             return (
               <Link
-                key={t.href}
-                href={t.href}
+                key={tab.href}
+                href={tab.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "py-3 text-ink-muted transition-colors hover:text-ink",
                   active && "text-ink shadow-[inset_0_-2px_0_var(--ink)]",
                 )}
               >
-                {t.label}
+                {t(tab.label)}
               </Link>
             )
           })}
@@ -147,10 +153,10 @@ export function PanelShell({
       {journey && (
         <footer className="flex flex-wrap justify-center gap-x-6 px-4 pb-6 text-[13.5px] text-ink-muted sm:hidden">
           <a href={WEBSITE_URL} className="inline-flex min-h-11 items-center rounded">
-            Website
+            {t("Website")}
           </a>
           <a href={SUPPORT_URL} className="inline-flex min-h-11 items-center rounded">
-            Support
+            {t("Support")}
           </a>
           {me.data && <SignOut className="min-h-11" />}
         </footer>
@@ -176,7 +182,10 @@ function OpenBox() {
       }
     >
       <span className="block max-w-36 truncate">
-        Open<span className="max-sm:sr-only"> {box.name}</span>
+        <span aria-hidden className="sm:hidden">
+          {t("Open")}
+        </span>
+        <span className="max-sm:sr-only">{t("Open {name}", { name: box.name })}</span>
       </span>
     </ShimmerButton>
   )
@@ -194,7 +203,7 @@ function SignOut({ className }: { className: string }) {
         className,
       )}
     >
-      Sign out
+      {t("Sign out")}
     </button>
   )
 }
@@ -208,10 +217,19 @@ function paymentProblem(boxes: Box[]) {
     const date = earliest(overdue.map((b) => b.subscription.powerOffAt))
     const deadline = date && new Date(date).getTime() > Date.now()
     return {
-      pill: "Payment failed",
+      pill: t("Payment failed"),
       text: deadline
-        ? `Update your card by ${shortDate(date)} or ${boxWord(overdue)} powered off.`
-        : `Update your card to start ${overdue.length > 1 ? "your boxes" : "your box"} again.`,
+        ? t(
+            overdue.length > 1
+              ? "Update your card by {date} or your boxes are powered off."
+              : "Update your card by {date} or your box is powered off.",
+            { date: shortDate(date) },
+          )
+        : t(
+            overdue.length > 1
+              ? "Update your card to start your boxes again."
+              : "Update your card to start your box again.",
+          ),
       card: true,
       boxId: overdue[0]?.id,
     }
@@ -220,17 +238,27 @@ function paymentProblem(boxes: Box[]) {
   const date = earliest(ended.map((b) => b.subscription.deletesAt))
   if (!date) return null
   const card = ended.every((b) => needsCard(b.subscription))
-  const names = ended.length > 1 ? "Boxes are" : `${ended[0]?.name} is`
+  const many = ended.length > 1
+  const vars = { name: ended[0]?.name ?? "", date: shortDate(date) }
   return {
-    pill: card ? "Payment failed" : "Subscription ended",
+    pill: card ? t("Payment failed") : t("Subscription ended"),
     text: card
-      ? `${names} powered off. Update your card by ${shortDate(date)} or ${ended.length > 1 ? "they are" : "it is"} deleted.`
-      : `${names} powered off and will be deleted on ${shortDate(date)}.`,
+      ? t(
+          many
+            ? "Boxes are powered off. Update your card by {date} or they are deleted."
+            : "{name} is powered off. Update your card by {date} or it is deleted.",
+          vars,
+        )
+      : t(
+          many
+            ? "Boxes are powered off and will be deleted on {date}."
+            : "{name} is powered off and will be deleted on {date}.",
+          vars,
+        ),
     card,
     boxId: ended[0]?.id,
   }
 }
-const boxWord = (boxes: Box[]) => (boxes.length > 1 ? "your boxes are" : "your box is")
 
 function BillingBanner({ me }: { me: Me }) {
   const { billing } = me
@@ -252,7 +280,7 @@ function BillingBanner({ me }: { me: Me }) {
           : "bg-[linear-gradient(90deg,var(--brand-soft),transparent)]",
       )}
     >
-      <SignalPill tone={problem ? "caution" : "brand"}>{problem?.pill ?? "Trial"}</SignalPill>
+      <SignalPill tone={problem ? "caution" : "brand"}>{problem?.pill ?? t("Trial")}</SignalPill>
       <span
         className={cn(
           "min-w-0 flex-1 break-words",
@@ -269,14 +297,14 @@ function BillingBanner({ me }: { me: Me }) {
           onClick={() => portal.mutate({ boxId: problem.boxId, flow: "payment_method" })}
           className="ml-auto cursor-pointer text-brand-ink underline-offset-4 hover:underline"
         >
-          Update card
+          {t("Update card")}
         </button>
       ) : journey && here && !problem ? null : (
         <Link
           href={problem ? "/boxes" : "/billing"}
           className="ml-auto text-brand-ink underline-offset-4 hover:underline"
         >
-          {problem ? "Your boxes" : "Manage billing"}
+          {problem ? t("Your boxes") : t("Manage billing")}
         </Link>
       )}
     </div>
@@ -288,14 +316,23 @@ function TrialText({ end, canceled }: { end: string; canceled: boolean }) {
   const date = shortDate(end)
   return (
     <>
-      <b className="font-[550] text-ink">{plural(daysUntil(end), "day")} left</b>
+      <b className="font-[550] text-ink">
+        {t("{time} left", { time: plural(daysUntil(end), "day") })}
+      </b>
       <span className="sm:hidden">
-        {canceled ? `, ends ${date}, no charge` : `, then ${price} on ${date}`}
+        ,{" "}
+        {canceled
+          ? t("ends {date}, no charge", { date })
+          : t("then {price} on {date}", { price, date })}
       </span>
       <span className="hidden sm:inline">
+        {" "}
         {canceled
-          ? ` in your trial. It ends on ${date} and you will not be charged.`
-          : ` in your trial. Your card is charged ${price} on ${date} unless you cancel.`}
+          ? t("in your trial. It ends on {date} and you will not be charged.", { date })
+          : t("in your trial. Your card is charged {price} on {date} unless you cancel.", {
+              price,
+              date,
+            })}
       </span>
     </>
   )

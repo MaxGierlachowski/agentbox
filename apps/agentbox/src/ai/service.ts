@@ -76,6 +76,10 @@ export class AiService {
        * or with `whenIdle` after it has finished its work.
        */
       shareLogin: (configDir: string | null, whenIdle: boolean) => Promise<void>
+      /** Gives the other assistants the model of Ace. `gone`: a provider that has no key any more. */
+      shareModel: (gone?: string) => Promise<void>
+      /** Gives a new account the skills and connectors of the box. */
+      accountAdded: () => Promise<void>
     },
   ) {
     this.models = new ModelCatalog(deps.kv, (provider) => this.keyOf(provider))
@@ -151,7 +155,7 @@ export class AiService {
     })
     const choice = this.choice
     const lists = await Promise.all(
-      PROVIDERS.map(async (p) => [p, await this.models.list(p)] as const),
+      PROVIDERS.map(async (p) => [p, await this.models.info(p)] as const),
     )
     return {
       accounts: [...accounts, ...pending.filter((p) => !known.has(p.slug))],
@@ -163,8 +167,17 @@ export class AiService {
         ready: this.deps.kv.get<boolean>("ai.hermesReady") === true,
         message: this.probeMessage,
       },
-      models: Object.fromEntries(lists),
-      defaultModels: Object.fromEntries(lists.map(([p, list]) => [p, defaultModel(p, list)])),
+      models: Object.fromEntries(lists.map(([p, list]) => [p, list.map((m) => m.id)])),
+      modelInfo: Object.fromEntries(lists),
+      defaultModels: Object.fromEntries(
+        lists.map(([p, list]) => [
+          p,
+          defaultModel(
+            p,
+            list.map((m) => m.id),
+          ),
+        ]),
+      ),
       planForAce: this.deps.planForAce,
     }
   }
@@ -221,6 +234,7 @@ export class AiService {
     )
     // From here on it is a real account: a new sign in must not clean its directory up.
     this.pending.delete(flowId)
+    await this.deps.accountAdded()
     await this.syncAgentsKey()
     await this.replaceDeadDefault(id)
     await step("Signed in, but Ace could not be set up. Try again.", () => this.borrowLogin(id))
@@ -460,6 +474,7 @@ export class AiService {
         this.borrowLogin(),
       )
     }
+    await this.deps.shareModel(id)
     return { ok: deleted }
   }
 
@@ -478,6 +493,7 @@ export class AiService {
   private async writeModel(provider: string, model: string) {
     await this.deps.hermes.configSet("model.provider", hermesProvider(provider))
     await this.deps.hermes.configSet("model.default", model)
+    await this.deps.shareModel()
   }
 
   async setHermesModel(choice: HermesChoice) {

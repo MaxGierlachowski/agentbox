@@ -73,6 +73,8 @@ const COMMON = [
 function main() {
   const rules: string[] = ["/*", ...COMMON.map((h) => `  ${h}`), ""]
   rules.push("/_next/static/*", "  Cache-Control: public, max-age=31536000, immutable", "")
+  // The sign in pages of Logto use the font too (apps/cloud/logto/sign-in.css).
+  rules.push("/brand/*", "  Access-Control-Allow-Origin: *", "")
   const pages = htmlFiles(OUT)
     .map((file) => ({ route: routeOf(file), html: readFileSync(file, "utf8") }))
     .filter((p) => p.route !== "/_not-found")

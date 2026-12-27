@@ -135,3 +135,11 @@ test("a run tells how far each of its steps is", async () => {
   await runs.wait(run.id)
   expect(runs.steps(run.id)[1]).toEqual({ name: "a/two", state: "failed" })
 })
+
+test("a run says what it did as data, so that every surface can translate it", () => {
+  const runs = new RunService(openDb(":memory:"))
+  const of = (title: string) => runs.get(runs.create("apply", "test", title).id)
+  expect(of("Install 1 tool")).toMatchObject({ action: "install", count: 1 })
+  expect(of("Clone 6 repositories")).toMatchObject({ action: "clone", count: 6 })
+  expect(of("Something else")).toMatchObject({ action: null, count: null })
+})

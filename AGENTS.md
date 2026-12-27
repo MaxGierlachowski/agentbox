@@ -51,7 +51,8 @@ bun run --cwd packages/infra db:generate   # after changing src/db/schema.ts
 - Pin every component in the host manifest; never install "latest" at runtime.
 - Hermes is changed only through its CLI/config via `apps/agentbox/src/hermes` (no fork, no core patches).
 - Keep `trustedDependencies: []` in the root package.json.
-- UI copy is English.
+- UI copy is English. `apps/cloud-web` is also German, by the language of the browser: write every visible
+  text there as `t("English text")` and add its translation to `lib/de.ts` (a missing one is a type error).
 
 <!-- BEGIN:nextjs-agent-rules -->
 # This is NOT the Next.js you know

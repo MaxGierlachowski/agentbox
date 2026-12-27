@@ -1,6 +1,7 @@
 import { eventIterator, oc } from "@orpc/contract"
 import { z } from "zod"
 import {
+  AgentConnections,
   AiStatus,
   ApiKeyProvider,
   BoxUpdate,
@@ -44,13 +45,16 @@ const RunSummary = z.object({
   id: z.string(),
   kind: z.enum(["plan", "apply", "verify"]),
   title: z.string(),
+  /** What the title says as data, so that every surface can write it in its own language. */
+  action: z.enum(["install", "remove", "clone"]).nullable().optional(),
+  count: z.number().nullable().optional(),
   status: RunStatus,
   startedAt: z.iso.datetime(),
   finishedAt: z.iso.datetime().nullable(),
   actor: z.string(),
 })
 
-/** One sentence each, in the order the owner sees them. */
+/** One line each, in the order the owner sees them. */
 const Rules = z.object({
   rules: z
     .array(
@@ -58,7 +62,7 @@ const Rules = z.object({
         .string()
         .trim()
         .min(1)
-        .max(300)
+        .max(1000)
         .regex(/^[^\r\n]*$/),
     )
     .max(30),
@@ -144,6 +148,10 @@ export const contract = {
     hermesLoginStart: oc.input(z.object({ model: z.string().optional() })).output(LoginFlow),
     accountRemove: oc.input(z.object({ slug: z.string() })).output(Ok),
     accountSetDefault: oc.input(z.object({ slug: z.string() })).output(Ok),
+    /** The private claude.ai connections of the coding agents. Every use of one asks the owner. */
+    connections: get().output(AgentConnections),
+    /** Counts for coding agents that start afterwards. */
+    setConnections: oc.input(z.object({ enabled: z.boolean() })).output(AgentConnections),
     /**
      * Checks a key with its provider and saves it; a key that could not be checked is an error.
      * `use` makes it the assistant's source too, on the provider's default model.

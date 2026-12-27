@@ -9,7 +9,7 @@ const OWNER = "https://github.com/MaxGierlachowski"
 // `name` is the component id on the box (vendor path, unit, contract); `repo` is the GitHub repository
 // the release lives in, when it differs (hermes-ui is the component id of agentbox-ui, repo agentbox-ui).
 const PINS: { name: string; repo?: string; tag: string; file: string; dir: string }[] = [
-  { name: "paseo-mcp", tag: "v0.9.2", file: "paseo-mcp-0.9.2.tgz", dir: "paseo-mcp" },
+  { name: "paseo-mcp", tag: "v0.10.0", file: "paseo-mcp-0.10.0.tgz", dir: "paseo-mcp" },
   {
     name: "paseo-multi-account",
     tag: "v1.1.3",

@@ -811,8 +811,9 @@ export async function sendTrialReminders(ctx: Ctx) {
       subject: `Your trial of ${box.name} ends on ${date}`,
       text: [
         `Your free trial ends on ${date}. After that the box costs €${price} per month, charged to your card.`,
-        `Nothing to do if you want to keep it. To cancel before then, open Billing: ${ctx.cfg.appUrl}/billing`,
+        "Nothing to do if you want to keep it. You can cancel before then in the billing.",
       ],
+      button: { label: "Open billing", url: `${ctx.cfg.appUrl}/billing` },
     })
     // The next janitor run tries again.
     if (!sent)
@@ -883,8 +884,8 @@ async function paymentFailed(ctx: Ctx, invoice: StripeInvoice) {
     subject: "Your payment failed",
     text: [
       "We could not charge your card. Your box keeps running for 7 days, then we power it off.",
-      `Update your card here: ${ctx.cfg.appUrl}/billing`,
     ],
+    button: { label: "Update your card", url: `${ctx.cfg.appUrl}/billing` },
   })
 }
 

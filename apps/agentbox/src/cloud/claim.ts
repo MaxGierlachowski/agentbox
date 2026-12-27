@@ -12,6 +12,7 @@ export interface CloudClaim {
   /** Control-plane user id. */
   sub: string
   email: string
+  /** Empty when the account has none; the setup then asks. */
   name: string
 }
 
@@ -51,6 +52,6 @@ export async function verifyClaimToken(
     throw new ClaimError("Invalid claim token: email missing")
   if (!jti || !sub || jti.length > 128 || sub.length > 128)
     throw new ClaimError("Invalid claim token: jti or sub malformed")
-  const display = typeof name === "string" && name.trim() ? name.trim() : email.split("@")[0]
-  return { jti, sub, email: email.toLowerCase(), name: (display ?? email).slice(0, 100) }
+  const display = typeof name === "string" ? name.trim().slice(0, 100) : ""
+  return { jti, sub, email: email.toLowerCase(), name: display }
 }

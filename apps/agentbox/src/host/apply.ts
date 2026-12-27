@@ -5,6 +5,7 @@ import { COMPONENTS, SCRIPTS } from "@workspace/providers"
 import { exec } from "../exec"
 import { UPDATE_UNIT, updateCommand } from "../system/update"
 import { restartWhenIdle } from "./idle-restart"
+import { restartOutdated } from "./outdated"
 import { debArch, HOST_LOCK } from "./system"
 
 /** Units the service may restart through sudo (`agentbox host apply restart <id>`). */
@@ -56,6 +57,10 @@ export async function hostApplyAction(action: string, target: string) {
     console.log("restarted agentbox-hermes.service")
     return
   }
+  if (action === "restart-outdated") {
+    await restartOutdated()
+    return
+  }
   if (action === "cli") {
     const ids = target.split(",")
     const bad = ids.find((id) => !/^cli\.[a-z0-9-]+$/.test(id))
@@ -79,5 +84,7 @@ export async function hostApplyAction(action: string, target: string) {
     console.log(`update to ${target} started (journalctl -u ${UPDATE_UNIT})`)
     return
   }
-  throw new Error(`Unknown action "${action}" (restart | restart-idle | cli | update)`)
+  throw new Error(
+    `Unknown action "${action}" (restart | restart-idle | restart-outdated | cli | update)`,
+  )
 }

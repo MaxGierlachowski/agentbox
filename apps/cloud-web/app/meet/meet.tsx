@@ -9,6 +9,7 @@ import { PageError, PageLoading } from "@/components/loading"
 import { loginHere } from "@/lib/auth"
 import { isPaid, useBuild } from "@/lib/boxes"
 import { errorMessage, isUnauthorized } from "@/lib/errors"
+import { language, t } from "@/lib/i18n"
 import { useConfig } from "@/lib/use-config"
 import {
   betterPage,
@@ -53,8 +54,8 @@ export function MeetPage() {
   if (!build.data || !journey || elsewhere)
     return (
       <>
-        <h1 className="sr-only">Meet Ace</h1>
-        <PageLoading label="Loading your box" />
+        <h1 className="sr-only">{t("Meet Ace")}</h1>
+        <PageLoading label={t("Loading your box")} />
       </>
     )
   return <Meet key={build.data.box.id} progress={build.data} offline={build.isError} />
@@ -89,16 +90,17 @@ function Meet({ progress, offline }: { progress: BoxProgress; offline: boolean }
     <>
       {intro ? (
         <>
-          <h1 className="sr-only">Meet Ace</h1>
+          <h1 className="sr-only">{t("Meet Ace")}</h1>
           <AceScene
+            language={language()}
             steps={INTRO.slice(step)}
             build={{
               label: ready
-                ? "Your Agentbox is ready"
+                ? t("Your Agentbox is ready")
                 : slow
-                  ? "Taking a bit longer"
-                  : "Setting up your Agentbox",
-              progress: buildShare(progress),
+                  ? t("Taking a bit longer")
+                  : t("Setting up your Agentbox"),
+              progress: buildShare(progress, now),
             }}
             onEvent={(event) => {
               if (event.type === "pick") level.current = event.level

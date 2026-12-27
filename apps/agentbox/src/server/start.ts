@@ -22,7 +22,16 @@ import { GuideService } from "../guide/service"
 import { describeState } from "../guide/state"
 import { HermesFiles } from "../hermes/config"
 import { Hermes } from "../hermes/hermes"
-import { boxWiring, setTimezone, wireProfile } from "../hermes/profiles"
+import {
+  boxWiring,
+  giveConnectors,
+  namedProfiles,
+  type ProfileModel,
+  profileHome,
+  setTimezone,
+  shareModel,
+  wireProfile,
+} from "../hermes/profiles"
 import { HermesRestart } from "../hermes/restart"
 import {
   createRoutines,
@@ -38,6 +47,7 @@ import { log } from "../log"
 import { localeOf, OnboardingService } from "../onboarding/service"
 import { PaseoConfig } from "../paseo/accounts"
 import { listWorkingAgents } from "../paseo/agents"
+import { AgentHomes } from "../paseo/homes"
 import { ProfileService } from "../profiles/service"
 import { RunService } from "../runs/service"
 import type { Services } from "../services"
@@ -49,6 +59,9 @@ import { SystemService } from "../system/service"
 import { mcpName, ToolkitService } from "../toolkit/service"
 import { createApp } from "./app"
 import { createRouter } from "./router"
+
+/** The model every assistant got the last time (see shareModel). */
+const SHARED_MODEL = "profiles.model"
 
 /** How long finished runs and expired sessions, OTPs and login links are kept. */
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000
@@ -91,7 +104,10 @@ export async function startServer(config: Config, webRoot: string | null) {
     home: config.home,
     // A sign-in also names the commits, finishes the connectors that wait for it and adds the SSH key.
     onSignedIn: async (cli, host) => {
-      if (cli === "gh" && host === "github.com") await git.adoptGithubIdentity()
+      if (cli === "gh" && host === "github.com") {
+        await git.adoptGithubIdentity()
+        await suggestName()
+      }
       await toolkit?.signedIn(cli)
       if (host === "github.com" || host === "gitlab.com") {
         await git.sshGenerate()
@@ -132,16 +148,31 @@ export async function startServer(config: Config, webRoot: string | null) {
     () => localeOf(onboarding.get()).language,
   )
 
-  const soulValues = async (): Promise<SoulValues> => {
+  /** The name at GitHub fills the question about the name, until the owner answers it. */
+  const suggestName = async () => {
+    if (onboarding.get().name || auth.owner()?.name) return
+    const id = await git.identity().catch(() => null)
+    // Without a name at GitHub the identity carries the login, and nobody is called that.
+    if (id?.name && !id.email?.includes(`+${id.name}@`)) onboarding.save({ name: id.name })
+  }
+
+  /** The connectors a profile really has, by name. */
+  const connectors = (home: string) =>
+    Object.entries(new HermesFiles(home).mcpServers())
+      .filter(([, server]) => server.enabled !== false)
+      .map(([id, server]) => {
+        const name = catalog.item(`mcp.${id}`)?.name ?? id
+        const waits = server.auth === "oauth" && !existsSync(join(home, "mcp-tokens", `${id}.json`))
+        return waits ? `${name} (not signed in yet)` : name
+      })
+
+  const soulValues = async (profile: string | null): Promise<SoulValues> => {
     const owner = auth.owner()
     const state = onboarding.get()
     const locale = localeOf(state)
     const accounts = paseo.accounts()
     const cliStatus = await clis.status().catch(() => [])
     const identity = await git.identity().catch(() => null)
-    const mcps = [...installed()]
-      .filter((i) => i.startsWith("mcp."))
-      .map((i) => catalog.item(i)?.name ?? i)
     return {
       "agent.name": "Ace",
       "user.name": state.name || owner?.name || "the owner",
@@ -164,7 +195,9 @@ export async function startServer(config: Config, webRoot: string | null) {
         .join(", "),
       "git.name": identity?.name ?? "",
       "git.email": identity?.email ?? "",
-      "mcps.list": ["paseo", ...mcps].join(", "),
+      "mcps.list": connectors(profile ? profileHome(p.hermesHome, profile) : p.hermesHome).join(
+        ", ",
+      ),
       "delivery.home": kv.get<string>("delivery.home") ?? "none yet (connect Slack to get one)",
       "delivery.targets": "local files, this chat",
     }
@@ -188,6 +221,20 @@ export async function startServer(config: Config, webRoot: string | null) {
     // The setup restarts Ace for the AI account anyway; what is still due then comes at its end.
     if (finishedAt) void restart.whenIdle()
   }
+  const shareAceModel = async (gone?: string) => {
+    if (!hermes.installed()) return
+    await shareModel(hermes.home, kv.get<ProfileModel>(SHARED_MODEL), gone)
+      .then((model) => model && kv.set(SHARED_MODEL, model))
+      .catch((err) =>
+        log.warn({ err: (err as Error).message.slice(0, 200) }, "could not share the model"),
+      )
+  }
+  const wire = async (slug: string) => {
+    const wiring = boxWiring()
+    if (!wiring || !hermes.installed()) return
+    const run = (args: string[]) => hermes.run(args, { timeoutMs: 120_000 })
+    if (await wireProfile(hermes.home, slug, wiring, run)) restart.needed()
+  }
   const profiles = new ProfileService({
     hermes,
     kv,
@@ -202,11 +249,9 @@ export async function startServer(config: Config, webRoot: string | null) {
     },
     wire: async (slug) => {
       await applyTimezone()
-      const wiring = boxWiring()
-      if (!wiring || !hermes.installed()) return
-      const run = (args: string[]) => hermes.run(args, { timeoutMs: 120_000 })
-      if (!(await wireProfile(hermes.home, slug, wiring, run))) return
-      restart.needed()
+      await shareAceModel()
+      await giveConnectors(hermes.home, slug)
+      await wire(slug)
       void restart.whenIdle()
     },
   })
@@ -257,8 +302,17 @@ export async function startServer(config: Config, webRoot: string | null) {
     hermesSrc: "/opt/agentbox/vendor/hermes-agent/current",
     cacheDir: join(config.dataDir, "cache"),
     selection: () => onboarding.get().selection,
-    afterChange: () => soul.refreshAll(profiles.slugs()),
+    afterChange: async () => {
+      await agentHomes.sync()
+      await soul.refreshAll(profiles.slugs())
+    },
     restart,
+  })
+  const agentHomes = new AgentHomes({
+    home: config.home,
+    paseo,
+    kv,
+    servers: () => toolkit?.agentServers() ?? {},
   })
 
   const system = new SystemService(config, new Date())
@@ -266,7 +320,9 @@ export async function startServer(config: Config, webRoot: string | null) {
     kv,
     system,
     timezone: () => localeOf(onboarding.get()).timezone,
-    busy: () => boxIsBusy(config),
+    // Somebody at the box's browser counts as work, too.
+    busy: async () => existsSync(p.browserLock) || (await boxIsBusy(config)),
+    restartOutdated: () => hostApply({ action: "restart-outdated" }),
   })
   const services: Services = {
     auth,
@@ -311,6 +367,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     profiles,
     system,
     autoUpdate,
+    agentHomes,
     ai: new AiService({
       flows,
       paseo,
@@ -323,12 +380,15 @@ export async function startServer(config: Config, webRoot: string | null) {
         : config.cloud.planForAce
           ? "shared"
           : "never",
+      accountAdded: () => agentHomes.sync(),
       shareLogin: async (dir, wait) => {
         await files.setEnv({ CLAUDE_CONFIG_DIR: dir ?? "" })
+        await shareAceModel()
         if (!wait) return restart.now()
         restart.needed()
         void restart.whenIdle()
       },
+      shareModel: shareAceModel,
     }),
     browser: new BrowserService(p.browserLock),
   }
@@ -388,14 +448,29 @@ export async function startServer(config: Config, webRoot: string | null) {
       : null
   callback?.start()
   autoUpdate.start()
+  services.browser.watchTabs()
+  // Also brings accounts from before an update up to date.
   void toolkit
     .refreshOwnSkills(pkg.version)
+    .finally(() => agentHomes.sync())
     .then((updated) => (updated ? soul.refreshAll(profiles.slugs()) : undefined))
     .catch((err) =>
       log.warn({ err: (err as Error).message }, "could not refresh the box skills and facts"),
     )
-  // Boxes set up before Ace knew the timezone, and a restart that was due when this process last stopped.
-  void applyTimezone().then(() => restart.whenIdle())
+  // Repairs what older versions left behind, then a restart that was due when this process last stopped.
+  const repairProfiles = async () => {
+    if (!hermes.installed()) return
+    await shareAceModel()
+    await profiles.describe()
+    for (const slug of namedProfiles(hermes.home)) await wire(slug)
+    await soul.refreshAll(profiles.slugs())
+  }
+  void repairProfiles()
+    .catch((err) =>
+      log.warn({ err: (err as Error).message.slice(0, 200) }, "could not repair the assistants"),
+    )
+    .then(applyTimezone)
+    .then(() => restart.whenIdle())
 
   const stop = async () => {
     callback?.stop()

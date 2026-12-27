@@ -54,6 +54,7 @@ const cloud: CloudConfig = {
 
 interface Claims extends JWTPayload {
   email?: string
+  name?: string
   member?: string
   memberName?: string
 }
@@ -80,12 +81,14 @@ const rejects = async (token: Promise<string>, match: RegExp) => {
 // ---- claim token -------------------------------------------------------------------------------
 
 test("a valid claim token verifies", async () => {
-  expect(await verifyClaimToken(await sign(), cloud, NOW)).toEqual({
+  expect(await verifyClaimToken(await sign({ name: " Ada " }), cloud, NOW)).toEqual({
     jti: "clm_1",
     sub: "usr_1",
     email: "ada@example.com",
     name: "Ada",
   })
+  // Without a name in the account there is none: the start of the address is not a name.
+  expect((await verifyClaimToken(await sign(), cloud, NOW)).name).toBe("")
 })
 
 test("expired, foreign, forged and overlong claim tokens are rejected", async () => {
