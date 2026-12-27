@@ -52,6 +52,6 @@ html body .logto_main-content button[class*="_secondary"] {
   border-radius: 999px;
 }
 /* The brand color itself is too dark for text on this background. */
-html body a[class*="_primary"] {
+html body a[class*="_link"][class*="_primary"] {
   color: #a3a1ff;
 }
