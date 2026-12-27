@@ -80,8 +80,8 @@ export class SoulService {
     private readonly deps: {
       hermesHome: string
       templates: CatalogData["soul"]
-      /** Current box facts (user, accounts, repos, CLIs, MCPs…). */
-      values: () => Promise<SoulValues>
+      /** Current box facts (user, accounts, repos, CLIs) and the connectors of this profile. */
+      values: (profile: string | null) => Promise<SoulValues>
       /** Role template for the default profile. */
       role: () => string
       /** What the box is for, for a SOUL composed from scratch. */
@@ -115,7 +115,7 @@ export class SoulService {
   }
 
   async get() {
-    const values = await this.deps.values()
+    const values = await this.deps.values(null)
     const generated = generatedBlock(this.deps.templates, values)
     // A foreign SOUL is shown as it is, so saving from the editor keeps the user's text.
     const markdown =
@@ -159,7 +159,7 @@ export class SoulService {
     const current = this.ours()
     if (!current) await this.backUp()
     const markdown = current
-      ? refreshGenerated(current, generatedBlock(this.deps.templates, await this.deps.values()))
+      ? refreshGenerated(current, generatedBlock(this.deps.templates, await this.deps.values(null)))
       : await this.composed()
     return { ...(await this.save(markdown)), written: true }
   }
@@ -168,7 +168,7 @@ export class SoulService {
     return compose(
       this.deps.templates,
       this.deps.role(),
-      await this.deps.values(),
+      await this.deps.values(null),
       this.deps.purpose,
     )
   }
@@ -189,17 +189,18 @@ export class SoulService {
   }
 
   /** Composes a profile SOUL (agent profiles on onboarding screen 8). */
-  async composeProfile(role: string, name: string, purpose: string) {
-    const values = { ...(await this.deps.values()), "agent.name": name }
+  async composeProfile(role: string, name: string, purpose: string, profile: string) {
+    const values = { ...(await this.deps.values(profile)), "agent.name": name }
     return compose(this.deps.templates, role, values, purpose)
   }
 
   /** Refreshes box facts in every SOUL on the box after a change (accounts, repos, MCPs). */
   async refreshAll(profiles: string[]) {
-    const block = generatedBlock(this.deps.templates, await this.deps.values())
     for (const p of [null, ...profiles]) {
       const current = this.ours(p)
-      if (current) await writeFileAtomic(this.file(p), refreshGenerated(current, block), 0o644)
+      if (!current) continue
+      const block = generatedBlock(this.deps.templates, await this.deps.values(p))
+      await writeFileAtomic(this.file(p), refreshGenerated(current, block), 0o644)
     }
   }
 }

@@ -152,6 +152,17 @@ EOF
 chmod 0755 /usr/local/bin/hermes.new
 mv -f /usr/local/bin/hermes.new /usr/local/bin/hermes
 
+# Its browser-harness, for the coding agents too (skill agentbox-browser). Each release of Hermes gets a
+# new environment, so the newest one is looked up at every call.
+cat > /usr/local/bin/browser-harness.new <<EOF
+#!/bin/sh
+# agentbox wrapper: the harness that came with Hermes, attached to the box's Chrome
+export BU_CDP_URL="\${BU_CDP_URL:-http://127.0.0.1:9333}"
+exec "\$(ls -td $HERMES_HOME/installs/*/environments/*/venv/bin/browser-harness | head -1)" "\$@"
+EOF
+chmod 0755 /usr/local/bin/browser-harness.new
+mv -f /usr/local/bin/browser-harness.new /usr/local/bin/browser-harness
+
 # Settings (no update checks, no metrics, the box's browser) are written by `agentbox up`.
 as_user() { runuser -u "$SVC_USER" -- env HOME="$(getent passwd "$SVC_USER" | cut -d: -f6)" HERMES_HOME="$HERMES_HOME" "$@"; }
 ver="$(cd / && as_user /usr/local/bin/hermes --version </dev/null | head -1)"

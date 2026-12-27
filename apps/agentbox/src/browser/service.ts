@@ -4,6 +4,9 @@ import { exec } from "../exec"
 
 export const CDP_URL = "http://127.0.0.1:9333"
 
+/** How often the box looks for a tab. */
+const TAB_MS = 5000
+
 /** A lock nobody renews (closed tab, lost connection) ends after this time. */
 const LOCK_MS = 15 * 60_000
 
@@ -30,6 +33,19 @@ export class BrowserService {
     const left = Math.max(0, since + this.lockMs - Date.now())
     this.timer = setTimeout(() => void this.setLock(false).catch(() => undefined), left)
     this.timer.unref()
+  }
+
+  /** Agents need a tab to work in, and somebody may close the last one. */
+  async keepTab(cdp = CDP_URL) {
+    const signal = AbortSignal.timeout(2000)
+    const tabs = (await (await fetch(`${cdp}/json/list`, { signal })).json()) as { type: string }[]
+    if (tabs.some((t) => t.type === "page")) return
+    await fetch(`${cdp}/json/new?about:blank`, { method: "PUT", signal })
+  }
+
+  watchTabs() {
+    // An error means that Chrome is starting or not there.
+    setInterval(() => void this.keepTab().catch(() => undefined), TAB_MS).unref()
   }
 
   private async cdp() {

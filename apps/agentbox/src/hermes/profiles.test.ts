@@ -4,7 +4,17 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { HermesFiles } from "./config"
-import { namedProfiles, setTimezone, wireProfile } from "./profiles"
+import {
+  assistants,
+  describeProfile,
+  descriptionOf,
+  giveConnectors,
+  modelOf,
+  namedProfiles,
+  setTimezone,
+  shareModel,
+  wireProfile,
+} from "./profiles"
 
 let dir: string
 beforeEach(async () => {
@@ -18,6 +28,11 @@ test("a named profile gets the paseo MCP server and an enabled bridge, once", as
   await mkdir(join(home, "profiles", "reviewer"), { recursive: true })
   await mkdir(bridgeDir, { recursive: true })
   await writeFile(join(bridgeDir, "plugin.yaml"), "name: hermes-paseo-bridge\nversion: 0.3.3\n")
+  // A copy of Ace's settings brings the port that Ace listens on.
+  await writeFile(
+    join(home, "profiles", "reviewer", "config.yaml"),
+    "plugins: { entries: { hermes-paseo-bridge: { settings: { listen_port: 8645 } } } }\n",
+  )
   const wiring = { paseoServer: { command: "node", args: ["index.js"] }, bridgeDir }
 
   let enabled = false
@@ -41,7 +56,11 @@ test("a named profile gets the paseo MCP server and an enabled bridge, once", as
   const config = profile.readConfig() as {
     plugins: { entries: Record<string, { allow_gateway_injection: boolean }> }
   }
-  expect(config.plugins.entries["hermes-paseo-bridge"]?.allow_gateway_injection).toBe(true)
+  expect(config.plugins.entries["hermes-paseo-bridge"]).toEqual({ allow_gateway_injection: true })
+  expect(profile.readConfig()).toMatchObject({
+    browser: { cdp_url: "http://127.0.0.1:9333" },
+    skills: { external_dirs: [join(home, "skills")] },
+  })
 
   expect(await wireProfile(home, "reviewer", wiring, run)).toBe(false)
 })
@@ -52,4 +71,72 @@ test("every assistant gets the owner's timezone, once", async () => {
   for (const home of [dir, join(dir, "profiles", "reviewer")])
     expect(new HermesFiles(home).readConfig().timezone).toBe("Europe/Vienna")
   expect(await setTimezone(dir, "Europe/Vienna")).toBe(false)
+})
+
+const profile = async (name: string, config = "") => {
+  const home = join(dir, "profiles", name)
+  await mkdir(home, { recursive: true })
+  if (config) await writeFile(join(home, "config.yaml"), config)
+  return new HermesFiles(home)
+}
+
+test("every assistant gets the model and the login of Ace, also one from before the sign in", async () => {
+  const reviewer = await profile("reviewer")
+  const analyst = await profile("analyst", "model: { provider: openai-api, default: gpt-9 }\n")
+  expect(await shareModel(dir, null)).toBeNull() // Ace has none yet
+  expect(modelOf(reviewer.home)).toBeNull()
+
+  const ace = new HermesFiles(dir)
+  const use = (model: string) =>
+    ace.setValues([
+      ["model.provider", "anthropic"],
+      ["model.default", model],
+    ])
+  await use("claude-sonnet-9")
+  await ace.setEnv({ CLAUDE_CONFIG_DIR: "/accounts/me" })
+  const first = await shareModel(dir, null)
+  expect(modelOf(reviewer.home)).toEqual({ provider: "anthropic", model: "claude-sonnet-9" })
+  expect(reviewer.env("CLAUDE_CONFIG_DIR")).toBe("/accounts/me")
+  // Its own choice stays, and it can use the login too.
+  expect(modelOf(analyst.home)?.model).toBe("gpt-9")
+  expect(analyst.env("CLAUDE_CONFIG_DIR")).toBe("/accounts/me")
+
+  await use("claude-opus-9")
+  const second = await shareModel(dir, first)
+  expect(modelOf(reviewer.home)?.model).toBe("claude-opus-9")
+  await shareModel(dir, second, "openai-api")
+  expect(modelOf(analyst.home)?.model).toBe("claude-opus-9")
+})
+
+test("a new assistant gets the connectors of Ace with their values, but no copy of a sign in", async () => {
+  const ace = new HermesFiles(dir)
+  await ace.setEnv({ GH: "token", OTHER: "x" })
+  const github = { url: "https://gh", headers: { Authorization: "Bearer ${GH}" }, enabled: true }
+  await ace.setMcpServer("github", github)
+  await ace.setMcpServer("sentry", { url: "https://sentry", auth: "oauth", enabled: true })
+  await ace.setMcpServer("off", { url: "https://off", enabled: false })
+  const reviewer = await profile("reviewer")
+  await giveConnectors(dir, "reviewer")
+  expect(reviewer.mcpServers()).toEqual({ github })
+  expect(reviewer.env("GH")).toBe("token")
+  expect(reviewer.env("OTHER")).toBeNull()
+})
+
+test("the helper in the background is no assistant and leaves the port to Ace", async () => {
+  const helper = await profile("default-ace", "plugins: { enabled: [hermes-paseo-bridge, own] }\n")
+  await profile("reviewer")
+  expect(assistants(dir)).toEqual(["reviewer"])
+  const run = async () => ({ code: 0, stdout: "", stderr: "" })
+  const wiring = { paseoServer: {}, bridgeDir: null }
+  expect(await wireProfile(dir, "default-ace", wiring, run)).toBe(true)
+  expect(helper.readConfig()).toEqual({ plugins: { enabled: ["own"] } })
+  expect(await wireProfile(dir, "default-ace", wiring, run)).toBe(false)
+})
+
+test("a readable name lands next to what is in profile.yaml", async () => {
+  await writeFile(join(dir, "profile.yaml"), "description: old\ndescription_auto: true\n")
+  expect(await describeProfile(dir, "Ace", "Plans")).toBe(true)
+  expect(await describeProfile(dir, "Ace", "Plans")).toBe(false)
+  expect(descriptionOf(dir)).toEqual({ name: "Ace", purpose: "Plans" })
+  expect(await Bun.file(join(dir, "profile.yaml")).text()).toContain("description_auto: true")
 })

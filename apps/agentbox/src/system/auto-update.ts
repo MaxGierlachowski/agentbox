@@ -23,7 +23,10 @@ export async function boxIsBusy(config: Config) {
   return (JSON.parse(agents.stdout) as { status: string }[]).some((a) => a.status === "running")
 }
 
-/** Installs a new release at night, when the owner wants that and nothing works on the box. */
+/**
+ * What a box does at night while nothing works on it: installs a new release, when the owner wants
+ * that, and restarts services that still run on libraries an Ubuntu update replaced.
+ */
 export class AutoUpdate {
   private timer: ReturnType<typeof setInterval> | null = null
 
@@ -33,6 +36,7 @@ export class AutoUpdate {
       system: Pick<SystemService, "update" | "startUpdate">
       timezone: () => string
       busy: () => Promise<boolean>
+      restartOutdated: () => Promise<unknown>
     },
   ) {}
 
@@ -59,16 +63,24 @@ export class AutoUpdate {
   }
 
   async tick(now = new Date()) {
-    if (!this.on || !NIGHT.includes(hourIn(this.d.timezone(), now))) return
+    if (!NIGHT.includes(hourIn(this.d.timezone(), now))) return
+    if (await this.install()) return
+    if (!(await this.d.busy())) await this.d.restartOutdated()
+  }
+
+  /** Returns whether an update started. */
+  private async install() {
+    if (!this.on) return false
     const { available, latest, running } = await this.d.system.update()
     // A release that failed once waits for the owner instead of failing every night.
-    if (!available || !latest || running || this.d.kv.get<string>(TRIED) === latest) return
-    if (await this.d.busy()) return
+    if (!available || !latest || running || this.d.kv.get<string>(TRIED) === latest) return false
+    if (await this.d.busy()) return false
     // Before the start: the update restarts this service.
     this.d.kv.set(TRIED, latest)
     log.info({ latest }, "automatic update")
     try {
       await this.d.system.startUpdate(latest)
+      return true
     } catch (err) {
       // It did not even start: that says nothing about the release, so try again.
       this.d.kv.delete(TRIED)
