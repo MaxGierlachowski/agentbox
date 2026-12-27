@@ -158,7 +158,10 @@ jobs:
           post browser/setLock '{"locked":false}' | jq -e '.json.locked == false'
           asbox test ! -e "$lock"
       - name: Idempotent re-run
-        run: sudo agentbox up | tee up2.log && grep -q noop up2.log
+        # Hermes fetches tags at runtime, and upstream puts canary tags on the commit of a release.
+        run: |
+          for dir in /opt/agentbox/vendor/hermes-agent/v*; do sudo git -C "$dir" tag canary.test; done
+          sudo agentbox up | tee up2.log && grep -q noop up2.log
       - name: Update restarts agentbox on the new binary and Caddy on its new config
         run: |
           sudo sed -i '1i # From an older version' /etc/agentbox/Caddyfile

@@ -67,8 +67,9 @@ install -d -o "$SVC_USER" -g "$SVC_GROUP" -m 0750 "$HERMES_HOME"
 
 # ---------------------------------------------------------------- source checkout (root-owned)
 if [ -d "$SRC/.git" ]; then
-  have="$(git -C "$SRC" describe --tags --exact-match 2>/dev/null || true)"
-  [ "$have" = "$VERSION" ] || die "$SRC exists but is not at $VERSION (found '${have:-?}'); move it aside"
+  # Ask for the tag itself: upstream puts canary tags on the same commit, `git describe` may name those.
+  [ "$(git -C "$SRC" rev-parse -q --verify "refs/tags/$VERSION^{commit}" || true)" = "$(git -C "$SRC" rev-parse HEAD)" ] \
+    || die "$SRC exists but is not at $VERSION; move it aside"
   log "checkout $SRC present"
 else
   log "cloning $VERSION into $SRC"
@@ -140,7 +141,9 @@ else
   printf '%s\n' "$want" > "$STAMP"
 fi
 [ -x "$SRC/.hermes/bin/hermes" ] || die "pm did not publish $SRC/.hermes/bin/hermes"
-chown -R "$SVC_USER:$SVC_GROUP" "$HERMES_HOME"
+# Only what pm wrote as root: Hermes may be running, and its database files come and go meanwhile.
+find "$HERMES_HOME" -ignore_readdir_race \( ! -user "$SVC_USER" -o ! -group "$SVC_GROUP" \) \
+  -exec chown -h "$SVC_USER:$SVC_GROUP" {} +
 
 # ---------------------------------------------------------------- wrapper
 cat > /usr/local/bin/hermes.new <<EOF
