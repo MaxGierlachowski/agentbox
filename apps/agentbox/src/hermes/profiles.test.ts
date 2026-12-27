@@ -140,3 +140,19 @@ test("a readable name lands next to what is in profile.yaml", async () => {
   expect(descriptionOf(dir)).toEqual({ name: "Ace", purpose: "Plans" })
   expect(await Bun.file(join(dir, "profile.yaml")).text()).toContain("description_auto: true")
 })
+
+test("enabling the bridge is tried again when Hermes is still setting the profile up", async () => {
+  await profile("reviewer")
+  const bridgeDir = join(dir, "bridge")
+  await mkdir(bridgeDir)
+  await writeFile(join(bridgeDir, "plugin.yaml"), "name: hermes-paseo-bridge\n")
+  let failures = 1
+  const run = async (args: string[]) =>
+    args.includes("enable") && failures-- > 0
+      ? { code: 1, stdout: "", stderr: "Traceback:\n  File x\nInstallError: busy\n" }
+      : { code: 0, stdout: "", stderr: "" }
+  const wiring = { paseoServer: {}, bridgeDir }
+  expect(await wireProfile(dir, "reviewer", wiring, run)).toBe(true)
+  failures = 3
+  await expect(wireProfile(dir, "reviewer", wiring, run)).rejects.toThrow(/: InstallError: busy$/)
+})
