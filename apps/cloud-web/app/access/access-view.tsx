@@ -14,6 +14,7 @@ import { Section } from "@/components/section"
 import { TextButton } from "@/components/text-button"
 import { isDeleting, useBoxes } from "@/lib/boxes"
 import { plural } from "@/lib/format"
+import { t } from "@/lib/i18n"
 import { canManage } from "@/lib/session"
 import { useConfig } from "@/lib/use-config"
 
@@ -27,24 +28,26 @@ export function AccessView() {
   }, [old, router])
   return (
     <PanelShell
-      crumb="Access"
-      title="Access"
-      description="Who works with you, and on which box. People are free, you pay per box."
+      crumb={t("Access")}
+      title={t("Access")}
+      description={t("Who works with you, and on which box. People are free, you pay per box.")}
     >
       {(me) => (
         // Another team starts with fresh forms.
         <div key={me.team.id} className="flex flex-col gap-[18px]">
           <People
             me={me}
-            description="Members use boxes. Admins also manage boxes, access and billing."
+            description={t("Members use boxes. Admins also manage boxes, access and billing.")}
           />
           {canManage(me) && <Invite />}
           <BoxAccess me={me} />
           <InTheBox
-            text="Access here decides which people get into a box. Which phones and computers are paired, and what Ace may do on his own, you set in the box."
+            text={t(
+              "Access here decides which people get into a box. Which phones and computers are paired, and what Ace may do on his own, you set in the box.",
+            )}
             links={[
-              ["Phone and devices", "devices"],
-              ["What Ace may do", "bot"],
+              [t("Phone and devices"), "devices"],
+              [t("What Ace may do"), "bot"],
             ]}
           />
           {canManage(me) && <Name me={me} />}
@@ -56,10 +59,10 @@ export function AccessView() {
 }
 
 const whoUses = ({ access }: Box) => {
-  if (!access) return "Everybody in the team"
+  if (!access) return t("Everybody in the team")
   return access.length === 0
-    ? "Only admins"
-    : `Admins and ${plural(access.length, "chosen member")}`
+    ? t("Only admins")
+    : t("Admins and {count}", { count: plural(access.length, "chosen member") })
 }
 
 function BoxAccess({ me }: { me: Me }) {
@@ -69,19 +72,19 @@ function BoxAccess({ me }: { me: Me }) {
   const shown = boxes.data?.filter((b) => !isDeleting(b)) ?? []
   return (
     <Section
-      title="Access to boxes"
+      title={t("Access to boxes")}
       description={
         manage
-          ? "Everybody in the team can use a box until you limit it."
-          : "The boxes you can use. An admin of the team can change that."
+          ? t("Everybody in the team can use a box until you limit it.")
+          : t("The boxes you can use. An admin of the team can change that.")
       }
     >
       {boxes.isSuccess && shown.length === 0 ? (
         <p className="text-ink-muted text-sm">
-          No box yet.{" "}
+          {t("No box yet.")}{" "}
           {manage && (
             <Link href="/new" className="text-brand-ink underline underline-offset-4">
-              Configure your box
+              {t("Configure your box")}
             </Link>
           )}
         </p>
@@ -97,10 +100,10 @@ function BoxAccess({ me }: { me: Me }) {
                 manage && (
                   <TextButton
                     className="text-brand-ink"
-                    aria-label={`Change access to ${b.name}`}
+                    aria-label={t("Change access to {name}", { name: b.name })}
                     onClick={() => setChanging(b)}
                   >
-                    Change
+                    {t("Change")}
                   </TextButton>
                 )
               }

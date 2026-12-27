@@ -5,6 +5,7 @@ import { AceSphere } from "@workspace/ui/composites/stage/ace-sphere"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { useState } from "react"
 import { isDeleting, useBoxes, useOpenBox } from "@/lib/boxes"
+import { t } from "@/lib/i18n"
 import { useJourney } from "@/lib/use-config"
 
 /** On every page of the panel: what is set up in the box and not here, with the way there. */
@@ -26,16 +27,16 @@ export function InTheBox({
   const usable = box.openable && box.setup.onboardingComplete
   return (
     <aside
-      aria-label="Settings in the box"
+      aria-label={t("Settings in the box")}
       className="grid grid-cols-[auto_1fr] gap-x-3.5 gap-y-3 rounded-3xl border border-[rgba(124,122,255,.25)] bg-brand-soft p-5 sm:grid-cols-[auto_1fr_auto] sm:items-center"
     >
       <AceSphere />
       <div className="min-w-0 text-sm">
-        <p className="font-medium">Looking for the settings of Ace?</p>
+        <p className="font-medium">{t("Looking for the settings of Ace?")}</p>
         <p className="mt-0.5 text-ink-muted">{text}</p>
         {boxes.length > 1 && (
           <label className="mt-2 flex items-center gap-2 text-ink-muted">
-            Box
+            {t("Box")}
             <select
               value={box.id}
               onChange={(e) => setChosen(e.target.value)}
@@ -66,10 +67,10 @@ export function InTheBox({
         ) : (
           <p className="mt-2 text-[13px] text-ink-muted">
             {box.state === "stopped"
-              ? `Start ${box.name} to open them.`
+              ? t("Start {name} to open them.", { name: box.name })
               : box.openable
-                ? `Finish the setup of ${box.name} to open them.`
-                : `You can open them once ${box.name} is ready.`}
+                ? t("Finish the setup of {name} to open them.", { name: box.name })
+                : t("You can open them once {name} is ready.", { name: box.name })}
           </p>
         )}
       </div>
@@ -81,7 +82,7 @@ export function InTheBox({
           loading={busy}
           onClick={() => open.mutate("settings:overview")}
         >
-          Open the box settings
+          {t("Open the box settings")}
         </ShimmerButton>
       )}
     </aside>

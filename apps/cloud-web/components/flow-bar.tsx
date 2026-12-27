@@ -3,6 +3,7 @@
 import { cn } from "@workspace/ui/lib/utils"
 import Link from "next/link"
 import { useBoxes } from "@/lib/boxes"
+import { t } from "@/lib/i18n"
 import { canManage, useMe } from "@/lib/session"
 import { TopBar } from "./brand-link"
 
@@ -30,17 +31,19 @@ export function FlowBar({
           <>
             {boxes && boxes.length > 0 && (
               <Link href="/boxes" className="rounded hover:text-ink">
-                Your boxes
+                {t("Your boxes")}
               </Link>
             )}
             {boxes && boxes.length > 0 && canManage(me) && (
               <Link href="/billing" className="rounded hover:text-ink max-sm:hidden">
-                Billing
+                {t("Billing")}
               </Link>
             )}
             {first && (
               <>
-                <span className={cn(boxes?.length && "hidden sm:inline")}>Step {step} of 3</span>
+                <span className={cn(boxes?.length && "hidden sm:inline")}>
+                  {t("Step {step} of 3", { step })}
+                </span>
                 <span aria-hidden className="hidden gap-1 sm:inline-flex">
                   {[1, 2, 3].map((n) => (
                     <i

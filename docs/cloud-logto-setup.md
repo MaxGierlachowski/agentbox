@@ -81,6 +81,9 @@ Worker das sofort. Ohne Webhook kommt eine neue E Mail erst bei der nächsten An
 - **Branding**: Name „Agentbox“, Logo, dunkles Theme, Farbe `#7c7aff`; App Name in der Sign in
   Seite „Agentbox Cloud“. Die Logos liegen im Panel unter `/brand/logo-dark.svg` und
   `/brand/logo-light.svg`, das Favicon unter `/icon.svg`.
+- **Immer dunkel, gleiche Schrift**: `apps/cloud/logto/sign-in.css` als `customCss` setzen
+  (`PATCH /api/sign-in-exp`) und für beide Themes `logo-dark.svg` eintragen, denn die Seite folgt
+  sonst der Einstellung des Geräts. Nach einem Logto Update kurz ansehen.
 - Produktion nutzt self hosted Logto (OSS) auf `https://auth.agentbox.hosting.home.mxgi.io` (Dokploy Projekt
   „Agentbox“, Admin Konsole `https://auth-admin.agentbox.hosting.home.mxgi.io`). Dort sind MFA, Passkeys und
   beliebig viele M2M Apps frei; nur die Wegwerf Mail Sperre fehlt (der Worker prüft selbst).

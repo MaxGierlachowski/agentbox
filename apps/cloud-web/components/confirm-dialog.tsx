@@ -12,6 +12,7 @@ import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { cn } from "@workspace/ui/lib/utils"
 import { type FormEvent, type ReactNode, useState } from "react"
 import { errorMessage } from "@/lib/errors"
+import { t } from "@/lib/i18n"
 import { useJourney } from "@/lib/use-config"
 import { Field, Notice } from "./field"
 
@@ -27,7 +28,7 @@ export function ConfirmDialog({
   alternative,
   typed: check,
   confirmLabel,
-  cancelLabel = "Cancel",
+  cancelLabel = t("Cancel"),
   danger = Boolean(check),
   disabled = false,
   onConfirm,
@@ -120,7 +121,7 @@ export function ConfirmDialog({
             )}
           >
             <ShimmerButton type="button" tone="ghost" onClick={() => change(false)}>
-              {journey ? cancelLabel : "Go back"}
+              {journey ? cancelLabel : t("Go back")}
             </ShimmerButton>
             <ShimmerButton
               type="submit"

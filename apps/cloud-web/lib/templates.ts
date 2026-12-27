@@ -1,6 +1,7 @@
 import {
   MAX_ASSISTANTS,
   MAX_ROUTINES,
+  READY_TEMPLATES,
   REPEATS,
   type Repeat,
   type Routine,
@@ -8,12 +9,12 @@ import {
   type TemplateRole,
   type TemplateText,
 } from "@workspace/cloud-contract/ready-templates"
+import { serverText, t } from "./i18n"
 
 /* Zod-free entry of the cloud contract, like `./plans`. */
 export {
   MAX_ASSISTANTS,
   MAX_ROUTINES,
-  READY_TEMPLATES,
   REPEATS,
   type Repeat,
   type Routine,
@@ -24,7 +25,15 @@ export {
 
 /** "Every Monday at 08:00" */
 export const whenRoutine = ({ repeat, time }: Pick<Routine, "repeat" | "time">) =>
-  `${REPEATS[repeat]} at ${time}`
+  t("{repeat} at {time}", { repeat: t(REPEATS[repeat]), time })
+
+/** The ready made ones, with their names in the language of the page. */
+export const readyTemplates = () =>
+  READY_TEMPLATES.map((template) => ({
+    ...template,
+    name: serverText(template.name),
+    description: serverText(template.description),
+  }))
 
 /** What to send to Ace, so that a running box takes over a template (skill `agentbox-onboard`). */
 export function messageForAce(t: TemplateText) {
@@ -35,7 +44,7 @@ export function messageForAce(t: TemplateText) {
     t.assistants.length > 0 &&
       `Create these extra assistants:\n${t.assistants.map((a) => `- ${a.name}: ${a.purpose}`).join("\n")}`,
     t.routines.length > 0 &&
-      `Do these on your own from now on:\n${t.routines.map((r) => `- ${r.name}, ${whenRoutine(r)} (${r.timezone}): ${r.prompt}`).join("\n")}`,
+      `Do these on your own from now on:\n${t.routines.map((r) => `- ${r.name}, ${REPEATS[r.repeat]} at ${r.time} (${r.timezone}): ${r.prompt}`).join("\n")}`,
     t.firstTask && `Suggest this as the first task:\n${t.firstTask}`,
   ]
     .filter(Boolean)

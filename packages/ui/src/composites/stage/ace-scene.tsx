@@ -8,7 +8,12 @@ import {
   type SceneStep,
 } from "@workspace/ace/scene"
 import { SCENE_EN } from "@workspace/ace/scene-en"
+import { sceneText } from "@workspace/ace/scene-text"
 import { useEffect, useEffectEvent, useRef } from "react"
+
+/** The words are written in German, so they need no translation. */
+const german = (text: string, values: Record<string, string | number> = {}) =>
+  text.replace(/\{(\w+)\}/g, (_, name) => String(values[name]))
 
 /**
  * The introduction to Ace over the whole window, in a shadow root (its class names stay its own).
@@ -18,11 +23,13 @@ import { useEffect, useEffectEvent, useRef } from "react"
 export function AceScene({
   steps,
   build,
+  language = "en",
   onEvent,
 }: {
   /** Read once, when the scene starts. */
   steps: SceneStep[]
   build?: SceneBuild
+  language?: "en" | "de"
   onEvent: (event: SceneEvent) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
@@ -38,7 +45,7 @@ export function AceScene({
         steps,
         build,
         level: "normal",
-        text: SCENE_EN,
+        text: language === "de" ? sceneText("Ace", german) : SCENE_EN,
         insets: { top: 0, bottom: 0, left: 0 },
         reduced: false, // the scene asks the browser itself
       },

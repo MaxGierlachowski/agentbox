@@ -1,7 +1,5 @@
 import { ORPCError } from "@orpc/client"
-
-export const OFFLINE_MESSAGE =
-  "Agentbox Cloud cannot be reached. Check your connection and try again."
+import { serverText, t } from "./i18n"
 
 /** fetch() rejects with a TypeError when the request never got an answer (offline, DNS, CORS). */
 export const isNetworkError = (error: unknown) =>
@@ -10,11 +8,12 @@ export const isNetworkError = (error: unknown) =>
     error.message,
   )
 
-export const errorMessage = (error: unknown, fallback = "Something went wrong. Try again.") => {
-  if (isNetworkError(error)) return OFFLINE_MESSAGE
+export const errorMessage = (error: unknown, fallback = t("Something went wrong. Try again.")) => {
+  if (isNetworkError(error))
+    return t("Agentbox Cloud cannot be reached. Check your connection and try again.")
   if (error instanceof ORPCError && error.status >= 500 && /internal/i.test(error.message))
     return fallback
-  return error instanceof Error && error.message ? error.message : fallback
+  return error instanceof Error && error.message ? serverText(error.message) : fallback
 }
 
 export const isUnauthorized = (error: unknown) =>

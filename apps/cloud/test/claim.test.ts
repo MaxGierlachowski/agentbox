@@ -29,6 +29,15 @@ describe("claim token", () => {
       email: "a@example.com",
       jti,
     })
+    expect(payload).not.toHaveProperty("name")
+    const named = await signClaimToken(key, { ...claimInput, name: "Ana Lima" })
+    expect(
+      await verifyClaimToken(named.token, TEST_CLAIM_PUBLIC, {
+        issuer: ISSUER,
+        boxId: "box_a",
+        now: NOW,
+      }),
+    ).toMatchObject({ name: "Ana Lima" })
     expect(payload.exp).toBe(NOW / 1000 + CLAIM_TTL_SECONDS)
     expect(expiresAt).toBe(NOW + CLAIM_TTL_SECONDS * 1000)
   })

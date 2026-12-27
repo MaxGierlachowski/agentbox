@@ -1,5 +1,6 @@
 import type { AuthErrorCode, SignInMode } from "@workspace/cloud-contract"
 import { safeNextPath } from "@workspace/cloud-contract/next-path"
+import { type Text, t } from "./i18n"
 
 /** Top-level navigation to Logto through the control plane (ADR 0019). */
 export function signInHref(mode: SignInMode, next?: string | null) {
@@ -17,7 +18,7 @@ export function loginHere() {
 }
 
 /** Text for `/login?error= after a failed sign in (`AuthErrorCode`). */
-export const AUTH_ERRORS: Record<AuthErrorCode, string> = {
+export const AUTH_ERRORS: Record<AuthErrorCode, Text> = {
   unavailable: "Sign in is being set up. Check back soon.",
   expired:
     "This sign in took too long or was started in another browser. Start again from this page.",
@@ -34,5 +35,5 @@ export const AUTH_ERRORS: Record<AuthErrorCode, string> = {
 
 export function authErrorMessage(code: string | null): string | null {
   if (!code) return null
-  return code in AUTH_ERRORS ? AUTH_ERRORS[code as AuthErrorCode] : AUTH_ERRORS.failed
+  return t(code in AUTH_ERRORS ? AUTH_ERRORS[code as AuthErrorCode] : AUTH_ERRORS.failed)
 }
