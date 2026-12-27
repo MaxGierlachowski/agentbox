@@ -7,6 +7,7 @@ import Link from "next/link"
 import { useState } from "react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { errorMessage } from "@/lib/errors"
+import { t } from "@/lib/i18n"
 import { client, orpc } from "@/lib/orpc"
 import { useJourney } from "@/lib/use-config"
 
@@ -24,8 +25,10 @@ export function AccessDialog({ box, onClose }: { box: Box; onClose: () => void }
     <ConfirmDialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title={`Who can use ${box.name}?`}
-      description="Whoever uses a box sees its files, its browser and every account connected on it. Admins can use every box."
+      title={t("Who can use {name}?", { name: box.name })}
+      description={t(
+        "Whoever uses a box sees its files, its browser and every account connected on it. Admins can use every box.",
+      )}
       alternative={
         people.error ? (
           <p role="alert" className="text-danger text-sm">
@@ -36,29 +39,31 @@ export function AccessDialog({ box, onClose }: { box: Box; onClose: () => void }
             <Invited people={people.data} />
             <p>
               {others
-                ? "There is nobody to choose yet: admins can use every box, and others show up here once they join."
-                : "Your team has no members yet."}{" "}
+                ? t(
+                    "There is nobody to choose yet: admins can use every box, and others show up here once they join.",
+                  )
+                : t("Your team has no members yet.")}{" "}
               <Link
                 href={journey ? "/access" : "/team"}
                 onClick={onClose}
                 className="text-brand-ink underline underline-offset-4"
               >
-                {others ? "See your team" : "Invite somebody"}
+                {others ? t("See your team") : t("Invite somebody")}
               </Link>
             </p>
           </div>
         ) : (
           <fieldset className="flex flex-col gap-2.5 text-sm">
-            <legend className="sr-only">Access</legend>
+            <legend className="sr-only">{t("Access")}</legend>
             <Choice
               type="radio"
-              label="Everybody in the team"
+              label={t("Everybody in the team")}
               checked={!chosen}
               onChange={() => setChosen(null)}
             />
             <Choice
               type="radio"
-              label="Only admins and the people I choose"
+              label={t("Only admins and the people I choose")}
               checked={chosen !== null}
               onChange={() => setChosen(box.access ?? [])}
             />
@@ -74,8 +79,9 @@ export function AccessDialog({ box, onClose }: { box: Box; onClose: () => void }
                   />
                 ))}
                 <p className="text-ink-muted">
-                  The others no longer see this box. Phones and computers they paired are
-                  disconnected within a few minutes.
+                  {t(
+                    "The others no longer see this box. Phones and computers they paired are disconnected within a few minutes.",
+                  )}
                 </p>
               </div>
             )}
@@ -83,11 +89,11 @@ export function AccessDialog({ box, onClose }: { box: Box; onClose: () => void }
           </fieldset>
         )
       }
-      confirmLabel="Save"
+      confirmLabel={t("Save")}
       disabled={!members?.length}
       onConfirm={async () => {
         await client.boxes.setAccess({ id: box.id, members: chosen })
-        toast.success("Access saved.")
+        toast.success(t("Access saved."))
         await queryClient.invalidateQueries()
       }}
     />
@@ -99,11 +105,11 @@ function Invited({ people }: { people?: TeamPeople }) {
   if (!people?.invites.length) return null
   return (
     <div className="rounded-xl border border-hairline px-3.5 py-2.5">
-      <p className="text-ink-muted">Invited, not joined yet</p>
+      <p className="text-ink-muted">{t("Invited, not joined yet")}</p>
       <ul>
         {people.invites.map((i) => (
           <li key={i.id} className="wrap-anywhere">
-            {i.email} · {i.role === "admin" ? "Admin" : "Member"}
+            {i.email} · {i.role === "admin" ? t("Admin") : t("Member")}
           </li>
         ))}
       </ul>

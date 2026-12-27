@@ -37,7 +37,7 @@ describe("invitations", () => {
       subject: "Join Test User team on Agentbox",
     })
     for (const body of [sent.text, sent.html]) {
-      expect(body).toContain("alice@example.com invited you")
+      expect(body.replace(/<[^>]+>/g, "")).toContain("alice@example.com invited you")
       expect(body).toMatch(/https?:\/\/[^"\s]+\/team/)
     }
     expect(sent.html).toContain("&#34;Test User team&#34;")

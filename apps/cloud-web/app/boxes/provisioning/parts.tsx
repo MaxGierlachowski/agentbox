@@ -1,5 +1,6 @@
 import type { BoxProgress } from "@workspace/cloud-contract"
 import { Check, LoaderCircle, X } from "lucide-react"
+import { t } from "@/lib/i18n"
 
 export type Status = BoxProgress["steps"][number]["status"]
 
@@ -25,7 +26,7 @@ export function BuildBar({ share, live = false }: { share: number; live?: boolea
   return (
     <div
       role="progressbar"
-      aria-label="Build progress"
+      aria-label={t("Build progress")}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.floor(share * 100)}

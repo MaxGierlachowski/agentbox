@@ -22,3 +22,8 @@ html[data-banner] .banner-slot:empty {
   /* min-h-11 of the banner plus its bottom border */
   min-height: calc(2.75rem + 1px);
 }
+
+/* Wait for the German texts instead of flashing the English ones (lib/i18n.tsx). */
+html[data-translate]:lang(en) body {
+  visibility: hidden;
+}

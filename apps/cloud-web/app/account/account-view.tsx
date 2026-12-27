@@ -19,6 +19,7 @@ import { TextButton } from "@/components/text-button"
 import { forgetBanner } from "@/lib/banner"
 import { errorMessage } from "@/lib/errors"
 import { dateTime, deviceName, longDate } from "@/lib/format"
+import { t } from "@/lib/i18n"
 import { client, orpc } from "@/lib/orpc"
 import { useConfig, useJourney } from "@/lib/use-config"
 import { useLogout } from "@/lib/use-logout"
@@ -27,12 +28,12 @@ export function AccountView() {
   const journey = useJourney()
   return (
     <PanelShell
-      crumb="Account"
-      title="Account"
+      crumb={t("Account")}
+      title={t("Account")}
       description={
         journey
-          ? "Your profile, how you sign in and where you are signed in."
-          : "Your profile, sign in security and signed in browsers."
+          ? t("Your profile, how you sign in and where you are signed in.")
+          : t("Your profile, sign in security and signed in browsers.")
       }
     >
       {(me) => <Account me={me} />}
@@ -48,10 +49,12 @@ function Account({ me }: { me: Me }) {
       {journey ? <SignIn /> : <Security />}
       <Sessions />
       <InTheBox
-        text="This is your account with us. Your AI access, GitHub and the apps Ace uses are connected in the box, we never see them."
+        text={t(
+          "This is your account with us. Your AI access, GitHub and the apps Ace uses are connected in the box, we never see them.",
+        )}
         links={[
-          ["AI account", "ai"],
-          ["Apps and services", "apps"],
+          [t("AI account"), "ai"],
+          [t("Apps and services"), "apps"],
         ]}
       />
       <DangerZone me={me} />
@@ -67,20 +70,22 @@ function Profile({ me }: { me: Me }) {
   const save = useMutation({
     mutationFn: () => client.account.update({ name: name.trim() }),
     onSuccess: () => {
-      toast.success("Name saved.")
+      toast.success(t("Name saved."))
       return queryClient.invalidateQueries({ queryKey: orpc.me.key() })
     },
   })
   function submit(e: FormEvent) {
     e.preventDefault()
-    if (!name.trim()) return setError("Enter your name.")
+    if (!name.trim()) return setError(t("Enter your name."))
     setError(null)
     save.mutate()
   }
   return (
     <Section
-      title="Profile"
-      description={`Signed in as ${me.user.email}. ${journey ? "Your team sees your name." : "Your name appears in the panel."}`}
+      title={t("Profile")}
+      description={`${t("Signed in as {email}.", { email: me.user.email })} ${
+        journey ? t("Your team sees your name.") : t("Your name appears in the panel.")
+      }`}
     >
       <form
         noValidate
@@ -92,7 +97,7 @@ function Profile({ me }: { me: Me }) {
       >
         <Field
           className={cn("min-w-0 flex-1", journey && "sm:max-w-96")}
-          label="Name"
+          label={t("Name")}
           autoComplete="name"
           value={name}
           maxLength={80}
@@ -107,7 +112,7 @@ function Profile({ me }: { me: Me }) {
           disabled={name.trim() === me.user.name}
           className={journey ? undefined : "sm:mb-1"}
         >
-          Save
+          {t("Save")}
         </ShimmerButton>
       </form>
     </Section>
@@ -119,15 +124,15 @@ function SignIn() {
   const config = useConfig()
   const url = config?.accountUrl
   return (
-    <Section title="Sign in" description="How you get into your Agentbox account.">
+    <Section title={t("Sign in")} description={t("How you get into your Agentbox account.")}>
       <List loading={!config} error={null}>
         <Row
           icon={<KeyRound aria-hidden className="size-4" />}
-          title="Passkey, password and email address"
+          title={t("Passkey, password and email address")}
           meta={
             url
-              ? "Sign in with your face or fingerprint, or add a second step"
-              : "Being set up. Check back soon."
+              ? t("Sign in with your face or fingerprint, or add a second step")
+              : t("Being set up. Check back soon.")
           }
           action={
             url && (
@@ -135,7 +140,7 @@ function SignIn() {
                 href={url}
                 className="rounded text-[13px] text-brand-ink underline-offset-4 hover:underline"
               >
-                Manage
+                {t("Manage")}
               </a>
             )
           }
@@ -151,8 +156,10 @@ function Security() {
   const url = config?.accountUrl
   return (
     <Section
-      title="Security"
-      description="Password, passkeys and two-factor are managed in your Agentbox account. Change your email address there too."
+      title={t("Security")}
+      description={t(
+        "Password, passkeys and two-factor are managed in your Agentbox account. Change your email address there too.",
+      )}
       action={
         url ? (
           <ShimmerButton tone="ghost" asChild>
@@ -160,7 +167,7 @@ function Security() {
               href={url}
               className="outline-none focus-visible:shadow-[0_0_0_3px_var(--stage,#07070a),0_0_0_5px_var(--brand)]"
             >
-              <span className="relative">Manage sign in</span>
+              <span className="relative">{t("Manage sign in")}</span>
               <ExternalLink aria-hidden className="relative size-4" />
             </a>
           </ShimmerButton>
@@ -173,10 +180,12 @@ function Security() {
         </span>
         <p className="text-ink-muted text-sm leading-relaxed">
           {url
-            ? "We recommend a passkey on every device you use and two-factor as a backup, so you never get locked out."
+            ? t(
+                "We recommend a passkey on every device you use and two-factor as a backup, so you never get locked out.",
+              )
             : config
-              ? "Account settings are being set up. Check back soon."
-              : "Loading…"}
+              ? t("Account settings are being set up. Check back soon.")
+              : t("Loading…")}
         </p>
       </div>
     </Section>
@@ -195,7 +204,7 @@ function Sessions() {
   const others = useMutation({
     mutationFn: () => client.account.revokeOtherSessions(),
     onSuccess: () => {
-      toast.success("Signed out on all other devices.")
+      toast.success(t("Signed out on all other devices."))
       return refresh()
     },
     onError: (err) => toast.error(errorMessage(err)),
@@ -205,12 +214,12 @@ function Sessions() {
   const hasOthers = (sessions.data?.length ?? 0) > 1
   return (
     <Section
-      title="Sessions"
-      description="Browsers that are signed in to your account."
+      title={t("Sessions")}
+      description={t("Browsers that are signed in to your account.")}
       action={
         hasOthers && (
           <ShimmerButton tone="ghost" loading={others.isPending} onClick={() => others.mutate()}>
-            Sign out everywhere else
+            {t("Sign out everywhere else")}
           </ShimmerButton>
         )
       }
@@ -222,35 +231,45 @@ function Sessions() {
             icon={<Monitor aria-hidden className="size-4" />}
             title={
               <span className="flex items-center gap-2">
-                {journey && s.current ? "This browser" : deviceName(s.userAgent)}
+                {journey && s.current ? t("This browser") : deviceName(s.userAgent)}
                 {s.current && (
-                  <SignalPill tone="live">{journey ? "Now" : "This browser"}</SignalPill>
+                  <SignalPill tone="live">{journey ? t("Now") : t("This browser")}</SignalPill>
                 )}
               </span>
             }
-            meta={`${journey && s.current ? `${deviceName(s.userAgent)} · signed` : "Signed"} in ${longDate(s.createdAt)} · last active ${dateTime(s.lastSeenAt)}`}
+            meta={[
+              journey && s.current && deviceName(s.userAgent),
+              t("Signed in {date}", { date: longDate(s.createdAt) }),
+              t("last active {time}", { time: dateTime(s.lastSeenAt) }),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
             action={
               journey ? (
                 <TextButton
                   className="text-brand-ink"
-                  aria-label={s.current ? "Sign out here" : `Sign out ${deviceName(s.userAgent)}`}
+                  aria-label={
+                    s.current
+                      ? t("Sign out here")
+                      : t("Sign out {device}", { device: deviceName(s.userAgent) })
+                  }
                   disabled={
                     s.current ? logout.isPending : revoke.isPending && revoke.variables === s.id
                   }
                   onClick={() => (s.current ? logout.mutate() : revoke.mutate(s.id))}
                 >
-                  Sign out
+                  {t("Sign out")}
                 </TextButton>
               ) : (
                 !s.current && (
                   <ShimmerButton
                     tone="ghost"
                     className="h-8 px-3 text-[13px]"
-                    aria-label={`Sign out ${deviceName(s.userAgent)}`}
+                    aria-label={t("Sign out {device}", { device: deviceName(s.userAgent) })}
                     loading={revoke.isPending && revoke.variables === s.id}
                     onClick={() => revoke.mutate(s.id)}
                   >
-                    Sign out
+                    {t("Sign out")}
                   </ShimmerButton>
                 )
               )
@@ -269,31 +288,35 @@ function DangerZone({ me }: { me: Me }) {
   const [open, setOpen] = useState(false)
   return (
     <Section
-      title="Delete account"
+      title={t("Delete account")}
       className={cn(journey && "border-danger/40")}
-      description="Ends your subscriptions right away without a refund, deletes your boxes with everything on them and removes your personal data. This cannot be undone."
+      description={t(
+        "Ends your subscriptions right away without a refund, deletes your boxes with everything on them and removes your personal data. This cannot be undone.",
+      )}
       action={
         <ShimmerButton
           tone={journey ? "light" : "ghost"}
           className={journey ? "bg-danger text-stage" : "border-danger text-danger"}
           onClick={() => setOpen(true)}
         >
-          Delete account
+          {t("Delete account")}
         </ShimmerButton>
       }
     >
       <ConfirmDialog
         open={open}
         onOpenChange={setOpen}
-        title="Delete your account?"
-        description="Your subscriptions end now, the rest of the month is not refunded. Your boxes and everything on them are destroyed and your personal data is deleted. This cannot be undone."
-        typed={{ expected: me.user.email, label: "Type your email address to confirm" }}
-        confirmLabel="Delete account"
+        title={t("Delete your account?")}
+        description={t(
+          "Your subscriptions end now, the rest of the month is not refunded. Your boxes and everything on them are destroyed and your personal data is deleted. This cannot be undone.",
+        )}
+        typed={{ expected: me.user.email, label: t("Type your email address to confirm") }}
+        confirmLabel={t("Delete account")}
         onConfirm={async (typed) => {
           await client.account.delete({ confirmEmail: typed })
           forgetBanner()
           queryClient.clear()
-          toast.success("Your account is deleted.")
+          toast.success(t("Your account is deleted."))
           router.replace("/login")
         }}
       />

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import { errorMessage } from "@/lib/errors"
+import { t } from "@/lib/i18n"
 import { Notice } from "./field"
 
 /** A bordered list with its loading and error state (sessions, people). */
@@ -12,7 +13,7 @@ export function List({
   error: unknown
   children: ReactNode
 }) {
-  if (loading) return <p className="text-ink-muted text-sm">Loading…</p>
+  if (loading) return <p className="text-ink-muted text-sm">{t("Loading…")}</p>
   if (error)
     return (
       <Notice tone="danger" role="alert">

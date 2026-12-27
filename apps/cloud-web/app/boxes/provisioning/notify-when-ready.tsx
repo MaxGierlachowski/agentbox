@@ -3,6 +3,7 @@
 import type { Box } from "@workspace/cloud-contract"
 import { useEffect, useRef, useState } from "react"
 import { TextButton } from "@/components/text-button"
+import { t } from "@/lib/i18n"
 
 /** Chrome on Android only allows notifications from a service worker. */
 const supported = () => typeof Notification !== "undefined" && !/Android/.test(navigator.userAgent)
@@ -22,8 +23,10 @@ export function NotifyWhenReady({ box, building }: { box: Box; building: boolean
     wasBuilding.current = building
     if (!ended || !wanted || permission !== "granted") return
     const note = new Notification(
-      box.state === "ready" ? `${box.name} is ready` : `The build of ${box.name} stopped`,
-      { body: "Go back to Agentbox to continue." },
+      box.state === "ready"
+        ? t("{name} is ready", { name: box.name })
+        : t("The build of {name} stopped", { name: box.name }),
+      { body: t("Go back to Agentbox to continue.") },
     )
     note.onclick = () => {
       window.focus()
@@ -44,12 +47,12 @@ export function NotifyWhenReady({ box, building }: { box: Box; building: boolean
   return (
     <div role="status">
       {refused ? (
-        "Notifications are blocked in this browser."
+        t("Notifications are blocked in this browser.")
       ) : wanted && permission === "granted" ? (
-        "We notify you here when it is ready. Keep this tab open."
+        t("We notify you here when it is ready. Keep this tab open.")
       ) : (
         <TextButton className="text-brand-ink" onClick={ask}>
-          Notify me when it is ready
+          {t("Notify me when it is ready")}
         </TextButton>
       )}
     </div>

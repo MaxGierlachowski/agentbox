@@ -6,6 +6,7 @@ import { toast } from "@workspace/ui/components/sonner"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { useRouter } from "next/navigation"
 import { errorMessage } from "@/lib/errors"
+import { t, tx } from "@/lib/i18n"
 import { client } from "@/lib/orpc"
 import { Notice } from "./field"
 
@@ -33,7 +34,7 @@ function InvitationCard({ invitation: { id, team, invitedBy } }: { invitation: I
   const accept = useMutation({
     mutationFn: () => client.team.accept({ id }),
     onSuccess: async () => {
-      toast.success(`Welcome to ${team}.`)
+      toast.success(t("Welcome to {team}.", { team }))
       await queryClient.resetQueries()
       router.push("/boxes")
     },
@@ -52,26 +53,28 @@ function InvitationCard({ invitation: { id, team, invitedBy } }: { invitation: I
       className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
     >
       <span className="wrap-anywhere">
-        <b className="font-[550]">{invitedBy}</b> invited you to the team{" "}
-        <b className="font-[550]">{team}</b>.
+        {tx("{person} invited you to the team {team}.", {
+          person: <b className="font-[550]">{invitedBy}</b>,
+          team: <b className="font-[550]">{team}</b>,
+        })}
       </span>
       <span className="flex shrink-0 gap-2">
         <ShimmerButton
           tone="ghost"
           loading={decline.isPending}
           disabled={busy}
-          aria-label={`Decline the invitation to ${team}`}
+          aria-label={t("Decline the invitation to {team}", { team })}
           onClick={() => decline.mutate()}
         >
-          Decline
+          {t("Decline")}
         </ShimmerButton>
         <ShimmerButton
           loading={accept.isPending}
           disabled={busy}
-          aria-label={`Join team ${team}`}
+          aria-label={t("Join team {team}", { team })}
           onClick={() => accept.mutate()}
         >
-          Join team
+          {t("Join team")}
         </ShimmerButton>
       </span>
     </Notice>

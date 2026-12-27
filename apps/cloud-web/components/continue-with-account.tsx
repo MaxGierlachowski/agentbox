@@ -11,6 +11,7 @@ import { Notice } from "@/components/field"
 import { api } from "@/lib/api"
 import { authErrorMessage, signInHref } from "@/lib/auth"
 import { LEGAL_URL } from "@/lib/constants"
+import { t } from "@/lib/i18n"
 import { useConfig } from "@/lib/use-config"
 
 /**
@@ -108,7 +109,7 @@ function AuthNotices({ unavailable }: { unavailable: boolean }) {
   if (expired)
     return (
       <Notice tone="caution" role="status">
-        You are signed out. Sign in to continue where you left off.
+        {t("You are signed out. Sign in to continue where you left off.")}
       </Notice>
     )
   return null

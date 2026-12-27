@@ -3,6 +3,7 @@
 import type { Box, BoxProgress } from "@workspace/cloud-contract"
 import { useEffect, useState } from "react"
 import { isDeleting, isPaid, isRestarting, minutes } from "@/lib/boxes"
+import { t } from "@/lib/i18n"
 
 /** When we admit that a build takes longer than usual, in seconds. */
 export const SLOW_AFTER = 6 * 60
@@ -39,14 +40,14 @@ export function buildShare({ box, steps }: Pick<BoxProgress, "box" | "steps">, n
 export const tabTitle = ({ box, etaSeconds }: BoxProgress) => {
   const state =
     box.state === "ready"
-      ? "Ready"
+      ? t("Ready")
       : box.state === "failed"
-        ? "Build stopped"
+        ? t("Build stopped")
         : !isPaid(box.subscription)
-          ? "Confirming payment"
+          ? t("Confirming payment")
           : etaSeconds !== null
-            ? `${minutes(etaSeconds)} min left`
-            : "Building"
+            ? t("{minutes} min left", { minutes: minutes(etaSeconds) })
+            : t("Building")
   return `${state} · ${box.name}`
 }
 
@@ -68,8 +69,8 @@ export function betterPage(box: Box) {
 export function useNow() {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1_000)
-    return () => clearInterval(t)
+    const timer = setInterval(() => setNow(Date.now()), 1_000)
+    return () => clearInterval(timer)
   }, [])
   return now
 }

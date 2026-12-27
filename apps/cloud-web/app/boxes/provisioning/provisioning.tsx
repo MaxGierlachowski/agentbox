@@ -10,16 +10,17 @@ import { ArrowRight, CreditCard, Package, Power, Server } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQueryState } from "nuqs"
-import { Fragment, type ReactNode, useEffect, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Notice } from "@/components/field"
 import { FlowBar } from "@/components/flow-bar"
 import { ConnectionLost, PageError, PageLoading } from "@/components/loading"
 import { loginHere } from "@/lib/auth"
 import { isPaid, timeLeft, useBuild, useOpenBox } from "@/lib/boxes"
-import { BUILD_TIME, DEMO_URL, SUPPORT_URL } from "@/lib/constants"
+import { DEMO_URL, SUPPORT_URL } from "@/lib/constants"
 import { errorMessage, isUnauthorized } from "@/lib/errors"
-import { clock, eur, locationLabel, longDate } from "@/lib/format"
+import { clock, eur, locationLabel, longDate, sizeLabel } from "@/lib/format"
+import { serverText, type Text, t, tx } from "@/lib/i18n"
 import { client, orpc } from "@/lib/orpc"
 import { SIZES } from "@/lib/plans"
 import { useConfig, useJourney } from "@/lib/use-config"
@@ -30,12 +31,6 @@ import { BuildBar, type Status, StepIcon } from "./parts"
 
 /** Stripe's webhook normally lands within seconds; after this we offer a way out. */
 const PAYMENT_WAIT = 2 * 60
-
-const KEY_PAGES = [
-  ["Anthropic", "https://console.anthropic.com/settings/keys"],
-  ["OpenAI", "https://platform.openai.com/api-keys"],
-  ["OpenRouter", "https://openrouter.ai/settings/keys"],
-] as const
 
 type Step = BoxProgress["steps"][number]
 
@@ -73,13 +68,13 @@ export function Provisioning() {
 
   if (!id)
     return (
-      <Shell crumb="Building">
-        <PageError message="No box selected." onRetry={() => router.replace("/boxes")} />
+      <Shell crumb={t("Building")}>
+        <PageError message={t("No box selected.")} onRetry={() => router.replace("/boxes")} />
       </Shell>
     )
   if (progress.isLoadingError && !isUnauthorized(progress.error))
     return (
-      <Shell crumb="Building">
+      <Shell crumb={t("Building")}>
         <PageError
           message={errorMessage(progress.error)}
           onRetry={() => progress.refetch()}
@@ -89,10 +84,10 @@ export function Provisioning() {
     )
   if (!progress.data || !box || elsewhere)
     return (
-      <Shell crumb="Building">
+      <Shell crumb={t("Building")}>
         <main className="relative">
-          <h1 className="sr-only">Building your box</h1>
-          <PageLoading label="Loading your box" />
+          <h1 className="sr-only">{t("Building your box")}</h1>
+          <PageLoading label={t("Loading your box")} />
         </main>
       </Shell>
     )
@@ -121,7 +116,7 @@ export function Provisioning() {
   return (
     <Shell
       boxId={box.id}
-      crumb={`${box.name} · ${ready ? "ready" : failed ? "failed" : paid ? "building" : "payment"}`}
+      crumb={`${box.name} · ${t(ready ? "ready" : failed ? "failed" : paid ? "building" : "payment")}`}
     >
       <div
         aria-hidden
@@ -139,27 +134,33 @@ export function Provisioning() {
       >
         <div className="flex flex-col items-center gap-2.5 text-center">
           <h1 className="font-[680] text-[28px] leading-tight tracking-display sm:text-4xl">
-            {ready
-              ? "Ready: "
-              : failed
-                ? "We could not build "
-                : paid
-                  ? "Building "
-                  : "Confirming your payment"}
-            {paid && <Breakable text={box.name} />}
+            {paid
+              ? tx(
+                  ready
+                    ? "Ready: {name}"
+                    : failed
+                      ? "We could not build {name}"
+                      : "Building {name}",
+                  {
+                    name: <Breakable text={box.name} />,
+                  },
+                )
+              : t("Confirming your payment")}
           </h1>
           <p className="text-[15.5px] text-ink-muted">
             {failed
-              ? "The build stopped. You can build it again right away."
+              ? t("The build stopped. You can build it again right away.")
               : ready
                 ? box.setup.onboardingComplete
-                  ? "Your box is up and running."
+                  ? t("Your box is up and running.")
                   : journey
-                    ? "Your box is up. Ace is waiting for you."
-                    : "Three short steps, then Ace starts working for you."
+                    ? t("Your box is up. Ace is waiting for you.")
+                    : t("Three short steps, then Ace starts working for you.")
                 : paid
-                  ? `Your private server is coming up in ${locationLabel(box.location)}.`
-                  : "Stripe tells us in a few seconds. The build starts on its own after that."}
+                  ? t("Your private server is coming up in {place}.", {
+                      place: locationLabel(box.location),
+                    })
+                  : t("Stripe tells us in a few seconds. The build starts on its own after that.")}
           </p>
           {meetAce ? <MeetAce box={box} building={building} /> : ready && <OpenBox box={box} />}
           {!paid && (now - openedAt) / 1000 > PAYMENT_WAIT && (
@@ -181,39 +182,43 @@ export function Provisioning() {
             }
           />
           <ol
-            aria-label="Build progress"
+            aria-label={t("Build progress")}
             className="relative grid w-full grid-cols-5 gap-x-1 sm:gap-x-0"
           >
             <Node
               status={paymentStatus}
-              title={!paid ? "Payment" : trial ? "Trial started" : "Payment confirmed"}
+              title={!paid ? t("Payment") : trial ? t("Trial started") : t("Payment confirmed")}
               note={
-                !paid ? "waiting for Stripe" : trial ? "€0 today" : `${eur(spec.priceEur)} / month`
+                !paid
+                  ? t("waiting for Stripe")
+                  : trial
+                    ? t("{price} today", { price: eur(0) })
+                    : t("{price} / month", { price: eur(spec.priceEur) })
               }
               icon={<CreditCard className="size-6" />}
             />
             <Node
               status={byId.server.status}
-              title={NODE_TITLES.server[byId.server.status]}
-              note={`${spec.vcpu} vCPU · ${spec.ramGb} GB`}
+              title={t(NODE_TITLES.server[byId.server.status])}
+              note={sizeLabel(box.size)}
               icon={<Server className="size-6" />}
             />
             <Node
               status={byId.boot.status}
-              title={NODE_TITLES.system[byId.boot.status]}
+              title={t(NODE_TITLES.system[byId.boot.status])}
               note="Ubuntu 24.04"
               icon={<Power className="size-6" />}
             />
             <Node
               status={installStatus}
-              title={NODE_TITLES.install[installStatus]}
-              note="Ace, coding agents, Chrome"
+              title={t(NODE_TITLES.install[installStatus])}
+              note={t("Ace, coding agents, Chrome")}
               icon={<Package className="size-6" />}
             />
             <Node
               status={byId.ready.status}
-              title="Ready for you"
-              note="linked to your account"
+              title={t("Ready for you")}
+              note={t("linked to your account")}
               icon={journey ? <AceSphere size={32} waiting={building} /> : <HermesOrb />}
             />
           </ol>
@@ -222,7 +227,7 @@ export function Provisioning() {
         {progress.isError && <ConnectionLost className="w-full" />}
         {box.error && !failed && !ready && (
           <Notice tone="caution" role="status" className="w-full">
-            {box.error}
+            {serverText(box.error)}
           </Notice>
         )}
         {failed && <BuildAgain box={box} />}
@@ -233,28 +238,33 @@ export function Provisioning() {
           >
             <div className="rounded-2xl border border-hairline bg-surface-raised p-[18px] sm:p-6">
               <h2 className="font-[650] text-[17px] tracking-[-0.01em]">
-                {building ? "What is happening" : failed ? "What happened" : "All done"}
+                {building ? t("What is happening") : failed ? t("What happened") : t("All done")}
               </h2>
               <ul
                 aria-live="polite"
                 className="mt-4 flex flex-col gap-3.5 text-[15px] leading-snug"
               >
-                {steps.map(({ id, status }) => (
-                  <li key={id} className="flex gap-3">
-                    <StepIcon status={status} />
-                    <div className={cn(status === "pending" && "text-ink-faint")}>
-                      {STEP_TEXT[id][status === "pending" ? "running" : status]}
-                      <span className="sr-only">: {STATUS_TEXT[status]}</span>
-                      {status === "running" && (
-                        <p className="mt-1 text-[13.5px] text-ink-muted">
-                          {id === "install" && installing
-                            ? `Right now: ${installing}.`
-                            : STEP_TEXT[id].hint}
-                        </p>
-                      )}
-                    </div>
-                  </li>
-                ))}
+                {steps.map(({ id, status }) => {
+                  const { hint } = STEP_TEXT[id]
+                  return (
+                    <li key={id} className="flex gap-3">
+                      <StepIcon status={status} />
+                      <div className={cn(status === "pending" && "text-ink-faint")}>
+                        {t(STEP_TEXT[id][status === "pending" ? "running" : status])}
+                        <span className="sr-only">: {t(STATUS_TEXT[status])}</span>
+                        {status === "running" && (
+                          <p className="mt-1 text-[13.5px] text-ink-muted">
+                            {id === "install" && installing
+                              ? t("Right now: {installing}.", {
+                                  installing: serverText(installing),
+                                })
+                              : hint && t(hint)}
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  )
+                })}
               </ul>
             </div>
             {building && <WhileYouWait elapsed={elapsed} progress={progress.data} />}
@@ -263,14 +273,15 @@ export function Provisioning() {
         <div className="flex flex-col items-center gap-3 text-center text-[13px] text-ink-muted">
           {building && (
             <p>
-              You can close this tab, the build goes on
-              {emails ? " and we email you when it is ready." : ". Come back any time to check."}
+              {emails
+                ? t("You can close this tab, the build goes on and we email you when it is ready.")
+                : t("You can close this tab, the build goes on. Come back any time to check.")}
             </p>
           )}
           {/* Stays mounted when the build ends: that is when it speaks up. */}
           <NotifyWhenReady box={box} building={building} />
           <Link href="/boxes" className="text-[13.5px] text-brand-ink underline underline-offset-4">
-            Go to your boxes
+            {t("Go to your boxes")}
           </Link>
         </div>
       </main>
@@ -278,7 +289,7 @@ export function Provisioning() {
   )
 }
 
-const NODE_TITLES: Record<"server" | "system" | "install", Record<Status, string>> = {
+const NODE_TITLES: Record<"server" | "system" | "install", Record<Status, Text>> = {
   server: {
     pending: "Create server",
     running: "Creating server",
@@ -300,10 +311,7 @@ const NODE_TITLES: Record<"server" | "system" | "install", Record<Status, string
 }
 
 /** The build in everyday words, for people who never set up a server. */
-const STEP_TEXT: Record<
-  Step["id"],
-  { running: string; done: string; failed: string; hint?: string }
-> = {
+const STEP_TEXT: Record<Step["id"], { running: Text; done: Text; failed: Text; hint?: Text }> = {
   server: {
     running: "Getting your own private computer",
     done: "Your private computer is reserved",
@@ -346,11 +354,11 @@ function OpenBox({ box }: { box: Box }) {
         disabled={!box.openable}
         onClick={() => open.mutate(undefined)}
       >
-        {box.setup.onboardingComplete ? "Open" : "Start setup"}
+        {box.setup.onboardingComplete ? t("Open") : t("Start setup")}
       </ShimmerButton>
       {!box.openable && (
         <p role="status" className="text-[12.5px] text-ink-muted">
-          Getting the connection ready
+          {t("Getting the connection ready")}
         </p>
       )}
     </div>
@@ -363,13 +371,17 @@ function MeetAce({ box, building }: { box: Box; building: boolean }) {
     <div className="mt-3 flex flex-col items-center gap-2.5">
       <ShimmerButton asChild size="lg">
         <Link href={`/meet?id=${encodeURIComponent(box.id)}`}>
-          {introSeen(box.id) ? "Go to Ace" : building ? "Meet Ace while we build" : "Meet Ace"}
+          {introSeen(box.id)
+            ? t("Go to Ace")
+            : building
+              ? t("Meet Ace while we build")
+              : t("Meet Ace")}
           <ArrowRight aria-hidden className="size-4" />
         </Link>
       </ShimmerButton>
       {building && !introSeen(box.id) && (
         <p className="text-[12.5px] text-ink-faint">
-          A short introduction. The build goes on behind it.
+          {t("A short introduction. The build goes on behind it.")}
         </p>
       )}
     </div>
@@ -382,14 +394,14 @@ function PaymentLate({ box, fromCheckout }: { box: Box; fromCheckout: boolean })
     <div role="status" className="mt-3 flex flex-col items-center gap-3">
       <p className="max-w-md text-ink-muted text-sm">
         {fromCheckout
-          ? "This takes longer than usual. You do not need to pay again, we keep checking."
-          : "No payment yet. Did you leave the checkout before it was finished?"}
+          ? t("This takes longer than usual. You do not need to pay again, we keep checking.")
+          : t("No payment yet. Did you leave the checkout before it was finished?")}
       </p>
       <ShimmerButton asChild tone={fromCheckout ? "ghost" : "brand"}>
         {fromCheckout ? (
-          <a href={SUPPORT_URL}>Contact support</a>
+          <a href={SUPPORT_URL}>{t("Contact support")}</a>
         ) : (
-          <Link href={`/new?box=${encodeURIComponent(box.id)}`}>Go to checkout</Link>
+          <Link href={`/new?box=${encodeURIComponent(box.id)}`}>{t("Go to checkout")}</Link>
         )}
       </ShimmerButton>
     </div>
@@ -407,27 +419,31 @@ function BuildAgain({ box }: { box: Box }) {
   })
   return (
     <Notice tone="danger" role="alert" className="w-full">
-      <p>{box.error ?? "Something went wrong while building your box."}</p>
+      <p>
+        {box.error ? serverText(box.error) : t("Something went wrong while building your box.")}
+      </p>
       <p className="mt-1 text-ink-muted">{failedBilling(box)}</p>
       <div className="mt-3 flex flex-wrap gap-2.5">
         <ShimmerButton
           loading={retry.isPending}
           onClick={() => (wasReady ? setConfirm(true) : retry.mutate(undefined))}
         >
-          Build it again
+          {t("Build it again")}
         </ShimmerButton>
         <ShimmerButton tone="ghost" asChild>
-          <a href={SUPPORT_URL}>Contact support</a>
+          <a href={SUPPORT_URL}>{t("Contact support")}</a>
         </ShimmerButton>
       </div>
       {retry.error && !confirm && <p className="mt-2 text-danger">{errorMessage(retry.error)}</p>}
       <ConfirmDialog
         open={confirm}
         onOpenChange={setConfirm}
-        title={`Build ${box.name} again?`}
-        description="We build a new server. The disk of the old one is lost: agents, accounts and files on this box cannot be recovered. Write to support first if you need something from it."
-        typed={{ expected: box.name, label: "Type the box name to confirm" }}
-        confirmLabel="Build it again"
+        title={t("Build {name} again?", { name: box.name })}
+        description={t(
+          "We build a new server. The disk of the old one is lost: agents, accounts and files on this box cannot be recovered. Write to support first if you need something from it.",
+        )}
+        typed={{ expected: box.name, label: t("Type the box name to confirm") }}
+        confirmLabel={t("Build it again")}
         onConfirm={(typed) => retry.mutateAsync(typed)}
       />
     </Notice>
@@ -437,9 +453,15 @@ function BuildAgain({ box }: { box: Box }) {
 /** What a failed build means for the payment. */
 function failedBilling({ subscription: sub }: Box) {
   if (sub.status === "trialing")
-    return `Nothing was charged. ${sub.trialEndsAt ? `Your trial runs until ${longDate(sub.trialEndsAt)}. ` : ""}Delete the box before it ends and you pay nothing.`
-  if (isPaid(sub)) return "Your subscription keeps running. Building it again costs nothing extra."
-  return "Your subscription ended, so nothing more is charged."
+    return sub.trialEndsAt
+      ? t(
+          "Nothing was charged. Your trial runs until {date}. Delete the box before it ends and you pay nothing.",
+          { date: longDate(sub.trialEndsAt) },
+        )
+      : t("Nothing was charged. Delete the box before the trial ends and you pay nothing.")
+  if (isPaid(sub))
+    return t("Your subscription keeps running. Building it again costs nothing extra.")
+  return t("Your subscription ended, so nothing more is charged.")
 }
 
 function WhileYouWait({ elapsed, progress }: { elapsed: number; progress: BoxProgress }) {
@@ -453,66 +475,63 @@ function WhileYouWait({ elapsed, progress }: { elapsed: number; progress: BoxPro
       <div className="rounded-2xl border border-hairline bg-surface-raised p-[18px]">
         <p className="font-[650] text-[22px] leading-tight tracking-[-0.02em]">
           {slow
-            ? "Taking longer than usual"
+            ? t("Taking longer than usual")
             : etaSeconds === null
-              ? "Almost done"
+              ? t("Almost done")
               : timeLeft(etaSeconds)}
         </p>
         <p className="mt-1.5 mb-3 text-[13px] text-ink-muted tabular-nums">
-          {clock(elapsed)} so far.{" "}
-          {slow ? (
-            <>
-              We keep going, or{" "}
-              <a href={SUPPORT_URL} className="text-brand-ink underline underline-offset-4">
-                contact support
-              </a>
-              .
-            </>
-          ) : (
-            `Usually ${BUILD_TIME}.`
-          )}
+          {t("{time} so far.", { time: clock(elapsed) })}{" "}
+          {slow
+            ? tx("We keep going, or {link}.", {
+                link: (
+                  <a href={SUPPORT_URL} className="text-brand-ink underline underline-offset-4">
+                    {t("contact support")}
+                  </a>
+                ),
+              })
+            : t("Usually about 2 minutes.")}
         </p>
         <BuildBar share={buildShare(progress, now)} live={journey} />
       </div>
       <div className="rounded-2xl border border-hairline-strong border-dashed p-4 text-[13px] text-ink-muted leading-[1.55]">
-        <b className="mb-1 block font-semibold text-ink">While you wait</b>
-        {planForAce ? (
-          "Have your AI access ready, for example a Claude subscription or an API key. Connecting it is the first step."
-        ) : (
-          <>
-            Have your AI key ready. Connecting it is the first step. No key yet? Create one at{" "}
-            {KEY_PAGES.map(([provider, url], i) => (
-              <Fragment key={provider}>
-                {i > 0 && (i === KEY_PAGES.length - 1 ? " or " : ", ")}
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-brand-ink underline underline-offset-4"
-                >
-                  {provider}
-                </a>
-              </Fragment>
-            ))}
-            .
-          </>
-        )}
+        <b className="mb-1 block font-semibold text-ink">{t("While you wait")}</b>
+        {planForAce
+          ? t(
+              "Have your AI access ready, for example a Claude subscription or an API key. Connecting it is the first step.",
+            )
+          : tx(
+              "Have your AI key ready. Connecting it is the first step. No key yet? Create one at {anthropic}, {openai} or {openrouter}.",
+              {
+                anthropic: (
+                  <Away href="https://console.anthropic.com/settings/keys">Anthropic</Away>
+                ),
+                openai: <Away href="https://platform.openai.com/api-keys">OpenAI</Away>,
+                openrouter: <Away href="https://openrouter.ai/settings/keys">OpenRouter</Away>,
+              },
+            )}
         {!journey && (
           <p className="mt-2.5">
-            Curious?{" "}
-            <a
-              href={DEMO_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="text-brand-ink underline underline-offset-4"
-            >
-              Look around the live demo
-            </a>
-            . Your box looks the same.
+            {tx("Curious? {link}. Your box looks the same.", {
+              link: <Away href={DEMO_URL}>{t("Look around the live demo")}</Away>,
+            })}
           </p>
         )}
       </div>
     </div>
+  )
+}
+
+function Away({ href, children }: { href: string; children: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="text-brand-ink underline underline-offset-4"
+    >
+      {children}
+    </a>
   )
 }
 
@@ -525,7 +544,7 @@ function Shell({ crumb, boxId, children }: { crumb: string; boxId?: string; chil
   )
 }
 
-const STATUS_TEXT: Record<Status, string> = {
+const STATUS_TEXT: Record<Status, Text> = {
   done: "done",
   running: "in progress",
   failed: "failed",
@@ -616,7 +635,7 @@ function Node({
       </span>
       <span className="font-[550] text-[11.5px] leading-tight sm:text-[13.5px]">{title}</span>
       <span className="-mt-1.5 hidden text-ink-faint text-xs sm:block">{note}</span>
-      <span className="sr-only">{STATUS_TEXT[status]}</span>
+      <span className="sr-only">{t(STATUS_TEXT[status])}</span>
     </li>
   )
 }
