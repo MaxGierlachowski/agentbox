@@ -69,8 +69,8 @@ export class SkillRepos {
   async folder(repo: string, sha: string, path: string, signal?: AbortSignal) {
     const dir = await this.fetched(repo, sha, signal)
     const folder = join(dir, path)
-    if (!existsSync(join(folder, "SKILL.md")))
-      await this.git(["-C", dir, "checkout", "-q", sha, "--", path], signal)
+    // Also when SKILL.md is there: list() fetches nothing else.
+    await this.git(["-C", dir, "checkout", "-q", sha, "--", path], signal)
     const files = await readdir(folder, { recursive: true, withFileTypes: true })
     // A link could point at any file of the box.
     if (files.some((f) => f.isSymbolicLink())) throw new Error("This skill contains links.")
