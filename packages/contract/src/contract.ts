@@ -53,7 +53,7 @@ const RunSummary = z.object({
   actor: z.string(),
 })
 
-/** One sentence each, in the order the owner sees them. */
+/** One line each, in the order the owner sees them. */
 const Rules = z.object({
   rules: z
     .array(
@@ -61,7 +61,7 @@ const Rules = z.object({
         .string()
         .trim()
         .min(1)
-        .max(300)
+        .max(1000)
         .regex(/^[^\r\n]*$/),
     )
     .max(30),

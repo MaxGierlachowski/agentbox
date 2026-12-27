@@ -100,6 +100,7 @@ export async function describeProfile(dir: string, display_name: string, descrip
     return false
   doc.set("display_name", display_name)
   doc.set("description", description)
+  doc.contents.flow = false
   await writeFileAtomic(file, doc.toString(), 0o600)
   return true
 }

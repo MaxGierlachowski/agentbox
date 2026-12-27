@@ -89,6 +89,15 @@ export class SoulService {
     },
   ) {}
 
+  private last: Promise<unknown> = Promise.resolve()
+
+  /** One change at a time: each reads the file first, and would undo what another wrote meanwhile. */
+  private inTurn<T>(change: () => Promise<T>): Promise<T> {
+    const run = this.last.then(change)
+    this.last = run.catch(() => undefined)
+    return run
+  }
+
   private file(profile: string | null = null) {
     return profile
       ? join(this.deps.hermesHome, "profiles", profile, "SOUL.md")
@@ -125,7 +134,11 @@ export class SoulService {
     return { markdown, generated }
   }
 
-  async save(markdown: string, profile: string | null = null) {
+  save(markdown: string, profile: string | null = null) {
+    return this.inTurn(() => this.write(markdown, profile))
+  }
+
+  private async write(markdown: string, profile: string | null = null) {
     const file = this.file(profile)
     await mkdir(dirname(file), { recursive: true })
     await writeFileAtomic(file, markdown.endsWith("\n") ? markdown : `${markdown}\n`, 0o644)
@@ -136,32 +149,40 @@ export class SoulService {
     return { rules: rulesIn((await this.get()).markdown) }
   }
 
-  async saveRules(rules: string[]) {
-    await this.save(withRules((await this.get()).markdown, rules))
-    return this.rules()
+  saveRules(rules: string[]) {
+    return this.inTurn(async () => {
+      await this.write(withRules((await this.get()).markdown, rules))
+      return this.rules()
+    })
   }
 
   /**
    * Explicit reset: composes a new SOUL from the templates and the owner's answers. The replaced
    * file stays next to it (never overwriting an earlier backup).
    */
-  async regenerate() {
-    await this.backUp()
-    return this.save(await this.composed())
+  regenerate() {
+    return this.inTurn(async () => {
+      await this.backUp()
+      return this.write(await this.composed())
+    })
   }
 
   /**
    * At the start and end of the setup: refreshes our SOUL, or takes over a missing, empty or stock
    * SOUL. A foreign SOUL stays exactly as it is.
    */
-  async ensure() {
+  ensure() {
+    return this.inTurn(() => this.takeOver())
+  }
+
+  private async takeOver() {
     if (this.foreign()) return { ...(await this.get()), written: false }
     const current = this.ours()
     if (!current) await this.backUp()
     const markdown = current
       ? refreshGenerated(current, generatedBlock(this.deps.templates, await this.deps.values(null)))
       : await this.composed()
-    return { ...(await this.save(markdown)), written: true }
+    return { ...(await this.write(markdown)), written: true }
   }
 
   private async composed() {
@@ -195,8 +216,12 @@ export class SoulService {
   }
 
   /** Refreshes box facts in every SOUL on the box after a change (accounts, repos, MCPs). */
-  async refreshAll(profiles: string[]) {
-    for (const p of [null, ...profiles]) {
+  refreshAll(profiles: string[]) {
+    return this.inTurn(() => this.refresh([null, ...profiles]))
+  }
+
+  private async refresh(profiles: (string | null)[]) {
+    for (const p of profiles) {
       const current = this.ours(p)
       if (!current) continue
       const block = generatedBlock(this.deps.templates, await this.deps.values(p))

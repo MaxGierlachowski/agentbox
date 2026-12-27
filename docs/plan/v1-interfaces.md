@@ -98,7 +98,7 @@ Everything agentbox-ui needs for the setup chat, the setup cards and the box set
 | apps, skills | `accounts`, `toolkit` | `catalog/suggest` with `roles` (`items` with `needsAuth` are the apps), `catalog/search`, `catalog/get`, `toolkit/get`, `toolkit/apply`, `toolkit/connect` (the consent page opens in the box browser; poll `flows/get`) |
 | routines | `routines` | `workflows/list`, `workflows/start` (replaces the one with the same name; `day` is the weekday of a weekly one, 0 is Sunday, left out Monday), `workflows/stop` |
 | phone | `devices` | `devices/pairStart`, `devices/list`, `devices/rename`, `devices/revoke` |
-| rules | `soul` | `soul/rules`, `soul/saveRules` (`{rules: string[]}`, one sentence each); the whole text: `soul/get`, `soul/save`, `soul/regenerate` |
+| rules | `soul` | `soul/rules`, `soul/saveRules` (`{rules: string[]}`, one line each, up to 1000 characters); the whole text: `soul/get`, `soul/save`, `soul/regenerate` |
 | browser | `browser` | `browser/status`, `browser/setLock`, `browser/open`; the stream is `/browser/`, which only pages of the box's own origin may show in a frame (`frame-ancestors 'self'`, set by Caddy). Done: `onboarding/save` with `completed: ["browser"]` |
 | health | | `system/info`, `system/doctor`, `system/services`, `runs/list`, `runs/get`, `runs/cancel`, `runs/events` (POST, server sent events) |
 | data | | `GET data/download` (a file), `POST data/restore` (the file as body), `soul/templateUrl` (hosted only, else `null`) |
