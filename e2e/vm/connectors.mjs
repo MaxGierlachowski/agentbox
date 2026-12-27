@@ -94,7 +94,7 @@ if (part === "skill") {
     "owner",
     await done(await post("toolkit/apply", { add: [hit.id], accept: { [hit.id]: look.accept } })),
   )
-  log(sh("ls /home/agentbox/.hermes/skills /home/agentbox/.claude/skills | head -60"))
+  log(look.files.length, sh("find -L /home/agentbox/.claude/skills -type f | wc -l"))
 }
 if (part === "apps") {
   const ids = ["mcp.notion", "mcp.linear", "mcp.sentry", "mcp.github", "mcp.gmail", "mcp.figma"]
@@ -196,10 +196,11 @@ if (part === "repos") {
     t.targets.map((x) => x.id),
     t.skills.length,
   )
-  const ids = t.skills
-    .filter((s) => s.trust === "verified")
+  const { hits } = await get("catalog/find", { q: "", kind: "skill" })
+  const ids = hits
+    .filter((h) => h.trust === "verified")
     .slice(0, 6)
-    .map((s) => s.id)
+    .map((h) => h.id)
   log(ids)
   const repos = t.targets.filter((x) => x.id !== "ace").slice(0, 6)
   const want = Object.fromEntries(repos.map((r, i) => [r.id, ids.slice(0, i + 1)]))
