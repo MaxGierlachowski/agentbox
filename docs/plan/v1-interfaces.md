@@ -10,7 +10,7 @@ Source of truth: `packages/providers/src/host/components.ts` and `apps/agentbox/
 | Component | Version |
 |---|---|
 | Paseo (`@getpaseo/cli`, `@getpaseo/client`, `@getpaseo/plugin`, `@getpaseo/server`) | **0.19.1** exact (paseo-mcp and paseo-multi-account require `>=0.19.0`) |
-| Hermes agent | upstream NousResearch **v0.23.4** (commit `8fc0374`, checked at install) |
+| Hermes agent | upstream NousResearch **v1.1.1** (commit `4f19896`, checked at install; the wrapper forbids it to install plugins on its own) |
 | paseo-mcp | 0.10.0 (release tarball) |
 | paseo-multi-account | 1.1.3 (release tarball) |
 | hermes-paseo-bridge | 0.3.3 (release tarball; one per Hermes profile) |

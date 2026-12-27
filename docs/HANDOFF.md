@@ -44,7 +44,7 @@ Last updated: 2026-12-27 · Current release: **v0.1.0-rc.16** (pre-release) · C
 | [paseo-mcp](https://github.com/MaxGierlachowski/paseo-mcp) | MCP server: orchestrator agents start/steer Paseo agents | v0.10.0 |
 | [paseo-multi-account](https://github.com/MaxGierlachowski/paseo-multi-account) | Paseo plugin: several Claude accounts | v1.1.3 |
 | [hermes-paseo-bridge](https://github.com/MaxGierlachowski/hermes-paseo-bridge) | Hermes plugin: Paseo agent events continue the Hermes session that started them (one per profile) | v0.3.3 |
-| [hermes-agent](https://github.com/MaxGierlachowski/hermes-agent) | Fork, reference only. Agentbox installs **pinned upstream** NousResearch Hermes (v0.23.4) | – |
+| [hermes-agent](https://github.com/MaxGierlachowski/hermes-agent) | Fork, reference only. Agentbox installs **pinned upstream** NousResearch Hermes (v1.1.1) | – |
 
 The versions above are what the box installs (main of agentbox). Pins: `packages/providers/src/host/components.ts`
 (Paseo 0.19.1, Hermes, CLIs) and `apps/agentbox/src/host/artifacts.json` (`bun scripts/pin-artifacts.ts`).
@@ -107,7 +107,7 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
 
 **Since rc.5 (2026-12-07, branch work, not released yet)**
 - The Mac bootstrap is gone (ADR 0013): one Linux install for self-host and hosted.
-- One version line: Paseo 0.19.1, Hermes v0.23.4 (commit checked at install), paseo-mcp 0.10.0,
+- One version line: Paseo 0.19.1, Hermes v1.1.1 (commit checked at install), paseo-mcp 0.10.0,
   paseo-multi-account 1.1.3, hermes-paseo-bridge 0.3.3, agentbox-ui 0.32.0. paseo-mcp's Linux smoke test and
   the multi-account plugin pass against a real Paseo 0.19.1 daemon. Named Hermes profiles now get the
   paseo MCP server and their own bridge (`agentbox up` and on profile creation).

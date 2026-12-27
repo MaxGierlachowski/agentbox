@@ -4,7 +4,7 @@ import { type ExecOptions, exec, execOk } from "../exec"
 
 export const HERMES_BIN = "/usr/local/bin/hermes"
 
-/** argv of an isolated one-shot `hermes chat` (flags of Hermes v0.23.4, see Hermes.chat). */
+/** argv of an isolated one-shot `hermes chat` (flags of Hermes v1.1.1, see Hermes.chat). */
 export function chatArgs(prompt: string, profile?: string) {
   return [
     ...(profile ? ["-p", profile] : []),
@@ -42,7 +42,7 @@ export const projectFolders = (out: string) =>
   [...out.matchAll(/^ {3} [* ] (\/.*?)(?: \(.*\))?$/gm)].map((m) => m[1] as string)
 
 /**
- * Every Hermes change goes through this adapter (CLI verbs pinned to Hermes v0.23.4; see
+ * Every Hermes change goes through this adapter (CLI verbs pinned to Hermes v1.1.1; see
  * docs/spikes/S2.md). Secrets are passed on stdin, never in argv.
  */
 export class Hermes {

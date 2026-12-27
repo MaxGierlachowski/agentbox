@@ -250,8 +250,8 @@ export async function startServer(config: Config, webRoot: string | null) {
     wire: async (slug) => {
       await applyTimezone()
       await shareAceModel()
-      await wire(slug)
       await giveConnectors(hermes.home, slug)
+      await wire(slug)
       void restart.whenIdle()
     },
   })

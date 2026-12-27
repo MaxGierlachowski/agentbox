@@ -5,6 +5,7 @@ import { isMap, parseDocument } from "yaml"
 import { CDP_URL } from "../browser/service"
 import { writeFileAtomic } from "../fs"
 import { SVC_HOME } from "../host/system"
+import { log } from "../log"
 import { artifactDir, releaseArtifacts } from "../release"
 import { HermesFiles } from "./config"
 
@@ -181,9 +182,7 @@ export async function wireProfile(home: string, profile: string, w: ProfileWirin
   }
   const plugins = (await run(["-p", profile, "plugins", "list", "--plain", "--no-bundled"])).stdout
   if (!new RegExp(`^enabled\\s.*\\s${BRIDGE}\\s*$`, "m").test(plugins)) {
-    const r = await run(["-p", profile, "plugins", "enable", BRIDGE])
-    if (r.code !== 0)
-      throw new Error(`[${profile}] could not enable ${BRIDGE}: ${(r.stderr || r.stdout).trim()}`)
+    await enableBridge(profile, run)
     changed = true
   }
   const allowed = ["plugins", "entries", BRIDGE, "allow_gateway_injection"]
@@ -202,6 +201,18 @@ export async function wireProfile(home: string, profile: string, w: ProfileWirin
     changed = true
   }
   return changed
+}
+
+/** Right after a profile is created Hermes sets it up as well, and the two can get in each other's way. */
+async function enableBridge(profile: string, run: Run, attempts = 3) {
+  for (let attempt = 1; ; attempt++) {
+    const r = await run(["-p", profile, "plugins", "enable", BRIDGE])
+    if (r.code === 0) return
+    // The last line of a traceback is the one that says what happened.
+    const reason = (r.stderr || r.stdout).trim().split("\n").at(-1)
+    if (attempt === attempts) throw new Error(`[${profile}] could not enable ${BRIDGE}: ${reason}`)
+    log.warn({ profile, attempt, reason }, "could not enable the bridge, trying again")
+  }
 }
 
 /** The helper starts no coding agents, and its copy of the bridge would take the port of Ace. */

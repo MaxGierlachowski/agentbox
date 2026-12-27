@@ -12,7 +12,7 @@ Changes since rc.15:
   browser itself is shown.
 - **No interruptions:** updates of Ubuntu no longer restart Ace or a coding agent while they work. What needs a restart
   gets it at night.
-- **Claude Code 2.1.358** and paseo-mcp 0.10.0.
+- **New versions inside:** Hermes 1.1.1, Claude Code 2.1.358 and paseo-mcp 0.10.0.
 
 Changes since rc.14:
 - **Set up your box with Ace:** after the introduction Ace goes through the setup with you in a chat: your AI account, what
