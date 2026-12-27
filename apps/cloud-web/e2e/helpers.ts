@@ -58,7 +58,18 @@ export function startTrial(boxId: string) {
   })
 }
 
+/** A dialog that still fades in has too little contrast. Waits for what ends by itself. */
+async function animationsDone(page: Page) {
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .filter((a) => a.timeline instanceof DocumentTimeline)
+      .every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
+  )
+}
+
 export async function expectNoAxeViolations(page: Page) {
+  await animationsDone(page)
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
     .analyze()
