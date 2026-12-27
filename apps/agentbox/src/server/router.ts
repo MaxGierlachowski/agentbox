@@ -346,7 +346,7 @@ export function createRouter(s: Services) {
       list: a.runs.list.handler(({ input }) => s.runs.list(input.limit)),
       get: a.runs.get.handler(({ input }) => {
         try {
-          return s.runs.get(input.id)
+          return { ...s.runs.get(input.id), steps: s.runs.steps(input.id) }
         } catch {
           throw new ORPCError("NOT_FOUND")
         }

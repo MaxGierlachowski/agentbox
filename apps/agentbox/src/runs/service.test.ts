@@ -119,6 +119,23 @@ test("multi-line secrets are redacted when logged line by line; extras survive a
     if (e.type === "check.result") expect(e.message).toBe("bad key ***")
 })
 
+test("a run tells how far each of its steps is", async () => {
+  const runs = new RunService(openDb(":memory:"))
+  const second = Promise.withResolvers<void>()
+  const run = runs.start("t", "test", async (ctx) => {
+    await ctx.step("a/one", async () => {})
+    await ctx.step("a/two", () => second.promise).catch(() => {})
+  })
+  await Bun.sleep(5)
+  expect(runs.steps(run.id)).toEqual([
+    { name: "a/one", state: "done" },
+    { name: "a/two", state: "running" },
+  ])
+  second.reject(new Error("no access"))
+  await runs.wait(run.id)
+  expect(runs.steps(run.id)[1]).toEqual({ name: "a/two", state: "failed" })
+})
+
 test("a run says what it did as data, so that every surface can translate it", () => {
   const runs = new RunService(openDb(":memory:"))
   const of = (title: string) => runs.get(runs.create("apply", "test", title).id)

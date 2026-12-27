@@ -21,6 +21,8 @@ test("a routine becomes a schedule", () => {
   expect(schedule({ repeat: "weekdays", time: "00:00" })).toBe("0 0 * * 1-5")
   expect(schedule({ repeat: "weekly", time: "17:30" })).toBe("30 17 * * 1")
   expect(schedule({ repeat: "weekly", day: 0, time: "18:00" })).toBe("0 18 * * 0")
+  expect(schedule({ repeat: "weekly", days: [3, 1, 3], time: "08:30" })).toBe("30 8 * * 1,3")
+  expect(schedule({ repeat: "weekly", day: 5, days: [], time: "08:30" })).toBe("30 8 * * 5")
   expect(schedule({ repeat: "monthly", time: "09:00" })).toBe("0 9 1 * *")
 })
 
@@ -70,6 +72,7 @@ test("reads the routines a template can hold", async () => {
     { ...job, prompt: "x".repeat(501) },
     // Templates only know Monday.
     { ...job, schedule: { kind: "cron", expr: "0 16 * * 5" } },
+    { ...job, schedule: { kind: "cron", expr: "0 16 * * 1,3" } },
     job,
   ]
   await Bun.write(join(home, "cron", "jobs.json"), JSON.stringify({ jobs }))
@@ -101,7 +104,8 @@ test("offers the workflows of a role and knows which run already", async () => {
   expect(finance.map((w) => w.active)).toEqual([true, false, false, false])
   // A running one shows its own time, not the suggested one.
   expect(finance[0]).toMatchObject({ repeat: "daily", time: "07:00" })
-  expect(finance[2]).toMatchObject({ repeat: "weekly", day: 5, time: "16:00" })
+  expect(finance[0]?.days).toEqual([])
+  expect(finance[2]).toMatchObject({ repeat: "weekly", day: 5, days: [5], time: "16:00" })
 
   // One that was started in English still counts for a German owner.
   const german = new CatalogService(
@@ -161,4 +165,22 @@ test("a changed routine replaces the old one, and jobs made by hand stay", async
   expect(calls).toEqual(["create --name=Report", "remove own"])
   await stopRoutine(hermes, "Report")
   expect(calls.slice(2)).toEqual(["remove own"])
+})
+
+test("a routine on several weekdays is read back with all of them", async () => {
+  const home = await mkdtemp(join(tmpdir(), "routines-"))
+  const job = {
+    name: "Weekly review",
+    prompt: "x",
+    enabled: true,
+    schedule: { expr: "30 8 * * 1,3" },
+  }
+  await Bun.write(join(home, "cron", "jobs.json"), JSON.stringify({ jobs: [job] }))
+  const catalog = new CatalogService(new Kv(openDb(":memory:")), () => new Set())
+  const list = await listWorkflows(home, catalog.workflows(["founder-ops"]))
+  expect(list.find((w) => w.active)).toMatchObject({
+    repeat: "weekly",
+    days: [1, 3],
+    time: "08:30",
+  })
 })

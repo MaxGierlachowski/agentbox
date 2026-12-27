@@ -46,7 +46,7 @@ import {
   Workflow,
   WriteRequest,
 } from "./domain"
-import { RunEvent, RunStatus } from "./events"
+import { RunEvent, RunStatus, RunStep } from "./events"
 
 const RunSummary = z.object({
   id: z.string(),
@@ -385,7 +385,8 @@ export const contract = {
       .output(z.array(RunSummary)),
     get: get()
       .input(z.object({ id: z.string() }))
-      .output(RunSummary),
+      /** `steps`: the ones it began, in that order. */
+      .output(RunSummary.extend({ steps: z.array(RunStep) })),
     cancel: oc.input(z.object({ id: z.string() })).output(Ok),
     events: oc.input(z.object({ id: z.string() })).output(eventIterator(RunEvent)),
   },

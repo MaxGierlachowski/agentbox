@@ -47,4 +47,19 @@ export const RunEvent = z.discriminatedUnion("type", [
 ])
 export type RunEvent = z.infer<typeof RunEvent>
 
+/** One thing a run does after the other, e.g. a repository it brings over. */
+export const RunStep = z.object({ name: z.string(), state: z.enum(["running", "done", "failed"]) })
+export type RunStep = z.infer<typeof RunStep>
+
+/** How far the steps are that a run began, in that order. */
+export function stepsOf(events: RunEvent[]): RunStep[] {
+  const steps = new Map<string, RunStep["state"]>()
+  for (const event of events) {
+    if (event.type === "provider.started") steps.set(event.provider, "running")
+    if (event.type === "provider.finished")
+      steps.set(event.provider, event.outcome === "ok" ? "done" : "failed")
+  }
+  return [...steps].map(([name, state]) => ({ name, state }))
+}
+
 export const isTerminalEvent = (event: RunEvent) => event.type === "run.finished"
