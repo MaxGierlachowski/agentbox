@@ -67,8 +67,9 @@ install -d -o "$SVC_USER" -g "$SVC_GROUP" -m 0750 "$HERMES_HOME"
 
 # ---------------------------------------------------------------- source checkout (root-owned)
 if [ -d "$SRC/.git" ]; then
-  have="$(git -C "$SRC" describe --tags --exact-match 2>/dev/null || true)"
-  [ "$have" = "$VERSION" ] || die "$SRC exists but is not at $VERSION (found '${have:-?}'); move it aside"
+  # Ask for the tag itself: upstream puts canary tags on the same commit, `git describe` may name those.
+  [ "$(git -C "$SRC" rev-parse -q --verify "refs/tags/$VERSION^{commit}" || true)" = "$(git -C "$SRC" rev-parse HEAD)" ] \
+    || die "$SRC exists but is not at $VERSION; move it aside"
   log "checkout $SRC present"
 else
   log "cloning $VERSION into $SRC"
