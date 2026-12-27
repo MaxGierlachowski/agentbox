@@ -144,7 +144,7 @@ export class Connectors {
     const res = await send()
     if (res.status !== 401 || !token) return res
     await res.body?.cancel()
-    headers.set("authorization", `Bearer ${await this.d.logins.refresh(target)}`)
+    headers.set("authorization", `Bearer ${await this.d.logins.refresh(target, token)}`)
     return send()
   }
 

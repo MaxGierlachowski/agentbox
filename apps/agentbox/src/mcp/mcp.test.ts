@@ -193,6 +193,9 @@ test("an old token is renewed once for everybody, and the refresh token stays", 
   expect(answers.map((r) => r.status)).toEqual([200, 200, 200])
   expect(grants).toEqual(["authorization_code", "refresh_token"])
   expect(secrets.get("mcp_login.wiki")).toContain("rt-1")
+  // Who hears late that the old one is refused does not renew again.
+  expect(await logins.refresh(connectors.loginTarget(wiki())!, "at-1")).toBe("at-2")
+  expect(grants).toHaveLength(2)
 })
 
 test("a sign in the service ended shows as missing, not as broken", async () => {

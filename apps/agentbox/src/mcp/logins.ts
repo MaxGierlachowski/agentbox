@@ -215,10 +215,15 @@ export class McpLogins {
     }
   }
 
-  /** A fresh token. Everybody who asks meanwhile waits for the same one. */
-  refresh(target: LoginTarget): Promise<string> {
+  /**
+   * A token in place of the `refused` one. Everybody who asks meanwhile waits for the same one, and
+   * who comes too late gets the one that is there.
+   */
+  async refresh(target: LoginTarget, refused: string): Promise<string> {
     const running = this.refreshing.get(target.name)
     if (running) return running
+    const current = this.token(target.name)
+    if (current && current !== refused) return current
     const work = this.renew(target).finally(() => this.refreshing.delete(target.name))
     this.refreshing.set(target.name, work)
     return work
