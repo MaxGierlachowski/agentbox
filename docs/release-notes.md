@@ -1,5 +1,18 @@
-Release candidate 15 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
+Release candidate 16 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
+
+Changes since rc.15:
+- **Coding agents know your box:** they get the skills and connectors you chose and work in a project without asking at
+  every step. Private connections of your claude.ai account always ask you first.
+- **Every assistant answers:** each one uses the model and sign in of Ace unless you give it its own, also those made
+  before you connected an AI. Names and descriptions are readable.
+- **Agentbox 0.32.0:** new projects show up at once and with their full name, current models such as Claude Opus 5.6 are in
+  every list, and the coding agents are switched on from the start.
+- **Box browser:** a click lands where you point at every window size, pasting works without a question, and only the
+  browser itself is shown.
+- **No interruptions:** updates of Ubuntu no longer restart Ace or a coding agent while they work. What needs a restart
+  gets it at night.
+- **New versions inside:** Hermes 1.1.1, Claude Code 2.1.358 and paseo-mcp 0.10.0.
 
 Changes since rc.14:
 - **Set up your box with Ace:** after the introduction Ace goes through the setup with you in a chat: your AI account, what
