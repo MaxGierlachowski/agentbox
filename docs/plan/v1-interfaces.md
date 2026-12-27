@@ -90,7 +90,7 @@ Everything agentbox-ui needs for the setup chat, the setup cards and the box set
 
 | Part in the app | Setup id | Routes |
 |---|---|---|
-| ai | `ai` | `ai/status`, `ai/accountLoginStart` → open `url` → `ai/accountLoginFinish` with the code, then poll `flows/get` until `done` or `error`; `flows/cancel`. `ai/setApiKey`, `ai/removeApiKey`, `ai/accountSetDefault`, `ai/accountRemove`, `ai/hermesLoginStart`, `ai/setHermesModel` (models live in `ai/status`), `ai/probe` |
+| ai | `ai` | `ai/status`, `ai/accountLoginStart` → open `url` → `ai/accountLoginFinish` with the code, then poll `flows/get` until `done` or `error`; `flows/cancel`. `ai/setApiKey`, `ai/removeApiKey`, `ai/accountSetDefault`, `ai/accountRemove`, `ai/hermesLoginStart`, `ai/setHermesModel` (models live in `ai/status`), `ai/probe`. The private claude.ai connections of the coding agents: `ai/connections` (`null` for an account means not read yet, ask again after some seconds) and `ai/setConnections` `{enabled}`, which counts for agents that start afterwards |
 | you | `you` | `onboarding/save` with `name`, `roles`, `about`, `language`, `timezone`, `completed: ["role"]` |
 | code | `repos` | `clis/status`, `clis/authStart` (then poll `flows/get`; the SSH key is made and added by itself), `clis/setToken`, `clis/signOut` (a `message` says what is left to do), `ssh/*` (Bitbucket: `ssh/generate`, show `publicKey`, `ssh/check`: not in `registered` means that Bitbucket does not know the key yet, `reachable: false` that the box got no answer), `ssh/replace`, `repos/list`, `repos/clone`, `repos/local`, `repos/remove`, `git/identity`, `git/setIdentity` |
 | apps, skills | `accounts`, `toolkit` | `catalog/suggest` with `roles` (`items` with `needsAuth` are the apps), `catalog/search`, `catalog/get`, `toolkit/get`, `toolkit/apply`, `toolkit/connect` (the consent page opens in the box browser; poll `flows/get`) |
@@ -117,6 +117,10 @@ The mock server (`bun run --cwd e2e mock`) serves all of this at `http://127.0.0
 ## Paseo daemon (agentbox-paseo.service)
 `paseo daemon run` with `PASEO_HOME=/home/agentbox/.paseo`, config: `daemon.listen=127.0.0.1:6767`, `daemon.relay.enabled=false`, `features.webUi.enabled=false`, `daemon.mcp.injectIntoAgents=true`, `daemon.browserTools.enabled=false`.
 Claude accounts = provider entries in `$PASEO_HOME/config.json`: `agents.providers.<slug> = {extends:"claude", label, enabled, env:{CLAUDE_CONFIG_DIR:"/home/agentbox/.claude-accounts/<slug>"}}`. Login per account: `CLAUDE_CONFIG_DIR=… claude auth login --claudeai` (URL + paste-code, driven by agentbox in a PTY), check with `claude auth status`.
+
+What the coding agents get (`apps/agentbox/src/paseo/homes.ts`): Claude Code reads skills and connectors only from the directory of its account. Agentbox links the skills of `~/.claude/skills` into each account and writes the installed connectors with target `paseo` into its `.claude.json`, at the start of the service, after an install and for a new account. Each item is given once (`agentbox.json` in the directory), so what the owner removes from one account stays removed. Connectors that need a key stay with Ace.
+
+Permissions: agents start in Claude Code's `auto` mode. The claude.ai connections of the account stay on, but every use asks (`permissions.ask: ["mcp__claude_ai_*"]` in `/etc/claude-code/managed-settings.d/50-agentbox.json` and in each account's `settings.json`). Ace cannot allow these (`ownerOnly` in paseo-mcp's stdio config), only the owner can, in the app. The names of such requests start with `mcp__claude_ai_`.
 
 ## paseo-mcp
 - Plugin installed into Paseo (HTTP endpoint + events/webhooks). README section "Headless Linux / agentbox" must state: the plugin's HTTP MCP URL on the box, how read/write tokens are created non-interactively (CLI command or file), and the webhook/event config.

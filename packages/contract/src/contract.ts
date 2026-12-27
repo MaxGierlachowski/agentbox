@@ -1,6 +1,7 @@
 import { eventIterator, oc } from "@orpc/contract"
 import { z } from "zod"
 import {
+  AgentConnections,
   AiStatus,
   ApiKeyProvider,
   BoxUpdate,
@@ -144,6 +145,10 @@ export const contract = {
     hermesLoginStart: oc.input(z.object({ model: z.string().optional() })).output(LoginFlow),
     accountRemove: oc.input(z.object({ slug: z.string() })).output(Ok),
     accountSetDefault: oc.input(z.object({ slug: z.string() })).output(Ok),
+    /** The private claude.ai connections of the coding agents. Every use of one asks the owner. */
+    connections: get().output(AgentConnections),
+    /** Counts for coding agents that start afterwards. */
+    setConnections: oc.input(z.object({ enabled: z.boolean() })).output(AgentConnections),
     /**
      * Checks a key with its provider and saves it; a key that could not be checked is an error.
      * `use` makes it the assistant's source too, on the provider's default model.

@@ -10,6 +10,7 @@ import type { CliService } from "./git/clis"
 import type { GitService } from "./git/git"
 import type { GuideService } from "./guide/service"
 import type { OnboardingService } from "./onboarding/service"
+import type { AgentHomes } from "./paseo/homes"
 import type { ProfileService } from "./profiles/service"
 import type { RunService } from "./runs/service"
 import type { SoulService } from "./soul/service"
@@ -25,6 +26,7 @@ export interface Services {
   onboarding: OnboardingService
   guide: GuideService
   ai: AiService
+  agentHomes: AgentHomes
   flows: FlowRegistry
   catalog: CatalogService
   toolkit: ToolkitService
