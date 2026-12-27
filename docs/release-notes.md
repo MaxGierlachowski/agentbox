@@ -1,5 +1,18 @@
-Release candidate 14 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
+Release candidate 15 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
+
+Changes since rc.14:
+- **Set up your box with Ace:** after the introduction Ace goes through the setup with you in a chat: your AI account, what
+  you do, code or apps, skills, routines and your phone. Every step can wait and becomes a card in New with its own page.
+- **Everything in one place:** AI, code, apps, skills, browser, rules, data, health and devices of the box are now in the
+  settings of the app. The old console is gone, only claiming a box, signing in and a repair page are left. Old addresses
+  lead to the right place in the app.
+- **Agentbox 0.31.0:** new settings with an overview, several accounts on one device, and Ace's sphere wherever you wait
+  for him.
+- **GitHub:** Ace can also push changes to workflow files. Already signed in? Sign out of GitHub and in again under
+  Settings, Code.
+- **Safer sign in:** this release contains security fixes, we recommend the update.
+- **For Agentbox Cloud:** a hosted box links to its boxes, access, billing and account.
 
 Changes since rc.13:
 - **Agentbox 0.29.0:** Settings → Memory shows what Ace remembers about you and lets you correct it. Settings →
