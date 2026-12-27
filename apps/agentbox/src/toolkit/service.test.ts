@@ -381,3 +381,23 @@ test("an own server keeps its key out of every config", async () => {
   expect(agents + readFileSync(join(home, "config.yaml"), "utf8")).not.toContain("secret-2")
   await expect(toolkit.addServer(input, "me")).rejects.toThrow("already")
 })
+
+test("a key inside an address stays out of everything but the secret store", async () => {
+  const url = "https://search.test/mcp?key=${SEARCH_KEY}"
+  const { id, run } = await toolkit.addServer(
+    {
+      name: "Search",
+      server: { transport: "http", url },
+      secrets: { SEARCH_KEY: "secret-3", "X-Team": "secret-4" },
+      accept: true,
+    },
+    "me",
+  )
+  await runs.wait(run.id)
+  const item = catalog.item(id)
+  expect(item?.install).toEqual({
+    mcp: { transport: "http", url, headers: { "X-Team": "${X_TEAM}" } },
+  })
+  expect(JSON.stringify([item, toolkit.connections()])).not.toContain("secret-")
+  expect([...secrets.values()]).toEqual(["secret-3", "secret-4"])
+})

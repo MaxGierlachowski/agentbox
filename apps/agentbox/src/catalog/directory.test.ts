@@ -11,6 +11,7 @@ function box(installed: string[] = []) {
   const toolkit = {
     readSkill: async () => ({ text: "", files: [] }),
     usedBy: () => ["ace" as const],
+    skills: () => [],
   }
   return new Directory({ catalog, kv, repos: new SkillRepos("/tmp"), toolkit })
 }

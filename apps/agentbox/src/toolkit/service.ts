@@ -419,11 +419,15 @@ export class ToolkitService {
     if (this.installed().has(id) || id in this.issues())
       throw new Error(`There is already a connection called ${input.name}.`)
     const { server } = input
-    // Header names are no variable names, so each gets one.
+    // A value is a header of the address, unless the address names it itself: `?key=${KEY}`. Header
+    // names are no variable names, so each gets one.
+    const isHeader = (key: string) =>
+      server.transport === "http" && !server.url.includes(`{${key}}`)
     const names = Object.keys(input.secrets).map((key) => ({
       key,
-      name: server.transport === "http" ? key.toUpperCase().replace(/[^A-Z0-9]+/g, "_") : key,
+      name: isHeader(key) ? key.toUpperCase().replace(/[^A-Z0-9]+/g, "_") : key,
     }))
+    const headers = names.filter(({ key }) => isHeader(key))
     const item: CatalogItem = {
       ...{ id, kind: "mcp", name: input.name, summary: input.name, source: ["own"] },
       ...{ tier: "T3", licence: "unknown", roles: [], targets: ["hermes", "paseo"] },
@@ -432,10 +436,10 @@ export class ToolkitService {
       env: names.map(({ name }) => ({ name, secret: true, required: true })),
       install: {
         mcp:
-          server.transport === "http" && names.length
+          server.transport === "http" && headers.length
             ? {
                 ...server,
-                headers: Object.fromEntries(names.map(({ key, name }) => [key, `\${${name}}`])),
+                headers: Object.fromEntries(headers.map(({ key, name }) => [key, `\${${name}}`])),
               }
             : server,
       },

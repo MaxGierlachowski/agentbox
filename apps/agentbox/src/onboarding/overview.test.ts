@@ -13,7 +13,16 @@ const services = {
   clis: { status: async () => [] },
   git: { sshStatus: async () => ({ registered: {} }), listLocal: () => [] },
   workflows: { running: async () => [] },
-  toolkit: { get: () => ({ installed: { skills: [], mcps: [], clis: [] }, connected: [] }) },
+  toolkit: {
+    get: () => ({ installed: { skills: [], mcps: [], clis: [] }, connected: [] }),
+    connections: () => ["mcp.keyed", "mcp.open"].map((id) => ({ id, state: "connected" })),
+  },
+  catalog: {
+    item: (id: string) => ({
+      ...{ id, name: id, source: ["curated"] },
+      auth: { type: id === "mcp.keyed" ? "api_key" : "none" },
+    }),
+  },
   profiles: { list: () => [] },
   devices: { list: () => [] },
 } as unknown as Services
@@ -25,7 +34,8 @@ async function setup(query = "") {
     { prefix: "/api/rpc", context: { identity: { login: "ada" }, via: "lan" } as never },
   )
   if (response?.status !== 200) throw new Error(`answered ${response?.status}`)
-  return ((await response.json()) as { json: { id: string; card: boolean }[] }).json
+  return ((await response.json()) as { json: { id: string; card: boolean; names: string[] }[] })
+    .json
 }
 
 test("an app that does not say it knows every part gets only those of the first version", async () => {
@@ -41,4 +51,8 @@ test("an app that does not say it knows every part gets only those of the first 
 test("an app that asks for all parts gets every one", async () => {
   const areas = await setup(`?data=${encodeURIComponent('{"json":{"all":true}}')}`)
   expect(areas.map((a) => a.id)).toEqual(SetupAreaId.options)
+})
+
+test("a connector with a key counts as a connected app, one that needs no access does not", async () => {
+  expect((await setup()).find((a) => a.id === "accounts")?.names).toEqual(["mcp.keyed"])
 })

@@ -20,6 +20,8 @@ const POPULAR_SKILLS = [
   ...["frontend-design", "microsoft-office", "pdf", "webapp-testing", "humanizer", "skill-creator"],
   ...["canvas-design", "requesting-code-review", "systematic-debugging", "claude-api"],
 ].map((name) => `skill.${name}`)
+const isPartOfBox = ({ id, install }: CatalogItem) =>
+  id === "mcp.paseo" || ("skill" in install && install.skill.source === "agentbox")
 const popularity = (item: CatalogItem) => {
   const at = [...POPULAR, ...POPULAR_SKILLS].indexOf(item.id)
   return at < 0 ? Number.POSITIVE_INFINITY : at
@@ -45,7 +47,7 @@ export class Directory {
       catalog: CatalogService
       kv: Kv
       repos: SkillRepos
-      toolkit: Pick<ToolkitService, "readSkill" | "usedBy">
+      toolkit: Pick<ToolkitService, "readSkill" | "usedBy" | "skills">
     },
   ) {}
 
@@ -62,8 +64,12 @@ export class Directory {
 
   async find({ q, kind }: { q: string; kind: "mcp" | "skill" }) {
     const words = q.trim()
-    const own = this.d.catalog.curated({ q: words, kind }).filter((i) => i.id !== "mcp.paseo")
-    if (!words) own.sort((a, b) => popularity(a) - popularity(b) || 0)
+    const own = this.d.catalog.curated({ q: words, kind }).filter((i) => !isPartOfBox(i))
+    if (!words) {
+      own.sort((a, b) => popularity(a) - popularity(b) || 0)
+      // What the owner took from elsewhere is only listed here.
+      if (kind === "skill") own.push(...this.d.toolkit.skills().filter((i) => !own.includes(i)))
+    }
     const verified = own.map((item) => this.found(item))
     // Two letters fit thousands of entries and none of them well.
     if (words.length < 2) return { hits: verified, offline: false }
