@@ -1,0 +1,5 @@
+#cloud-config
+# Throwaway: installs the released agentbox like a self hosting user would, for a test VM.
+runcmd:
+  - [sh, -c, "apt-get update -q && apt-get install -yq qemu-guest-agent && systemctl start qemu-guest-agent"]
+  - [sh, -c, "curl -fsSL --retry 5 https://maxgierlachowski.github.io/agentbox/install.sh | AGENTBOX_UP=1 sh > /var/log/agentbox-install.log 2>&1; echo exit $? >> /var/log/agentbox-install.log"]
