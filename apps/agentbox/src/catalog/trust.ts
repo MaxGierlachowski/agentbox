@@ -17,7 +17,7 @@ export const trustOf = (item: CatalogItem) =>
   item.source.includes("own") ? "own" : isCommunity(item) ? "community" : "verified"
 
 export function publisherOfItem({ publisher, homepage }: CatalogItem) {
-  const site = homepage ? new URL(homepage).hostname.replace(/^(www|docs)\./, "") : null
+  const site = homepage ? new URL(homepage).hostname.replace(/^(www|docs|developers)\./, "") : null
   return publisher ?? site
 }
 
