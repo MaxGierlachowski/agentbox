@@ -141,7 +141,9 @@ else
   printf '%s\n' "$want" > "$STAMP"
 fi
 [ -x "$SRC/.hermes/bin/hermes" ] || die "pm did not publish $SRC/.hermes/bin/hermes"
-chown -R "$SVC_USER:$SVC_GROUP" "$HERMES_HOME"
+# Only what pm wrote as root: Hermes may be running, and its database files come and go meanwhile.
+find "$HERMES_HOME" -ignore_readdir_race \( ! -user "$SVC_USER" -o ! -group "$SVC_GROUP" \) \
+  -exec chown -h "$SVC_USER:$SVC_GROUP" {} +
 
 # ---------------------------------------------------------------- wrapper
 cat > /usr/local/bin/hermes.new <<EOF
