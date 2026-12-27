@@ -10,7 +10,7 @@ export const COMPONENTS = {
   paseo: { version: "0.19.1" },
   // The tag and the commit it must point at (install-hermes.sh refuses a moved tag).
   hermes: { version: "v0.23.4", commit: "8fc0374447313e276f6b9a2764bfc750190c966a" },
-  claude: { version: "2.1.330" },
+  claude: { version: "2.1.358" },
   caddy: { version: "2.11.9" },
   iroh: { version: "0.6.4" },
   kasmvnc: { version: "1.5.2" },

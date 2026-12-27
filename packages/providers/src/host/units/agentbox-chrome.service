@@ -15,11 +15,13 @@ ExecStart=/usr/local/bin/agentbox-chrome \
   --user-data-dir=/var/lib/agentbox/chrome-profile \
   --remote-debugging-address=127.0.0.1 \
   --remote-debugging-port=9333 \
+  --keep-alive-for-test \
   --no-first-run \
   --no-default-browser-check \
   --disable-dev-shm-usage \
   --start-maximized \
   --password-store=basic
+# --keep-alive-for-test: Chrome stays when the last tab closes; agentbox opens an empty one.
 # Clean shutdown through CDP Browser.close flushes cookies before the process exits.
 ExecStop=/usr/bin/python3 /usr/local/lib/agentbox/chrome-cdp-close.py $MAINPID
 KillSignal=SIGTERM

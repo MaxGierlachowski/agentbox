@@ -212,12 +212,23 @@ export const HermesModel = z.object({
   message: z.string().nullable(),
 })
 
+export const ModelInfo = z.object({
+  id: z.string(),
+  /** For people: "Claude Opus 5.6". */
+  name: z.string(),
+  /** False for models that a newer one of the same kind replaced; lists fold them away. */
+  current: z.boolean(),
+})
+export type ModelInfo = z.infer<typeof ModelInfo>
+
 export const AiStatus = z.object({
   accounts: z.array(ClaudeAccount),
   apiKeys: z.array(ApiKeyStatus),
   hermes: HermesModel,
   /** Models offered in the picker per provider: live from the provider, newest first. */
   models: z.record(z.string(), z.array(z.string())),
+  /** The same models with readable names. Missing on older boxes. */
+  modelInfo: z.record(z.string(), z.array(ModelInfo)).optional(),
   /** The model picked for a provider when the user does not choose one. */
   defaultModels: z.record(z.string(), z.string()),
   /**
@@ -459,6 +470,11 @@ export const Profile = z.object({
   role: z.string(),
   purpose: z.string(),
   isDefault: z.boolean(),
+  /** What it thinks with; null while the box has no AI access. Missing on older boxes. */
+  model: z.string().nullable().optional(),
+  provider: z.string().nullable().optional(),
+  /** It uses the model of Ace and changes with it; false when it has its own. */
+  followsAce: z.boolean().optional(),
 })
 export type Profile = z.infer<typeof Profile>
 

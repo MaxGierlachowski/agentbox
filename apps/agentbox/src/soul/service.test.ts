@@ -208,3 +208,15 @@ test("the purpose of the box is written once and then belongs to the owner", asy
     "# Your purpose\n## Rules\n- Ask before you pay.",
   )
 })
+
+test("rules saved while the box facts are refreshed stay", async () => {
+  const { soul } = await soulBox("")
+  await soul.ensure()
+  await Promise.all([
+    soul.refreshAll([]),
+    soul.saveRules(["Ask first.", "Be brief."]),
+    soul.ensure(),
+    soul.refreshAll([]),
+  ])
+  expect((await soul.rules()).rules).toEqual(["Ask first.", "Be brief."])
+})

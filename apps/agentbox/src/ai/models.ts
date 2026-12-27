@@ -1,4 +1,4 @@
-import type { ApiKeyProvider } from "@workspace/contract"
+import type { ApiKeyProvider, ModelInfo } from "@workspace/contract"
 import type { Kv } from "../kv"
 
 const MAX_AGE_MS = 60 * 60 * 1000
@@ -52,6 +52,10 @@ export const checkKey = (provider: ApiKeyProvider, key: string) =>
 
 interface ModelRow {
   id: string
+  /** OpenRouter. */
+  name?: string
+  /** Anthropic. */
+  display_name?: string
   created?: number
   created_at?: string
 }
@@ -63,21 +67,54 @@ const openaiChat = (id: string) =>
   /^(gpt-|o\d|chatgpt-)/.test(id) &&
   !/audio|realtime|image|transcribe|tts|search|instruct|live|^gpt-3|-\d{4}(-|$)/.test(id)
 
-/** Model ids of a provider's list answer that Ace can chat with, newest first. */
-export function chatModels(provider: ApiKeyProvider, body: unknown): string[] {
+const YEAR_S = 365 * 24 * 60 * 60
+
+/** "claude-opus-5-6" → "Claude Opus 5.6", for providers that send no name. */
+export const readableName = (id: string) =>
+  id
+    .replace(/^~?[^/]+\//, "")
+    .replace(/(\d)-(?=\d{1,2}(-|$))/g, "$1.")
+    .split("-")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ")
+    .replace(/^Gpt /, "GPT-")
+
+/** The kind of a model without its version: "claude-opus-5-6" and "claude-opus-4-8" are both "claude-opus". */
+const family = (id: string) =>
+  id
+    .replace(/[\d.]+/g, "")
+    .replace(/-+/g, "-")
+    .replace(/-$/, "")
+
+/** Chat models of a provider's list answer, newest first. */
+export function chatModels(provider: ApiKeyProvider, body: unknown, now = Date.now()): ModelInfo[] {
   const rows = (body as { data?: ModelRow[] } | null)?.data ?? []
+  const seen = new Set<string>()
   return rows
     .filter((m) => provider !== "openai" || openaiChat(m.id))
     .filter((m) => !m.id.endsWith(":batch"))
     .sort((a, b) => (age(b) || 0) - (age(a) || 0))
-    .map((m) => m.id)
+    .map((m) => {
+      const kind = family(m.id)
+      const newest = !seen.has(kind)
+      seen.add(kind)
+      const old = now / 1000 - (age(m) || now / 1000) > YEAR_S
+      return {
+        id: m.id,
+        name: m.display_name ?? m.name ?? readableName(m.id),
+        current: newest && !old,
+      }
+    })
 }
 
 /** "anthropic/claude-opus-5.6" in the public list is "claude-opus-5-6" at Anthropic. Newest first. */
-export function claudeModels(body: unknown): string[] {
-  return chatModels("openrouter", body)
-    .map((id) => /^anthropic\/(claude-(?:opus|sonnet|haiku|fable)-[\d.]+)$/.exec(id)?.[1])
-    .flatMap((id) => (id ? [id.replaceAll(".", "-")] : []))
+export function claudeModels(body: unknown): ModelInfo[] {
+  return chatModels("openrouter", body).flatMap((m) => {
+    const id = /^anthropic\/(claude-(?:opus|sonnet|haiku|fable)-[\d.]+)$/.exec(m.id)?.[1]
+    return id
+      ? [{ ...m, id: id.replaceAll(".", "-"), name: m.name.replace(/^Anthropic: /, "") }]
+      : []
+  })
 }
 
 export const defaultModel = (provider: ApiKeyProvider, models: string[]) =>
@@ -96,10 +133,16 @@ export class ModelCatalog {
   ) {}
 
   private cached(provider: ApiKeyProvider) {
-    return this.kv.get<{ at: number; models: string[] }>(`ai.models.${provider}`)
+    const saved = this.kv.get<{ at: number; list?: ModelInfo[] }>(`ai.models.${provider}`)
+    // Older versions saved the ids only: ask again for the names.
+    return saved?.list ? { at: saved.at, list: saved.list } : null
   }
 
   async list(provider: ApiKeyProvider): Promise<string[]> {
+    return (await this.info(provider)).map((m) => m.id)
+  }
+
+  async info(provider: ApiKeyProvider): Promise<ModelInfo[]> {
     const cached = this.cached(provider)
     const fresh = cached && Date.now() - cached.at < MAX_AGE_MS
     const key = this.keyOf(provider)
@@ -108,7 +151,10 @@ export class ModelCatalog {
       const refresh = this.refresh(provider, key)
       if (!cached) await refresh
     }
-    return this.cached(provider)?.models ?? FALLBACK_MODELS[provider]
+    return (
+      this.cached(provider)?.list ??
+      FALLBACK_MODELS[provider].map((id) => ({ id, name: readableName(id), current: true }))
+    )
   }
 
   /** Loads the list now; a failure keeps what is there. */
@@ -134,7 +180,7 @@ export class ModelCatalog {
     this.save(provider, chatModels(provider, body))
   }
 
-  private save(provider: ApiKeyProvider, models: string[]) {
-    if (models.length) this.kv.set(`ai.models.${provider}`, { at: Date.now(), models })
+  private save(provider: ApiKeyProvider, list: ModelInfo[]) {
+    if (list.length) this.kv.set(`ai.models.${provider}`, { at: Date.now(), list })
   }
 }

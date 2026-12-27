@@ -235,6 +235,14 @@ export async function prepareImage() {
     `\n${pc.bold("agentbox prepare-image")} ${pkg.version} · ${os.pretty} · ${ctx.arch}\n`,
   )
   try {
+    // Otherwise the first update comes while the owner of a new box is already using it.
+    await step(ctx, "Updates of Ubuntu", async () => {
+      const apt = ["apt-get", "-o", "DPkg::Lock::Timeout=600", "-qq", "-y"]
+      const opts = { env: { DEBIAN_FRONTEND: "noninteractive" }, timeoutMs: 30 * 60_000 }
+      await execOk([...apt, "update"], opts)
+      await execOk([...apt, "dist-upgrade"], opts)
+      return "changed"
+    })
     await install(ctx)
     const bridge = artifact("hermes-paseo-bridge")
     if (bridge)

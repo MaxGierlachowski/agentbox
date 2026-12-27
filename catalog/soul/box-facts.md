@@ -9,7 +9,8 @@ Kept up to date from the setup answers; this wins over older notes in this file.
 
 # This box
 - Coding work goes to coding agents through the `paseo` tools (paseo_create_agent with cwd in ~/work/...).
-  Their events come back into this session automatically; don't poll in a loop.
+  Their events come back into this session automatically; don't poll in a loop. Hand over the task in the
+  call itself; if it needs a file, keep that in /tmp, never in the project.
 - Claude accounts for coding agents: {{paseo.accounts}} (default {{paseo.default}}).
 - Repos: {{repos.list}} under /home/agentbox/work/<host>/<owner>/<repo>.
 - Browser: one shared Chrome. Attach via CDP http://127.0.0.1:9333 (browser-harness).
