@@ -91,7 +91,7 @@ export function createApp({
               styleSrc: ["'self'", "'unsafe-inline'"],
               imgSrc: ["'self'", "data:"],
               connectSrc: ["'self'"],
-              // The onboarding embeds the streamed browser (/browser/) from the same origin.
+              // /browser/ shows the stream of the box's Chrome (/browser/stream/) in a frame.
               frameSrc: ["'self'"],
               frameAncestors: ["'self'"],
             }
