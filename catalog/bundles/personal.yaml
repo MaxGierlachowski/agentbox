@@ -33,6 +33,7 @@ suggested_crons:
     prompt: >-
       Good morning overview: today's appointments, what I wanted to get done, and the weather where
       I live if you know the place. Keep it short.
+    needs: [mcp.google-calendar]
     deliver: home
     skills: []
     enabled: false
@@ -42,6 +43,7 @@ suggested_crons:
     prompt: >-
       What next week holds: appointments, birthdays, bills and errands I mentioned, and one idea for
       next weekend. Book and buy nothing.
+    needs: [mcp.google-calendar]
     deliver: home
     skills: []
     enabled: false

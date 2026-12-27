@@ -12,7 +12,11 @@ import { cloudMode } from "../cloud/config"
 import type { Config } from "../config"
 import type { DeviceService } from "../devices/service"
 import { log } from "../log"
+import { type Connectors, RELAY_PATH } from "../mcp/connectors"
+import { CALLBACK_PATH, type McpLogins } from "../mcp/logins"
+import { connectPage } from "../mcp/page"
 import { NotAnArchive } from "../system/restore"
+import type { ToolkitService } from "../toolkit/service"
 import type { AppRouter } from "./router"
 import { createStaticHandler } from "./static"
 
@@ -27,6 +31,12 @@ export interface AppDeps {
   archive: {
     download: (signal: AbortSignal) => Promise<ReadableStream>
     restore: (archive: ReadableStream, signal: AbortSignal) => Promise<string[]>
+  }
+  /** The connected services: coming back from a sign in, and passing requests on. */
+  tools: {
+    logins: Pick<McpLogins, "finish">
+    connectors: Pick<Connectors, "caller" | "relay">
+    toolkit: Pick<ToolkitService, "connectorFor">
   }
   /** Reads the Caddy proxy secret (null until `agentbox up` wrote it). */
   proxySecret: () => string | null
@@ -58,6 +68,7 @@ export function createApp({
   router,
   devices,
   archive,
+  tools: { logins, connectors, toolkit },
   proxySecret,
   webRoot,
 }: AppDeps) {
@@ -326,6 +337,35 @@ export function createApp({
       if (err instanceof NotAnArchive) return c.json({ error: err.message }, 400)
       return c.json({ error: "Could not bring everything back" }, 500)
     }
+  })
+
+  // ---- connectors ------------------------------------------------------------------------
+
+  // The service sends the owner's browser back here. It comes without our cookie (another site
+  // sends it), so the one time `state` is what counts.
+  app.get(CALLBACK_PATH, async (c) => {
+    const via = c.get("via")
+    if (via === "iroh" && !(await signedIn(c))) return c.text("Not paired", 401)
+    if (!limiter.attempt(`connect:${clientKey(c)}`)) return c.text("Too many attempts", 429)
+    c.header("Cache-Control", "no-store")
+    c.header("Referrer-Policy", "no-referrer")
+    try {
+      await logins.finish(c.req.query())
+      return c.html(connectPage(true))
+    } catch (err) {
+      log.warn({ err: (err as Error).message.slice(0, 200) }, "sign in of a connector failed")
+      return c.html(connectPage(false), 400)
+    }
+  })
+
+  // Ace and the coding agents reach the connected services through this, on the box itself only.
+  app.all(`${RELAY_PATH}/:name`, async (c) => {
+    if (c.get("via") !== "direct") return c.text("Not found", 404)
+    const target = connectors.caller(c.req.header("authorization"))
+    if (!target) return c.text("Unauthorized", 403)
+    const item = toolkit.connectorFor(c.req.param("name"), target)
+    if (!item) return c.text("This connection is not there for you.", 404)
+    return connectors.relay(item, target, c.req.raw)
   })
 
   app.all("/api/*", (c) => c.json({ error: "not found" }, 404))

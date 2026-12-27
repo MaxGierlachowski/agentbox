@@ -28,7 +28,15 @@ export type CatalogEntryKind = z.infer<typeof CatalogEntryKind>
 export const CatalogItemKind = z.enum(["skill", "mcp", "cli"])
 export type CatalogItemKind = z.infer<typeof CatalogItemKind>
 
-export const CatalogSource = z.enum(["curated", "mcp-registry", "anthropics-skills", "hermes"])
+export const CatalogSource = z.enum([
+  "curated",
+  "mcp-registry",
+  "anthropics-skills",
+  "hermes",
+  "skills-sh",
+  "git",
+  "own",
+])
 export type CatalogSource = z.infer<typeof CatalogSource>
 
 /**
@@ -94,6 +102,10 @@ export const McpStdioInstall = z.object({
 })
 export type McpStdioInstall = z.infer<typeof McpStdioInstall>
 
+/** What a hosted box can reach through Agentbox's own app at Google. */
+export const GoogleService = z.enum(["gmail", "calendar", "drive"])
+export type GoogleService = z.infer<typeof GoogleService>
+
 export const McpHttpInstall = z.object({
   transport: z.literal("http"),
   url: z.string().regex(/^https?:\/\/\S+$/, "Use an http(s) URL"),
@@ -106,6 +118,8 @@ export const McpHttpInstall = z.object({
       scopes: z.array(z.string()).optional(),
     })
     .optional(),
+  /** A Google service: hosted boxes need no client of the owner, and every writing call asks first. */
+  google: GoogleService.optional(),
 })
 export type McpHttpInstall = z.infer<typeof McpHttpInstall>
 
@@ -173,6 +187,10 @@ export const CatalogItem = z
     tags: z.array(z.string()).default([]),
     /** Caveats shown in the UI (account requirements, unverified details, …). */
     notes: z.string().optional(),
+    /** Who offers it, where the homepage does not tell. */
+    publisher: z.string().optional(),
+    /** Why nobody can connect it yet, although the service has a connector. */
+    blocked: z.string().optional(),
   })
   .superRefine((item, ctx) => {
     if (!item.id.startsWith(`${item.kind}.`)) {
@@ -254,6 +272,8 @@ export const SuggestedCron = z.object({
   prompt: z.string().trim().min(1),
   deliver: z.enum(["home", "origin", "local"]),
   skills: z.array(CatalogItemId).default([]),
+  /** Connectors it cannot work without. */
+  needs: z.array(CatalogItemId).default([]),
   enabled: z.literal(false),
 })
 export type SuggestedCron = z.infer<typeof SuggestedCron>
@@ -286,7 +306,10 @@ const Text = z.string().trim().min(1)
 
 /** `catalog/de.yaml`: what a German owner reads. Whatever is missing stays English. */
 export const CatalogTexts = z.object({
-  items: z.record(CatalogItemId, z.object({ name: Text.optional(), summary: Text.max(200) })),
+  items: z.record(
+    CatalogItemId,
+    z.object({ name: Text.optional(), summary: Text.max(200), blocked: Text.optional() }),
+  ),
   bundles: z.record(
     BundleId,
     z.object({

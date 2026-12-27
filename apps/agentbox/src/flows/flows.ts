@@ -106,6 +106,26 @@ export class FlowRegistry {
     return { ...flow }
   }
 
+  /** A sign in that happens in a browser alone. It ends with `finish` or after its time. */
+  startInBrowser(url: string) {
+    const flowId = crypto.randomUUID()
+    const flow: LoginFlow = {
+      ...{ flowId, url, code: null, needsPaste: false },
+      ...{ state: "waiting", message: null, user: null },
+    }
+    const timer = setTimeout(() => this.expire(flowId), FLOW_TTL_MS)
+    this.flows.set(flowId, {
+      ...{ flow, timer, proc: null, output: "", pasted: false },
+      answered: new Set(),
+    })
+    const finish = (error: string | null) => {
+      if (flow.state !== "waiting") return
+      flow.message = error
+      flow.state = error ? "error" : "done"
+    }
+    return { flow: { ...flow }, finish }
+  }
+
   private onOutput(entry: Entry, parser: FlowParser) {
     const found = parser.parse(entry.output)
     if (found.url) entry.flow.url = found.url

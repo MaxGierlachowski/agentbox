@@ -112,18 +112,20 @@ async function readJobs(home: string) {
 export async function listWorkflows(
   home: string,
   crons: (SuggestedCron & { titles: string[] })[],
+  /** Names of those of these connectors that do not answer yet. */
+  missing: (needs: string[]) => string[] = () => [],
 ): Promise<Workflow[]> {
   const running = new Map(
     (await readJobs(home)).filter((j) => j.enabled).map((job) => [job.name, job]),
   )
-  return crons.flatMap(({ title, titles, prompt, schedule }) => {
+  return crons.flatMap(({ title, titles, prompt, schedule, needs = [] }) => {
     const job = titles.map((t) => running.get(t)).find(Boolean)
     const offered = { id: "", name: title, prompt, schedule: { expr: schedule }, enabled: true }
     const routine = toRoutine("UTC", job) ?? toRoutine("UTC", offered)
     if (!routine) return []
     const { timezone: _, ...workflow } = routine
     const days = workflow.repeat === "weekly" ? weekdays(workflow) : []
-    return [{ ...workflow, days, active: Boolean(job) }]
+    return [{ ...workflow, days, active: Boolean(job), missing: missing(needs) }]
   })
 }
 

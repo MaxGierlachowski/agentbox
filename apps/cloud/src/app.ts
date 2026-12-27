@@ -16,9 +16,10 @@ import {
 } from "./billing/service"
 import { verifyStripeSignature } from "./billing/stripe"
 import { applyCallback, applyInstallStep, readSystem, reconcileNow } from "./boxes/reconcile"
-import { isBoxHost, UserError } from "./boxes/service"
+import { boxByToken, isBoxHost, UserError } from "./boxes/service"
 import { type AppOptions, createCtx } from "./ctx"
-import { hmacSha256Hex, sha256Hex, timingSafeEqual } from "./lib/crypto"
+import { googleBoxRoutes, googleOwnerRoutes } from "./google/routes"
+import { hmacSha256Hex, timingSafeEqual } from "./lib/crypto"
 import {
   apiHeaders,
   clientIp,
@@ -36,7 +37,7 @@ export function createApp(opts: AppOptions = {}) {
   const app = new Hono<HonoEnv>()
   const rpc = new RPCHandler(router)
 
-  for (const path of ["/api/*", "/from-box"]) {
+  for (const path of ["/api/*", "/from-box", "/connect-google"]) {
     app.use(path, async (c, next) => {
       c.set("ctx", createCtx(c.env, opts))
       await next()
@@ -185,16 +186,11 @@ export function createApp(opts: AppOptions = {}) {
 
   app.post("/api/box/callback", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
     const ctx = c.get("ctx")
-    const auth = c.req.header("authorization") ?? ""
-    const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : ""
+    const authorization = c.req.header("authorization")
     const parsed = BoxReport.safeParse(await c.req.json().catch(() => null))
-    if (!token || !parsed.success) return c.json({ error: "Invalid request." }, 400)
-    const box = await ctx.db.query.boxes.findFirst({ where: eq(boxes.id, parsed.data.box_id) })
-    const ok =
-      box?.callbackTokenHash &&
-      !["destroying", "deleted"].includes(box.state) &&
-      timingSafeEqual(await sha256Hex(token), box.callbackTokenHash)
-    if (!box || !ok) return c.json({ error: "Unauthorized." }, 401)
+    if (!authorization || !parsed.success) return c.json({ error: "Invalid request." }, 400)
+    const box = await boxByToken(ctx, parsed.data.box_id, authorization)
+    if (!box) return c.json({ error: "Unauthorized." }, 401)
     if ("step" in parsed.data) {
       await applyInstallStep(ctx, box, parsed.data.step)
       return c.json({ ok: true })
@@ -209,8 +205,12 @@ export function createApp(opts: AppOptions = {}) {
       )
     const members = callback.members ?? []
     const may = await Promise.all(members.map((id) => mayOpen(ctx, box.id, id)))
-    return c.json({ ok: true, gone: members.filter((_, i) => !may[i]) })
+    const gone = members.filter((_, i) => !may[i])
+    return c.json({ ok: true, gone, google: ctx.cfg.google !== null })
   })
+
+  app.route("/api/box/google", googleBoxRoutes())
+  app.route("/", googleOwnerRoutes())
 
   // Asked by the edge's Caddy before it requests a certificate: 200 only for hosts with a box.
   app.get("/api/edge/host", async (c) => {

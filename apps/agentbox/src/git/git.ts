@@ -15,6 +15,7 @@ import type { Kv } from "../kv"
 import { log } from "../log"
 import type { WorkingAgent } from "../paseo/agents"
 import type { JobContext, RunService } from "../runs/service"
+import { isOurLink } from "../skills/repo-links"
 import type { CliService } from "./clis"
 
 type GitHost = "github.com" | "gitlab.com"
@@ -318,6 +319,9 @@ export class GitService {
     }))
   }
 
+  /** Repositories that are being copied to the box right now. */
+  readonly arriving = new Map<string, { path: string; fullName: string }>()
+
   listLocal() {
     const out: { path: string; fullName: string; host: string }[] = []
     if (!existsSync(this.deps.work)) return out
@@ -362,7 +366,8 @@ export class GitService {
     for (const cwd of [dir, ...worktrees]) {
       const args = ["--porcelain", "-z", "--no-renames", "--untracked-files=all"]
       const out = await git(cwd, "status", ...args, "--ignored=matching")
-      entries.push(...out.split("\0").filter(Boolean))
+      const isLoss = (e: string) => !isOurLink(this.deps.home, join(cwd, e.slice(3)))
+      entries.push(...out.split("\0").filter((e) => e && isLoss(e)))
     }
     const ignored = entries.filter((e) => e.startsWith("!! ")).map((e) => e.slice(3))
     const stashes = await git(dir, "stash", "list")
@@ -444,7 +449,10 @@ export class GitService {
       return
     }
     await mkdir(join(dir, ".."), { recursive: true })
-    await execOk(["git", "clone", "--progress", url, dir], opts)
+    this.arriving.set(dir, { path: dir, fullName: target.fullName })
+    await execOk(["git", "clone", "--progress", url, dir], opts).finally(() =>
+      this.arriving.delete(dir),
+    )
     await this.deps.onCloned?.(target.fullName.split("/").at(-1) ?? target.fullName, dir)
   }
 }

@@ -46,5 +46,6 @@ suggested_crons:
     prompt: >-
       Summarize new and regressed Sentry issues from the last 24 hours, grouped by likely cause,
       highest impact first. Do not resolve or assign anything.
+    needs: [mcp.sentry]
     deliver: home
     enabled: false

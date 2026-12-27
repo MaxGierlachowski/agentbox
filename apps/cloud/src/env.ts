@@ -56,6 +56,12 @@ export interface Env {
    * customers without a written agreement (code.claude.com/docs/en/legal-and-compliance).
    */
   PLAN_FOR_ACE?: string
+  /**
+   * Agentbox's own app at Google, for Gmail, Calendar and Drive on the boxes. Both or none: without
+   * them the boxes do not offer it. Staging only until Google has verified the app.
+   */
+  GOOGLE_CLIENT_ID?: string
+  GOOGLE_CLIENT_SECRET?: string
   /** "1": the new journey (panel, order, build and introduction). Staging first; empty: as before. */
   JOURNEY?: string
 }
@@ -81,6 +87,7 @@ export interface Config {
   /** null: everybody. */
   allowedEmails: string[] | null
   planForAce: boolean
+  google: { clientId: string; clientSecret: string } | null
   journey: boolean
 }
 
@@ -168,6 +175,8 @@ export function loadConfig(env: Env): Config {
   const price = filled(env.STRIPE_PRICE_STANDARD)
   const mailKey = filled(env.RESEND_API_KEY)
   const mailFrom = filled(env.MAIL_FROM)
+  const googleId = filled(env.GOOGLE_CLIENT_ID)
+  const googleSecret = filled(env.GOOGLE_CLIENT_SECRET)
   return {
     appUrl: url.origin,
     origin: url.origin,
@@ -189,6 +198,7 @@ export function loadConfig(env: Env): Config {
       filled(env.ALLOWED_EMAILS)?.split(",").map(normalizeEmail) ??
       (env.INVITE_ONLY === "1" ? [] : null),
     planForAce: env.PLAN_FOR_ACE === "1",
+    google: googleId && googleSecret ? { clientId: googleId, clientSecret: googleSecret } : null,
     journey: env.JOURNEY === "1",
   }
 }

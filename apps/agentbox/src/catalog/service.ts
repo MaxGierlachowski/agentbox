@@ -11,6 +11,7 @@ import {
 import type { Kv } from "../kv"
 import { log } from "../log"
 import data from "./catalog.gen.json" with { type: "json" }
+import { searchRegistry } from "./registry"
 
 export interface CatalogData {
   items: CatalogItem[]
@@ -24,7 +25,6 @@ export interface CatalogData {
 
 export const CATALOG = data as unknown as CatalogData
 
-const REGISTRY = "https://registry.modelcontextprotocol.io/v0.1/servers"
 const REGISTRY_TTL_MS = 24 * 60 * 60 * 1000
 const TIER_WEIGHT = { T0: 4, T1: 3, T2: 2, T3: 0 } as const
 
@@ -52,81 +52,6 @@ export function textScore(item: Pick<CatalogItem, "id" | "name" | "summary" | "t
   return score
 }
 
-interface RegistryServer {
-  server: {
-    name: string
-    description?: string
-    version?: string
-    repository?: { url?: string }
-    websiteUrl?: string
-    remotes?: { type: string; url: string }[]
-    packages?: {
-      registryType: string
-      identifier: string
-      version?: string
-      transport?: { type: string }
-    }[]
-  }
-  _meta?: Record<string, unknown>
-}
-
-/** Maps an MCP Registry entry to a catalog item we can install, or null. */
-export function registryItem(s: RegistryServer["server"]): CatalogItem | null {
-  const slug = s.name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60)
-  const base = {
-    id: `mcp.r-${slug}`,
-    kind: "mcp" as const,
-    name: s.name.split("/").pop() ?? s.name,
-    summary: (s.description ?? s.name).slice(0, 200),
-    source: ["mcp-registry" as const],
-    // Verified namespaces (io.github.<owner>, reverse-DNS) count as vendor entries.
-    tier: (/^(io\.github\.|com\.|io\.|ai\.|dev\.)/.test(s.name) ? "T2" : "T3") as "T2" | "T3",
-    licence: "unknown",
-    roles: [],
-    auth: { type: "none" as const },
-    env: [],
-    targets: ["hermes" as const],
-    pinned_version: s.version ?? null,
-    homepage: s.websiteUrl ?? s.repository?.url,
-    requires: [],
-    tags: ["registry"],
-    notes: "From the official MCP Registry; not reviewed by agentbox.",
-  }
-  const remote = s.remotes?.find((r) => r.type === "streamable-http" || r.type === "sse")
-  if (remote)
-    return { ...base, install: { mcp: { transport: "http", url: remote.url } } } as CatalogItem
-  const npm = s.packages?.find(
-    (p) => p.registryType === "npm" && (!p.transport || p.transport.type === "stdio"),
-  )
-  if (npm?.version)
-    return {
-      ...base,
-      install: {
-        mcp: {
-          transport: "stdio",
-          command: "npx",
-          args: ["-y", `${npm.identifier}@${npm.version}`],
-        },
-      },
-    } as CatalogItem
-  const pypi = s.packages?.find(
-    (p) => p.registryType === "pypi" && (!p.transport || p.transport.type === "stdio"),
-  )
-  if (pypi?.version)
-    return {
-      ...base,
-      requires: ["cli.uv"],
-      install: {
-        mcp: { transport: "stdio", command: "uvx", args: [`${pypi.identifier}==${pypi.version}`] },
-      },
-    } as CatalogItem
-  return null
-}
-
 const indexed = ({ items, bundles }: Pick<CatalogData, "items" | "bundles">) => ({
   items,
   bundles,
@@ -152,15 +77,43 @@ export class CatalogService {
     return this.language() === "German" ? this.german : this.english
   }
 
+  /** An item as it is installed; one that is not, as it is offered. */
   item(id: string): CatalogItem | null {
+    return (
+      this.own.byId.get(id) ??
+      this.kv.get<CatalogItem>(`catalog.installed.${id}`) ??
+      this.kv.get<CatalogItem>(`catalog.registry.${id}`)
+    )
+  }
+
+  /** An item as it is offered now; the installed one can be older. */
+  offered(id: string): CatalogItem | null {
     return this.own.byId.get(id) ?? this.kv.get<CatalogItem>(`catalog.registry.${id}`)
+  }
+
+  /** Keeps an entry of a public directory, so that it can be looked at and installed. */
+  remember(item: CatalogItem) {
+    this.kv.set(`catalog.registry.${item.id}`, item)
+  }
+
+  /** From now on this is what the box has: a newer version comes only when the owner takes it. */
+  keep(item: CatalogItem) {
+    this.kv.set(`catalog.installed.${item.id}`, item)
+  }
+
+  kept(id: string) {
+    return this.kv.get<CatalogItem>(`catalog.installed.${id}`) !== null
+  }
+
+  drop(id: string) {
+    this.kv.delete(`catalog.installed.${id}`)
   }
 
   bundle(id: string) {
     return this.own.bundles.find((b) => b.id === id) ?? null
   }
 
-  private hit(item: CatalogItem, reason: string | null = null): CatalogHit {
+  hit(item: CatalogItem, reason: string | null = null): CatalogHit {
     return {
       id: item.id,
       kind: item.kind,
@@ -177,14 +130,10 @@ export class CatalogService {
     }
   }
 
-  async search(input: {
-    q: string
-    kind?: "skill" | "mcp" | "cli"
-    roles?: RoleId[]
-    limit: number
-  }) {
+  /** The items of our own catalog that fit, best first. */
+  curated(input: { q: string; kind?: "skill" | "mcp" | "cli"; roles?: RoleId[] }) {
     const roles = new Set(input.roles ?? [])
-    const scored = this.own.items
+    return this.own.items
       .filter((i) => !input.kind || i.kind === input.kind)
       .map((item) => {
         // English words find an item in every language.
@@ -195,44 +144,38 @@ export class CatalogService {
       })
       .filter((s) => s.score > 0)
       .sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name))
-    const hits = scored.slice(0, input.limit).map((s) => this.hit(s.item))
-    if (
-      (input.kind === undefined || input.kind === "mcp") &&
-      input.q.trim().length >= 2 &&
-      hits.length < input.limit
-    ) {
-      const seen = new Set(hits.map((h) => h.name.toLowerCase()))
-      for (const item of await this.registrySearch(input.q)) {
-        if (hits.length >= input.limit) break
-        if (seen.has(item.name.toLowerCase())) continue
-        hits.push(this.hit(item))
-      }
-    }
-    return hits
+      .map((s) => s.item)
   }
 
-  /** Live MCP Registry search, cached for a day; silently empty when offline. */
-  private async registrySearch(q: string): Promise<CatalogItem[]> {
-    const key = `catalog.search.${q.trim().toLowerCase()}`
+  async search(input: {
+    q: string
+    kind?: "skill" | "mcp" | "cli"
+    roles?: RoleId[]
+    limit: number
+  }) {
+    const items = this.curated(input).slice(0, input.limit)
+    const wantsMore = (input.kind ?? "mcp") === "mcp" && items.length < input.limit
+    if (wantsMore && input.q.trim().length >= 2) {
+      const seen = new Set(items.map((i) => i.name.toLowerCase()))
+      const more = await this.registry(input.q).catch((err) => {
+        log.debug({ err: (err as Error).message }, "registry search unavailable")
+        return []
+      })
+      items.push(...more.filter((i) => !seen.has(i.name.toLowerCase())))
+    }
+    return items.slice(0, input.limit).map((item) => this.hit(item))
+  }
+
+  /** Live MCP Registry search, cached for a day. */
+  async registry(q: string): Promise<CatalogItem[]> {
+    const key = `catalog.found.${q.trim().toLowerCase()}`
     const cached = this.kv.get<{ at: number; ids: string[] }>(key)
     if (cached && Date.now() - cached.at < REGISTRY_TTL_MS)
-      return cached.ids.map((id) => this.item(id)).filter((i): i is CatalogItem => Boolean(i))
-    try {
-      const res = await fetch(`${REGISTRY}?search=${encodeURIComponent(q.trim())}&limit=15`, {
-        signal: AbortSignal.timeout(4000),
-      })
-      if (!res.ok) return []
-      const body = (await res.json()) as { servers?: RegistryServer[] }
-      const items = (body.servers ?? [])
-        .map((s) => registryItem(s.server))
-        .filter((i): i is CatalogItem => Boolean(i) && i?.tier !== "T3")
-      for (const item of items) this.kv.set(`catalog.registry.${item.id}`, item)
-      this.kv.set(key, { at: Date.now(), ids: items.map((i) => i.id) })
-      return items
-    } catch (err) {
-      log.debug({ err: (err as Error).message }, "registry search unavailable")
-      return []
-    }
+      return cached.ids.flatMap((id) => this.offered(id) ?? [])
+    const items = await searchRegistry(q.trim())
+    for (const item of items) this.remember(item)
+    this.kv.set(key, { at: Date.now(), ids: items.map((i) => i.id) })
+    return items
   }
 
   get(id: string) {

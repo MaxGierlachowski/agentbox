@@ -202,6 +202,9 @@ export async function validateCatalog(
       for (const id of cron.skills) {
         if (byId.get(id)?.kind !== "skill") errors.push(`${rel}: cron ${cron.name}: unknown ${id}`)
       }
+      for (const id of cron.needs ?? []) {
+        if (byId.get(id)?.kind !== "mcp") errors.push(`${rel}: cron ${cron.name}: unknown ${id}`)
+      }
     }
   }
   const bundleIds = new Set<string>()
@@ -230,6 +233,9 @@ export async function validateCatalog(
         if (!want.includes(id)) errors.push(`catalog/de.yaml: unknown ${what} ${id}`)
     }
     compare("item", texts.data.items, [...byId.keys()])
+    for (const item of items)
+      if (item.blocked && !texts.data.items[item.id]?.blocked)
+        errors.push(`catalog/de.yaml: ${item.id}: blocked missing`)
     compare("bundle", texts.data.bundles, [...bundleIds])
     for (const b of bundles) {
       const routines = texts.data.bundles[b.id]?.routines ?? {}

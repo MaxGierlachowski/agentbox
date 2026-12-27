@@ -1,15 +1,19 @@
 import { existsSync, readFileSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import { dirname, join } from "node:path"
+import type { WriteRequest } from "@workspace/contract"
 import { openDb } from "@workspace/infra/db"
 import { SecretStore } from "@workspace/infra/secrets"
 import pkg from "../../package.json" with { type: "json" }
 import { AiService } from "../ai/service"
 import { Auth, randomToken } from "../auth/auth"
 import { BrowserService } from "../browser/service"
+import { Directory } from "../catalog/directory"
 import { CATALOG, CatalogService } from "../catalog/service"
+import { SkillRepos } from "../catalog/skill-repos"
 import { CloudCallback } from "../cloud/callback"
 import { cloudMode } from "../cloud/config"
+import { CloudGoogle } from "../cloud/google"
 import { cloudLinks } from "../cloud/links"
 import { readPurpose, templateLink } from "../cloud/template-link"
 import { type Config, paths } from "../config"
@@ -44,6 +48,9 @@ import {
 import { hostApply } from "../host/helper"
 import { Kv } from "../kv"
 import { log } from "../log"
+import { Connectors } from "../mcp/connectors"
+import { McpLogins } from "../mcp/logins"
+import { WriteGate } from "../mcp/writes"
 import { localeOf, OnboardingService } from "../onboarding/service"
 import { PaseoConfig } from "../paseo/accounts"
 import { listWorkingAgents } from "../paseo/agents"
@@ -51,12 +58,14 @@ import { AgentHomes } from "../paseo/homes"
 import { ProfileService } from "../profiles/service"
 import { RunService } from "../runs/service"
 import type { Services } from "../services"
+import { skillStore } from "../skills/repo-links"
+import { SkillTableService } from "../skills/table"
 import { boxHostname, SoulService, type SoulValues } from "../soul/service"
 import { AutoUpdate, boxIsBusy } from "../system/auto-update"
 import { downloadStream } from "../system/download"
 import { restore } from "../system/restore"
 import { SystemService } from "../system/service"
-import { mcpName, ToolkitService } from "../toolkit/service"
+import { ToolkitService } from "../toolkit/service"
 import { createApp } from "./app"
 import { createRouter } from "./router"
 
@@ -157,12 +166,13 @@ export async function startServer(config: Config, webRoot: string | null) {
   }
 
   /** The connectors a profile really has, by name. */
-  const connectors = (home: string) =>
+  const connectorNames = (home: string) =>
     Object.entries(new HermesFiles(home).mcpServers())
       .filter(([, server]) => server.enabled !== false)
-      .map(([id, server]) => {
-        const name = catalog.item(`mcp.${id}`)?.name ?? id
-        const waits = server.auth === "oauth" && !existsSync(join(home, "mcp-tokens", `${id}.json`))
+      .map(([id]) => {
+        const item = catalog.item(`mcp.${id}`)
+        const name = item?.name ?? id
+        const waits = item?.auth.type === "oauth" && toolkit?.signedInto(item.id) !== true
         return waits ? `${name} (not signed in yet)` : name
       })
 
@@ -195,7 +205,7 @@ export async function startServer(config: Config, webRoot: string | null) {
         .join(", "),
       "git.name": identity?.name ?? "",
       "git.email": identity?.email ?? "",
-      "mcps.list": connectors(profile ? profileHome(p.hermesHome, profile) : p.hermesHome).join(
+      "mcps.list": connectorNames(profile ? profileHome(p.hermesHome, profile) : p.hermesHome).join(
         ", ",
       ),
       "delivery.home": kv.get<string>("delivery.home") ?? "none yet (connect Slack to get one)",
@@ -252,7 +262,8 @@ export async function startServer(config: Config, webRoot: string | null) {
       await shareAceModel()
       await giveConnectors(hermes.home, slug)
       await wire(slug)
-      void restart.whenIdle()
+      // Its own way into the connections of the box, and what the owner allows it.
+      await toolkit?.share()
     },
   })
   const guide = new GuideService({
@@ -270,8 +281,7 @@ export async function startServer(config: Config, webRoot: string | null) {
         if (item.kind === "cli") return !signedIn.some((c) => `cli.${c.id}` === id)
         if (item.auth.type === "derived")
           return !signedIn.some((c) => `cli.${c.id}` === item.auth.from)
-        if (item.auth.type === "oauth")
-          return !existsSync(join(p.hermesHome, "mcp-tokens", `${mcpName(id)}.json`))
+        if (item.auth.type === "oauth") return !toolkit?.signedInto(id)
         return !have.has(id)
       }
       const { skills, mcps, clis: tools } = state.selection
@@ -290,9 +300,47 @@ export async function startServer(config: Config, webRoot: string | null) {
     },
     redact: (text) => runs.redactText(text),
   })
+  const redact = (value: string) => runs.addRedaction(value)
+  const google = new CloudGoogle({
+    ...{ kv, boxId: config.cloud?.boxId ?? "" },
+    callback: cloudMode(config.cloud) ? config.cloud.callback : null,
+  })
+  /** The question waits in the app; a notification brings the owner there. */
+  const tellAboutWrite = async ({ name }: WriteRequest) => {
+    const token = files.env("AGENTBOX_UI_NOTIFY_TOKEN")
+    const url = files.env("AGENTBOX_UI_NOTIFY_URL")
+    if (!token || !url) return
+    const isGerman = localeOf(onboarding.get()).language === "German"
+    const title = isGerman ? `${name} wartet auf deine Bestätigung` : `${name} waits for your yes`
+    const text = isGerman
+      ? "Ein Agent möchte dort etwas ändern oder anlegen. Öffne Agentbox, um es dir anzusehen."
+      : "An agent wants to change or create something there. Open Agentbox to look at it."
+    await fetch(url, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ title, text, group: name }),
+      signal: AbortSignal.timeout(5000),
+    }).catch(() => log.warn("could not tell the owner about a waiting question"))
+  }
+  const writes = new WriteGate({ notify: (request) => void tellAboutWrite(request) })
+  const logins = new McpLogins({
+    ...{ secrets, flows, redact, google },
+    onSignedIn: (name) => void toolkit?.signedInAt(name).catch(() => undefined),
+  })
+  const connectors = new Connectors({
+    ...{ kv, secrets, logins, redact, google, writes, home: config.home, port: config.port },
+  })
+  await connectors.init()
+  const browser = new BrowserService(p.browserLock)
+  const skillRepos = new SkillRepos(join(config.dataDir, "cache"))
   toolkit = new ToolkitService({
     catalog,
-    hermes,
+    connectors,
+    logins,
+    repos: skillRepos,
+    assistants: () => profiles.list().filter((a) => !a.isDefault),
+    openInBox: (url) => browser.open(url),
+    localOrigin: `http://127.0.0.1:${config.port}`,
     files,
     runs,
     kv,
@@ -300,9 +348,9 @@ export async function startServer(config: Config, webRoot: string | null) {
     flows,
     home: config.home,
     hermesSrc: "/opt/agentbox/vendor/hermes-agent/current",
-    cacheDir: join(config.dataDir, "cache"),
     selection: () => onboarding.get().selection,
     afterChange: async () => {
+      await skillTable.publish()
       await agentHomes.sync()
       await soul.refreshAll(profiles.slugs())
     },
@@ -313,6 +361,20 @@ export async function startServer(config: Config, webRoot: string | null) {
     paseo,
     kv,
     servers: () => toolkit?.agentServers() ?? {},
+    skills: () => ({
+      store: skillStore(config.home),
+      names: [
+        ...(toolkit?.boxSkills() ?? []),
+        ...(skillTable.saved ? [] : (toolkit?.agentSkills() ?? [])),
+      ],
+    }),
+    startHook: () => (skillTable.saved ? "/usr/local/bin/agentbox repo-skills" : null),
+  })
+  const directory = new Directory({ catalog, kv, repos: skillRepos, toolkit })
+  const skillTable = new SkillTableService({
+    ...{ kv, home: config.home, catalog, directory, toolkit },
+    repos: () => git.listLocal(),
+    arriving: () => [...git.arriving.values()],
   })
 
   const system = new SystemService(config, new Date())
@@ -338,7 +400,12 @@ export async function startServer(config: Config, webRoot: string | null) {
     soul,
     applyTimezone,
     workflows: {
-      list: () => listWorkflows(hermes.home, catalog.workflows(onboarding.get().roles)),
+      list: () =>
+        listWorkflows(
+          hermes.home,
+          catalog.workflows(onboarding.get().roles),
+          toolkit?.missing ?? (() => []),
+        ),
       start: async (workflow) => {
         const { timezone } = localeOf(onboarding.get())
         await startRoutine(hermes, { ...workflow, timezone })
@@ -390,7 +457,10 @@ export async function startServer(config: Config, webRoot: string | null) {
       },
       shareModel: shareAceModel,
     }),
-    browser: new BrowserService(p.browserLock),
+    browser,
+    directory,
+    skillTable,
+    writes,
   }
 
   const proxySecret = () => {
@@ -413,7 +483,10 @@ export async function startServer(config: Config, webRoot: string | null) {
         },
       }),
   }
-  const app = createApp({ config, auth, router, devices, archive, proxySecret, webRoot })
+  const app = createApp({
+    ...{ config, auth, router, devices, archive, proxySecret, webRoot },
+    tools: { connectors, logins, toolkit },
+  })
 
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -444,15 +517,19 @@ export async function startServer(config: Config, webRoot: string | null) {
             members: devices.members(),
           }),
           onGone: (ids) => devices.removeMembers(ids),
+          onGoogle: (offered) => google.setOffered(offered),
         })
       : null
   callback?.start()
   autoUpdate.start()
   services.browser.watchTabs()
   // Also brings accounts from before an update up to date.
-  void toolkit
-    .refreshOwnSkills(pkg.version)
-    .finally(() => agentHomes.sync())
+  const installedTools = toolkit
+  void installedTools
+    .adoptOldSignIns()
+    .then(() => installedTools.adoptOldSkills())
+    .then(() => installedTools.refreshOwnSkills(pkg.version))
+    .finally(() => installedTools.share())
     .then((updated) => (updated ? soul.refreshAll(profiles.slugs()) : undefined))
     .catch((err) =>
       log.warn({ err: (err as Error).message }, "could not refresh the box skills and facts"),

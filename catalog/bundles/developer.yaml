@@ -54,6 +54,7 @@ suggested_crons:
     prompt: >-
       List the open pull requests that wait for my review across my GitHub repos, oldest first,
       with one line on what each changes. Do not comment or approve.
+    needs: [mcp.github]
     deliver: home
     skills: [skill.github]
     enabled: false
@@ -63,6 +64,7 @@ suggested_crons:
     prompt: >-
       List what broke today in my projects: failed checks on GitHub and, if Sentry is connected, new
       errors. Group them by likely cause, the most important first. Change nothing.
+    needs: [mcp.github]
     deliver: home
     skills: [skill.github]
     enabled: false

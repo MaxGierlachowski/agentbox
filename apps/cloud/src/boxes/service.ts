@@ -20,7 +20,7 @@ import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-or
 import type { CustomerRow, SessionInfo } from "../auth/session"
 import type { Ctx } from "../ctx"
 import { openLink } from "../edge"
-import { newId } from "../lib/crypto"
+import { newId, sha256Hex, timingSafeEqual } from "../lib/crypto"
 import { sendMail } from "../lib/mail"
 import { updateFor } from "./release"
 import {
@@ -107,6 +107,18 @@ const boxAccess = ({ access }: Pick<BoxRow, "access">): string[] | null =>
 /** Admins use every box of the team, a member may be left out of one. */
 export function mayUse(box: Pick<BoxRow, "access">, role: TeamRole, userId: string) {
   return role !== "member" || (boxAccess(box)?.includes(userId) ?? true)
+}
+
+/** The box that calls with the token from its cloud-init, or null. */
+export async function boxByToken(ctx: Ctx, id: string, authorization: string | undefined) {
+  const token = authorization?.match(/^Bearer (.+)$/)?.[1]?.trim()
+  const box = await ctx.db.query.boxes.findFirst({ where: eq(boxes.id, id) })
+  const ok =
+    token &&
+    box?.callbackTokenHash &&
+    !["destroying", "deleted"].includes(box.state) &&
+    timingSafeEqual(await sha256Hex(token), box.callbackTokenHash)
+  return ok ? box : null
 }
 
 /** Whether a box that can be opened lives at `<name>.<boxDomain>`. */

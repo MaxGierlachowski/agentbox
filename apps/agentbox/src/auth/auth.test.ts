@@ -42,6 +42,7 @@ function setup() {
     router,
     devices,
     archive,
+    tools: {} as never,
     proxySecret: () => PROXY,
     webRoot: null,
   })
