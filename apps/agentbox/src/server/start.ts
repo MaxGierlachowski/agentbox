@@ -150,8 +150,9 @@ export async function startServer(config: Config, webRoot: string | null) {
   /** The name at GitHub fills the question about the name, until the owner answers it. */
   const suggestName = async () => {
     if (onboarding.get().name || auth.owner()?.name) return
-    const name = (await git.identity().catch(() => null))?.name
-    if (name) onboarding.save({ name })
+    const id = await git.identity().catch(() => null)
+    // Without a name at GitHub the identity carries the login, and nobody is called that.
+    if (id?.name && !id.email?.includes(`+${id.name}@`)) onboarding.save({ name: id.name })
   }
 
   /** The connectors a profile really has, by name. */
@@ -222,7 +223,7 @@ export async function startServer(config: Config, webRoot: string | null) {
   const shareAceModel = async (gone?: string) => {
     if (!hermes.installed()) return
     await shareModel(hermes.home, kv.get<ProfileModel>(SHARED_MODEL), gone)
-      .then((model) => kv.set(SHARED_MODEL, model))
+      .then((model) => model && kv.set(SHARED_MODEL, model))
       .catch((err) =>
         log.warn({ err: (err as Error).message.slice(0, 200) }, "could not share the model"),
       )
