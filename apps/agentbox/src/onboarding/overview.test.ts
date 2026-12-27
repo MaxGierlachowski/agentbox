@@ -4,6 +4,7 @@ import { SetupAreaId } from "@workspace/contract"
 import { createRouter } from "../server/router"
 import type { Services } from "../services"
 
+let connected: string[] = []
 const services = {
   onboarding: {
     get: () => ({ completed: [], later: ["you"], name: "Ada" }),
@@ -15,7 +16,7 @@ const services = {
   workflows: { running: async () => [] },
   toolkit: {
     get: () => ({ installed: { skills: [], mcps: [], clis: [] }, connected: [] }),
-    connections: () => ["mcp.keyed", "mcp.open"].map((id) => ({ id, state: "connected" })),
+    connections: () => connected.map((id) => ({ id, state: "connected" })),
   },
   catalog: {
     item: (id: string) => ({
@@ -54,5 +55,7 @@ test("an app that asks for all parts gets every one", async () => {
 })
 
 test("a connector with a key counts as a connected app, one that needs no access does not", async () => {
+  connected = ["mcp.keyed", "mcp.open"]
   expect((await setup()).find((a) => a.id === "accounts")?.names).toEqual(["mcp.keyed"])
+  connected = []
 })

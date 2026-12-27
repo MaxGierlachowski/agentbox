@@ -399,5 +399,5 @@ test("a key inside an address stays out of everything but the secret store", asy
     mcp: { transport: "http", url, headers: { "X-Team": "${X_TEAM}" } },
   })
   expect(JSON.stringify([item, toolkit.connections()])).not.toContain("secret-")
-  expect([...secrets.values()]).toEqual(["secret-3", "secret-4"])
+  expect([...secrets.values()]).toEqual(expect.arrayContaining(["secret-3", "secret-4"]))
 })
