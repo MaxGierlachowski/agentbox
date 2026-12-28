@@ -104,6 +104,11 @@ test("every assistant gets the model and the login of Ace, also one from before 
   await use("claude-opus-9")
   const second = await shareModel(dir, first)
   expect(modelOf(reviewer.home)?.model).toBe("claude-opus-9")
+  // Ace in the background is no assistant with a choice of its own.
+  const background = await profile("default-ace", "model: { provider: anthropic, default: old }\n")
+  await shareModel(dir, second)
+  expect(modelOf(background.home)?.model).toBe("claude-opus-9")
+  expect(modelOf(analyst.home)?.model).toBe("gpt-9")
   await shareModel(dir, second, "openai-api")
   expect(modelOf(analyst.home)?.model).toBe("claude-opus-9")
 })
