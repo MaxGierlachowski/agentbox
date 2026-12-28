@@ -1152,7 +1152,7 @@ export function createRouter(getState: () => MockState) {
                 git || item.sign_in
                   ? {
                       ...{ state: isIn ? "in" : "out", account: isIn ? "you@example.com" : null },
-                      ...{ codeFirst: !!git, canSignOut: !git, command: null },
+                      ...{ startsHere: !!git, canSignOut: !git, command: null },
                     }
                   : null,
             },

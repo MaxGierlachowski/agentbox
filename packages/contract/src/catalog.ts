@@ -187,6 +187,8 @@ export type CliInstall = z.infer<typeof CliInstall>
  */
 export const CliSignIn = z.object({
   start: z.array(z.string().min(1)).min(1),
+  /** It asks something before there is a page to open. */
+  asks: z.boolean().optional(),
   /** Ends with 0 only while signed in, never asks anything. Without it the last sign in counts. */
   check: z.array(z.string().min(1)).min(1).optional(),
   /** Has to be in the answer of `check` where its exit code does not tell. */

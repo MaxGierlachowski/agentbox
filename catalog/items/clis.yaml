@@ -130,7 +130,7 @@ items:
     roles: [developer, devops]
     install: { cli: { npm: "@infisical/cli@0.46.4", bin: infisical } }
     auth: { type: device }
-    sign_in: { start: [login], check: [login, status], signOut: [logout] }
+    sign_in: { start: [login], asks: true, check: [login, status], signOut: [logout] }
     targets: [hermes, paseo]
     pinned_version: 0.46.4
     homepage: https://infisical.com/docs/cli/overview
@@ -220,7 +220,7 @@ items:
     roles: [developer]
     install: { cli: { npm: "firebase-tools@16.0.1", bin: firebase } }
     auth: { type: device }
-    sign_in: { start: [login, --no-localhost], check: ["login:list"], expect: Logged in as, signOut: [logout] }
+    sign_in: { start: [login, --no-localhost], asks: true, check: ["login:list"], expect: Logged in as, signOut: [logout] }
     targets: [hermes, paseo]
     pinned_version: 16.0.1
     homepage: https://firebase.google.com/docs/cli

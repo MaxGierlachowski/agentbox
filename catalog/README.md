@@ -71,6 +71,7 @@ a list of arguments:
 ```yaml
   sign_in:
     start: [login]               # runs in a terminal of the box; its questions show up in the app
+    asks: true                   # only if it asks something before it shows a page
     check: [whoami]              # exit code 0 = signed in
     expect: Logged in as         # only if `check` answers 0 to strangers, too
     signOut: [logout]

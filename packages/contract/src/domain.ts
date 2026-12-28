@@ -553,8 +553,8 @@ export const Program = z.object({
     .object({
       state: z.enum(["in", "out", "checking"]),
       account: z.string().nullable(),
-      /** The page asks for the code, so show it before the page opens. */
-      codeFirst: z.boolean(),
+      /** A code or a question comes first, so the page opens later than the click. */
+      startsHere: z.boolean(),
       /** False: it is signed out elsewhere (GitHub and GitLab under Code). */
       canSignOut: z.boolean(),
       /** What the owner's own program is started with to sign in; can be changed. */

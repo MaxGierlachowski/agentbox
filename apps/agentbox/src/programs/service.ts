@@ -126,7 +126,7 @@ export class ProgramService {
           version: known.version,
           signIn: {
             ...{ state: known.authed ? ("in" as const) : ("out" as const), account: known.user },
-            ...{ codeFirst: true, canSignOut: false, command: null },
+            ...{ startsHere: true, canSignOut: false, command: null },
           },
           flow: known.flow ?? null,
         }
@@ -139,7 +139,7 @@ export class ProgramService {
         signIn: {
           state: state ? (state.signedIn ? "in" : "out") : "checking",
           account: state?.account ?? null,
-          codeFirst: false,
+          startsHere: recipe.asks ?? false,
           canSignOut: recipe.signOut !== undefined,
           command: trustOf(item) === "verified" ? null : `${cli.bin} ${recipe.start.join(" ")}`,
         },
@@ -256,7 +256,7 @@ export class ProgramService {
       ...{ licence: "unknown", roles: [], env: [], targets: ["hermes", "paseo"], requires: [] },
       ...{ tags: [], auth: { type: "none" }, pinned_version: info.version },
       install: { cli: { npm: `${name}@${info.version}`, bin: command } },
-      sign_in: { start: ["login"] },
+      sign_in: { start: ["login"], asks: true },
       homepage: `https://www.npmjs.com/package/${name}`,
       publisher: repo?.match(/(github|gitlab)\.com[/:][\w.-]+/)?.[0].replace(":", "/"),
     }
