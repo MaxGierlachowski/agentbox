@@ -6,6 +6,7 @@ import { join } from "node:path"
 import type {
   RemoteRepo,
   RepoRemoval,
+  SharedProject,
   SshCheck,
   SshReplacement,
   SshStatus,
@@ -56,6 +57,9 @@ export function cloneUrl(
 /** Enough to fill the line of a small box without being throttled by the host. */
 const CLONES_AT_ONCE = 4
 
+/** The project a new repository goes into, when it is not one of its own. */
+type SharedPlace = { name: string; main: boolean }
+
 export class GitService {
   /** Ends when the last repository so far is announced. */
   private announced: Promise<unknown> = Promise.resolve()
@@ -68,7 +72,7 @@ export class GitService {
       clis: CliService
       kv: Kv
       /** A repository arrived on the box. */
-      onCloned?: (name: string, dir: string) => Promise<unknown>
+      onCloned?: (name: string, dir: string, shared?: SharedPlace) => Promise<unknown>
       /** Coding agents that work right now. */
       agents: () => Promise<WorkingAgent[]>
       /** A repository was deleted from the box. */
@@ -406,7 +410,7 @@ export class GitService {
     }
   }
 
-  clone(urls: string[], actor: string) {
+  clone(urls: string[], actor: string, projects: SharedProject[] = []) {
     if (urls.some(hasLogin))
       throw new Error("Sign in to GitHub or GitLab instead of putting a token into the address.")
     // By folder: two clones into the same one would break each other.
@@ -418,6 +422,11 @@ export class GitService {
       }),
     )
     const repos = [...byDir.values()]
+    const shared = new Map<string, SharedPlace>(
+      projects.flatMap(({ name, repos }) =>
+        repos.map((url, i) => [url, { name, main: i === 0 }] as const),
+      ),
+    )
     return this.deps.runs.start(
       `Clone ${repos.length} repositor${repos.length === 1 ? "y" : "ies"}`,
       actor,
@@ -437,7 +446,13 @@ export class GitService {
             const { url, target } = next
             await ctx
               .step(target.fullName, (log) =>
-                this.cloneOne(cloneUrl(url, target, authed), target, ctx.signal, log),
+                this.cloneOne(
+                  cloneUrl(url, target, authed),
+                  target,
+                  ctx.signal,
+                  log,
+                  shared.get(url),
+                ),
               )
               .catch(() => failed.push(target.fullName))
           }
@@ -457,6 +472,7 @@ export class GitService {
     target: { host: string; fullName: string },
     signal: AbortSignal,
     log: StepLog,
+    shared?: SharedPlace,
   ) {
     const dir = join(this.deps.work, target.host, target.fullName)
     const opts = {
@@ -476,12 +492,12 @@ export class GitService {
     await execOk(["git", "clone", "--progress", url, dir], opts).finally(() =>
       this.arriving.delete(dir),
     )
-    await this.announce(target.fullName.split("/").at(-1) ?? target.fullName, dir)
+    await this.announce(target.fullName.split("/").at(-1) ?? target.fullName, dir, shared)
   }
 
   /** One after the other: each one changes the same list of projects. */
-  private announce(name: string, dir: string) {
-    const done = this.announced.then(() => this.deps.onCloned?.(name, dir))
+  private announce(name: string, dir: string, shared?: SharedPlace) {
+    const done = this.announced.then(() => this.deps.onCloned?.(name, dir, shared))
     this.announced = done.catch(() => undefined)
     return done
   }

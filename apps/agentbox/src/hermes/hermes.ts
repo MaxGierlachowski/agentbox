@@ -34,8 +34,11 @@ export function parseCredentials(out: string): HermesCredential[] {
 }
 
 /** Rows of `hermes project list`: "* my-app   My app  [1 folder(s)]", the star marks the active one. */
-export const projectSlugs = (out: string) =>
-  [...out.matchAll(/^[* ] (\S+) .*\[\d+ folder\(s\)\]$/gm)].map((m) => m[1] as string)
+export const projectRows = (out: string) =>
+  [...out.matchAll(/^[* ] (\S+) +(.*?) +\[\d+ folder\(s\)\]$/gm)].map((m) => ({
+    slug: m[1] as string,
+    name: m[2] as string,
+  }))
 
 /** Folders of `hermes project show`: "    * /path (label)", the star marks the primary one. */
 export const projectFolders = (out: string) =>
@@ -69,10 +72,19 @@ export class Hermes {
     return this.runOk(["project", "create", "--", name, folder], { timeoutMs: 60_000 })
   }
 
+  /** Several repositories in one project: the first one creates it, `main` is where its chats start. */
+  async addToProject(name: string, folder: string, main: boolean) {
+    const { stdout } = await this.runOk(["project", "list"], { timeoutMs: 60_000 })
+    const slug = projectRows(stdout).find((p) => p.name.toLowerCase() === name.toLowerCase())?.slug
+    if (!slug) return this.addProject(name, folder)
+    const flags = main ? ["--primary"] : []
+    return this.runOk(["project", "add-folder", ...flags, slug, folder], { timeoutMs: 60_000 })
+  }
+
   /** The folder is gone: its project is archived, so its chats stay. */
   async removeProject(folder: string) {
     const list = await this.runOk(["project", "list"], { timeoutMs: 60_000 })
-    for (const slug of projectSlugs(list.stdout)) {
+    for (const { slug } of projectRows(list.stdout)) {
       const { stdout } = await this.runOk(["project", "show", slug], { timeoutMs: 60_000 })
       const folders = projectFolders(stdout)
       if (!folders.includes(folder)) continue
