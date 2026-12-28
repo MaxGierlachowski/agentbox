@@ -1,6 +1,6 @@
 // Checks search, connectors and skills per repository on a real box, with the real directories and
 // services. Run as root on a throwaway box: it claims the box, installs things and makes six repositories.
-//   node e2e/vm/connectors.mjs find|skill|apps|own|repos
+//   node e2e/vm/connectors.mjs find|skill|apps|own|repos|programs
 import { execSync } from "node:child_process"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 
@@ -229,4 +229,50 @@ if (part === "repos") {
       JSON.stringify(sh(`sudo -u agentbox git -C ${p} status --porcelain`)),
     )
   }
+}
+if (part === "programs") {
+  const listed = await get("catalog/search", { q: "", kind: "cli", limit: 50 })
+  const ids = process.argv[3]?.split(",") ?? listed.map((h) => h.id)
+  log("install", await done(await post("toolkit/apply", { add: ids })))
+  await get("programs/list")
+  await sleep(20_000)
+  const flowOf = async (id, input = {}) => {
+    let f = await post("programs/signIn", { id, ...input })
+    for (let i = 0; i < 40 && f.state === "starting"; i++) {
+      await sleep(500)
+      f = await get("flows/get", { flowId: f.flowId })
+    }
+    return f
+  }
+  const shown = (f) => [
+    ...[f.state ?? f, f.url && new URL(f.url).host, f.code && "code", f.inBox && "inBox"],
+    ...[f.message, f.question && { ...f.question, id: undefined }],
+  ]
+  for (const p of (await get("programs/list")).filter((x) => ids.includes(x.id))) {
+    log(p.id, p.version, p.signIn?.state ?? "no sign in", p.signIn ? shown(await flowOf(p.id)) : "")
+  }
+  // The first question of Infisical has its menu; the answer leads to the page.
+  const f = await flowOf("cli.infisical")
+  if (f.question) {
+    const input = { flowId: f.flowId, question: f.question.id, option: 1 }
+    log(
+      "Ace",
+      sh(`sudo -u agentbox -H agentbox api programs.answer --json '${JSON.stringify(input)}'`),
+    )
+    await post("programs/answer", input)
+    await sleep(4000)
+    log("EU", ...shown(await get("flows/get", { flowId: f.flowId })))
+  }
+  const own = await post("programs/look", { text: "npm install -g @doppler/cli" })
+  log("look", own)
+  const found = own.id ? own : await post("programs/look", { text: "npm i -g surge" })
+  log("look", found)
+  log("without yes", await post("toolkit/apply", { add: [found.id] }))
+  const yes = { add: [found.id], accept: { [found.id]: found.accept } }
+  log("Ace", sh(`sudo -u agentbox -H agentbox api toolkit.apply --json '${JSON.stringify(yes)}'`))
+  log("owner", await done(await post("toolkit/apply", yes)))
+  log(found.command, ...shown(await flowOf(found.id, { command: `${found.command} login` })))
+  const which = `sudo -u agentbox -H env PATH="$(tr '\\0' '\\n' < /proc/$(systemctl show -p MainPID --value agentbox-hermes)/environ | sed -n 's/^PATH=//p')" which ${found.command} infisical`
+  log("Ace finds", sh(which))
+  log("remove", await done(await post("toolkit/apply", { add: [], remove: [found.id] })), sh(which))
 }
