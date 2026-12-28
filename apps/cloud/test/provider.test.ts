@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { tmpdir } from "node:os"
 import { buildCloudInit } from "../src/provider/cloud-init"
 import { HetznerProvider } from "../src/provider/hetzner"
+import { NoCapacityError } from "../src/provider/types"
 
 const base = {
   boxId: "box_abc123",
@@ -167,10 +168,33 @@ describe("HetznerProvider", () => {
       "agentbox-env": "staging.test.example",
     })
   })
-  test("Hetzner itself always has room", async () => {
-    const before = calls.length
-    expect(await p.freePlaces()).toBe(Number.POSITIVE_INFINITY)
-    expect(calls).toHaveLength(before)
+  test("Hetzner has room only where the server type can be ordered", async () => {
+    const urls: string[] = []
+    const h = new HetznerProvider("t", async (url) => {
+      urls.push(String(url))
+      const locations = [
+        { name: "nbg1", available: false },
+        { name: "hel1", available: true },
+      ]
+      return Response.json({ server_types: [{ locations }] })
+    })
+    expect(await h.freePlaces("standard", "hel1")).toBe(Number.POSITIVE_INFINITY)
+    expect(await h.freePlaces("standard", "nbg1")).toBe(0)
+    expect(await h.freePlaces("standard", "fsn1")).toBe(0)
+    expect(urls[0]).toEndWith("/server_types?name=cx33")
+  })
+  test("a sold out server type waits instead of failing", async () => {
+    const soldOut = new HetznerProvider("t", async () =>
+      Response.json({ error: { code: "resource_unavailable" } }, { status: 412 }),
+    )
+    const input = {
+      boxId: "b",
+      name: "n",
+      location: "hel1",
+      size: "standard",
+      userData: "",
+    } as const
+    expect(soldOut.create(input)).rejects.toBeInstanceOf(NoCapacityError)
   })
   test("a box runner from before `free` still answers", async () => {
     for (const [body, free] of [
@@ -183,7 +207,7 @@ describe("HetznerProvider", () => {
         async () => Response.json(body),
         "https://runner.test/v1",
       )
-      expect(await runner.freePlaces()).toBe(free)
+      expect(await runner.freePlaces("standard", "fsn1")).toBe(free)
     }
   })
   test("errors never contain the token", async () => {

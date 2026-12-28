@@ -37,8 +37,8 @@ export class NoCapacityError extends Error {}
 /** A VM provider. Calls are idempotent where the provider allows it; errors throw. */
 export interface BoxProvider {
   readonly kind: "fake" | "hetzner"
-  /** How many more servers fit: asked before a customer pays for one. */
-  freePlaces(): Promise<number>
+  /** How many more servers of this kind fit: asked before a customer pays for one. */
+  freePlaces(size: BoxSize, location: Location): Promise<number>
   /** Throws NoCapacityError when there is no room. */
   create(input: CreateServerInput): Promise<Server>
   /** null when the server does not exist (any more). */

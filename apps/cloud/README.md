@@ -73,6 +73,9 @@ Secrets (`wrangler secret put`, all optional):
 `JOURNEY=1` (var, staging) turns on the new journey: panel, order, build and introduction. The panel reads
 it as `journey` in `/api/config`; without it everything stays as before.
 
+`STRIPE_TAX=1` (var) lets Stripe Tax add VAT at checkout and asks for the billing address and a VAT id. It
+needs an active registration under Tax in the Stripe account; whether prices include VAT is set there too.
+
 `BOX_IMAGE` (var) is the prepared image new boxes start from ([how to build one](../box-runner/README.md#prepared-image)):
 ready in under 2 minutes instead of 8 to 10. The panel promises 2 minutes, so set it before going live.
 

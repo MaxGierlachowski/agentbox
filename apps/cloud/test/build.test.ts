@@ -164,6 +164,17 @@ describe("no free servers", () => {
     expect(t.stripe.sessions.size).toBe(0)
   })
 
+  test("VAT is added at checkout only once it is turned on", async () => {
+    const taxOf = async (env = {}) => {
+      const { t, b, box } = await customerWithBox(undefined, undefined, { env })
+      await b.rpc("billing/checkout", { boxId: box.id })
+      const body = t.outbound.find((c) => c.url.endsWith("/v1/checkout/sessions"))?.body
+      return new URLSearchParams(body).get("automatic_tax[enabled]")
+    }
+    expect(await taxOf()).toBeNull()
+    expect(await taxOf({ STRIPE_TAX: "1" })).toBe("true")
+  })
+
   test("the last place is sold once", async () => {
     const { t, b, box, payWithoutWebhook } = await customerWithBox()
     const other = await t.signUp("other@example.com")

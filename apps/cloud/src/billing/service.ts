@@ -1,4 +1,10 @@
-import type { Billing, BillingHistory, SubscriptionStatus } from "@workspace/cloud-contract"
+import type {
+  Billing,
+  BillingHistory,
+  BoxSize,
+  Location,
+  SubscriptionStatus,
+} from "@workspace/cloud-contract"
 import { SIZES, TRIAL_DAYS } from "@workspace/cloud-contract"
 import { boxes, customers, stripeEvents, subscriptions, users } from "@workspace/cloud-db"
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne } from "drizzle-orm"
@@ -246,10 +252,10 @@ async function promisedPlaces(ctx: Ctx, boxId: string) {
 }
 
 /** Nobody pays for a box that cannot be built. */
-async function requireCapacity(ctx: Ctx, boxId: string) {
+async function requireCapacity(ctx: Ctx, box: BoxRow) {
   let free: number
   try {
-    free = await ctx.provider().freePlaces()
+    free = await ctx.provider().freePlaces(box.size as BoxSize, box.location as Location)
   } catch (err) {
     console.error("capacity check failed", String(err).slice(0, 200))
     throw new UserError(
@@ -257,7 +263,7 @@ async function requireCapacity(ctx: Ctx, boxId: string) {
       "We cannot reach our servers right now. Nothing was charged. Please try again in a few minutes.",
     )
   }
-  if (free <= 0 || (await promisedPlaces(ctx, boxId)) >= free)
+  if (free <= 0 || (await promisedPlaces(ctx, box.id)) >= free)
     throw new UserError(
       "PRECONDITION_FAILED",
       "We have no free servers right now. Nothing was charged.",
@@ -289,7 +295,7 @@ export async function createCheckout(
   if (status === "past_due")
     throw new UserError("CONFLICT", "The last payment failed. Update your card in Billing.")
 
-  if (!box.providerServerId) await requireCapacity(ctx, box.id)
+  if (!box.providerServerId) await requireCapacity(ctx, box)
 
   // closeCheckout may just have applied the first trial of this customer.
   const current = await ctx.db.query.customers.findFirst({ where: eq(customers.id, customer.id) })
@@ -325,6 +331,15 @@ export async function createCheckout(
     // Stripe fills in the id; as an encoded parameter it would not recognize the placeholder.
     success_url: `${returnUrl(ctx, { team: customer.id, box: box.id })}&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: isNew ? `${app}/new?box=${box.id}` : `${app}/boxes`,
+    ...(ctx.cfg.stripe.tax
+      ? {
+          automatic_tax: { enabled: true },
+          tax_id_collection: { enabled: true },
+          billing_address_collection: "required",
+          // The customer exists already: Stripe saves what they enter only when told to.
+          customer_update: { address: "auto", name: "auto" },
+        }
+      : {}),
     metadata: { box_id: box.id, customer_id: customer.id },
     subscription_data: {
       description: `Agentbox ${box.name}`,
@@ -344,7 +359,7 @@ export async function createCheckout(
   if (!box.providerServerId) {
     // Two customers may have seen the last place at once. Now each counts the checkout of the other.
     try {
-      await requireCapacity(ctx, box.id)
+      await requireCapacity(ctx, box)
     } catch (err) {
       await closeCheckout(ctx, { ...box, checkoutSessionId: session.id })
       throw err
