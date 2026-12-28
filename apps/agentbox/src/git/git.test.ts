@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test"
-import { existsSync } from "node:fs"
+import { existsSync, readdirSync } from "node:fs"
 import { chmod, mkdir, mkdtemp, realpath } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { openDb } from "@workspace/infra/db"
 import { execOk } from "../exec"
 import { Kv } from "../kv"
+import { RunService } from "../runs/service"
 import { noreplyIdentity } from "./clis"
 import { cloneUrl, GitService, parseRepoUrl } from "./git"
 
@@ -190,4 +191,78 @@ test("the key check tells an unknown key from a host that does not answer", asyn
   const denied = "echo 'git@bitbucket.org: Permission denied (publickey).' >&2; exit 255"
   expect(await answer(denied)).toEqual([true, false])
   expect(await answer("echo 'Could not resolve hostname' >&2; exit 255")).toEqual([false, false])
+})
+
+/** A box whose `git clone` waits until the test lets it go on. */
+async function cloneBox() {
+  const home = await mkdtemp(join(tmpdir(), "clone-"))
+  const bin = join(home, "bin")
+  // Called as: git clone --progress <url> <dir>
+  await Bun.write(
+    join(bin, "git"),
+    `#!/bin/sh
+name=$(basename "$4")
+echo "start $name"
+touch "${home}/$name.started"
+while [ ! -e "${home}/go" ]; do sleep 0.02; done
+[ "$name" = broken ] && { echo "no access" >&2; exit 128; }
+mkdir -p "$4/.git"
+echo "end $name"
+`,
+  )
+  await chmod(join(bin, "git"), 0o755)
+  const runs = new RunService(openDb(":memory:"))
+  const announced: string[] = []
+  let announcing = 0
+  const git = new GitService({
+    home,
+    work: join(home, "work"),
+    runs,
+    clis: { user: async () => null },
+    onCloned: async (name: string) => {
+      expect(++announcing).toBe(1)
+      await Bun.sleep(10)
+      announcing--
+      announced.push(name)
+    },
+  } as never)
+  git["env"] = () => ({ HOME: home, PATH: `${bin}:${process.env.PATH}` })
+  const started = () => readdirSync(home).filter((f) => f.endsWith(".started")).length
+  const startedAre = async (count: number) => {
+    while (started() < count) await Bun.sleep(10)
+    await Bun.sleep(100)
+    expect(started()).toBe(count)
+  }
+  const go = () => Bun.write(join(home, "go"), "")
+  return { git, runs, announced, startedAre, go }
+}
+
+const urls = (...names: string[]) => names.map((n) => `git@github.com:ada/${n}.git`)
+
+test("four repositories are cloned at once, and one that fails does not stop the others", async () => {
+  const b = await cloneBox()
+  const run = b.git.clone(urls("a", "broken", "c", "d", "e", "f", "a"), "me")
+  expect(run.title).toBe("Clone 6 repositories")
+  await b.startedAre(4)
+  await b.go()
+  expect(await b.runs.wait(run.id)).toBe("failed")
+  expect(b.announced.sort()).toEqual(["a", "c", "d", "e", "f"])
+  const failed = b.runs.steps(run.id).filter((s) => s.state === "failed")
+  expect(failed.map((s) => s.name)).toEqual(["ada/broken"])
+
+  const lines: string[] = []
+  for await (const e of b.runs.stream(run.id, 0))
+    if (e.type === "provider.log") lines.push(`${e.provider}: ${e.data.trim()}`)
+  for (const name of ["a", "c", "d", "e", "f"]) expect(lines).toContain(`ada/${name}: end ${name}`)
+  expect(lines).toContain("agentbox: 5 of 6 cloned. Not cloned: ada/broken.")
+})
+
+test("stopping ends every clone and starts no other", async () => {
+  const b = await cloneBox()
+  const run = b.git.clone(urls("a", "b", "c", "d", "e", "f"), "me")
+  await b.startedAre(4)
+  b.runs.cancel(run.id)
+  expect(await b.runs.wait(run.id)).toBe("cancelled")
+  await b.startedAre(4)
+  expect(b.announced).toEqual([])
 })

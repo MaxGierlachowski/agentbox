@@ -11,10 +11,13 @@ type EventInput = RunEvent extends infer E
 
 const POLL_MS = 1000
 
+export type StepLog = (data: string, stream?: "stdout" | "stderr" | "info") => void
+
 export interface JobContext {
   signal: AbortSignal
-  log: (data: string, stream?: "stdout" | "stderr" | "info") => void
-  step: <T>(name: string, fn: () => Promise<T>) => Promise<T>
+  /** Writes to the step that started last. Steps that run at the same time use their own `log`. */
+  log: StepLog
+  step: <T>(name: string, fn: (log: StepLog) => Promise<T>) => Promise<T>
   check: (id: string, status: "ok" | "warn" | "fail", message: string) => void
 }
 
@@ -76,16 +79,17 @@ export class RunService {
     let current = "agentbox"
     // Errors a step already logged; anything else is logged when the job fails.
     const logged = new WeakSet<object>()
+    const logTo = (provider: string, data: string, stream: "stdout" | "stderr" | "info" = "info") =>
+      this.append(run.id, { type: "provider.log", provider, stream, data })
     const ctx: JobContext = {
       signal: controller.signal,
-      log: (data, stream = "info") =>
-        this.append(run.id, { type: "provider.log", provider: current, stream, data }),
+      log: (data, stream) => logTo(current, data, stream),
       step: async (name, fn) => {
         const started = Date.now()
         current = name
         this.append(run.id, { type: "provider.started", provider: name })
         try {
-          const result = await fn()
+          const result = await fn((data, stream) => logTo(name, data, stream))
           this.append(run.id, {
             type: "provider.finished",
             provider: name,
