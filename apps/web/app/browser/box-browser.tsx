@@ -1,24 +1,38 @@
 "use client"
 
 import { AceSphere } from "@workspace/ui/composites/stage/ace-sphere"
-import { useEffect, useRef, useState } from "react"
+import { type CSSProperties, useEffect, useRef, useState } from "react"
 import { useMounted } from "@/lib/use-mounted"
 import { forwardPaste } from "./paste"
+import { stageFor } from "./stage"
 
 const STREAM = "/browser/stream/"
-/** In a frame KasmVNC hides its own controls. It must not read the clipboard by itself (paste.ts). */
-const SRC = `${STREAM}?${new URLSearchParams({
-  path: "browser/stream/websockify",
-  autoconnect: "true",
-  resize: "scale",
-  enable_webp: "true",
-  clipboard_up: "true",
-  clipboard_down: "true",
-  clipboard_seamless: "false",
-  reconnect: "false",
-})}`
+/**
+ * In a frame KasmVNC hides its own controls. It must not read the clipboard by itself (paste.ts). `remote` gives the
+ * box's screen the size of the frame, so no bars are left (stage.ts). A touch device only looks at the screen as it is.
+ */
+const srcFor = (touch: boolean) =>
+  `${STREAM}?${new URLSearchParams({
+    path: "browser/stream/websockify",
+    autoconnect: "true",
+    resize: touch ? "scale" : "remote",
+    enable_webp: "true",
+    clipboard_up: "true",
+    clipboard_down: "true",
+    clipboard_seamless: "false",
+    reconnect: "false",
+  })}`
 const RETRY_MS = 2000
 const CONNECT_TIMEOUT_MS = 15_000
+
+const isTouch = () => matchMedia("(pointer: coarse)").matches
+
+/** Somebody with another window size may have changed the screen meanwhile: whoever moves the pointer gets it back. */
+function claimScreen(stream: Window) {
+  const canvas = stream.document.querySelector<HTMLCanvasElement>("#noVNC_container canvas")
+  // KasmVNC then asks for the size of the frame.
+  if (canvas && canvas.height !== stream.innerHeight) stream.dispatchEvent(new Event("resize"))
+}
 
 type State = "connecting" | "connected" | "lost"
 
@@ -28,6 +42,7 @@ export function BoxBrowser() {
   const mounted = useMounted()
   const [state, setState] = useState<State>("connecting")
   const [attempt, setAttempt] = useState(0)
+  const [stage, setStage] = useState<CSSProperties>()
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -40,11 +55,18 @@ export function BoxBrowser() {
       if (value !== "connected") return
       setState("connected")
       stream.focus()
-      if (matchMedia("(pointer: coarse)").matches)
-        stream.postMessage({ action: "show_keyboard_controls" }, location.origin)
+      if (isTouch()) stream.postMessage({ action: "show_keyboard_controls" }, location.origin)
     }
     window.addEventListener("message", onMessage)
     return () => window.removeEventListener("message", onMessage)
+  }, [])
+
+  useEffect(() => {
+    if (isTouch()) return
+    const fit = () => setStage(stageFor(window.innerWidth, window.innerHeight))
+    fit()
+    window.addEventListener("resize", fit)
+    return () => window.removeEventListener("resize", fit)
   }, [])
 
   // The stream restarts with the box's services: keep trying, so nobody has to reload the page.
@@ -65,18 +87,22 @@ export function BoxBrowser() {
     if (stream.location.pathname.startsWith("/login")) window.location.reload()
     // An error page of Caddy: the stream itself is not back yet.
     else if (!stream.document.getElementById("noVNC_container")) setState("lost")
-    else forwardPaste(stream)
+    else {
+      forwardPaste(stream)
+      if (!isTouch()) stream.addEventListener("pointermove", () => claimScreen(stream))
+    }
   }
 
   return (
-    <main className="dark fixed inset-0 bg-background text-foreground">
+    <main className="dark fixed inset-0 overflow-hidden bg-background text-foreground">
       <h1 className="sr-only">The browser of your Agentbox</h1>
       {/* Not in the static page: it could connect before anyone listens. */}
       {mounted && (
         <iframe
           key={attempt}
           ref={frame}
-          src={SRC}
+          src={srcFor(isTouch())}
+          style={stage}
           title="The browser of your Agentbox"
           allow="clipboard-write"
           onLoad={onLoad}
