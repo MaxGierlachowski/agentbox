@@ -7,18 +7,36 @@ const stream = (script: string) => ({
     ${script}</script>`,
 })
 
-test("the box's browser shows only the picture and scales the pointer with it", async ({
+test("the box's browser shows only the picture, without bars where a mouse is used", async ({
   page,
+  isMobile,
 }) => {
   const request = page.waitForRequest("**/browser/stream/**")
   await page.goto("/browser/")
   const settings = new URL((await request).url()).searchParams
-  // "remote" is KasmVNC's default and lets clicks land beside the pointer: the desktop's size is fixed.
-  expect(settings.get("resize")).toBe("scale")
+  // A phone looks at the box's screen as it is, a window with a mouse gives it its own shape.
+  expect(settings.get("resize")).toBe(isMobile ? "scale" : "remote")
   // Reading the clipboard on the first click makes the browser ask and takes the keyboard away.
   expect(settings.get("clipboard_seamless")).toBe("false")
   await expect(page.frameLocator("iframe").getByText("Sign in to GitHub")).toBeVisible()
   await expect(page.getByRole("status")).toHaveCount(0)
+  if (isMobile) return
+  // "remote" does not scale the pointer, so the frame has to be exactly the box's screen: 1600 wide, scaled as a whole.
+  for (const [width, height, screen] of [
+    [1440, 900, 1000],
+    [1728, 997, 924],
+    [2560, 1300, 814],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    const size = () =>
+      page.locator("iframe").evaluate((f: HTMLIFrameElement) => {
+        const { x, y, width, height } = f.getBoundingClientRect()
+        const covers =
+          x <= 0 && y <= 0 && x + width >= innerWidth - 0.5 && y + height >= innerHeight - 0.5
+        return { inner: [f.contentWindow?.innerWidth, f.contentWindow?.innerHeight], covers }
+      })
+    await expect.poll(size).toEqual({ inner: [1600, screen], covers: true })
+  }
 })
 
 test("it connects again by itself when the stream stops", async ({ page }) => {
