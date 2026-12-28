@@ -139,3 +139,10 @@ test("what the owner typed is not in the error", async () => {
   expect(message).toContain("bad token")
   expect(message).not.toContain("very-secret")
 })
+
+test("a spinner does not hide the page", async () => {
+  const { until } = guided(
+    `echo https://example.com/activate?user_code=AB; while true; do printf '\\r| wait'; sleep 0.1; done`,
+  )
+  expect(await until((f) => !!f.url)).toMatchObject({ state: "waiting", inBox: false })
+})

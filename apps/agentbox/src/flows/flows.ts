@@ -56,6 +56,8 @@ interface Entry {
 const FLOW_TTL_MS = 15 * 60 * 1000
 /** A program that has been quiet for this long waits for something. */
 const QUIET_MS = 500
+/** One that turns a spinner is never quiet. */
+const BUSY_MS = 1500
 /** A question still there after its answer was not answered well: it is asked again. */
 const AGAIN_MS = 8000
 
@@ -142,7 +144,9 @@ export class FlowRegistry {
     this.flows.set(flowId, entry)
     let quiet: ReturnType<typeof setTimeout> | undefined
     let entered: string | null = null
+    let lookedAt = Date.now()
     const look = () => {
+      lookedAt = Date.now()
       const isOver = flow.state !== "starting" && flow.state !== "waiting"
       if (isOver || entry.proc?.exitCode !== null) return
       const { text, waitsForEnter } = screen
@@ -169,7 +173,10 @@ export class FlowRegistry {
         data: (_, data) => {
           void screen.write(new Uint8Array(data)).then(() => {
             clearTimeout(quiet)
-            quiet = setTimeout(look, QUIET_MS)
+            quiet = setTimeout(
+              look,
+              Math.min(QUIET_MS, Math.max(0, lookedAt + BUSY_MS - Date.now())),
+            )
           })
         },
       },
