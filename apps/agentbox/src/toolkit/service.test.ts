@@ -55,6 +55,10 @@ const items = [
   cli("docker"),
   mcp("docs"),
   mcp("wiki"),
+  mcp("agents-only", {
+    auth: { type: "oauth" },
+    install: { mcp: { transport: "http", url: "https://a.test/mcp", only: "claude-code" } },
+  }),
   mcp("needsbad", { requires: ["cli.bad"] }),
   mcp("needsdocker", { requires: ["cli.docker"] }),
   mcp("keyed", {
@@ -100,6 +104,8 @@ let toolkit: ToolkitService
 let files: HermesFiles
 let catalog: CatalogService
 let secrets: Map<string, string>
+let signedOut: string[]
+let opened: string[]
 
 beforeEach(async () => {
   home = mkdtempSync(join(tmpdir(), "toolkit-"))
@@ -111,6 +117,8 @@ beforeEach(async () => {
   runs = new RunService(db)
   files = new HermesFiles(home)
   secrets = new Map()
+  signedOut = []
+  opened = []
   const store = {
     set: async (k: string, v: string) => void secrets.set(k, v),
     delete: async (k: string) => secrets.delete(k),
@@ -124,6 +132,7 @@ beforeEach(async () => {
   const logins = new McpLogins({ secrets: store, flows, redact, google, onSignedIn: () => {} })
   const connectors = new Connectors({
     ...{ kv, secrets: store, logins, google, writes, home, port: 7777, redact },
+    agentState: async () => ({ state: "login", message: null, tools: [] }),
   })
   await connectors.init()
   connectors.check = async (item) => {
@@ -137,9 +146,16 @@ beforeEach(async () => {
     catalog,
     connectors,
     logins,
+    agentLogins: {
+      start: async (name) => flows.startInBrowser(`https://${name}.test/oauth`).flow,
+      signOut: async (name) => void signedOut.push(name),
+    },
     repos: new SkillRepos(join(home, "cache")),
     assistants: () => [{ slug: "work", name: "Work" }],
-    openInBox: async () => ({ ok: true }),
+    openInBox: async (url) => {
+      opened.push(url)
+      return { ok: true }
+    },
     programs: { install: async () => {}, remove: async () => {} },
     localOrigin: "http://127.0.0.1:7777",
     files,
@@ -407,4 +423,20 @@ test("a key inside an address stays out of everything but the secret store", asy
   })
   expect(JSON.stringify([item, toolkit.connections()])).not.toContain("secret-")
   expect([...secrets.values()]).toEqual(expect.arrayContaining(["secret-3", "secret-4"]))
+})
+
+test("what only Claude Code may use goes to the coding agents alone, without the box between", async () => {
+  const id = "mcp.agents-only"
+  await runs.wait((await toolkit.apply([id], [], "me")).id)
+  expect(toolkit.usedBy(id)).toEqual(["agents"])
+  expect(toolkit.agentServers()["agents-only"]).toEqual({ type: "http", url: "https://a.test/mcp" })
+  expect(files.mcpServers()["agents-only"]).toBeUndefined()
+  expect(toolkit.connectorFor("agents-only", "agents")).toBeNull()
+
+  // It comes back to a port on this machine, so the owner signs in in the box's browser.
+  const flow = await toolkit.connect(id, "https://box.test")
+  expect(opened).toEqual(["https://agents-only.test/oauth"])
+  expect((await toolkit.connect(id)).flowId).toBe(flow.flowId)
+  await runs.wait((await toolkit.apply([], [id], "me")).id)
+  expect(signedOut).toEqual(["agents-only"])
 })

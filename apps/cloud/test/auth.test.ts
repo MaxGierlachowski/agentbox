@@ -575,6 +575,18 @@ describe("account deletion and profile at Logto", () => {
     expect(await b.rpcStatus("me")).toBe(200)
   })
 
+  test("an empty name is filled from Logto at the next sign in, a set one stays", async () => {
+    const t = await setup()
+    const name = async (logtoName: string) => {
+      t.idp.tamper.claims = { name: logtoName }
+      const b = await t.signUp("late@example.com", "x", undefined, { sub: "logto_n0" })
+      return (await b.rpc<{ user: { name: string } }>("me")).user.name
+    }
+    expect(await name("")).toBe("")
+    expect(await name("Late Name")).toBe("Late Name")
+    expect(await name("Other Name")).toBe("Late Name")
+  })
+
   test("a new name is copied to the Logto profile", async () => {
     const t = await setup()
     const b = await t.signUp("name@example.com", "First", undefined, { sub: "logto_n1" })

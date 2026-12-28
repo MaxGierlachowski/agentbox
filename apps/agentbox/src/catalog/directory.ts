@@ -1,9 +1,10 @@
 import { basename } from "node:path"
-import type { CatalogItem, Found, FoundDetail } from "@workspace/contract"
+import type { CatalogItem, FittingApp, Found, FoundDetail, RoleId } from "@workspace/contract"
 import { parseRepoUrl } from "../git/git"
 import type { Kv } from "../kv"
 import { log } from "../log"
 import type { ToolkitService } from "../toolkit/service"
+import { fittingApps } from "./fitting"
 import type { CatalogService } from "./service"
 import { type SkillRepos, shortHash } from "./skill-repos"
 import { acceptCode, isCommunity, publisherOfItem, runsOf, trustOf } from "./trust"
@@ -47,7 +48,9 @@ export class Directory {
       catalog: CatalogService
       kv: Kv
       repos: SkillRepos
-      toolkit: Pick<ToolkitService, "viaCloud" | "readSkill" | "usedBy" | "skills">
+      toolkit: Pick<ToolkitService, "viaCloud" | "isAgentsOnly" | "readSkill" | "usedBy" | "skills">
+      /** What the owner does and which code lies on the box. */
+      work: () => { roles: RoleId[]; repos: { path: string; fullName: string }[] }
     },
   ) {}
 
@@ -80,6 +83,20 @@ export class Directory {
       log.warn({ kind, err: (err as Error).message.slice(0, 200) }, "directory not reachable")
       return { hits: verified, offline: true }
     }
+  }
+
+  /** What Ace proposes to connect. */
+  async fitting(): Promise<FittingApp[]> {
+    const { roles, repos } = this.d.work()
+    const isLeft = (id: string) => {
+      const item = this.d.catalog.offered(id)
+      return item !== null && !item.blocked && !this.d.catalog.hit(item).installed
+    }
+    const apps = await fittingApps(roles, repos, isLeft)
+    return apps.flatMap(({ id, repo }) => {
+      const item = this.d.catalog.offered(id)
+      return item ? [{ ...this.found(item), repo }] : []
+    })
   }
 
   private async connectors(q: string) {
@@ -168,6 +185,7 @@ export class Directory {
       })),
       signIn: item.auth.type === "oauth",
       viaCloud,
+      agentsOnly: this.d.toolkit.isAgentsOnly(id),
       text: content?.text ?? null,
       files: content?.files ?? [],
     }

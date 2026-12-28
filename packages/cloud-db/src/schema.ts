@@ -189,7 +189,7 @@ export const boxes = sqliteTable(
     error: text("error"),
     /** Copy of the chosen template as JSON (Template), so later changes to it do not matter. */
     template: text("template"),
-    /** Ids of the members who may use the box as JSON; null for the whole team. Admins always may. */
+    /** Ids of the members who may use the box as JSON; null for the whole team. Admins always may; a new box starts with `[]`. */
     access: text("access"),
     createdAt: time("created_at").notNull(),
     updatedAt: time("updated_at").notNull(),

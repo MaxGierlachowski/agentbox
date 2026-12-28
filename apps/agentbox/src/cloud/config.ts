@@ -29,6 +29,8 @@ export interface CloudConfig {
   callback: { url: string; token: string } | null
   /** One Claude sign in may run Ace too. Off for customers until Anthropic agrees in writing. */
   planForAce: boolean
+  /** Automatic updates are on until the owner turns them off. */
+  autoUpdate: boolean
   template: BoxTemplate | null
 }
 
@@ -45,6 +47,7 @@ const File = z.object({
     control_plane: Url,
     public_key: z.string().regex(/^[A-Za-z0-9_-]{43}$/, "must be a base64url Ed25519 key"),
     plan_for_ace: z.boolean().default(false),
+    auto_update: z.boolean().default(false),
     /** JSON as base64url. */
     template: z.string().default(""),
   }),
@@ -102,6 +105,7 @@ export function readCloudConfig(file: string): CloudConfig | null {
     edge: { publicKey: edge.public_key, endpointId: edge.endpoint_id },
     callback: callback ?? null,
     planForAce: cloud.plan_for_ace,
+    autoUpdate: cloud.auto_update,
     template: readTemplate(cloud.template),
   }
 }

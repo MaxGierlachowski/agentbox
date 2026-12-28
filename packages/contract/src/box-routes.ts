@@ -40,6 +40,7 @@ export const BOX_PROCEDURES = [
   "catalog/get",
   "catalog/suggest",
   "catalog/find",
+  "catalog/fitting",
   "catalog/look",
   "catalog/repoSkills",
   "toolkit/get",

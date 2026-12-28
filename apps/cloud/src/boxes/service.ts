@@ -316,6 +316,8 @@ export async function createBox(
         location,
         size,
         template,
+        // Only for the admins until they share it with the team.
+        access: "[]",
         state: "requested",
         desiredState: "running",
         createdAt: now,

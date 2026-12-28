@@ -22,8 +22,15 @@ import type { HermesRestart } from "../hermes/restart"
 import { hostApply } from "../host/helper"
 import type { Kv } from "../kv"
 import { log } from "../log"
-import { type Connectors, type LocalServer, mcpName, secretRef } from "../mcp/connectors"
+import {
+  type Connectors,
+  isAgentsOnly,
+  type LocalServer,
+  mcpName,
+  secretRef,
+} from "../mcp/connectors"
 import type { McpLogins } from "../mcp/logins"
+import type { AgentLogins } from "../paseo/agent-logins"
 import type { ProgramFiles } from "../programs/files"
 import type { JobContext, RunService } from "../runs/service"
 import { skillStore } from "../skills/repo-links"
@@ -57,6 +64,8 @@ export interface ToolkitDeps {
   repos: SkillRepos
   connectors: Connectors
   logins: McpLogins
+  /** Sign ins that only Claude Code can do. */
+  agentLogins: Pick<AgentLogins, "start" | "signOut">
   /** The assistants next to Ace. */
   assistants: () => { slug: string; name: string }[]
   /** Opens a page in the box's own browser. */
@@ -136,7 +145,13 @@ export class ToolkitService {
   }
 
   allows(id: string, target: Target) {
+    if (target !== "agents" && this.isAgentsOnly(id)) return false
     return !this.off()[id]?.includes(target)
+  }
+
+  isAgentsOnly(id: string) {
+    const item = this.d.catalog.item(id)
+    return item !== null && isAgentsOnly(item)
   }
 
   /** Everybody who may use this item. */
@@ -715,9 +730,15 @@ export class ToolkitService {
   }
 
   private async forgetConnector(item: CatalogItem) {
-    await this.d.logins.forget(mcpName(item.id), this.connectorNames())
+    await this.forgetSignIn(item)
     for (const v of item.env) await this.d.secrets.delete(secretRef(item.id, v.name))
     this.d.connectors.setStatus(item.id, null)
+  }
+
+  private async forgetSignIn(item: CatalogItem) {
+    const name = mcpName(item.id)
+    if (isAgentsOnly(item)) await this.d.agentLogins.signOut(name)
+    else await this.d.logins.forget(name, this.connectorNames())
   }
 
   private connectorNames() {
@@ -730,13 +751,14 @@ export class ToolkitService {
   }
 
   signedInto(id: string) {
+    if (this.isAgentsOnly(id)) return this.d.connectors.status(id)?.state === "connected"
     return this.d.logins.has(mcpName(id))
   }
 
   /** The connector behind a name of the relay, if the caller may use it. */
   connectorFor(name: string, target: Target) {
     const item = this.installedItems("mcp").find((i) => mcpName(i.id) === name)
-    return item && this.allows(item.id, target) ? item : null
+    return item && !isAgentsOnly(item) && this.allows(item.id, target) ? item : null
   }
 
   private connector(id: string) {
@@ -753,6 +775,14 @@ export class ToolkitService {
     const item = this.connector(id)
     if (item.blocked) throw new Error(item.blocked)
     if (!this.installed().has(id)) throw new Error(`Install ${item.name} first`)
+    const open = this.d.flows.pending(this.signIns.get(id))
+    if (isAgentsOnly(item)) {
+      if (open) return open
+      const flow = await this.d.agentLogins.start(mcpName(id))
+      if (flow.url) await this.d.openInBox(flow.url)
+      this.signIns.set(id, flow.flowId)
+      return flow
+    }
     const target = this.d.connectors.loginTarget(item)
     if (!target) throw new Error("This tool has no sign in")
     // Services send people back to a safe address or to the machine itself only.
@@ -762,10 +792,7 @@ export class ToolkitService {
     if (target.google) return this.d.logins.start(target, "")
     // A client the owner registered knows the address of the box's own browser.
     const inBox = !own || !isSafe || target.client !== undefined
-    if (inBox) {
-      const open = this.d.flows.pending(this.signIns.get(id))
-      if (open) return open
-    }
+    if (inBox && open) return open
     const flow = await this.d.logins.start(target, inBox ? this.d.localOrigin : own.origin)
     if (inBox && flow.url) await this.d.openInBox(flow.url)
     this.signIns.set(id, flow.flowId)
@@ -780,7 +807,7 @@ export class ToolkitService {
 
   async signOut(id: string) {
     const item = this.connector(id)
-    await this.d.logins.forget(mcpName(id), this.connectorNames())
+    await this.forgetSignIn(item)
     this.d.connectors.setStatus(item.id, { state: "login", message: null, tools: [] })
     return { ok: true }
   }
@@ -893,5 +920,8 @@ const assistantServer = (s: LocalServer): Record<string, unknown> =>
 
 const claudeServer = (s: LocalServer): Record<string, unknown> =>
   "url" in s
-    ? { type: "http", url: s.url, headers: { Authorization: `Bearer ${s.token}` } }
+    ? {
+        ...{ type: "http", url: s.url },
+        ...(s.token && { headers: { Authorization: `Bearer ${s.token}` } }),
+      }
     : { type: "stdio", ...s }

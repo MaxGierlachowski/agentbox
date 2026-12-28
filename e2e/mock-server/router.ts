@@ -804,6 +804,18 @@ export function createRouter(getState: () => MockState) {
           .sort((x, y) => Number(isCommunity(x)) - Number(isCommunity(y)))
         return { hits: hits.slice(0, 30).map((i) => found(i.id)), offline: q === "offline" }
       }),
+      fitting: a.catalog.fitting.handler(() => {
+        const { roles } = s().onboarding
+        const isDeveloper = !roles.length || roles.includes("developer")
+        const names = isDeveloper
+          ? ["sentry", "postgres", "figma", "linear"]
+          : ["gmail", "google-calendar", "notion"]
+        const [repo] = [...s().cloned].map((url) => url.replace(/^.*:|\.git$/g, ""))
+        return names
+          .map((name) => found(`mcp.${name}`))
+          .filter((app) => !app.installed)
+          .map((app) => ({ ...app, repo: (app.id === "mcp.sentry" && repo) || null }))
+      }),
       look: a.catalog.look.handler(async ({ input }) => {
         await sleep(300)
         const item = catalog().byId.get(input.id)
@@ -826,6 +838,7 @@ export function createRouter(getState: () => MockState) {
           })),
           signIn: item.auth.type === "oauth",
           viaCloud: false,
+          agentsOnly: input.id === "mcp.figma",
           text: isSkill ? `# ${item.name}\n\n${item.summary}` : null,
           files: isSkill ? ["SKILL.md"] : [],
         }

@@ -9,6 +9,7 @@ import type { FlowRegistry } from "../flows/flows"
 import { claudeParser, hermesClaudeParser } from "../flows/parsers"
 import { HermesFiles } from "../hermes/config"
 import type { Hermes, HermesCredential } from "../hermes/hermes"
+import { modelOf } from "../hermes/profiles"
 import type { Kv } from "../kv"
 import { log } from "../log"
 import { accountSlug, type PaseoConfig } from "../paseo/accounts"
@@ -91,8 +92,14 @@ export class AiService {
     return !secrets.sealed && secrets.has(ref) ? secrets.reveal(ref) : null
   }
 
-  private get choice() {
-    return this.deps.kv.get<HermesChoice>("ai.hermes")
+  /** Agentbox UI changes the model of Ace in his config too, so what stands there counts. */
+  private get choice(): HermesChoice | null {
+    const saved = this.deps.kv.get<HermesChoice>("ai.hermes")
+    const used = saved && modelOf(this.deps.hermes.home)
+    if (!used) return saved
+    const provider = PROVIDERS.find((p) => hermesProvider(p) === used.provider) ?? used.provider
+    if (!provider || provider === saved.provider) return { ...saved, model: used.model }
+    return { source: "api-key", provider, model: used.model }
   }
 
   private claudeEnv(dir: string) {

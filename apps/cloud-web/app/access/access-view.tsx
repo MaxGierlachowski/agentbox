@@ -61,7 +61,7 @@ export function AccessView() {
 const whoUses = ({ access }: Box) => {
   if (!access) return t("Everybody in the team")
   return access.length === 0
-    ? t("Only admins")
+    ? t("Only you and admins")
     : t("Admins and {count}", { count: plural(access.length, "chosen member") })
 }
 
@@ -75,7 +75,7 @@ function BoxAccess({ me }: { me: Me }) {
       title={t("Access to boxes")}
       description={
         manage
-          ? t("Everybody in the team can use a box until you limit it.")
+          ? t("Only you and admins can use a new box until you share it with the team.")
           : t("The boxes you can use. An admin of the team can change that.")
       }
     >

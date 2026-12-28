@@ -21,7 +21,7 @@ const services = {
   catalog: {
     item: (id: string) => ({
       ...{ id, name: id, source: ["curated"] },
-      auth: { type: id === "mcp.keyed" ? "api_key" : "none" },
+      auth: { type: { "mcp.keyed": "api_key", "mcp.github": "derived" }[id] ?? "none" },
     }),
   },
   profiles: { list: () => [] },
@@ -55,7 +55,11 @@ test("an app that asks for all parts gets every one", async () => {
 })
 
 test("a connector with a key counts as a connected app, one that needs no access does not", async () => {
-  connected = ["mcp.keyed", "mcp.open"]
-  expect((await setup()).find((a) => a.id === "accounts")?.names).toEqual(["mcp.keyed"])
+  connected = ["mcp.github", "mcp.open"]
+  const accounts = async () => (await setup()).find((a) => a.id === "accounts")
+  // GitHub comes with the sign in for the code: the card for apps still waits then.
+  expect(await accounts()).toMatchObject({ done: false, card: true, names: [] })
+  connected.push("mcp.keyed")
+  expect(await accounts()).toMatchObject({ done: true, card: false, names: ["mcp.keyed"] })
   connected = []
 })

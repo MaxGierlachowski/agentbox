@@ -9,6 +9,7 @@ test("a new release installs itself once, at night, when nothing works on the bo
   const box = { latest: "2.0.0", busy: false, broken: false }
   const auto = new AutoUpdate({
     kv: new Kv(openDb(":memory:")),
+    onByDefault: false,
     system: {
       update: async () => ({
         current: "1.0.0",
@@ -52,4 +53,18 @@ test("a new release installs itself once, at night, when nothing works on the bo
   box.broken = false
   await auto.tick(night)
   expect(started).toEqual(["2.0.0", "2.1.0"])
+})
+
+test("a new cloud box updates itself until the owner turns it off", () => {
+  const auto = new AutoUpdate({
+    kv: new Kv(openDb(":memory:")),
+    onByDefault: true,
+    system: { update: () => Promise.reject(), startUpdate: () => Promise.reject() },
+    timezone: () => "Europe/Vienna",
+    busy: async () => false,
+    restartOutdated: async () => {},
+  })
+  expect(auto.on).toBe(true)
+  auto.on = false
+  expect(auto.on).toBe(false)
 })
