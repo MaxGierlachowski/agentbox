@@ -31,6 +31,8 @@ export interface Env {
   STRIPE_SECRET_KEY?: string
   STRIPE_WEBHOOK_SECRET?: string
   STRIPE_PRICE_STANDARD?: string
+  /** "1": Stripe Tax adds VAT at checkout. Needs an active tax registration in the Stripe account. */
+  STRIPE_TAX?: string
   /** Ed25519 private key as JWK JSON, signs claim tokens. */
   CLAIM_SIGNING_KEY?: string
   /** Public key of the edge (apps/cloud-edge prints it). Empty: boxes cannot be opened. */
@@ -76,7 +78,7 @@ export interface Config {
   /** `__Host-ab_session` in production; `ab_session` without Secure on http://localhost. */
   sessionCookie: string
   secureCookies: boolean
-  stripe: { secretKey: string; webhookSecret: string; price: string } | null
+  stripe: { secretKey: string; webhookSecret: string; price: string; tax: boolean } | null
   logto: LogtoConfig | null
   claimSigningKey: string | null
   edgePublicKey: string | null
@@ -186,7 +188,9 @@ export function loadConfig(env: Env): Config {
     sessionCookie: dev ? "ab_session" : "__Host-ab_session",
     secureCookies: !dev,
     stripe:
-      stripeKey && webhookSecret && price ? { secretKey: stripeKey, webhookSecret, price } : null,
+      stripeKey && webhookSecret && price
+        ? { secretKey: stripeKey, webhookSecret, price, tax: env.STRIPE_TAX === "1" }
+        : null,
     logto: loadLogto(env, url.origin, dev),
     claimSigningKey: filled(env.CLAIM_SIGNING_KEY),
     edgePublicKey: filled(env.EDGE_PUBLIC_KEY),

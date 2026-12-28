@@ -1,3 +1,4 @@
+import type { BoxSize, Location } from "@workspace/cloud-contract"
 import { randomBytes } from "../lib/crypto"
 import type { Fetch } from "../lib/fetch"
 import {
@@ -31,6 +32,9 @@ const STATUSES: ServerStatus[] = [
   "off",
   "deleting",
 ]
+
+/** Our account is at its limit, or Hetzner has none left of this server type. */
+const FULL_CODES = ["resource_limit_exceeded", "resource_unavailable"]
 
 const toServer = (s: HcloudServer): Server => ({
   id: String(s.id),
@@ -70,15 +74,21 @@ export class HetznerProvider implements BoxProvider {
       // Only the API's own answer means "gone": a proxy in between can answer 404 as well.
       if (res.status === 404 && err?.error?.code === "not_found") return null
       const message = `hetzner ${method} ${path.split("?")[0]}: ${res.status} ${err?.error?.code ?? ""}`
-      if (err?.error?.code === "resource_limit_exceeded") throw new NoCapacityError(message)
+      if (FULL_CODES.includes(err?.error?.code ?? "")) throw new NoCapacityError(message)
       throw new Error(message)
     }
     return res.status === 204 ? null : ((await res.json()) as T)
   }
 
-  async freePlaces() {
-    // Only the box runner has a fixed number of places.
-    if (this.api === HETZNER_API) return Number.POSITIVE_INFINITY
+  async freePlaces(size: BoxSize, location: Location) {
+    // Hetzner only says whether a server type can be ordered in a location, the box runner how often.
+    if (this.api === HETZNER_API) {
+      const types = await this.call<{
+        server_types: { locations: { name: string; available: boolean }[] }[]
+      }>("GET", `/server_types?name=${SERVER_TYPES[size]}`)
+      const here = types?.server_types[0]?.locations.find((l) => l.name === location)
+      return here?.available ? Number.POSITIVE_INFINITY : 0
+    }
     const res = await this.call<{ free?: number; available: boolean }>("GET", "/capacity")
     // A runner from before `free` only says whether there is room.
     return res?.free ?? (res?.available ? 1 : 0)
