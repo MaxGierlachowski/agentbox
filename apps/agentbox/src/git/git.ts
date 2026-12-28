@@ -14,7 +14,7 @@ import { exec, execOk } from "../exec"
 import type { Kv } from "../kv"
 import { log } from "../log"
 import type { WorkingAgent } from "../paseo/agents"
-import type { JobContext, RunService } from "../runs/service"
+import type { RunService, StepLog } from "../runs/service"
 import { isOurLink } from "../skills/repo-links"
 import type { CliService } from "./clis"
 
@@ -53,7 +53,13 @@ export function cloneUrl(
   return target.host === "bitbucket.org" ? `git@${target.host}:${target.fullName}.git` : url
 }
 
+/** Enough to fill the line of a small box without being throttled by the host. */
+const CLONES_AT_ONCE = 4
+
 export class GitService {
+  /** Ends when the last repository so far is announced. */
+  private announced: Promise<unknown> = Promise.resolve()
+
   constructor(
     private readonly deps: {
       home: string
@@ -403,48 +409,65 @@ export class GitService {
   clone(urls: string[], actor: string) {
     if (urls.some(hasLogin))
       throw new Error("Sign in to GitHub or GitLab instead of putting a token into the address.")
-    const parsed = urls.map((u) => ({ url: u, target: parseRepoUrl(u) }))
-    const bad = parsed.find((p) => !p.target)
-    if (bad) throw new Error(`Not a repository URL: ${bad.url}`)
+    // By folder: two clones into the same one would break each other.
+    const byDir = new Map(
+      urls.map((url) => {
+        const target = parseRepoUrl(url)
+        if (!target) throw new Error(`Not a repository URL: ${url}`)
+        return [`${target.host}/${target.fullName}`, { url, target }]
+      }),
+    )
+    const repos = [...byDir.values()]
     return this.deps.runs.start(
-      `Clone ${urls.length} repositor${urls.length === 1 ? "y" : "ies"}`,
+      `Clone ${repos.length} repositor${repos.length === 1 ? "y" : "ies"}`,
       actor,
       async (ctx) => {
         const authed: string[] = []
         for (const host of ["github.com", "gitlab.com"] as const) {
-          if (!parsed.some((p) => p.target?.host === host)) continue
+          if (!repos.some((r) => r.target.host === host)) continue
           if (!(await this.deps.clis.user(HOST_CLI[host]))) continue
           authed.push(host)
           await this.deps.clis.useForGit(HOST_CLI[host])
         }
         // One repo that fails must not stop the others.
         const failed: string[] = []
-        for (const { url, target } of parsed) {
-          if (!target || ctx.signal.aborted) continue
-          await ctx
-            .step(target.fullName, () => this.cloneOne(cloneUrl(url, target, authed), target, ctx))
-            .catch(() => failed.push(target.fullName))
+        const queue = [...repos]
+        const worker = async () => {
+          for (let next = queue.shift(); next && !ctx.signal.aborted; next = queue.shift()) {
+            const { url, target } = next
+            await ctx
+              .step(target.fullName, (log) =>
+                this.cloneOne(cloneUrl(url, target, authed), target, ctx.signal, log),
+              )
+              .catch(() => failed.push(target.fullName))
+          }
         }
+        await Promise.all(Array.from({ length: CLONES_AT_ONCE }, worker))
         if (ctx.signal.aborted) throw new Error("Stopped.")
         if (failed.length)
           throw new Error(
-            `${parsed.length - failed.length} of ${parsed.length} cloned. Not cloned: ${failed.join(", ")}.`,
+            `${repos.length - failed.length} of ${repos.length} cloned. Not cloned: ${failed.join(", ")}.`,
           )
       },
     )
   }
 
-  private async cloneOne(url: string, target: { host: string; fullName: string }, ctx: JobContext) {
+  private async cloneOne(
+    url: string,
+    target: { host: string; fullName: string },
+    signal: AbortSignal,
+    log: StepLog,
+  ) {
     const dir = join(this.deps.work, target.host, target.fullName)
     const opts = {
       // Never ask on a terminal nobody sees.
       env: { ...this.env(), GIT_TERMINAL_PROMPT: "0" },
-      signal: ctx.signal,
+      signal,
       timeoutMs: 30 * 60_000,
-      onLine: (l: string, s: "stdout" | "stderr") => ctx.log(`${l}\n`, s),
+      onLine: (l: string, s: "stdout" | "stderr") => log(`${l}\n`, s),
     }
     if (existsSync(join(dir, ".git"))) {
-      ctx.log("already cloned, fetching\n")
+      log("already cloned, fetching\n")
       await execOk(["git", "-C", dir, "fetch", "--all", "--prune"], opts)
       return
     }
@@ -453,6 +476,13 @@ export class GitService {
     await execOk(["git", "clone", "--progress", url, dir], opts).finally(() =>
       this.arriving.delete(dir),
     )
-    await this.deps.onCloned?.(target.fullName.split("/").at(-1) ?? target.fullName, dir)
+    await this.announce(target.fullName.split("/").at(-1) ?? target.fullName, dir)
+  }
+
+  /** One after the other: each one changes the same list of projects. */
+  private announce(name: string, dir: string) {
+    const done = this.announced.then(() => this.deps.onCloned?.(name, dir))
+    this.announced = done.catch(() => undefined)
+    return done
   }
 }
