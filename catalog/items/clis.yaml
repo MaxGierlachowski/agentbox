@@ -117,3 +117,155 @@ items:
     pinned_version: null
     homepage: https://www.postgresql.org/docs/current/app-psql.html
     notes: Ubuntu archive package `postgresql-client`.
+
+  # From npm, for the box's own user and without root. `sign_in` is run in a terminal of the box; the
+  # app shows its page, code and questions (docs/adr/0024). Tried on a box up to the page of the service.
+  - id: cli.infisical
+    kind: cli
+    name: Infisical
+    summary: "Secrets for your projects: read and use them without writing them into files."
+    source: [curated]
+    tier: T1
+    licence: MIT
+    roles: [developer, devops]
+    install: { cli: { npm: "@infisical/cli@0.46.4", bin: infisical } }
+    auth: { type: device }
+    sign_in: { start: [login], asks: true, check: [login, status], signOut: [logout] }
+    targets: [hermes, paseo]
+    pinned_version: 0.46.4
+    homepage: https://infisical.com/docs/cli/overview
+
+  - id: cli.vercel
+    kind: cli
+    name: Vercel
+    summary: "Deploy websites and look at deployments and logs on Vercel."
+    source: [curated]
+    tier: T1
+    licence: Apache-2.0
+    roles: [developer]
+    install: { cli: { npm: "vercel@69.10.0", bin: vercel } }
+    auth: { type: device }
+    sign_in: { start: [login], check: [whoami], signOut: [logout] }
+    targets: [hermes, paseo]
+    pinned_version: 69.10.0
+    homepage: https://vercel.com/docs/cli
+
+  - id: cli.netlify
+    kind: cli
+    name: Netlify
+    summary: "Deploy websites and functions on Netlify."
+    source: [curated]
+    tier: T1
+    licence: MIT
+    roles: [developer]
+    install: { cli: { npm: "netlify-cli@27.33.0", bin: netlify } }
+    auth: { type: device }
+    sign_in: { start: [login], check: [api, getCurrentUser], signOut: [logout] }
+    targets: [hermes, paseo]
+    pinned_version: 27.33.0
+    homepage: https://docs.netlify.com/cli/get-started/
+
+  - id: cli.cloudflare
+    kind: cli
+    name: Cloudflare
+    summary: "Workers, Pages, databases and storage on Cloudflare (Wrangler)."
+    source: [curated]
+    tier: T1
+    licence: MIT OR Apache-2.0
+    roles: [developer, devops]
+    install: { cli: { npm: "wrangler@4.177.0", bin: wrangler } }
+    auth: { type: device }
+    sign_in: { start: [login], check: [whoami, --json], signOut: [logout] }
+    targets: [hermes, paseo]
+    pinned_version: 4.177.0
+    homepage: https://developers.cloudflare.com/workers/wrangler/
+
+  - id: cli.supabase
+    kind: cli
+    name: Supabase
+    summary: "Databases, migrations and functions on Supabase."
+    source: [curated]
+    tier: T1
+    licence: MIT
+    roles: [developer, data]
+    install: { cli: { npm: "supabase@3.8.0", bin: supabase } }
+    auth: { type: device }
+    sign_in: { start: [login], check: [projects, list], signOut: [logout, --yes] }
+    targets: [hermes, paseo]
+    pinned_version: 3.8.0
+    homepage: https://supabase.com/docs/reference/cli/introduction
+
+  - id: cli.railway
+    kind: cli
+    name: Railway
+    summary: "Services, variables and logs on Railway."
+    source: [curated]
+    tier: T1
+    licence: ISC
+    roles: [developer, devops]
+    install: { cli: { npm: "@railway/cli@5.91.2", bin: railway } }
+    auth: { type: device }
+    sign_in: { start: [login, --browserless], check: [whoami], signOut: [logout] }
+    targets: [hermes, paseo]
+    pinned_version: 5.91.2
+    homepage: https://docs.railway.com/reference/cli-api
+
+  - id: cli.firebase
+    kind: cli
+    name: Firebase
+    summary: "Hosting, functions and databases on Firebase."
+    source: [curated]
+    tier: T1
+    licence: MIT
+    roles: [developer]
+    install: { cli: { npm: "firebase-tools@16.0.1", bin: firebase } }
+    auth: { type: device }
+    sign_in: { start: [login, --no-localhost], asks: true, check: ["login:list"], expect: Logged in as, signOut: [logout] }
+    targets: [hermes, paseo]
+    pinned_version: 16.0.1
+    homepage: https://firebase.google.com/docs/cli
+
+  - id: cli.neon
+    kind: cli
+    name: Neon
+    summary: "Postgres databases and branches on Neon."
+    source: [curated]
+    tier: T1
+    licence: Apache-2.0
+    roles: [developer, data]
+    install: { cli: { npm: "neonctl@9.25.1", bin: neonctl } }
+    auth: { type: device }
+    sign_in: { start: [auth], check: [me, -o, json], signOut: [profile, remove, DEFAULT] }
+    targets: [hermes, paseo]
+    pinned_version: 9.25.1
+    homepage: https://neon.com/docs/reference/neon-cli
+
+  - id: cli.stripe
+    kind: cli
+    name: Stripe
+    summary: "Payments, products and webhooks of your Stripe account."
+    source: [curated]
+    tier: T1
+    licence: MIT
+    roles: [developer]
+    install: { cli: { npm: "@stripe/cli@1.57.0", bin: stripe } }
+    auth: { type: device }
+    sign_in: { start: [login], check: [whoami], signOut: [logout] }
+    targets: [hermes, paseo]
+    pinned_version: 1.57.0
+    homepage: https://docs.stripe.com/stripe-cli
+
+  - id: cli.sentry
+    kind: cli
+    name: Sentry
+    summary: "Errors and performance of your software on Sentry."
+    source: [curated]
+    tier: T1
+    licence: FSL-1.1-Apache-2.0
+    roles: [developer, devops]
+    install: { cli: { npm: "@sentry/cli@4.9.0", bin: sentry } }
+    auth: { type: device }
+    sign_in: { start: [auth, login], check: [auth, status], signOut: [auth, logout] }
+    targets: [hermes, paseo]
+    pinned_version: 4.9.0
+    homepage: https://cli.sentry.dev/

@@ -35,6 +35,7 @@ export const CatalogSource = z.enum([
   "hermes",
   "skills-sh",
   "git",
+  "npm",
   "own",
 ])
 export type CatalogSource = z.infer<typeof CatalogSource>
@@ -155,11 +156,46 @@ export const SkillInstall = z
   })
 export type SkillInstall = z.infer<typeof SkillInstall>
 
-/** A host install plan the agentbox host installer implements (`cli.gh`, `cli.glab`, …). */
-export const CliInstall = z.object({
-  plan: CatalogItemId.refine((id) => id.startsWith("cli."), "CLI plans are cli.<name>"),
-})
+/**
+ * `plan`: a host install plan the agentbox host installer implements (`cli.gh`, `cli.glab`, …).
+ * `npm`: one exact version from npm, installed for the box's own user without root; `bin` is the
+ * command it brings.
+ */
+export const CliInstall = z.union([
+  z
+    .object({
+      plan: CatalogItemId.refine((id) => id.startsWith("cli."), "CLI plans are cli.<name>"),
+    })
+    .strict(),
+  z
+    .object({
+      npm: z
+        .string()
+        .regex(
+          /^(@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*@\d+\.\d+\.\d+[\w.+-]*$/i,
+          "Use <package>@<exact version>",
+        ),
+      bin: z.string().regex(/^[a-z0-9][\w.-]*$/i, "Use the name of the command"),
+    })
+    .strict(),
+])
 export type CliInstall = z.infer<typeof CliInstall>
+
+/**
+ * How the owner signs a command line program in. The box runs it in a terminal of its own and shows
+ * its page, code and questions in the app. All lists are arguments of the program.
+ */
+export const CliSignIn = z.object({
+  start: z.array(z.string().min(1)).min(1),
+  /** It asks something before there is a page to open. */
+  asks: z.boolean().optional(),
+  /** Ends with 0 only while signed in, never asks anything. Without it the last sign in counts. */
+  check: z.array(z.string().min(1)).min(1).optional(),
+  /** Has to be in the answer of `check` where its exit code does not tell. */
+  expect: z.string().optional(),
+  signOut: z.array(z.string().min(1)).min(1).optional(),
+})
+export type CliSignIn = z.infer<typeof CliSignIn>
 
 export const CatalogInstall = z.union([
   z.object({ mcp: McpInstall }).strict(),
@@ -181,6 +217,8 @@ export const CatalogItem = z
     roles: z.array(Role).default([]),
     install: CatalogInstall,
     auth: CatalogAuth.default({ type: "none" }),
+    /** CLIs only; gh and glab have a sign in of their own. */
+    sign_in: CliSignIn.optional(),
     env: z.array(CatalogEnvVar).default([]),
     targets: z.array(CatalogTarget).min(1),
     /** Exact version/tag/SHA the install is pinned to; null for hosted or distro packages. */
@@ -207,6 +245,17 @@ export const CatalogItem = z
         path: ["install"],
         message: `install must be { ${item.kind} }`,
       })
+    }
+    if (item.sign_in && !("cli" in item.install && "npm" in item.install.cli)) {
+      ctx.addIssue({ code: "custom", path: ["sign_in"], message: "only for CLIs from npm" })
+    }
+    if ("cli" in item.install && "npm" in item.install.cli) {
+      if (!item.install.cli.npm.endsWith(`@${item.pinned_version}`))
+        ctx.addIssue({
+          code: "custom",
+          path: ["pinned_version"],
+          message: "must match install.cli",
+        })
     }
     if (item.auth.type === "derived" && item.auth.from === item.id) {
       ctx.addIssue({ code: "custom", path: ["auth", "from"], message: "cannot derive from itself" })

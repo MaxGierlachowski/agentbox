@@ -15,7 +15,8 @@ Environment=PASEO_LISTEN=127.0.0.1:6767
 Environment=PASEO_RELAY_ENABLED=false
 Environment=PASEO_WEB_UI_ENABLED=false
 # Agents inherit this: pinned CLIs only, no self-updates; browser via the shared Chrome.
-Environment=PATH=/usr/local/bin:/usr/bin:/bin
+# Last: programs the owner added (npm, no root) never hide one of the system.
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:/home/agentbox/.local/bin
 Environment=DISABLE_AUTOUPDATER=1
 Environment=BU_CDP_URL=http://127.0.0.1:9333
 Environment=BROWSER=/usr/local/lib/agentbox/open-url

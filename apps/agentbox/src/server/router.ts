@@ -282,6 +282,19 @@ export function createRouter(s: Services) {
         }),
       ),
     },
+    programs: {
+      list: a.programs.list.handler(() => guard(() => s.programs.list())),
+      look: a.programs.look
+        .use(ownerOnly)
+        .handler(({ input }) => guard(() => s.programs.look(input.text))),
+      signIn: a.programs.signIn.handler(({ input }) =>
+        guard(() => s.programs.signIn(input.id, input.command)),
+      ),
+      answer: a.programs.answer
+        .use(ownerOnly)
+        .handler(({ input }) => guard(() => s.flows.answer(input.flowId, input))),
+      signOut: a.programs.signOut.handler(({ input }) => guard(() => s.programs.signOut(input.id))),
+    },
     git: {
       identity: a.git.identity.handler(() => guard(() => s.git.identity())),
       setIdentity: a.git.setIdentity.handler(({ input }) => guard(() => s.git.setIdentity(input))),

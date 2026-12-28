@@ -156,6 +156,7 @@ beforeEach(async () => {
       opened.push(url)
       return { ok: true }
     },
+    programs: { install: async () => {}, remove: async () => {} },
     localOrigin: "http://127.0.0.1:7777",
     files,
     runs,

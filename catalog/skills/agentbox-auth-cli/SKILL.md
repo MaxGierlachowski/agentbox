@@ -1,22 +1,32 @@
 ---
 name: agentbox-auth-cli
-description: Sign the box's gh (GitHub) or glab (GitLab) CLI in with a device code, and check which CLIs are signed in. Use when a task fails because gh/glab is not authenticated, when the user says "log in to GitHub/GitLab", or after installing gh or glab.
+description: Get a command line program of the box signed in, such as gh (GitHub), glab (GitLab), Infisical, Vercel, Netlify or Supabase, and check which ones are. Use when a task fails because a CLI is not authenticated, when the user says "log in to ...", or after installing a CLI.
 license: MIT
 compatibility: Runs on an Agentbox host. Needs the `agentbox` CLI on PATH.
 metadata:
   author: agentbox
-  version: "1.0"
+  version: "1.1"
 ---
 
 # Sign in a CLI
 
 The login runs inside agentbox (in a pseudo-terminal it owns), so tokens go straight into the
-CLI's own credential store and never pass through this chat. Do not run `gh auth login` or
-`glab auth login` yourself, and never ask the user for a token.
+CLI's own credential store and never pass through this chat. Do not run a login command yourself,
+and never ask the user for a token.
 
 Call the API with `agentbox api <procedure> --json '<json input>'`.
 
-## Steps
+## Every program except gh and glab
+
+1. **Check.** `programs.list {}` lists the installed programs; `signIn.state` is `in`, `out` or
+   `checking` (ask again after some seconds). `signIn: null` needs no sign in.
+2. **Send the user to the app.** Tell them: "Open **Settings → Skills → Programs** and press
+   **Sign in** next to <name>." The program may ask questions there that only the user can answer.
+3. **Go on.** When the user is back, look at `programs.list` once more. The sign in counts for the
+   whole box: you and all coding agents use it. Choosing a project of the service, such as
+   `infisical init` or `vercel link`, belongs in the repository and can be done by a coding agent.
+
+## gh and glab
 
 1. **Check.** `clis.status {}` lists the installed CLIs and whether each is signed in (and as
    whom). If the CLI is already signed in to the right host, say so and stop.

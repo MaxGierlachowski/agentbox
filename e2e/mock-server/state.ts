@@ -24,7 +24,7 @@ export type Preset = "fresh" | "claimed" | "connected" | "onboarded"
 
 export interface FlowEntry {
   flow: LoginFlow
-  kind: "claude" | "hermes" | "gh" | "glab" | "oauth"
+  kind: "claude" | "hermes" | "gh" | "glab" | "oauth" | "program"
   /** Polls left until the flow completes on its own (gh/glab) or after the paste (claude). */
   pollsLeft: number
   pasted: boolean
@@ -81,6 +81,7 @@ export interface MockState {
   issues: Map<string, "failed" | "waiting">
   /** OAuth MCPs that finished `toolkit.connect`. */
   oauth: Set<string>
+  signedInPrograms: Set<string>
   /** Connectors entered by hand. */
   ownItems: CatalogItem[]
   /** Who may use an item, where the owner chose. */
@@ -252,6 +253,7 @@ export function createState(preset: Preset = "fresh"): MockState {
     failItems: [],
     issues: new Map(),
     oauth: new Set(),
+    signedInPrograms: new Set(),
     ownItems: [],
     targets: new Map(),
     skillChoice: new Map(),
