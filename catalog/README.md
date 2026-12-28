@@ -63,6 +63,21 @@ Install variants:
 | Skill from git | `skill: { source: git, repo, sha, path }` | Full 40-character commit SHA. |
 | Agentbox skill | `skill: { source: agentbox, path: catalog/skills/<name> }` | Shipped in this repo. |
 | CLI | `cli: { plan: cli.<name> }` | `plan` = the item id; the host installer implements it for Ubuntu 24.04 x64 and arm64. |
+| CLI from npm | `cli: { npm: "<package>@1.2.3", bin }` | Installed without root in a folder of its own. `pinned_version` repeats the version. |
+
+A CLI from npm says in `sign_in` how the owner signs in without a terminal (ADR 0024). Each value is
+a list of arguments:
+
+```yaml
+  sign_in:
+    start: [login]               # runs in a terminal of the box; its questions show up in the app
+    asks: true                   # only if it asks something before it shows a page
+    check: [whoami]              # exit code 0 = signed in
+    expect: Logged in as         # only if `check` answers 0 to strangers, too
+    signOut: [logout]
+```
+
+Try all four on a box. Prefer a sign in that shows a page and a code (`--browserless`, `--no-localhost`).
 
 Placeholders in `args`, `env`, `url`, `headers` and `oauth`: `${NAME}` is an entry of the item's
 `env` (secrets are rendered from the secret store at apply time), `${<cli>.token}` is the token of

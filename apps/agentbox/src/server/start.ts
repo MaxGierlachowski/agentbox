@@ -57,6 +57,8 @@ import { AgentLogins } from "../paseo/agent-logins"
 import { listWorkingAgents } from "../paseo/agents"
 import { AgentHomes } from "../paseo/homes"
 import { ProfileService } from "../profiles/service"
+import { ProgramFiles } from "../programs/files"
+import { ProgramService } from "../programs/service"
 import { RunService } from "../runs/service"
 import type { Services } from "../services"
 import { skillStore } from "../skills/repo-links"
@@ -204,6 +206,7 @@ export async function startServer(config: Config, webRoot: string | null) {
       "clis.authed": cliStatus
         .filter((c) => c.authed)
         .map((c) => `${c.id} (${c.user})`)
+        .concat(programs.signedIn())
         .join(", "),
       "git.name": identity?.name ?? "",
       "git.email": identity?.email ?? "",
@@ -280,7 +283,8 @@ export async function startServer(config: Config, webRoot: string | null) {
         const item = catalog.item(id)
         if (!item) return false
         if (item.auth.type === "none") return !have.has(id) && item.env.some((e) => e.required)
-        if (item.kind === "cli") return !signedIn.some((c) => `cli.${c.id}` === id)
+        if (item.kind === "cli")
+          return !signedIn.some((c) => `cli.${c.id}` === id) && !programs.isSignedIn(id)
         if (item.auth.type === "derived")
           return !signedIn.some((c) => `cli.${c.id}` === item.auth.from)
         if (item.auth.type === "oauth") return !toolkit?.signedInto(id)
@@ -341,7 +345,14 @@ export async function startServer(config: Config, webRoot: string | null) {
   await connectors.init()
   const browser = new BrowserService(p.browserLock)
   const skillRepos = new SkillRepos(join(config.dataDir, "cache"))
+  const programFiles = new ProgramFiles(config.home)
+  const programs = new ProgramService({
+    ...{ catalog, installed, flows, clis, kv, home: config.home, files: programFiles },
+    openInBox: (url) => browser.open(url),
+    afterChange: () => soul.refreshAll(profiles.slugs()),
+  })
   toolkit = new ToolkitService({
+    programs: programFiles,
     catalog,
     connectors,
     logins,
@@ -406,6 +417,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     flows,
     devices,
     clis,
+    programs,
     onboarding,
     guide,
     catalog,

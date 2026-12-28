@@ -121,12 +121,9 @@ export async function validateCatalog(
     if (item.auth.from && !byId.has(item.auth.from)) {
       errors.push(`${at}: auth.from unknown item ${item.auth.from}`)
     }
-    if ("cli" in item.install && item.install.cli.plan !== item.id) {
-      errors.push(`${at}: install.cli.plan must equal the item id`)
-    }
-    if ("cli" in item.install && !plans.has(item.install.cli.plan)) {
-      errors.push(`${at}: cli.sh has no install plan ${item.install.cli.plan}`)
-    }
+    const plan = "cli" in item.install && "plan" in item.install.cli && item.install.cli.plan
+    if (plan && plan !== item.id) errors.push(`${at}: install.cli.plan must equal the item id`)
+    if (plan && !plans.has(plan)) errors.push(`${at}: cli.sh has no install plan ${plan}`)
     if ("skill" in item.install) {
       const s = item.install.skill
       if (s.source === "agentbox" && !existsSync(join(root, s.path, "SKILL.md"))) {

@@ -24,6 +24,7 @@
     "@workspace/contract": "workspace:*",
     "@workspace/infra": "workspace:*",
     "@workspace/providers": "workspace:*",
+    "@xterm/headless": "6.0.0",
     "commander": "^14",
     "drizzle-orm": "^0.45",
     "hono": "^4",

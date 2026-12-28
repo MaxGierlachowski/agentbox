@@ -31,6 +31,7 @@ import {
 } from "../mcp/connectors"
 import type { McpLogins } from "../mcp/logins"
 import type { AgentLogins } from "../paseo/agent-logins"
+import type { ProgramFiles } from "../programs/files"
 import type { JobContext, RunService } from "../runs/service"
 import { skillStore } from "../skills/repo-links"
 
@@ -77,6 +78,8 @@ export interface ToolkitDeps {
   afterChange: () => Promise<void>
   /** Makes Hermes load new connectors without interrupting its work. */
   restart: Pick<HermesRestart, "needed" | "whenIdle">
+  /** Command line programs that need no root. */
+  programs: Pick<ProgramFiles, "install" | "remove">
   /** Root actions; replaced in tests. */
   host?: typeof hostApply
 }
@@ -523,7 +526,9 @@ export class ToolkitService {
 
   /** Installs all command line tools at once; what fails here is tried again on its own. */
   private async prepareClis(job: Job, ctx: JobContext) {
-    const ids = job.queue.filter((id) => id.startsWith("cli."))
+    const isHostPlan = (item: CatalogItem | null) =>
+      item && "cli" in item.install && "plan" in item.install.cli
+    const ids = job.queue.filter((id) => isHostPlan(this.d.catalog.item(id)))
     if (ids.length < 2) return
     await ctx
       .step("Command line tools", () => this.host({ action: "cli", ids }, (l) => ctx.log(`${l}\n`)))
@@ -574,6 +579,8 @@ export class ToolkitService {
     await ctx.step(`Remove ${item.name}`, async () => {
       if (item.kind === "skill") await this.removeSkill(item)
       else if (item.kind === "mcp") await this.forgetConnector(item)
+      else if ("cli" in item.install && "npm" in item.install.cli)
+        await this.d.programs.remove(item.id, item.install.cli)
       else ctx.log("Command line tools stay on the box; remove them with apt if you want.\n")
       this.markInstalled(id, false)
       this.setIssue(id, null)
@@ -604,7 +611,10 @@ export class ToolkitService {
 
   private async installCli(item: CatalogItem, ctx: JobContext) {
     if (!("cli" in item.install)) return
-    await this.host({ action: "cli", ids: [item.install.cli.plan] }, (l) => ctx.log(`${l}\n`))
+    const onLine = (line: string) => ctx.log(`${line}\n`)
+    const { cli } = item.install
+    if ("npm" in cli) await this.d.programs.install(item.id, cli, onLine, ctx.signal)
+    else await this.host({ action: "cli", ids: [cli.plan] }, onLine)
   }
 
   // ---- skills --------------------------------------------------------------------------------
