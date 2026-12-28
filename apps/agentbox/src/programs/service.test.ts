@@ -120,6 +120,8 @@ test("removes only its own link", async () => {
   const files = new ProgramFiles(home)
   const cli = { npm: "@acme/demo@1.2.0", bin: "demo" }
   await expect(files.install("cli.other", cli, () => undefined)).rejects.toThrow("already a demo")
+  // This very version is there already: nothing is fetched.
+  await files.install(ID, { ...cli, npm: "@acme/demo@1.1.0" }, () => undefined)
   await files.remove("cli.other", cli)
   expect(existsSync(files.link("demo"))).toBe(true)
   await files.remove(ID, cli)

@@ -38,6 +38,8 @@ export class ProgramFiles {
     const target = join(dir, "node_modules", ".bin", cli.bin)
     const theirs = lstatSync(link, { throwIfNoEntry: false })
     if (theirs && !this.isOurs(link, dir)) throw new Error(`There is already a ${cli.bin} here.`)
+    if (theirs && existsSync(link) && this.version(id, cli) === splitPackage(cli.npm).version)
+      return
     // The one in use stays until the new one is complete.
     const fresh = `${dir}.new`
     await rm(fresh, { recursive: true, force: true })
