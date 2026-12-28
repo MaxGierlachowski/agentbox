@@ -213,17 +213,19 @@ echo "end $name"
   await chmod(join(bin, "git"), 0o755)
   const runs = new RunService(openDb(":memory:"))
   const announced: string[] = []
+  const places: Record<string, unknown> = {}
   let announcing = 0
   const git = new GitService({
     home,
     work: join(home, "work"),
     runs,
     clis: { user: async () => null },
-    onCloned: async (name: string) => {
+    onCloned: async (name: string, _dir: string, shared?: unknown) => {
       expect(++announcing).toBe(1)
       await Bun.sleep(10)
       announcing--
       announced.push(name)
+      places[name] = shared
     },
   } as never)
   git["env"] = () => ({ HOME: home, PATH: `${bin}:${process.env.PATH}` })
@@ -234,7 +236,7 @@ echo "end $name"
     expect(started()).toBe(count)
   }
   const go = () => Bun.write(join(home, "go"), "")
-  return { git, runs, announced, startedAre, go }
+  return { git, runs, announced, places, startedAre, go }
 }
 
 const urls = (...names: string[]) => names.map((n) => `git@github.com:ada/${n}.git`)
@@ -255,6 +257,20 @@ test("four repositories are cloned at once, and one that fails does not stop the
     if (e.type === "provider.log") lines.push(`${e.provider}: ${e.data.trim()}`)
   for (const name of ["a", "c", "d", "e", "f"]) expect(lines).toContain(`ada/${name}: end ${name}`)
   expect(lines).toContain("agentbox: 5 of 6 cloned. Not cloned: ada/broken.")
+})
+
+test("repositories that belong together are announced for one project", async () => {
+  const b = await cloneBox()
+  await b.go()
+  const run = b.git.clone(urls("app", "app-ui", "blog"), "me", [
+    { name: "App", repos: urls("app", "app-ui") },
+  ])
+  expect(await b.runs.wait(run.id)).toBe("succeeded")
+  expect(b.places).toEqual({
+    app: { name: "App", main: true },
+    "app-ui": { name: "App", main: false },
+    blog: undefined,
+  })
 })
 
 test("stopping ends every clone and starts no other", async () => {

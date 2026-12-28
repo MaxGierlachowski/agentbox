@@ -297,7 +297,7 @@ export function createRouter(s: Services) {
       list: a.repos.list.handler(({ input }) => guard(() => s.git.listRemote(input.host))),
       local: a.repos.local.handler(() => guard(() => s.git.listLocal())),
       clone: a.repos.clone.handler(({ input, context }) =>
-        guard(() => s.git.clone(input.repos, context.identity.login)),
+        guard(() => s.git.clone(input.repos, context.identity.login, input.projects)),
       ),
       remove: a.repos.remove.handler(({ input }) =>
         guard(() => s.git.remove(input.path, input.confirm)),

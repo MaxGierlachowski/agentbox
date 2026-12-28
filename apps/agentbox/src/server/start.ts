@@ -134,12 +134,13 @@ export async function startServer(config: Config, webRoot: string | null) {
     runs,
     clis,
     kv,
-    onCloned: (name, dir) =>
-      hermes
-        .addProject(name, dir)
-        .catch((err) =>
-          log.warn({ name, err: (err as Error).message.slice(0, 200) }, "project not created"),
-        ),
+    onCloned: (name, dir, shared) =>
+      (shared
+        ? hermes.addToProject(shared.name, dir, shared.main)
+        : hermes.addProject(name, dir)
+      ).catch((err) =>
+        log.warn({ name, err: (err as Error).message.slice(0, 200) }, "project not created"),
+      ),
     agents: () => listWorkingAgents(config.home),
     onRemoved: (dir) =>
       hermes

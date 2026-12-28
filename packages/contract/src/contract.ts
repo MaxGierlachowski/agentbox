@@ -35,6 +35,7 @@ import {
   ServiceStatus,
   SetupArea,
   SetupAreaId,
+  SharedProject,
   SkillTable,
   Soul,
   SshCheck,
@@ -344,7 +345,15 @@ export const contract = {
       .input(z.object({ host: GitHost }))
       .output(z.array(RemoteRepo)),
     local: get().output(z.array(LocalRepo)),
-    clone: oc.input(z.object({ repos: z.array(z.string()).min(1) })).output(RunSummary),
+    /** Each repository becomes a project of its own; those in `projects` share one. */
+    clone: oc
+      .input(
+        z.object({
+          repos: z.array(z.string()).min(1),
+          projects: z.array(SharedProject).optional(),
+        }),
+      )
+      .output(RunSummary),
     /** Deletes a clone (`path` of `repos.local`). The first call only says what would be lost. */
     remove: oc
       .input(z.object({ path: z.string(), confirm: z.string().optional() }))

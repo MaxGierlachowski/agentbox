@@ -567,6 +567,13 @@ export const RemoteRepo = z.object({
 })
 export type RemoteRepo = z.infer<typeof RemoteRepo>
 
+/** Repositories that belong into one project, also ones that are already here. The first is its main one. */
+export const SharedProject = z.object({
+  name: z.string().trim().min(1).max(60),
+  repos: z.array(z.string()).min(1),
+})
+export type SharedProject = z.infer<typeof SharedProject>
+
 export const LocalRepo = z.object({ path: z.string(), fullName: z.string(), host: z.string() })
 
 /** Like SshReplacement. Everything counted here exists on this box only and is gone afterwards. */
