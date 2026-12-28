@@ -194,11 +194,7 @@ export function BoxCard({
               {manage && box.backups && (
                 <TextButton onClick={() => setShowBackups(true)}>{t("Backups")}</TextButton>
               )}
-              {manage && (
-                <TextButton onClick={() => setShowAccess(true)}>
-                  {box.access ? t("Limited access") : t("Access")}
-                </TextButton>
-              )}
+              {manage && <TextButton onClick={() => setShowAccess(true)}>{t("Access")}</TextButton>}
               {manage && (
                 <TextButton danger onClick={() => setConfirmDelete(true)}>
                   {t("Delete box")}

@@ -474,11 +474,7 @@ function WhileYouWait({ elapsed, progress }: { elapsed: number; progress: BoxPro
     <div className="flex flex-col gap-3.5">
       <div className="rounded-2xl border border-hairline bg-surface-raised p-[18px]">
         <p className="font-[650] text-[22px] leading-tight tracking-[-0.02em]">
-          {slow
-            ? t("Taking longer than usual")
-            : etaSeconds === null
-              ? t("Almost done")
-              : timeLeft(etaSeconds)}
+          {slow ? t("Taking longer than usual") : timeLeft(etaSeconds)}
         </p>
         <p className="mt-1.5 mb-3 text-[13px] text-ink-muted tabular-nums">
           {t("{time} so far.", { time: clock(elapsed) })}{" "}

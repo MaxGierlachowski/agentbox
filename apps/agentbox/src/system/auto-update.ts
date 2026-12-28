@@ -33,6 +33,8 @@ export class AutoUpdate {
   constructor(
     private readonly d: {
       kv: Kv
+      /** Until the owner chooses. */
+      onByDefault: boolean
       system: Pick<SystemService, "update" | "startUpdate">
       timezone: () => string
       busy: () => Promise<boolean>
@@ -41,7 +43,7 @@ export class AutoUpdate {
   ) {}
 
   get on() {
-    return this.d.kv.get<boolean>(ON) === true
+    return this.d.kv.get<boolean>(ON) ?? this.d.onByDefault
   }
 
   set on(value: boolean) {

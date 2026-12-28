@@ -31,8 +31,11 @@ const emailTaken = async (ctx: Ctx, email: string, exceptUserId: string) => {
 export async function upsertLogtoUser(ctx: Ctx, claims: IdClaims): Promise<UserRow> {
   const email = claims.email ? normalizeEmail(claims.email) : null
   if (!isInvited(ctx, email, claims.emailVerified)) throw new SignInRefused("not_invited")
+  const name = (claims.name ?? "").slice(0, 80)
   const known = await ctx.db.query.users.findFirst({ where: eq(users.logtoSub, claims.sub) })
   if (known) {
+    // A name set here stays; an empty one is filled as soon as Logto knows it.
+    if (!known.name && name) await ctx.db.update(users).set({ name }).where(eq(users.id, known.id))
     if (email && email !== known.email && !(await emailTaken(ctx, email, known.id))) {
       await ctx.db
         .update(users)
@@ -57,7 +60,7 @@ export async function upsertLogtoUser(ctx: Ctx, claims: IdClaims): Promise<UserR
     await ctx.db.batch([
       ctx.db
         .update(users)
-        .set({ logtoSub: claims.sub, emailVerified: true })
+        .set({ logtoSub: claims.sub, emailVerified: true, name: byEmail.name || name })
         .where(eq(users.id, byEmail.id)),
       // Sessions an unverified account had were not proven to be the owner's.
       ...(byEmail.emailVerified
@@ -75,7 +78,7 @@ export async function upsertLogtoUser(ctx: Ctx, claims: IdClaims): Promise<UserR
     ctx.db.insert(users).values({
       id,
       email,
-      name: (claims.name ?? "").slice(0, 80),
+      name,
       emailVerified: claims.emailVerified,
       logtoSub: claims.sub,
       createdAt: now,

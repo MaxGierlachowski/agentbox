@@ -23,6 +23,7 @@ describe("cloud-init", () => {
     expect(out).toContain('hostname: "studio"\n')
     expect(out).toContain("  - path: /etc/agentbox/cloud.toml")
     expect(out).toContain('      box_id = "box_abc123"')
+    expect(out).toContain("      auto_update = true")
     expect(out).toContain('      public_key = "PdPA3OMak6K7sQFtXYwHtcZ0Ln0dWBLMNvFaB0upYQg"')
     expect(out).toContain('      url = "https://app.test.example/api/box/callback"')
     expect(out).toContain('      token = "cb-token_123"')
