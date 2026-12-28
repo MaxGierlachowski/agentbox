@@ -314,6 +314,10 @@ export const Found = CatalogHit.extend({
 })
 export type Found = z.infer<typeof Found>
 
+/** An app that fits the owner's work. `repo`: one of their repositories already uses it. */
+export const FittingApp = Found.extend({ repo: z.string().nullable() })
+export type FittingApp = z.infer<typeof FittingApp>
+
 /** Who may use a connector or a skill: Ace, another assistant, or the coding agents. */
 export const Target = z.union([
   z.literal("ace"),
@@ -350,6 +354,8 @@ export const FoundDetail = Found.extend({
   signIn: z.boolean(),
   /** Signs in through Agentbox's own app at Google: opens in the owner's own browser, anywhere. */
   viaCloud: z.boolean(),
+  /** Only for the coding agents, which sign in themselves, in the box's browser. */
+  agentsOnly: z.boolean(),
   /** A skill: its SKILL.md, the text the assistant reads, and the names of all its files. */
   text: z.string().nullable(),
   files: z.array(z.string()),
@@ -560,6 +566,13 @@ export const RemoteRepo = z.object({
   cloned: z.boolean(),
 })
 export type RemoteRepo = z.infer<typeof RemoteRepo>
+
+/** Repositories that belong into one project, also ones that are already here. The first is its main one. */
+export const SharedProject = z.object({
+  name: z.string().trim().min(1).max(60),
+  repos: z.array(z.string()).min(1),
+})
+export type SharedProject = z.infer<typeof SharedProject>
 
 export const LocalRepo = z.object({ path: z.string(), fullName: z.string(), host: z.string() })
 

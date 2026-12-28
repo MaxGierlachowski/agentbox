@@ -53,6 +53,7 @@ import { McpLogins } from "../mcp/logins"
 import { WriteGate } from "../mcp/writes"
 import { localeOf, OnboardingService } from "../onboarding/service"
 import { PaseoConfig } from "../paseo/accounts"
+import { AgentLogins } from "../paseo/agent-logins"
 import { listWorkingAgents } from "../paseo/agents"
 import { AgentHomes } from "../paseo/homes"
 import { ProfileService } from "../profiles/service"
@@ -133,12 +134,13 @@ export async function startServer(config: Config, webRoot: string | null) {
     runs,
     clis,
     kv,
-    onCloned: (name, dir) =>
-      hermes
-        .addProject(name, dir)
-        .catch((err) =>
-          log.warn({ name, err: (err as Error).message.slice(0, 200) }, "project not created"),
-        ),
+    onCloned: (name, dir, shared) =>
+      (shared
+        ? hermes.addToProject(shared.name, dir, shared.main)
+        : hermes.addProject(name, dir)
+      ).catch((err) =>
+        log.warn({ name, err: (err as Error).message.slice(0, 200) }, "project not created"),
+      ),
     agents: () => listWorkingAgents(config.home),
     onRemoved: (dir) =>
       hermes
@@ -327,7 +329,13 @@ export async function startServer(config: Config, webRoot: string | null) {
     ...{ secrets, flows, redact, google },
     onSignedIn: (name) => void toolkit?.signedInAt(name).catch(() => undefined),
   })
+  const agentLogins: AgentLogins = new AgentLogins({
+    ...{ flows, home: config.home },
+    homes: () => agentHomes.used(),
+    onSignedIn: (name) => toolkit?.signedInAt(name),
+  })
   const connectors = new Connectors({
+    agentState: (name) => agentLogins.state(name),
     ...{ kv, secrets, logins, redact, google, writes, home: config.home, port: config.port },
   })
   await connectors.init()
@@ -337,6 +345,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     catalog,
     connectors,
     logins,
+    agentLogins,
     repos: skillRepos,
     assistants: () => profiles.list().filter((a) => !a.isDefault),
     openInBox: (url) => browser.open(url),
@@ -370,7 +379,10 @@ export async function startServer(config: Config, webRoot: string | null) {
     }),
     startHook: () => (skillTable.saved ? "/usr/local/bin/agentbox repo-skills" : null),
   })
-  const directory = new Directory({ catalog, kv, repos: skillRepos, toolkit })
+  const directory = new Directory({
+    ...{ catalog, kv, repos: skillRepos, toolkit },
+    work: () => ({ roles: onboarding.get().roles, repos: git.listLocal() }),
+  })
   const skillTable = new SkillTableService({
     ...{ kv, home: config.home, catalog, directory, toolkit },
     repos: () => git.listLocal(),

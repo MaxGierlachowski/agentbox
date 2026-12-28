@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { SecretStore } from "@workspace/infra/secrets"
@@ -416,4 +416,15 @@ test("a subscription without a key still gets the current Claude models", () => 
     "claude-sonnet-5-6",
     "claude-sonnet-5-5",
   ])
+})
+
+test("a model that was changed in Agentbox UI is the one the status names", async () => {
+  hermes.home = dir
+  const change = (provider: string, model: string) =>
+    writeFile(join(dir, "config.yaml"), `model: { provider: ${provider}, default: ${model} }\n`)
+  await ai.setApiKey({ provider: "anthropic", key: "sk-ant-first" })
+  await change("anthropic", "claude-opus-9")
+  expect((await ai.status()).hermes).toMatchObject({ source: "api-key", model: "claude-opus-9" })
+  await change("openai-api", "gpt-9")
+  expect((await ai.status()).hermes).toMatchObject({ provider: "openai", model: "gpt-9" })
 })

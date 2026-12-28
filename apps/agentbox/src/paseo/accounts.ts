@@ -32,6 +32,12 @@ export function accountSlug(label: string, taken: string[]) {
   return id
 }
 
+/** "Claude (Claude)" → "Claude": Paseo names an account "<agent> (<account>)", also when both are the same. */
+export function accountLabel(label: string) {
+  const [, agent, account] = /^(.+?) \((.+)\)$/.exec(label) ?? []
+  return agent && agent.toLowerCase() === account?.trim().toLowerCase() ? agent : label
+}
+
 export class PaseoConfig {
   constructor(
     readonly paseoHome: string,
@@ -61,7 +67,7 @@ export class PaseoConfig {
       .filter(([, p]) => p.extends === "claude")
       .map(([id, p]) => ({
         id,
-        label: String(p.label ?? id),
+        label: accountLabel(String(p.label ?? id)),
         enabled: p.enabled !== false,
         configDir: String(
           (p.env as Json | undefined)?.CLAUDE_CONFIG_DIR ?? join(this.accountsRoot, id),

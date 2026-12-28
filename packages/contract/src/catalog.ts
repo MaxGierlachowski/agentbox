@@ -120,6 +120,11 @@ export const McpHttpInstall = z.object({
     .optional(),
   /** A Google service: hosted boxes need no client of the owner, and every writing call asks first. */
   google: GoogleService.optional(),
+  /**
+   * The service only lets apps in that it knows. Claude Code is one of them: it signs in itself and
+   * talks to the service directly, so only the coding agents have it.
+   */
+  only: z.literal("claude-code").optional(),
 })
 export type McpHttpInstall = z.infer<typeof McpHttpInstall>
 

@@ -204,6 +204,7 @@ export function createRouter(s: Services) {
       get: a.catalog.get.handler(({ input }) => guard(() => s.catalog.get(input.id))),
       suggest: a.catalog.suggest.handler(({ input }) => guard(() => s.catalog.suggest(input))),
       find: a.catalog.find.handler(({ input }) => guard(() => s.directory.find(input))),
+      fitting: a.catalog.fitting.handler(() => guard(() => s.directory.fitting())),
       look: a.catalog.look.handler(({ input }) => guard(() => s.directory.look(input.id))),
       repoSkills: a.catalog.repoSkills.handler(({ input }) =>
         guard(() => s.directory.repoSkills(input.url)),
@@ -296,7 +297,7 @@ export function createRouter(s: Services) {
       list: a.repos.list.handler(({ input }) => guard(() => s.git.listRemote(input.host))),
       local: a.repos.local.handler(() => guard(() => s.git.listLocal())),
       clone: a.repos.clone.handler(({ input, context }) =>
-        guard(() => s.git.clone(input.repos, context.identity.login)),
+        guard(() => s.git.clone(input.repos, context.identity.login, input.projects)),
       ),
       remove: a.repos.remove.handler(({ input }) =>
         guard(() => s.git.remove(input.path, input.confirm)),
