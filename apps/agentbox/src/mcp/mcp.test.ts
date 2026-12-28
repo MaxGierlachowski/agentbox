@@ -136,6 +136,7 @@ beforeEach(async () => {
   connectors = new Connectors({
     ...{ kv, secrets: store, logins, google, writes, redact },
     ...{ home: tmpdir(), port: 7777 },
+    agentState: async () => ({ state: "login", message: null, tools: [] }),
   })
   await connectors.init()
 })

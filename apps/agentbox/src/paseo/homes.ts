@@ -106,6 +106,12 @@ export class AgentHomes {
     ]
   }
 
+  /** Where the coding agents run: in their accounts, or without one with an API key. */
+  used() {
+    const accounts = this.d.paseo.accounts().map((a) => ({ name: a.label, dir: a.configDir }))
+    return accounts.length ? accounts : [{ name: "", dir: null }]
+  }
+
   /** Brings all directories up to date, one call after the other. */
   sync() {
     this.work = this.work.then(async () => {

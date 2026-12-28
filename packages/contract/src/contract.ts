@@ -14,6 +14,7 @@ import {
   CloudLinks,
   Connection,
   Device,
+  FittingApp,
   Found,
   FoundDetail,
   GitHost,
@@ -228,6 +229,8 @@ export const contract = {
     find: get()
       .input(z.object({ q: z.string().max(200).default(""), kind: z.enum(["mcp", "skill"]) }))
       .output(z.object({ hits: z.array(Found), offline: z.boolean() })),
+    /** Three to five apps for the owner's work and code that are not connected yet. */
+    fitting: get().output(z.array(FittingApp)),
     /** Fetches what would be installed, without installing or running it. Takes seconds for a skill. */
     look: get()
       .input(z.object({ id: z.string() }))

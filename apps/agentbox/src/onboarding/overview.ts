@@ -17,12 +17,16 @@ export async function setupOverview(s: Services, all = false): Promise<SetupArea
   const signedIn = clis.filter((c) => c.authed).map((c) => `${HOST_NAME[c.id]} @${c.user}`)
   if (ssh.registered["bitbucket.org"]) signedIn.push("Bitbucket")
   const code = [...signedIn, ...s.git.listLocal().map((r) => r.fullName)]
-  // Also those with a key and the owner's own, once they answered; what needs no access is no account.
+  // Also those with a key and the owner's own, once they answered. What needs no access is no account,
+  // and GitHub comes with the sign in for the code.
   const answering = s.toolkit
     .connections()
     .filter((c) => c.state === "connected")
     .map((c) => s.catalog.item(c.id))
-    .filter((item) => item && (item.auth.type !== "none" || item.source.includes("own")))
+    .filter(
+      (item) =>
+        item && (!["none", "derived"].includes(item.auth.type) || item.source.includes("own")),
+    )
     .map((item) => item?.id ?? "")
   const services = [...new Set([...connected, ...answering])].map(nameOf)
   const tools = [...installed.skills, ...installed.clis, ...installed.mcps].map(nameOf)

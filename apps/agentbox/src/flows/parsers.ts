@@ -62,3 +62,9 @@ export const hermesClaudeParser: FlowParser = {
   },
   explain: explainClaude,
 }
+
+/** `claude mcp login <name> --no-browser`: prints the address and waits until the browser comes back to it. */
+export const claudeMcpParser: FlowParser = {
+  parse: (out) => ({ url: lastMatch(out, /Visit this URL to authorize:\s*(https?:\/\/\S+)/)?.[1] }),
+  explain: () => "The sign in did not finish. Try again.",
+}

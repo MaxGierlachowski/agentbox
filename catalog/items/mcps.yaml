@@ -654,15 +654,13 @@ items:
     licence: Proprietary
     roles: [designer-marketer, developer]
     install:
-      mcp: { transport: http, url: https://mcp.figma.com/mcp }
+      mcp: { transport: http, url: https://mcp.figma.com/mcp, only: claude-code }
     auth: { type: oauth }
-    targets: [hermes]
+    targets: [claude]
     pinned_version: null
     homepage: https://developers.figma.com/docs/figma-mcp-server/remote-server-installation/
     tags: [design]
-    blocked: >-
-      Figma only lets apps in that it has approved, and Agentbox is not one of them yet. Until then,
-      sign in to Figma in the box browser.
+    notes: Figma only lets apps in that it has approved. Claude Code is one of them, Agentbox is not.
 
   - id: mcp.canva
     kind: mcp

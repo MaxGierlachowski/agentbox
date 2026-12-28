@@ -29,6 +29,10 @@ export const mcpName = (id: string) => id.replace(/^mcp\./, "").replace(/[^a-z0-
 export const secretRef = (id: string, env: string) =>
   `catalog.${id.replace(/^[a-z]+\./, "")}.${env.toLowerCase()}`
 
+/** The service lets Claude Code in, but not this box: only the coding agents can have it. */
+export const isAgentsOnly = ({ install }: CatalogItem) =>
+  "mcp" in install && install.mcp.transport === "http" && install.mcp.only === "claude-code"
+
 export interface Status {
   state: Exclude<Connection["state"], "checking">
   message: string | null
@@ -46,7 +50,7 @@ interface RpcCall {
 
 /** How a program on the box starts or reaches a connector. */
 export type LocalServer =
-  | { url: string; token: string }
+  | { url: string; token?: string }
   | { command: string; args: string[]; env: Record<string, string> }
 
 /**
@@ -63,6 +67,8 @@ export class Connectors {
       logins: McpLogins
       writes: Pick<WriteGate, "ask">
       google: Pick<CloudGoogle, "offered">
+      /** Whether Claude Code is signed in where only it is let in. */
+      agentState: (name: string) => Promise<Omit<Status, "at">>
       home: string
       port: number
       redact: (value: string) => void
@@ -229,6 +235,7 @@ export class Connectors {
   server(item: CatalogItem, target: Target): LocalServer | null {
     if (!("mcp" in item.install)) return null
     const m = item.install.mcp
+    if (isAgentsOnly(item)) return target === "agents" && "url" in m ? { url: m.url } : null
     if (m.transport === "http") {
       const url = `http://127.0.0.1:${this.d.port}${RELAY_PATH}/${mcpName(item.id)}`
       return { url, token: this.relayToken(target) }
@@ -269,6 +276,7 @@ export class Connectors {
     })
     const key = this.missingKey(item)
     if (key) return failed("key", key.name)
+    if (isAgentsOnly(item)) return this.d.agentState(mcpName(item.id))
     const m = item.install.mcp
     let unauthorized = false
     const values = this.values(item)

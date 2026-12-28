@@ -204,6 +204,7 @@ export function createRouter(s: Services) {
       get: a.catalog.get.handler(({ input }) => guard(() => s.catalog.get(input.id))),
       suggest: a.catalog.suggest.handler(({ input }) => guard(() => s.catalog.suggest(input))),
       find: a.catalog.find.handler(({ input }) => guard(() => s.directory.find(input))),
+      fitting: a.catalog.fitting.handler(() => guard(() => s.directory.fitting())),
       look: a.catalog.look.handler(({ input }) => guard(() => s.directory.look(input.id))),
       repoSkills: a.catalog.repoSkills.handler(({ input }) =>
         guard(() => s.directory.repoSkills(input.url)),
