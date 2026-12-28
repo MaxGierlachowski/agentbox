@@ -84,6 +84,8 @@ Worker das sofort. Ohne Webhook kommt eine neue E Mail erst bei der nächsten An
 - **Immer dunkel, gleiche Schrift**: `apps/cloud/logto/sign-in.css` als `customCss` setzen
   (`PATCH /api/sign-in-exp`) und für beide Themes `logo-dark.svg` eintragen, denn die Seite folgt
   sonst der Einstellung des Geräts. Nach einem Logto Update kurz ansehen.
+- **E-Mails**: `bun logto/emails.ts > templates.json` in `apps/cloud`, den Inhalt mit
+  `PUT /api/email-templates` setzen. Hell, mit dunklen Farben für den dunklen Modus.
 - Produktion nutzt self hosted Logto (OSS) auf `https://auth.agentbox.hosting.home.mxgi.io` (Dokploy Projekt
   „Agentbox“, Admin Konsole `https://auth-admin.agentbox.hosting.home.mxgi.io`). Dort sind MFA, Passkeys und
   beliebig viele M2M Apps frei; nur die Wegwerf Mail Sperre fehlt (der Worker prüft selbst).

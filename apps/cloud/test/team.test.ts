@@ -19,12 +19,17 @@ async function withMember(role: "admin" | "member", options: TestOptions = {}) {
   const [invitation] = (await bob.rpc<Me>("me")).invites
   await bob.rpc("team/accept", { id: invitation?.id })
   const bobId = (await bob.rpc<Me>("me")).user.id
+  await alice.rpc("boxes/setAccess", { id: c.box.id, members: null })
   return { ...c, alice, bob, bobId }
 }
 
 describe("invitations", () => {
   test("only the invited address sees and accepts one, once", async () => {
-    const { t, b: alice } = await customerWithBox("alice@example.com", "alice-box", {
+    const {
+      t,
+      b: alice,
+      box,
+    } = await customerWithBox("alice@example.com", "alice-box", {
       env: mailEnv,
     })
     expect(await alice.rpc("team/invite", { email: "bob@example.com", role: "member" })).toEqual({
@@ -41,6 +46,9 @@ describe("invitations", () => {
       expect(body).toMatch(/https?:\/\/[^"\s]+\/team/)
     }
     expect(sent.html).toContain("&#34;Test User team&#34;")
+    // Light, with dark colors for mail apps in dark mode.
+    expect(sent.html).toContain('content="light dark"')
+    expect(sent.html).toContain("prefers-color-scheme:dark")
 
     const bob = await t.signUp("bob@example.com", "Bob")
     const eve = await t.signUp("eve@example.com", "Eve")
@@ -56,7 +64,17 @@ describe("invitations", () => {
     const joined = await bob.rpc<Me>("me")
     expect(joined).toMatchObject({ next: "boxes", team: { role: "member" }, invites: [] })
     expect(joined.teams.map((x) => x.role)).toEqual(["owner", "member"])
+    // A new box is not for the team until an admin shares it, also not by its address.
+    const edge = async () => {
+      const query = `box=${box.id}&user=${joined.user.id}`
+      return (await t.browser().request(`/api/edge/access?${query}`)).status
+    }
+    expect(await bob.rpc<Box[]>("boxes/list")).toEqual([])
+    expect(await bob.rpcStatus("boxes/openUrl", { id: box.id })).toBe(404)
+    expect(await edge()).toBe(403)
+    await alice.rpc("boxes/setAccess", { id: box.id, members: null })
     expect((await bob.rpc<Box[]>("boxes/list")).map((x) => x.name)).toEqual(["alice-box"])
+    expect(await edge()).toBe(200)
   })
 
   test("an unverified address gets nothing", async () => {
@@ -403,9 +421,10 @@ describe("activity", () => {
     await bob.rpc("boxes/stop", { id: box.id })
     await alice.rpc("team/setRole", { userId: bobId, role: "admin" })
     const seen = await bob.rpc<TeamActivity[]>("team/activity")
-    expect(story(seen).slice(0, 4)).toEqual([
+    expect(story(seen).slice(0, 5)).toEqual([
       "Test User team.role Bob admin",
       "Bob box.stopped alice-box",
+      "Test User box.access alice-box all",
       "Bob team.joined member",
       "Test User team.invited member",
     ])

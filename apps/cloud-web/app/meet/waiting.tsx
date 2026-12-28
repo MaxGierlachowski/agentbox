@@ -117,13 +117,7 @@ export function Waiting({
           <p className="flex justify-between text-sm text-white/70 tabular-nums">
             <span>{Math.floor(share * 100)} %</span>
             <span>
-              {ready
-                ? t("Done")
-                : slow
-                  ? t("Still working on it")
-                  : etaSeconds === null
-                    ? t("Almost done")
-                    : timeLeft(etaSeconds)}
+              {ready ? t("Done") : slow ? t("Still working on it") : timeLeft(etaSeconds)}
             </span>
           </p>
         </div>

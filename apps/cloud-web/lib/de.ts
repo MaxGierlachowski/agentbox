@@ -389,7 +389,6 @@ export const de = {
   "Update to {version}": "Auf {version} aktualisieren",
   "Box settings": "Einstellungen der Box",
   Backups: "Sicherungen",
-  "Limited access": "Eingeschränkter Zugang",
   "Start box": "Box starten",
   "Start trial": "Testphase starten",
   "See what happened": "Ansehen, was passiert ist",
@@ -546,21 +545,22 @@ export const de = {
   "Phone and devices": "Handy und Geräte",
   "What Ace may do": "Was Ace tun darf",
   "Access to boxes": "Zugang zu Boxen",
-  "Everybody in the team can use a box until you limit it.":
-    "Alle im Team können eine Box nutzen, bis du das einschränkst.",
+  "Only you and admins can use a new box until you share it with the team.":
+    "Eine neue Box können nur du und Admins nutzen, bis du sie für das Team freigibst.",
   "The boxes you can use. An admin of the team can change that.":
     "Die Boxen, die du nutzen kannst. Ein Admin des Teams kann das ändern.",
   "Change access to {name}": "Zugang zu {name} ändern",
   "Everybody in the team": "Alle im Team",
-  "Only admins": "Nur Admins",
+  "Only you and admins": "Nur du und Admins",
   "Admins and {count}": "Admins und {count}",
-  "Only admins and the people I choose": "Nur Admins und Personen, die ich auswähle",
+  "Only me and admins": "Nur ich und Admins",
+  "Whole team, also people who join later": "Ganzes Team, auch wer später dazukommt",
+  "Certain people": "Bestimmte Personen",
   "Who can use {name}?": "Wer darf {name} nutzen?",
   "Whoever uses a box sees its files, its browser and every account connected on it. Admins can use every box.":
     "Wer eine Box nutzt, sieht ihre Dateien, ihren Browser und jedes dort verbundene Konto. Admins können jede Box nutzen.",
-  "There is nobody to choose yet: admins can use every box, and others show up here once they join.":
-    "Es gibt noch niemanden zum Auswählen: Admins können jede Box nutzen, andere erscheinen hier, sobald sie beigetreten sind.",
-  "Your team has no members yet.": "Dein Team hat noch keine Mitglieder.",
+  "You can choose people here once they joined your team as members.":
+    "Personen kannst du hier auswählen, sobald sie deinem Team als Mitglied beigetreten sind.",
   "See your team": "Team ansehen",
   "The others no longer see this box. Phones and computers they paired are disconnected within a few minutes.":
     "Die anderen sehen diese Box nicht mehr. Handys und Computer, die sie gekoppelt haben, werden in ein paar Minuten getrennt.",

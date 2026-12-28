@@ -181,11 +181,17 @@ export function blockedReason(boxes: Box[]) {
   return null
 }
 
+/** The estimate is rough: near its end, and after it (null), no time is promised any more. */
+const ALMOST_DONE = 30
+export const almostDone = (seconds: number | null) => seconds === null || seconds < ALMOST_DONE
+
 /** How long a build still takes, for example "About 4 minutes left". */
-export const timeLeft = (seconds: number) =>
-  seconds < 60
-    ? t("Less than a minute left")
-    : t("About {count} left", { count: plural(minutes(seconds), "minute") })
+export const timeLeft = (seconds: number | null) =>
+  seconds === null || almostDone(seconds)
+    ? t("Almost done")
+    : seconds < 60
+      ? t("Less than a minute left")
+      : t("About {count} left", { count: plural(minutes(seconds), "minute") })
 
 export const minutes = (seconds: number) => Math.ceil(seconds / 60)
 

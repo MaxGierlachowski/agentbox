@@ -2,7 +2,7 @@
 
 import type { Box, BoxProgress } from "@workspace/cloud-contract"
 import { useEffect, useState } from "react"
-import { isDeleting, isPaid, isRestarting, minutes } from "@/lib/boxes"
+import { almostDone, isDeleting, isPaid, isRestarting, minutes } from "@/lib/boxes"
 import { t } from "@/lib/i18n"
 
 /** When we admit that a build takes longer than usual, in seconds. */
@@ -46,7 +46,9 @@ export const tabTitle = ({ box, etaSeconds }: BoxProgress) => {
         : !isPaid(box.subscription)
           ? t("Confirming payment")
           : etaSeconds !== null
-            ? t("{minutes} min left", { minutes: minutes(etaSeconds) })
+            ? almostDone(etaSeconds)
+              ? t("Almost done")
+              : t("{minutes} min left", { minutes: minutes(etaSeconds) })
             : t("Building")
   return `${state} · ${box.name}`
 }

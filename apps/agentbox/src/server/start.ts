@@ -392,6 +392,7 @@ export async function startServer(config: Config, webRoot: string | null) {
   const system = new SystemService(config, new Date())
   const autoUpdate = new AutoUpdate({
     kv,
+    onByDefault: cloudMode(config.cloud) && config.cloud.autoUpdate,
     system,
     timezone: () => localeOf(onboarding.get()).timezone,
     // Somebody at the box's browser counts as work, too.

@@ -10,6 +10,8 @@ no `/etc/agentbox/cloud.toml` and behave exactly as before.
   Read by `apps/agentbox/src/cloud/config.ts` (path override: `AGENTBOX_CLOUD_CONFIG`); a malformed
   file stops the service instead of falling back to self-hosted. `agentbox up` makes it
   `root:agentbox 0640` so the service can read the callback settings.
+- `[cloud] auto_update` (optional): `true` on boxes ordered since 2026-12-28, automatic updates are then on until
+  the owner turns them off under Settings → About.
 - `[cloud] template` (optional): what the box was ordered for, JSON as base64url:
   `{ name, roles, instructions, assistants: [{ name, purpose }], routines: [{ name, prompt, repeat, time, timezone }], first_task }`. It answers the setup's question about the owner's work: roles, tools (installed right away) and the
   first task are in place when the chat opens;

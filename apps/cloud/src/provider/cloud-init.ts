@@ -66,6 +66,8 @@ export function buildCloudInit(input: CloudInitInput): string {
     `box_id = "${boxId}"`,
     `control_plane = "${appUrl}"`,
     `public_key = "${publicKey}"`,
+    // Only new boxes get this: on older ones automatic updates stay as they are.
+    "auto_update = true",
     // Only when on: releases before rc.9 do not need to know the key.
     ...(input.planForAce ? ["plan_for_ace = true"] : []),
     // Releases before rc.10 ignore it.
