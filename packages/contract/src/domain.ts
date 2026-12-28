@@ -270,6 +270,23 @@ export const LoginFlow = z.object({
   message: z.string().nullable(),
   /** Account / user the flow signed in, once done. */
   user: z.string().nullable(),
+  /** What a command line program asks right now; answer with `programs.answer`. */
+  question: z
+    .object({
+      /** Names this one question, so that an answer cannot reach the next one. */
+      id: z.string(),
+      text: z.string(),
+      /** Empty: the answer is a text. */
+      options: z.array(z.string()),
+      /** Not every option fits: `programs.answer` with `more` shows the next ones. */
+      more: z.boolean(),
+      /** A password or token: hide it while it is typed. */
+      secret: z.boolean(),
+    })
+    .nullable()
+    .optional(),
+  /** The page answers to the box itself, so it is open in the box's browser (`/browser/`). */
+  inBox: z.boolean().optional(),
 })
 export type LoginFlow = z.infer<typeof LoginFlow>
 
@@ -514,6 +531,49 @@ export const CliStatus = z.object({
   flow: LoginFlow.nullable().optional(),
 })
 export type CliStatus = z.infer<typeof CliStatus>
+
+/** A command line program on the box, for Ace and the coding agents. */
+export const Program = z.object({
+  id: z.string(),
+  name: z.string(),
+  summary: z.string(),
+  /** `community`: from npm, picked by the owner and not checked by agentbox. */
+  trust: z.enum(["verified", "community", "own"]),
+  version: z.string().nullable(),
+  /** The version agentbox offers now, where it is another one. */
+  newVersion: z.string().nullable(),
+  /** Null: works without an account. */
+  signIn: z
+    .object({
+      state: z.enum(["in", "out", "checking"]),
+      account: z.string().nullable(),
+      /** The page asks for the code, so show it before the page opens. */
+      codeFirst: z.boolean(),
+      /** False: it is signed out elsewhere (GitHub and GitLab under Code). */
+      canSignOut: z.boolean(),
+      /** What the owner's own program is started with to sign in; can be changed. */
+      command: z.string().nullable(),
+    })
+    .nullable(),
+  /** A sign in that still waits for the owner. */
+  flow: LoginFlow.nullable(),
+})
+export type Program = z.infer<typeof Program>
+
+/** A program from npm, before it is installed. */
+export const FoundProgram = z.object({
+  id: z.string(),
+  name: z.string(),
+  summary: z.string(),
+  version: z.string(),
+  /** The command it brings. */
+  command: z.string(),
+  publisher: z.string().nullable(),
+  homepage: z.string().nullable(),
+  /** For `accept` of `toolkit.apply`; stands for exactly this version. */
+  accept: z.string(),
+})
+export type FoundProgram = z.infer<typeof FoundProgram>
 
 export const GitHost = z.enum(["github.com", "gitlab.com"])
 export const SshStatus = z.object({

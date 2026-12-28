@@ -14,6 +14,7 @@ import type { WriteGate } from "./mcp/writes"
 import type { OnboardingService } from "./onboarding/service"
 import type { AgentHomes } from "./paseo/homes"
 import type { ProfileService } from "./profiles/service"
+import type { ProgramService } from "./programs/service"
 import type { RunService } from "./runs/service"
 import type { SkillTableService } from "./skills/table"
 import type { SoulService } from "./soul/service"
@@ -54,6 +55,7 @@ export interface Services {
   /** Where the panel opens this box as a new template; null when self hosted. */
   templateUrl: () => Promise<string | null>
   clis: CliService
+  programs: ProgramService
   git: GitService
   profiles: ProfileService
   browser: BrowserService

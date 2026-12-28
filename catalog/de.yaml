@@ -9,6 +9,16 @@ items:
   cli.uv: { summary: "Startet Python Werkzeuge, die mehrere Verbindungen brauchen." }
   cli.docker: { summary: "Container und Compose Stacks bauen und starten. Gibt deinen Agents volle Kontrolle über diese Box." }
   cli.psql: { summary: "Kommandozeile für PostgreSQL." }
+  cli.infisical: { summary: "Zugangsdaten für deine Projekte: lesen und benutzen, ohne sie in Dateien zu schreiben." }
+  cli.vercel: { summary: "Websites bei Vercel veröffentlichen, Versionen und Protokolle ansehen." }
+  cli.netlify: { summary: "Websites und Funktionen bei Netlify veröffentlichen." }
+  cli.cloudflare: { summary: "Workers, Pages, Datenbanken und Speicher bei Cloudflare (Wrangler)." }
+  cli.supabase: { summary: "Datenbanken, Migrationen und Funktionen bei Supabase." }
+  cli.railway: { summary: "Dienste, Variablen und Protokolle bei Railway." }
+  cli.firebase: { summary: "Hosting, Funktionen und Datenbanken bei Firebase." }
+  cli.neon: { summary: "Postgres Datenbanken und ihre Zweige bei Neon." }
+  cli.stripe: { summary: "Zahlungen, Produkte und Webhooks deines Stripe Kontos." }
+  cli.sentry: { summary: "Fehler und Leistung deiner Software bei Sentry." }
   mcp.paseo: { name: "Coding Agents", summary: "Damit startet, beobachtet und lenkt Ace Coding Agents (Claude Code)." }
   mcp.github: { summary: "Issues, Pull Requests, Codesuche und Actions auf github.com." }
   mcp.gitlab: { summary: "Issues, Merge Requests, Pipelines und Projekte auf gitlab.com." }

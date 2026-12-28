@@ -1,6 +1,7 @@
 import type { LoginFlow } from "@workspace/contract"
 import { childEnv } from "../exec"
 import { log } from "../log"
+import { isLoopback, Screen, signInCode, signInPage } from "./screen"
 
 const ESC = String.fromCharCode(27)
 const BEL = String.fromCharCode(7)
@@ -48,9 +49,15 @@ interface Entry {
   pasted: boolean
   onDone?: (flow: LoginFlow) => Promise<void> | void
   timer: ReturnType<typeof setTimeout>
+  /** Only of a program whose questions the owner answers. */
+  guided?: { screen: Screen; answered: string | null; secrets: string[]; look: () => void }
 }
 
 const FLOW_TTL_MS = 15 * 60 * 1000
+/** A program that has been quiet for this long waits for something. */
+const QUIET_MS = 500
+/** A question still there after its answer was not answered well: it is asked again. */
+const AGAIN_MS = 8000
 
 /**
  * Interactive CLI logins (claude, gh, glab) driven in a PTY. The UI polls `flows.get`; only
@@ -103,6 +110,115 @@ export class FlowRegistry {
       },
     })
     void entry.proc.exited.then((code) => this.onExit(entry, parser, code))
+    return { ...flow }
+  }
+
+  /**
+   * The sign in of any command line program: what it shows in its terminal becomes a page to open, a
+   * code and questions with answers to pick or type. `openInBox` gets pages that answer to the box.
+   */
+  startGuided(
+    argv: string[],
+    opts: {
+      env?: Record<string, string | undefined>
+      cwd?: string
+      verify: () => Promise<string | null>
+      openInBox: (url: string) => Promise<unknown>
+    },
+  ): LoginFlow {
+    const flowId = crypto.randomUUID()
+    const flow: LoginFlow = {
+      ...{ flowId, url: null, code: null, needsPaste: false, question: null, inBox: false },
+      ...{ state: "starting", message: null, user: null },
+    }
+    const screen = new Screen((data) => entry.proc?.terminal?.write(data))
+    const guided: NonNullable<Entry["guided"]> = {
+      ...{ screen, answered: null, secrets: [], look: () => look() },
+    }
+    const entry: Entry = {
+      ...{ flow, guided, proc: null, output: "", answered: new Set(), pasted: false },
+      timer: setTimeout(() => this.expire(flowId), FLOW_TTL_MS),
+    }
+    this.flows.set(flowId, entry)
+    let quiet: ReturnType<typeof setTimeout> | undefined
+    let entered: string | null = null
+    const look = () => {
+      const isOver = flow.state !== "starting" && flow.state !== "waiting"
+      if (isOver || entry.proc?.exitCode !== null) return
+      const { text, waitsForEnter } = screen
+      if (waitsForEnter && waitsForEnter !== entered) {
+        entered = waitsForEnter
+        entry.proc?.terminal?.write("\r")
+      }
+      const url = signInPage(text)
+      if (url && url !== flow.url) {
+        flow.url = url
+        flow.inBox = isLoopback(url)
+        if (flow.inBox) void opts.openInBox(url)
+      }
+      flow.code = signInCode(text, url)
+      const asked = waitsForEnter ? null : screen.question
+      flow.question = asked?.id === guided.answered ? null : asked
+      flow.state = flow.url || flow.question ? "waiting" : "starting"
+    }
+    entry.proc = Bun.spawn(argv, {
+      cwd: opts.cwd,
+      env: childEnv({ TERM: "xterm-256color", BROWSER: "/bin/true", ...opts.env }),
+      terminal: {
+        ...{ cols: Screen.COLS, rows: Screen.ROWS },
+        data: (_, data) => {
+          void screen.write(new Uint8Array(data)).then(() => {
+            clearTimeout(quiet)
+            quiet = setTimeout(look, QUIET_MS)
+          })
+        },
+      },
+    })
+    void entry.proc.exited.then(async (code) => {
+      clearTimeout(quiet)
+      // What it said last is in the terminal by now.
+      await Bun.sleep(50)
+      entry.output = guided.secrets.reduce((all, s) => all.replaceAll(s, "•••"), screen.text)
+      flow.question = null
+      if (flow.state === "waiting") flow.state = "starting"
+      await this.onExit(entry, { parse: () => ({}), verify: opts.verify }, code)
+      screen.dispose()
+    })
+    return { ...flow }
+  }
+
+  /** Answers the question a guided sign in shows right now. */
+  answer(
+    flowId: string,
+    input: { question: string; option?: number; text?: string; more?: boolean },
+  ): LoginFlow {
+    const { flow, guided, proc } = this.require(flowId)
+    const { question } = flow
+    if (!guided || !question || question.id !== input.question)
+      throw new Error("This question is over. Look at the next one.")
+    const { option, text, more } = input
+    const last = question.options.length - 1
+    if (more) proc?.terminal?.write(guided.screen.keysFor(last + 1, true))
+    else if (question.options.length) {
+      if (option === undefined || option > last) throw new Error("Pick one of the answers.")
+      proc?.terminal?.write(guided.screen.keysFor(option))
+    } else {
+      // One line: a line break inside would answer the next question, too.
+      const line = (text ?? "").replace(/[\r\n]+/g, "").trim()
+      if (line.length > 3) guided.secrets.push(line)
+      proc?.terminal?.write(`${line}\r`)
+    }
+    guided.answered = question.id
+    setTimeout(
+      () => {
+        if (guided.answered !== question.id) return
+        guided.answered = null
+        guided.look()
+      },
+      more ? QUIET_MS * 2 : AGAIN_MS,
+    )
+    flow.question = null
+    flow.state = "starting"
     return { ...flow }
   }
 

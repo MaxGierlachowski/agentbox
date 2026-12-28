@@ -16,6 +16,7 @@ import {
   Device,
   Found,
   FoundDetail,
+  FoundProgram,
   GitHost,
   GitIdentity,
   GuideState,
@@ -28,6 +29,7 @@ import {
   PairingWindow,
   Profile,
   ProfileDraft,
+  Program,
   RemoteRepo,
   RepoRemoval,
   RoleId,
@@ -322,6 +324,32 @@ export const contract = {
       .output(CliStatus),
     /** Signs out and takes the box's SSH key and the connectors that use this login away again. */
     signOut: oc.input(z.object({ cli: CliId, host: z.string().optional() })).output(Ok),
+  },
+  /** The command line programs of the box and their sign ins, without a terminal for the owner. */
+  programs: {
+    /** Asks programs whose last answer is old again meanwhile (`checking`). */
+    list: get().output(z.array(Program)),
+    /** Looks a package up at npm, from its name or the install line of its instructions. Only the owner may. */
+    look: get()
+      .input(z.object({ text: z.string().trim().min(1).max(300) }))
+      .output(FoundProgram),
+    /** Starts the sign in; then poll `flows.get`. `command` only for programs the owner added. */
+    signIn: oc
+      .input(z.object({ id: z.string(), command: z.string().max(200).optional() }))
+      .output(LoginFlow),
+    /** Answers the question of a sign in: an option by its place, a text, or `more` options. Only the owner may. */
+    answer: oc
+      .input(
+        z.object({
+          flowId: z.string(),
+          question: z.string(),
+          option: z.number().int().min(0).optional(),
+          text: z.string().max(20_000).optional(),
+          more: z.boolean().optional(),
+        }),
+      )
+      .output(LoginFlow),
+    signOut: oc.input(z.object({ id: z.string() })).output(Ok),
   },
   git: {
     identity: get().output(GitIdentity.nullable()),

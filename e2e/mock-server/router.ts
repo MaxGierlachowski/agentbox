@@ -8,6 +8,7 @@ import type {
   Found,
   LoginFlow,
   ProfileDraft,
+  Program,
   RunEvent,
   RunSummary,
   Selection,
@@ -236,6 +237,11 @@ export function createRouter(getState: () => MockState) {
       Object.assign(f, { state: "done", user: s().owner?.email ?? "you", message: null })
       return f
     }
+    if (entry.kind === "program") {
+      s().signedInPrograms.add(entry.item ?? "")
+      Object.assign(f, { state: "done", user: "you@example.com", message: null })
+      return f
+    }
     if (entry.kind === "hermes") {
       s().hermesClaude = true
       s().ai.hermes = {
@@ -385,6 +391,10 @@ export function createRouter(getState: () => MockState) {
   }
   const pendingFlow = (kind: "gh" | "glab") =>
     [...s().flows.values()].find((e) => e.kind === kind && e.flow.state === "waiting")?.flow ?? null
+  const openFlow = (id: string) =>
+    [...s().flows.values()].find(
+      (e) => (e.item === id || `cli.${e.kind}` === id) && e.flow.state === "waiting",
+    )?.flow ?? null
   /** The suggestions of the owner's bundles; one that runs keeps its own time. */
   function workflows(): Workflow[] {
     const crons: Workflow[] = catalog()
@@ -1112,6 +1122,54 @@ export function createRouter(getState: () => MockState) {
         s().ssh.registered[input.cli === "gh" ? "github.com" : "gitlab.com"] = false
         return { ok: true }
       }),
+    },
+    programs: {
+      list: a.programs.list.handler(() =>
+        s().installed.clis.flatMap((id): Program[] => {
+          const item = catalog().byId.get(id)
+          if (!item) return []
+          const git = id === "cli.gh" ? s().clis.gh : id === "cli.glab" ? s().clis.glab : null
+          const isIn = git ? git.authed : s().signedInPrograms.has(id)
+          return [
+            {
+              ...{ id, name: item.name, summary: item.summary, trust: "verified" },
+              ...{ version: item.pinned_version, newVersion: null },
+              flow: openFlow(id),
+              signIn:
+                git || item.sign_in
+                  ? {
+                      ...{ state: isIn ? "in" : "out", account: isIn ? "you@example.com" : null },
+                      ...{ codeFirst: !!git, canSignOut: !git, command: null },
+                    }
+                  : null,
+            },
+          ]
+        }),
+      ),
+      look: a.programs.look.handler(() => {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "There is no program with this name at npm.",
+        })
+      }),
+      signIn: a.programs.signIn.handler(({ input }) => {
+        const flow: LoginFlow = {
+          ...{ flowId: rid("flow"), url: "https://example.com/activate", code: "ABCD-1234" },
+          ...{ needsPaste: false, question: null, inBox: false },
+          ...{ state: "waiting", message: null, user: null },
+        }
+        s().flows.set(flow.flowId, {
+          flow,
+          kind: "program",
+          item: input.id,
+          pollsLeft: 3,
+          pasted: true,
+        })
+        return flow
+      }),
+      answer: a.programs.answer.handler(({ input }) => advanceFlow(input.flowId)),
+      signOut: a.programs.signOut.handler(({ input }) => ({
+        ok: s().signedInPrograms.delete(input.id),
+      })),
     },
     git: {
       identity: a.git.identity.handler(() => s().git),

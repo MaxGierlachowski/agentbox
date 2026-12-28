@@ -5,7 +5,7 @@ license: MIT
 compatibility: Runs on an Agentbox host. Needs the `agentbox` CLI on PATH.
 metadata:
   author: agentbox
-  version: "1.1"
+  version: "1.2"
 ---
 
 # Add or remove a tool
@@ -28,7 +28,8 @@ non-zero on errors.
    there. The box refuses them from you. Tell the user the name, say that Agentbox has not checked
    it, and send them to **Settings → Apps and services** (a skill: **Settings → Skills**), where
    they can look at it and confirm it themselves. The same goes for a server they run on their own:
-   it is added there with "Own connection". Do not look for a way round this.
+   it is added there with "Own connection". A command line program that is not in the catalog is
+   added by the user under **Settings → Skills → Programs**. Do not look for a way round this.
 3. **Show the diff.** `catalog.get {"id": "<id>"}` and tell the user, before installing:
    - what runs: the command and package version, or the hosted URL;
    - what it needs: `requires` (other items that will be installed too), `auth.type`, and the
@@ -40,7 +41,7 @@ non-zero on errors.
    failure, show the first error line and suggest the `agentbox-doctor` skill.
 5. **Connect.** Depending on `auth.type`:
    - `none`: nothing to do.
-   - `device` (gh, glab): use the `agentbox-auth-cli` skill.
+   - `device` (command line programs): use the `agentbox-auth-cli` skill.
    - `derived`: make sure the item named in `auth.from` is installed and signed in.
    - `api_key` or `oauth`: tell the user to open **Settings → Apps and services** in the app and
      press **Connect** there. **Never ask for keys, tokens or client secrets in chat**, and never

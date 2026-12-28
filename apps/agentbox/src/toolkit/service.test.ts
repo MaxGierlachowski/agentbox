@@ -140,6 +140,7 @@ beforeEach(async () => {
     repos: new SkillRepos(join(home, "cache")),
     assistants: () => [{ slug: "work", name: "Work" }],
     openInBox: async () => ({ ok: true }),
+    programs: { install: async () => {}, remove: async () => {} },
     localOrigin: "http://127.0.0.1:7777",
     files,
     runs,

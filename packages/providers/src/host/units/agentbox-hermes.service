@@ -12,7 +12,8 @@ Group=agentbox
 WorkingDirectory=/home/agentbox
 Environment=HOME=/home/agentbox
 Environment=HERMES_HOME=/home/agentbox/.hermes
-Environment=PATH=/usr/local/bin:/usr/bin:/bin
+# Last: programs the owner added (npm, no root) never hide one of the system.
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:/home/agentbox/.local/bin
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=DISABLE_AUTOUPDATER=1
