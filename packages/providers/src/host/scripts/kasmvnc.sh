@@ -60,9 +60,9 @@ desktop:
   resolution:
     width: 1600
     height: 900
-  # Fixed size: viewers (config UI panel, full screen, phone) scale it instead of resizing
-  # the desktop, which would leave Chrome at a smaller size.
-  allow_resize: false
+  # /browser/ asks for the shape of the viewer's window. It is always 1600 wide (apps/web/app/browser/stage.ts),
+  # so Chrome never stays at the size of a small window.
+  allow_resize: true
 network:
   protocol: http
   interface: 127.0.0.1
@@ -103,8 +103,8 @@ xsetroot -solid '#20232a' 2>/dev/null || true
 exec openbox-session
 SH
 chmod 0755 "$AB_HOME/.vnc/xstartup"
-# Every window maximized and without decoration: the box's Chrome always fills the 1600x900
-# desktop (it would otherwise reopen at whatever size it remembers).
+# Every window maximized and without decoration: the box's Chrome always fills the desktop
+# (it would otherwise reopen at whatever size it remembers).
 install -d -o "$AB_USER" -g "$AB_USER" -m 0755 "$AB_HOME/.config" "$AB_HOME/.config/openbox"
 sed 's#<applications>#<applications><application class="*"><decor>no</decor><maximized>true</maximized></application>#' \
   /etc/xdg/openbox/rc.xml >"$AB_HOME/.config/openbox/rc.xml"
