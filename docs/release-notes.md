@@ -1,5 +1,17 @@
-Release candidate 17 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
+Release candidate 18 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
+
+Changes since rc.17:
+- **Several repositories in one project:** say in the setup which ones belong together. Up to four are fetched at the
+  same time.
+- **Programs without a terminal:** install command line programs such as Infisical, Vercel or Supabase and sign in to
+  them in the app. Any other program from npm needs your yes.
+- **Apps that fit your work:** every role gets a card with suggestions, and Figma connects for the coding agents.
+- **Box browser** without black bars, its screen follows your window.
+- **One model for Ace,** in his chats and in the background.
+- **Hosted boxes** update themselves at night from the start. Existing and self-hosted ones stay as they are.
+- **Agentbox 0.34.0:** a calmer setup with one message per repository, Ace picks the fitting project himself, and the
+  message field on the iPhone stays above the keyboard.
 
 Changes since rc.16:
 - **Find and connect apps in one place:** one search for apps and skills, in the setup and in the settings. What Agentbox

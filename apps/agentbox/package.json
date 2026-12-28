@@ -1,6 +1,6 @@
 {
   "name": "@workspace/agentbox",
-  "version": "0.1.0-rc.17",
+  "version": "0.1.0-rc.18",
   "type": "module",
   "private": true,
   "bin": {
