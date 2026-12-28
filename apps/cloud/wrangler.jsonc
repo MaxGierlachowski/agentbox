@@ -73,8 +73,8 @@
         // The new journey, not in production before it is tested here.
         "JOURNEY": "1",
         "HCLOUD_API_URL": "https://boxes.agentbox.hosting.home.mxgi.io/v1",
-        // Proxmox template with agentbox 0.1.0-rc.17 (apps/box-runner/README.md, Prepared image).
-        "BOX_IMAGE": "9170",
+        // Proxmox template with agentbox 0.1.0-rc.18 (apps/box-runner/README.md, Prepared image).
+        "BOX_IMAGE": "9180",
         "ENVIRONMENT": "production",
         "MAIL_FROM": "Agentbox <no-reply@business.alias.mxgi.io>",
         // Google project "agentbox-staging": in test, only its test users can connect. Not a secret;
