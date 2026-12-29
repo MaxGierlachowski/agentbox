@@ -17,6 +17,7 @@ import { StripeError } from "../billing/stripe"
 import { deleteBox } from "../boxes/delete"
 import { restartBox } from "../boxes/reconcile"
 import {
+  allowedBackends,
   boxProgress,
   checkName,
   createBox,
@@ -301,6 +302,9 @@ export const router = (() => {
           ),
         ),
       ),
+      backends: a.boxes.backends.handler(({ context: { ctx, session } }) =>
+        guard(() => allowedBackends(ctx, session.user.id)),
+      ),
       get: a.boxes.get.handler(({ input, context: { ctx, session } }) =>
         guard(async () => toApiBox(ctx, await sessionBox(ctx, session, input.id))),
       ),
@@ -322,7 +326,10 @@ export const router = (() => {
           const template = templateId
             ? await findTemplate(ctx, session.customer.id, templateId)
             : null
-          const box = await createBox(ctx, session.customer, { ...order, template })
+          const box = await createBox(ctx, session.customer, session.user.id, {
+            ...order,
+            template,
+          })
           await ctx.teamAudit(session.customer.id, "box.created", session.user.id, box.id)
           return toApiBox(ctx, box)
         }),

@@ -598,13 +598,12 @@ describe("operations", () => {
     await t.advance(5)
     const good = await last()
     t.clock.now += 60_000
-    const broken = {
-      ...t.ctx,
-      provider: () => {
-        throw new Error("no token")
+    const db = Object.assign(Object.create(t.ctx.db), {
+      select: () => {
+        throw new Error("no database")
       },
-    }
-    expect(tick(broken)).rejects.toThrow("no token")
+    })
+    expect(tick({ ...t.ctx, db })).rejects.toThrow("no database")
     expect(await last()).toBe(good)
   })
 

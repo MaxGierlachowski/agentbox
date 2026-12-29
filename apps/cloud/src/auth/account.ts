@@ -1,5 +1,5 @@
 import type { AuthErrorCode } from "@workspace/cloud-contract"
-import { customers, sessions, users } from "@workspace/cloud-db"
+import { backendAccess, customers, sessions, users } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
 import { cancelSubscriptions, deleteStripeCustomer } from "../billing/service"
 import { releaseBox } from "../boxes/delete"
@@ -114,6 +114,7 @@ export async function deleteLocalAccount(ctx: Ctx, user: UserRow, reason: string
   await deleteTeamsOf(ctx, user, customer.id)
   await deleteTemplatesOf(ctx, customer.id)
   await ctx.db.delete(sessions).where(eq(sessions.userId, user.id))
+  await ctx.db.delete(backendAccess).where(eq(backendAccess.userId, user.id))
   await ctx.db
     .update(users)
     .set({

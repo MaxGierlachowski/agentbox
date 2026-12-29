@@ -1,3 +1,4 @@
+import type { Location } from "@workspace/cloud-contract"
 import { type Db, fakeServers } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
 import { newId } from "../lib/crypto"
@@ -24,6 +25,7 @@ export type FakeOperation = "create" | "start" | "stop" | "destroy" | "restore"
  */
 export class FakeProvider implements BoxProvider {
   readonly kind = "fake" as const
+  readonly locations: Location[] = ["fsn1", "nbg1", "hel1"]
   /** The guest ignores shutdown requests. */
   ignoreShutdown = false
   /** How many servers fit. */

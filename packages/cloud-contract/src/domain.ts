@@ -1,6 +1,8 @@
 import { z } from "zod"
 
 import {
+  BACKEND_IDS,
+  type BackendId as BackendIdType,
   BOX_SLUG,
   type BoxSize as BoxSizeId,
   LOCATION_IDS,
@@ -9,6 +11,7 @@ import {
 } from "./constants"
 
 export {
+  BACKEND_NAMES,
   BOX_SLUG,
   LOCATIONS,
   MAX_BOXES,
@@ -24,6 +27,17 @@ export const BoxSlug = z.string().regex(BOX_SLUG, "3 to 32 characters: a to z, 0
 
 export const Location = z.enum(LOCATION_IDS)
 export type Location = LocationId
+
+export const BackendId = z.enum(BACKEND_IDS)
+export type BackendId = BackendIdType
+
+/** A backend the user may order boxes on. */
+export const Backend = z.object({
+  id: BackendId,
+  /** At least one; the first is preselected. */
+  locations: z.array(Location),
+})
+export type Backend = z.infer<typeof Backend>
 
 export const BoxSize = z.enum(SIZE_IDS)
 export type BoxSize = BoxSizeId
@@ -134,6 +148,7 @@ export const Box = z.object({
   id: z.string(),
   name: BoxSlug,
   host: z.string(),
+  backend: BackendId,
   location: Location,
   size: BoxSize,
   state: BoxState,

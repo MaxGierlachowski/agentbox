@@ -7,6 +7,7 @@
 @source "../../../packages/ui/src/components/button.tsx";
 @source "../../../packages/ui/src/components/dialog.tsx";
 @source "../../../packages/ui/src/components/sonner.tsx";
+@source "../../../packages/ui/src/components/tabs.tsx";
 
 /* Headings get focus after a navigation (components/route-focus.tsx); that needs no ring. */
 h1[tabindex="-1"]:focus {

@@ -46,7 +46,7 @@ the Logto user (Management API) and the Stripe customer, then the local data.
 
 ## Configuration
 
-Vars (`wrangler.jsonc`): `APP_URL`, `BOX_DOMAIN`, `PROVIDER` (`fake` | `hetzner`), `ENVIRONMENT`,
+Vars (`wrangler.jsonc`): `APP_URL`, `BOX_DOMAIN`, `BACKENDS` ([below](#backends)), `ENVIRONMENT`,
 and for Logto (setup in German: `docs/cloud-logto-setup.md`, ADR 0019):
 
 | Var | |
@@ -64,8 +64,9 @@ Secrets (`wrangler secret put`, all optional):
 | `LOGTO_M2M_APP_ID`, `LOGTO_M2M_APP_SECRET` | account deletion answers 412 "not available yet"; name changes are not copied to Logto |
 | `LOGTO_MANAGEMENT_RESOURCE` | default `https://<tenant>.logto.app/api` for `*.logto.app` endpoints, else `https://default.logto.app/api` (self hosted). Set it for Logto Cloud behind a custom domain |
 | `LOGTO_WEBHOOK_SECRET` | `/api/logto/webhook` answers 503 (email changes then reach us at the next sign in) |
-| `CLAIM_SIGNING_KEY` (Ed25519 private JWK JSON) | fake mode uses an ephemeral key; `hetzner` refuses to provision |
-| `HCLOUD_TOKEN` | `hetzner` jobs fail |
+| `CLAIM_SIGNING_KEY` (Ed25519 private JWK JSON) | with only `fake` an ephemeral key; real backends refuse to provision |
+| `HCLOUD_TOKEN` | nobody can order on Hetzner |
+| `PROXMOX_TOKEN` (the `RUNNER_TOKEN` of `apps/box-runner`) | nobody can order on Proxmox |
 | `GOOGLE_CLIENT_SECRET` (with the var `GOOGLE_CLIENT_ID`; staging only until Google has verified the app) | boxes do not offer Gmail, Calendar and Drive through Agentbox's app |
 | `ALLOWED_EMAILS` (staging: comma separated addresses; ends open sessions of all others) | everybody can sign up; with the var `INVITE_ONLY=1` (staging) nobody |
 | `RESEND_API_KEY` (with the var `MAIL_FROM`, e.g. `Agentbox <no-reply@example.com>`, its domain verified in Resend) | no emails (box ready, build failed, trial ends in 2 days, payment failed); `/api/config` says `emailConfigured: false` |
@@ -76,26 +77,51 @@ it as `journey` in `/api/config`; without it everything stays as before.
 `STRIPE_TAX=1` (var) lets Stripe Tax add VAT at checkout and asks for the billing address and a VAT id. It
 needs an active registration under Tax in the Stripe account; whether prices include VAT is set there too.
 
-`BOX_IMAGE` (var) is the prepared image new boxes start from ([how to build one](../box-runner/README.md#prepared-image)):
-ready in under 2 minutes instead of 8 to 10. The panel promises 2 minutes, so set it before going live.
-
-`HCLOUD_API_URL` (var) points the Hetzner client at another server with the same API: staging uses
-`apps/box-runner`, which builds the boxes on our Proxmox host. Servers carry the label `agentbox-env`
-(host of `APP_URL`), and the janitor only sees servers with its own.
-
-With `PROVIDER=fake`, checkout refuses live Stripe keys: nobody pays for a simulated box.
-
 `EDGE_PUBLIC_KEY` (var) turns on "Open" in the panel through `apps/cloud-edge` on `BOX_DOMAIN`. Set it
 only once that service runs: provisioning asks it for the identity each new box has to trust.
 
 Generate a claim key: `bun -e 'import {generateKeyPair,exportJWK} from "jose"; const k=await generateKeyPair("EdDSA",{crv:"Ed25519",extractable:true}); console.log(JSON.stringify(await exportJWK(k.privateKey)))'`.
 
+## Backends
+
+A backend is a place where boxes run: `hetzner`, `proxmox` (our own host behind `apps/box-runner`) and
+`fake`, which only simulates servers. `BACKENDS` (var) lists the ones in use, for example `hetzner,proxmox`.
+The first is the default and open to everybody. Each other one is only for users listed in `backend_access`;
+they get tabs in the order form. Give and take access by hand (`--env staging` for staging):
+
+```sh
+bunx wrangler d1 execute DB --remote --command \
+  "INSERT INTO backend_access (user_id, backend) SELECT id, 'proxmox' FROM users WHERE email = 'max@example.com'"
+bunx wrangler d1 execute DB --remote --command \
+  "DELETE FROM backend_access WHERE backend = 'proxmox' AND user_id = (SELECT id FROM users WHERE email = 'max@example.com')"
+```
+
+A box stays on its backend (`boxes.backend`), also when its owner loses the access or the default changes. So
+take a backend out of `BACKENDS` only when no box is left on it. A backend without its credentials is not
+offered, and when that is the default, nobody without other access can order.
+
+| Backend | Settings |
+|---|---|
+| `hetzner` | `HCLOUD_TOKEN` (secret), `HCLOUD_IMAGE` (snapshot id) |
+| `proxmox` | `PROXMOX_TOKEN` (secret), `PROXMOX_API_URL` (the runner, with `/v1`), `PROXMOX_IMAGE` (template id) |
+| `fake` | none; checkout refuses live Stripe keys, nobody pays for a simulated box |
+
+The image is a prepared one ([how to build it](../box-runner/README.md#prepared-image)): ready in under 2
+minutes instead of 8 to 10. The panel promises 2 minutes, so set it before going live. Servers carry the label
+`agentbox-env` (host of `APP_URL`), and the janitor only sees servers with its own, so staging and production
+can share one host.
+
+To add a cloud, for example AWS: add its id to `BACKEND_IDS` and its regions to `LOCATIONS` in
+`packages/cloud-contract/src/constants.ts`, implement `BoxProvider` in `src/provider/`, register it in
+`src/provider/backends.ts` and read its settings in `src/env.ts`. Regions people may choose also need a
+line in `PLACES` in `apps/cloud-web/app/new/new-box.tsx`.
+
 ## Staging
 
 `agentbox-cloud-staging` on `staging.agentbox.mxgi.io` (`env.staging` in `wrangler.jsonc`): own D1
 database, own Logto app, Stripe test keys. Deploy any branch with the workflow "Deploy cloud"
-(target `staging`). Its secrets are separate from production; `HCLOUD_TOKEN` is the runner's
-`RUNNER_TOKEN`.
+(target `staging`). Its secrets are separate from production. The runner's token is still called
+`HCLOUD_TOKEN` there: before Hetzner joins `BACKENDS`, set it as `PROXMOX_TOKEN` as well.
 
 ## Reconciler
 

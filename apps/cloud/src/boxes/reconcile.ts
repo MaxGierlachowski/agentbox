@@ -1,4 +1,4 @@
-import type { BoxCallback, BoxSize, BoxState, Location } from "@workspace/cloud-contract"
+import type { BackendId, BoxCallback, BoxSize, BoxState, Location } from "@workspace/cloud-contract"
 import {
   boxEvents,
   boxes,
@@ -41,9 +41,11 @@ import { pruneRateLimits } from "../lib/rate-limit"
 import { buildCloudInit } from "../provider/cloud-init"
 import {
   BOX_LABEL,
+  type BoxProvider,
   boxLabels,
   NoCapacityError,
   ROLE_LABEL,
+  type Server,
   type ServerStatus,
 } from "../provider/types"
 import { releaseBox } from "./delete"
@@ -108,12 +110,15 @@ async function sameServer(ctx: Ctx, box: BoxRow) {
   return current?.callbackTokenHash === box.callbackTokenHash ? current : null
 }
 
+const isSimulated = (ctx: Ctx, box: BoxRow) =>
+  ctx.backends().get(ctx.backendOf(box))?.kind === "fake"
+
 /** Applies a box callback (ADR 0016) or its fake-mode simulation. */
 export async function applyCallback(ctx: Ctx, box: BoxRow, cb: Omit<BoxCallback, "box_id">) {
   const now = ctx.now()
   // Without the claim the edge gets no access: such a box would be ready, but never open.
   const reachable =
-    ctx.provider().kind === "fake" || Boolean(cb.edge_trusted && (cb.endpoint_id || box.endpointId))
+    isSimulated(ctx, box) || Boolean(cb.edge_trusted && (cb.endpoint_id || box.endpointId))
   const next = callbackState(box.state as BoxState, cb.healthy && reachable)
   const applied = await setBoxState(ctx, box, next, {
     version: cb.version,
@@ -201,7 +206,7 @@ async function storeServer(ctx: Ctx, box: BoxRow, serverId: string) {
 
 async function runCreate(ctx: Ctx, box: BoxRow) {
   if (box.state !== "provisioning" || box.desiredState === "deleted" || box.providerServerId) return
-  const provider = ctx.provider()
+  const provider = ctx.providerOf(box)
   // Adopt a server that an earlier, interrupted attempt created.
   const [existing] = (await provider.listByLabel(boxLabels(box.id))).filter(
     (s) => s.status !== "deleting",
@@ -272,7 +277,7 @@ interface StopPayload {
 
 /** Shuts the server down. Returns the payload to continue with while it is not off yet. */
 async function runStop(ctx: Ctx, box: BoxRow, payload: StopPayload): Promise<StopPayload | null> {
-  const provider = ctx.provider()
+  const provider = ctx.providerOf(box)
   const id = box.providerServerId
   const server = id ? await provider.get(id) : null
   if (id && server && server.status !== "off") {
@@ -296,13 +301,13 @@ async function runJob(ctx: Ctx, kind: JobKind, box: BoxRow, payload: StopPayload
       return null
     case "start":
       if (!box.providerServerId) return null
-      await ctx.provider().start(box.providerServerId)
+      await ctx.providerOf(box).start(box.providerServerId)
       await setBoxState(ctx, box, "booting", { healthy: false })
       return null
     case "stop":
       return runStop(ctx, box, payload)
     case "destroy":
-      if (box.providerServerId) await ctx.provider().destroy(box.providerServerId)
+      if (box.providerServerId) await ctx.providerOf(box).destroy(box.providerServerId)
       await ctx.db
         .update(boxes)
         .set({ providerServerId: null, callbackTokenHash: null, error: null })
@@ -392,10 +397,11 @@ export async function reconcileBoxes(ctx: Ctx) {
     const sub = await subscriptionForBox(ctx, box.id)
     let server: { status: ServerStatus } | null | undefined
     if (box.providerServerId && LOOKUP_STATES.includes(box.state as BoxState)) {
-      server = await ctx
-        .provider()
-        .get(box.providerServerId)
-        .catch(() => undefined)
+      try {
+        server = await ctx.providerOf(box).get(box.providerServerId)
+      } catch {
+        server = undefined
+      }
     }
     const plan = planBox({ box, entitlement: entitlement(sub, now), server, now })
     if (plan.state === "failed" && (await rebuildOnce(ctx, box))) continue
@@ -428,7 +434,7 @@ export async function simulateCallbacks(ctx: Ctx) {
         ne(boxes.desiredState, "deleted"),
       ),
     )
-  for (const box of rows) {
+  for (const box of rows.filter((row) => isSimulated(ctx, row))) {
     await applyCallback(ctx, box, {
       version: "0.0.0-fake",
       healthy: box.state !== "booting",
@@ -456,34 +462,48 @@ export async function janitor(ctx: Ctx) {
     await chore(ctx).catch((err) => console.warn("janitor:", name, String(err).slice(0, 200)))
 }
 
-/** Provider servers with our label but no matching registry row are deleted. */
-async function deleteOrphanServers(ctx: Ctx) {
-  const provider = ctx.provider()
-  const servers = await provider.listByLabel({ [ROLE_LABEL]: "box" })
-  for (const server of servers) {
-    const boxId = server.labels[BOX_LABEL]
-    const box = boxId ? await loadBox(ctx, boxId) : null
-    const orphan =
-      !box ||
-      box.state === "deleted" ||
-      (box.providerServerId !== server.id && !["requested", "provisioning"].includes(box.state))
-    if (orphan && server.status !== "deleting") {
-      await provider.destroy(server.id).catch(() => console.warn("janitor: destroy failed"))
-      await ctx.audit("janitor.orphan_server_deleted", null, server.id)
+/** The servers of every backend. One that does not answer must not keep us from the others. */
+async function forEachBackend(
+  ctx: Ctx,
+  fn: (id: BackendId, provider: BoxProvider, servers: Server[]) => Promise<void>,
+) {
+  for (const [id, provider] of ctx.backends()) {
+    try {
+      await fn(id, provider, await provider.listByLabel({ [ROLE_LABEL]: "box" }))
+    } catch (err) {
+      console.warn("janitor: backend", id, String(err).slice(0, 200))
     }
   }
 }
 
+/** Provider servers with our label but no matching registry row are deleted. */
+const deleteOrphanServers = (ctx: Ctx) =>
+  forEachBackend(ctx, async (backend, provider, servers) => {
+    for (const server of servers) {
+      const boxId = server.labels[BOX_LABEL]
+      const box = boxId ? await loadBox(ctx, boxId) : null
+      const orphan =
+        !box ||
+        box.state === "deleted" ||
+        // An order can move to another backend while its old server still exists.
+        ctx.backendOf(box) !== backend ||
+        (box.providerServerId !== server.id && !["requested", "provisioning"].includes(box.state))
+      if (orphan && server.status !== "deleting") {
+        await provider.destroy(server.id).catch(() => console.warn("janitor: destroy failed"))
+        await ctx.audit("janitor.orphan_server_deleted", null, server.id)
+      }
+    }
+  })
+
 /** Every box is backed up daily. A look at the servers also catches those where it failed before. */
-async function enableBackups(ctx: Ctx) {
-  const provider = ctx.provider()
-  if (!provider.hasBackups) return
-  const servers = await provider.listByLabel({ [ROLE_LABEL]: "box" })
-  for (const server of servers.filter((s) => s.status === "running" && !s.backups))
-    await provider
-      .enableBackups(server.id)
-      .catch((err) => console.warn("janitor: backups failed", String(err).slice(0, 200)))
-}
+const enableBackups = (ctx: Ctx) =>
+  forEachBackend(ctx, async (_, provider, servers) => {
+    if (!provider.hasBackups) return
+    for (const server of servers.filter((s) => s.status === "running" && !s.backups))
+      await provider
+        .enableBackups(server.id)
+        .catch((err) => console.warn("janitor: backups failed", String(err).slice(0, 200)))
+  })
 
 /** Mails the owner once when a box stopped answering. */
 async function tellAboutSilentBoxes(ctx: Ctx) {
@@ -595,7 +615,7 @@ export async function tick(ctx: Ctx): Promise<{ busy: boolean }> {
   const ran = await withReconcileLock(ctx, async () => {
     await reconcileBoxes(ctx)
     await runJobs(ctx)
-    if (ctx.provider().kind === "fake") await simulateCallbacks(ctx)
+    await simulateCallbacks(ctx)
     const lastJanitor = Number((await readSystem(ctx, "last_janitor_at")) ?? 0)
     if (now - lastJanitor >= JANITOR_EVERY_MS) {
       await writeSystem(ctx, "last_janitor_at", String(now))

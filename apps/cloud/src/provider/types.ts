@@ -1,4 +1,4 @@
-import type { BoxSize, Location } from "@workspace/cloud-contract"
+import type { BackendId, BoxSize, Location } from "@workspace/cloud-contract"
 
 export type ServerStatus =
   | "initializing"
@@ -34,9 +34,11 @@ export interface CreateServerInput {
 /** There is no room for another server right now. */
 export class NoCapacityError extends Error {}
 
-/** A VM provider. Calls are idempotent where the provider allows it; errors throw. */
+/** The adapter of one backend (registry: backends.ts). Calls are idempotent where the provider allows it; errors throw. */
 export interface BoxProvider {
-  readonly kind: "fake" | "hetzner"
+  readonly kind: BackendId
+  /** Where it can build servers, the preselected one first. */
+  readonly locations: Location[]
   /** How many more servers of this kind fit: asked before a customer pays for one. */
   freePlaces(size: BoxSize, location: Location): Promise<number>
   /** Throws NoCapacityError when there is no room. */
@@ -49,7 +51,7 @@ export interface BoxProvider {
   /** Cuts the power. */
   powerOff(id: string): Promise<void>
   destroy(id: string): Promise<void>
-  /** False when this provider cannot make backups (the box runner). */
+  /** False when this provider cannot make backups. */
   readonly hasBackups: boolean
   enableBackups(id: string): Promise<void>
   /** Newest first, only finished ones. */
@@ -73,5 +75,5 @@ export const SERVER_TYPES: Record<BoxSize, string> = {
   lite: "cx23",
 }
 
-/** Without a prepared image (`BOX_IMAGE`): plain Ubuntu, the installer brings the rest. */
+/** Without a prepared image (`HCLOUD_IMAGE`, `PROXMOX_IMAGE`): plain Ubuntu, the installer brings the rest. */
 export const BASE_IMAGE = "ubuntu-24.04"

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { tmpdir } from "node:os"
 import { buildCloudInit } from "../src/provider/cloud-init"
 import { HetznerProvider } from "../src/provider/hetzner"
+import { ProxmoxProvider } from "../src/provider/proxmox"
 import { NoCapacityError } from "../src/provider/types"
 
 const base = {
@@ -145,7 +146,7 @@ describe("HetznerProvider", () => {
       'POST /servers/42/actions/rebuild {"image":9}',
     ])
     expect(h.hasBackups).toBe(true)
-    expect(new HetznerProvider("t", fetch, "https://runner.example.com/v1").hasBackups).toBe(false)
+    expect(new ProxmoxProvider("t").hasBackups).toBe(false)
   })
   test("a 404 that is not the API's own answer is an error, not a missing server", async () => {
     const proxy = new HetznerProvider("t", async () => new Response("no route", { status: 404 }))
@@ -203,12 +204,12 @@ describe("HetznerProvider", () => {
       [{ available: false }, 0],
       [{ free: 3, available: true }, 3],
     ] as const) {
-      const runner = new HetznerProvider(
+      const runner = new ProxmoxProvider(
         "t",
         async () => Response.json(body),
         "https://runner.test/v1",
       )
-      expect(await runner.freePlaces("standard", "fsn1")).toBe(free)
+      expect(await runner.freePlaces()).toBe(free)
     }
   })
   test("errors never contain the token", async () => {
