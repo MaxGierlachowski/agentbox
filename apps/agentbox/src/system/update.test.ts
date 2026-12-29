@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { isNewer, newestRelease, updateCommand } from "./update"
+import { mkdtemp, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { isNewer, newestRelease, updateCommand, updateStage } from "./update"
 
 describe("box update", () => {
   test("release candidates order before the release", () => {
@@ -18,6 +21,15 @@ describe("box update", () => {
     ]
     expect(newestRelease(releases)).toBe("0.1.0-rc.10")
     expect(newestRelease([])).toBeNull()
+  })
+
+  test("a missing or unknown stage is none", async () => {
+    const file = join(await mkdtemp(join(tmpdir(), "stage-")), "stage")
+    expect(await updateStage(file)).toBeNull()
+    await writeFile(file, "restart\n")
+    expect(await updateStage(file)).toBe("restart")
+    await writeFile(file, "something new")
+    expect(await updateStage(file)).toBeNull()
   })
 
   test("runs that release's install.sh, nothing else", () => {

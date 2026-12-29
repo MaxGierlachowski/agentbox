@@ -16,6 +16,7 @@ test("a new release installs itself once, at night, when nothing works on the bo
         latest: box.latest,
         available: true,
         running: false,
+        stage: null,
         failed: false,
       }),
       startUpdate: async (version) => {
