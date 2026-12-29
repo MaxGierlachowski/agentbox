@@ -231,14 +231,14 @@ export async function closeOpenOrder(ctx: Ctx, customer: CustomerRow) {
   if (box) await closeCheckout(ctx, box)
 }
 
-/** Other boxes without a server that will need one: paid, or being paid for right now. */
-async function promisedPlaces(ctx: Ctx, boxId: string) {
+/** Other boxes without a server that will need one on the same backend: paid, or being paid for right now. */
+async function promisedPlaces(ctx: Ctx, target: BoxRow) {
   const waiting = await ctx.db
     .select()
     .from(boxes)
     .where(
       and(
-        ne(boxes.id, boxId),
+        ne(boxes.id, target.id),
         ne(boxes.desiredState, "deleted"),
         isNull(boxes.deletedAt),
         isNull(boxes.providerServerId),
@@ -246,6 +246,7 @@ async function promisedPlaces(ctx: Ctx, boxId: string) {
     )
   let promised = 0
   for (const box of waiting) {
+    if (ctx.backendOf(box) !== ctx.backendOf(target)) continue
     const paid = async () => entitlement(await subscriptionForBox(ctx, box.id), ctx.now()) === "run"
     if (box.checkoutSessionId || (await paid())) promised++
   }
@@ -256,7 +257,7 @@ async function promisedPlaces(ctx: Ctx, boxId: string) {
 async function requireCapacity(ctx: Ctx, box: BoxRow) {
   let free: number
   try {
-    free = await ctx.provider().freePlaces(box.size as BoxSize, box.location as Location)
+    free = await ctx.providerOf(box).freePlaces(box.size as BoxSize, box.location as Location)
   } catch (err) {
     console.error("capacity check failed", String(err).slice(0, 200))
     throw new UserError(
@@ -264,7 +265,7 @@ async function requireCapacity(ctx: Ctx, box: BoxRow) {
       "We cannot reach our servers right now. Nothing was charged. Please try again in a few minutes.",
     )
   }
-  if (free <= 0 || (await promisedPlaces(ctx, box.id)) >= free)
+  if (free <= 0 || (await promisedPlaces(ctx, box)) >= free)
     throw new UserError(
       "PRECONDITION_FAILED",
       "We have no free servers right now. Nothing was charged.",
@@ -284,10 +285,10 @@ export async function createCheckout(
 ) {
   if (!ctx.cfg.stripe)
     throw new UserError("PRECONDITION_FAILED", "Billing is not configured yet. Try again later.")
-  // Live money for a simulated box would be a scam.
-  if (ctx.cfg.provider === "fake" && /^(sk|rk)_live_/.test(ctx.cfg.stripe.secretKey))
-    throw new UserError("PRECONDITION_FAILED", "Boxes are not for sale yet. Try again later.")
   const box = await ownedBox(ctx, customer.id, boxId)
+  // Live money for a simulated box would be a scam.
+  if (ctx.backendOf(box) === "fake" && /^(sk|rk)_live_/.test(ctx.cfg.stripe.secretKey))
+    throw new UserError("PRECONDITION_FAILED", "Boxes are not for sale yet. Try again later.")
   if (box.desiredState === "deleted") throw new UserError("CONFLICT", "This box is being deleted.")
   await closeCheckout(ctx, box)
   const status = (await subscriptionForBox(ctx, box.id))?.status

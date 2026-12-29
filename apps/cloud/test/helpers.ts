@@ -7,6 +7,7 @@ import { tick } from "../src/boxes/reconcile"
 import { loadClaimKey } from "../src/claim"
 import { type Ctx, createCtx } from "../src/ctx"
 import type { Env } from "../src/env"
+import type { Backends } from "../src/provider/backends"
 import { FakeProvider } from "../src/provider/fake"
 
 /** Test-only Ed25519 key. Never used anywhere else. */
@@ -168,6 +169,8 @@ export interface TestOptions {
   respond?: (call: Outbound) => Response | undefined
   /** false: no Logto configuration at all. */
   logto?: boolean
+  /** Next to the default backend "fake". List them in `env.BACKENDS` as well. */
+  backends?: (ctx: Ctx) => Backends
 }
 
 export async function setup(options: TestOptions = {}) {
@@ -200,23 +203,23 @@ export async function setup(options: TestOptions = {}) {
     now,
     fetch,
     claimKey,
-    provider: (ctx: Ctx) => {
+    backends: (ctx: Ctx): Backends => {
       provider ??= new FakeProvider(ctx.db, now)
-      return provider
+      return new Map([["fake", provider], ...(options.backends?.(ctx) ?? [])])
     },
   }
   const env: Env = {
     DB: d1 as never,
     APP_URL: ORIGIN,
     BOX_DOMAIN: "box.test.example",
-    PROVIDER: "fake",
+    BACKENDS: "fake",
     ENVIRONMENT: "production",
     ...(options.logto === false ? {} : logtoEnv),
     ...options.env,
   }
   const app = createApp(opts)
   const ctx = createCtx(env, opts)
-  ctx.provider()
+  ctx.backends()
 
   /** A browser with its own cookie jar. */
   const browser = (ip = "203.0.113.1") => {

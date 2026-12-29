@@ -175,6 +175,19 @@ const SCENARIOS: Scenario[] = [
     not: ["Lite", "Soon"],
   },
   {
+    id: "new-one-backend",
+    path: "/new",
+    see: ["Germany", "Change"],
+    not: ["Hetzner", "Proxmox"],
+  },
+  {
+    id: "new-no-backend",
+    path: "/new",
+    backends: [],
+    see: ["We have no servers to offer yet."],
+    not: ["Continue to secure checkout"],
+  },
+  {
     id: "new-blocked",
     path: "/new",
     boxes: [box({ subscription: TRIAL })],
@@ -528,6 +541,39 @@ test("the order goes on while the name is still being checked", async ({ page })
   // The error belongs to the old name.
   await page.getByLabel("Name", { exact: true }).fill("another-name")
   await expect(page.getByText(message)).toHaveCount(0)
+})
+
+test("with access to another backend it can be chosen in tabs", async ({ page }) => {
+  await mockApi(page, {
+    id: "backends",
+    see: [],
+    backends: [
+      { id: "hetzner", locations: ["fsn1", "nbg1", "hel1"] },
+      { id: "proxmox", locations: ["private"] },
+    ],
+  })
+  const orders: unknown[] = []
+  await page.route("**/api/rpc/boxes/create", (r) => {
+    orders.push(r.request().postDataJSON().json)
+    return r.fulfill({ status: 409, json: { json: { code: "CONFLICT", status: 409 } } })
+  })
+  await page.goto("/new")
+  await expect(page.getByRole("tab", { name: "Hetzner" })).toHaveAttribute("aria-selected", "true")
+  await page.getByRole("button", { name: "Change location" }).click()
+  await page.getByText("Finland", { exact: true }).click()
+  await shot(page, "new-backends-hetzner.png", true)
+
+  await page.getByRole("tab", { name: "Proxmox" }).click()
+  await expect(page.getByRole("tabpanel")).toContainText("Private server")
+  await expect(page.getByRole("button", { name: "Change location" })).toHaveCount(0)
+  await expectNoAxeViolations(page)
+  await shot(page, "new-backends-proxmox.png", true)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await shot(page, "new-backends-phone.png", true)
+
+  await page.getByRole("button", { name: "Continue to secure checkout" }).click()
+  await expect.poll(() => orders).toHaveLength(1)
+  expect(orders[0]).toMatchObject({ backend: "proxmox", location: "private" })
 })
 
 test("on a phone the order button is on the first screen", async ({ page }) => {

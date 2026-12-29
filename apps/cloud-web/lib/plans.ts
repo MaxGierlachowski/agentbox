@@ -3,6 +3,7 @@
  * `BOX_SLUG` is the same rule as `BoxSlug`.
  */
 export {
+  BACKEND_NAMES,
   BOX_SLUG,
   LOCATIONS,
   MAX_BOXES,

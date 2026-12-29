@@ -1,18 +1,17 @@
-import type { TeamAction } from "@workspace/cloud-contract"
+import type { BackendId, TeamAction } from "@workspace/cloud-contract"
 import { auditLog, boxEvents, createDb, type Db } from "@workspace/cloud-db"
 import { type ClaimKey, generateClaimKey, loadClaimKey } from "./claim"
 import { type Config, type Env, loadConfig } from "./env"
 import type { Fetch } from "./lib/fetch"
-import { FakeProvider } from "./provider/fake"
-import { HetznerProvider } from "./provider/hetzner"
+import { type Backends, openBackends } from "./provider/backends"
 import type { BoxProvider } from "./provider/types"
 
 /** Seams for tests and local dev. Production uses the defaults. */
 export interface AppOptions {
   now?: () => number
-  /** Outbound HTTP: Logto, Stripe, Hetzner. */
+  /** Outbound HTTP: Logto, Stripe, the backends. */
   fetch?: Fetch
-  provider?: (ctx: Ctx) => BoxProvider
+  backends?: (ctx: Ctx) => Backends
   claimKey?: ClaimKey
 }
 
@@ -22,7 +21,11 @@ export interface Ctx {
   db: Db
   now: () => number
   http: Fetch
-  provider: () => BoxProvider
+  /** The backends that are set up, the default first. */
+  backends: () => Backends
+  backendOf: (box: { backend: string | null }) => BackendId
+  /** The backend a box lives on. Throws when it is not set up (any more). */
+  providerOf: (box: { backend: string | null }) => BoxProvider
   claimKey: () => Promise<ClaimKey | null>
   audit: (action: string, userId: string | null, target?: string, detail?: string) => Promise<void>
   /** An audit entry the admins of the team see too; `target` is a box or a person. */
@@ -46,33 +49,29 @@ export function createCtx(env: Env, opts: AppOptions = {}): Ctx {
   const db = createDb(env.DB as never)
   const now = opts.now ?? Date.now
   const http = opts.fetch ?? globalFetch
-  let provider: BoxProvider | null = null
+  let backends: Backends | null = null
   const ctx: Ctx = {
     env,
     cfg,
     db,
     now,
     http,
-    provider: () => {
-      if (provider) return provider
-      if (opts.provider) provider = opts.provider(ctx)
-      else if (cfg.provider === "hetzner") {
-        if (!cfg.hcloudToken) throw new Error("HCLOUD_TOKEN is not set")
-        provider = new HetznerProvider(
-          cfg.hcloudToken,
-          http,
-          cfg.hcloudApiUrl,
-          new URL(cfg.appUrl).hostname,
-          cfg.boxImage,
-        )
-      } else provider = new FakeProvider(db, now)
+    backends: () => {
+      backends ??= (opts.backends ?? openBackends)(ctx)
+      return backends
+    },
+    backendOf: (box) => (box.backend as BackendId | null) ?? cfg.backends[0],
+    providerOf: (box) => {
+      const id = ctx.backendOf(box)
+      const provider = ctx.backends().get(id)
+      if (!provider) throw new Error(`backend ${id} is not set up`)
       return provider
     },
     claimKey: async () => {
       if (opts.claimKey) return opts.claimKey
       if (cfg.claimSigningKey) return loadClaimKey(cfg.claimSigningKey)
       // Real boxes must verify the token against a pinned key: refuse without one.
-      if (cfg.provider === "hetzner") return null
+      if (cfg.backends.some((id) => id !== "fake")) return null
       ephemeralKey ??= generateClaimKey()
       return ephemeralKey
     },

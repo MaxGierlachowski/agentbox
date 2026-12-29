@@ -1,11 +1,10 @@
 # @workspace/box-runner
 
-Runs Agentbox Cloud boxes on a Proxmox host instead of Hetzner, for staging. It answers the part of
-the Hetzner Cloud API that `apps/cloud` uses (`/v1/servers`), so the control plane runs its real
-Hetzner client and only `HCLOUD_API_URL` differs.
+Runs Agentbox Cloud boxes on our own Proxmox host: the backend `proxmox` of `apps/cloud`. It answers the
+part of the Hetzner Cloud API that `apps/cloud` uses (`/v1/servers`), so both backends share one client.
 
 ```
-Worker (staging) ──HTTPS──► box-runner (Dokploy) ──LAN──► Proxmox API ──► box VM
+Worker ──HTTPS──► box-runner (Dokploy) ──LAN──► Proxmox API ──► box VM
                                   ▲ cloud-init seed, once ◄───────────────┘
 ```
 
@@ -27,12 +26,12 @@ box only configures and starts. For every agentbox release:
    in `image/`: `ds=nocloud;s=https://raw.githubusercontent.com/MaxGierlachowski/agentbox/main/apps/box-runner/image/`
 2. Start it. It installs the latest release, runs `agentbox prepare-image` and powers itself off. If it
    stays on, something failed: read `/var/log/cloud-init-output.log`.
-3. Convert it to a template and set its id as `BOX_IMAGE` of the control plane.
+3. Convert it to a template and set its id as `PROXMOX_IMAGE` of the control plane.
 
 A box from an older image still gets the latest release: the installer replaces what changed. At Hetzner
-the same works with a server and a snapshot, `BOX_IMAGE` is then the snapshot id.
+the same works with a server and a snapshot, `HCLOUD_IMAGE` is then the snapshot id.
 
-Environment: `src/config.ts`. Required: `PUBLIC_URL`, `RUNNER_TOKEN` (the Worker's `HCLOUD_TOKEN`),
+Environment: `src/config.ts`. Required: `PUBLIC_URL`, `RUNNER_TOKEN` (the Worker's `PROXMOX_TOKEN`),
 `PROXMOX_URL`, `PROXMOX_TOKEN`, and `PROXMOX_CA` while Proxmox uses its own certificate.
 
 ## Proxmox setup (once, as root on the host)

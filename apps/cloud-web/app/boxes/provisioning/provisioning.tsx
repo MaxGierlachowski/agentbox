@@ -155,9 +155,11 @@ export function Provisioning() {
                     ? t("Your box is up. Ace is waiting for you.")
                     : t("Three short steps, then Ace starts working for you.")
                 : paid
-                  ? t("Your private server is coming up in {place}.", {
-                      place: locationLabel(box.location),
-                    })
+                  ? box.location === "private"
+                    ? t("Your private server is coming up.")
+                    : t("Your private server is coming up in {place}.", {
+                        place: locationLabel(box.location),
+                      })
                   : t("Stripe tells us in a few seconds. The build starts on its own after that.")}
           </p>
           {meetAce ? <MeetAce box={box} building={building} /> : ready && <OpenBox box={box} />}

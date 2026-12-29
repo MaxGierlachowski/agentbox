@@ -53,7 +53,7 @@ export function createApp(opts: AppOptions = {}) {
       ok: true,
       version: VERSION,
       environment: c.env.ENVIRONMENT,
-      provider: ctx.cfg.provider,
+      backends: [...ctx.backends().keys()],
       lastCronAt: last ? new Date(Number(last)).toISOString() : null,
     })
   })

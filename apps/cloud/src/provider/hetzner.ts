@@ -1,4 +1,4 @@
-import type { BoxSize, Location } from "@workspace/cloud-contract"
+import type { BackendId, BoxSize, Location } from "@workspace/cloud-contract"
 import { randomBytes } from "../lib/crypto"
 import type { Fetch } from "../lib/fetch"
 import {
@@ -43,9 +43,11 @@ const toServer = (s: HcloudServer): Server => ({
   backups: Boolean(s.backup_window),
 })
 
-/** Hetzner Cloud (or apps/box-runner, which speaks the same API) over plain fetch. Errors carry the HTTP status, never the token. */
+/** Hetzner Cloud over plain fetch. Errors carry the HTTP status, never the token. */
 export class HetznerProvider implements BoxProvider {
-  readonly kind = "hetzner" as const
+  readonly kind: BackendId = "hetzner"
+  readonly locations: Location[] = ["fsn1", "nbg1", "hel1"]
+  readonly hasBackups: boolean = true
 
   /** Set on every server and in every search, so environments never touch each other's servers. */
   private readonly own: Record<string, string>
@@ -60,7 +62,7 @@ export class HetznerProvider implements BoxProvider {
     this.own = environment ? { [ENV_LABEL]: environment } : {}
   }
 
-  private async call<T>(method: string, path: string, body?: unknown): Promise<T | null> {
+  protected async call<T>(method: string, path: string, body?: unknown): Promise<T | null> {
     const res = await this.http(`${this.api}${path}`, {
       method,
       headers: {
@@ -81,17 +83,12 @@ export class HetznerProvider implements BoxProvider {
   }
 
   async freePlaces(size: BoxSize, location: Location) {
-    // Hetzner only says whether a server type can be ordered in a location, the box runner how often.
-    if (this.api === HETZNER_API) {
-      const types = await this.call<{
-        server_types: { locations: { name: string; available: boolean }[] }[]
-      }>("GET", `/server_types?name=${SERVER_TYPES[size]}`)
-      const here = types?.server_types[0]?.locations.find((l) => l.name === location)
-      return here?.available ? Number.POSITIVE_INFINITY : 0
-    }
-    const res = await this.call<{ free?: number; available: boolean }>("GET", "/capacity")
-    // A runner from before `free` only says whether there is room.
-    return res?.free ?? (res?.available ? 1 : 0)
+    // Hetzner only says whether a server type can be ordered in a location, not how often.
+    const types = await this.call<{
+      server_types: { locations: { name: string; available: boolean }[] }[]
+    }>("GET", `/server_types?name=${SERVER_TYPES[size]}`)
+    const here = types?.server_types[0]?.locations.find((l) => l.name === location)
+    return here?.available ? Number.POSITIVE_INFINITY : 0
   }
 
   async create(input: CreateServerInput): Promise<Server> {
@@ -133,11 +130,6 @@ export class HetznerProvider implements BoxProvider {
 
   async destroy(id: string) {
     await this.call("DELETE", `/servers/${encodeURIComponent(id)}`)
-  }
-
-  /** The box runner speaks this API too, but has no backups. */
-  get hasBackups() {
-    return this.api === HETZNER_API
   }
 
   async enableBackups(id: string) {

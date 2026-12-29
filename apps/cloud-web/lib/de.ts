@@ -148,6 +148,12 @@ export const de = {
   "{repeat} at {time}": "{repeat} um {time}",
   Location: "Standort",
   "Change location": "Standort ändern",
+  "Where it runs": "Wo sie läuft",
+  "Private server": "Privater Server",
+  "We have no servers to offer yet.": "Wir haben noch keine Server im Angebot.",
+  "This location is not available. Choose another one.":
+    "Dieser Standort ist nicht verfügbar. Wähle einen anderen.",
+  "Your private server is coming up.": "Dein eigener Server startet gerade.",
   "Your trial": "Deine Testphase",
   "Your subscription": "Dein Abo",
   "your box": "deine Box",

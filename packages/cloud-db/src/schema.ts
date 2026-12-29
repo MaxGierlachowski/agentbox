@@ -172,6 +172,8 @@ export const boxes = sqliteTable(
     name: text("name").notNull(),
     location: text("location").notNull(),
     size: text("size").notNull(),
+    /** Where its server lives (BackendId); null for older boxes without one: the default backend. */
+    backend: text("backend"),
     state: text("state").notNull(),
     desiredState: text("desired_state").notNull(),
     providerServerId: text("provider_server_id"),
@@ -204,6 +206,18 @@ export const boxes = sqliteTable(
     index("boxes_customer_idx").on(t.customerId),
     uniqueIndex("boxes_name_live_idx").on(t.name).where(sql`deleted_at IS NULL`),
   ],
+)
+
+/** Who may order boxes on another backend than the default one. Set by hand, see apps/cloud/README.md. */
+export const backendAccess = sqliteTable(
+  "backend_access",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    backend: text("backend").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.backend] })],
 )
 
 /**
