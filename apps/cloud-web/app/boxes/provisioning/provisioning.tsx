@@ -19,10 +19,9 @@ import { loginHere } from "@/lib/auth"
 import { isPaid, timeLeft, useBuild, useOpenBox } from "@/lib/boxes"
 import { DEMO_URL, SUPPORT_URL } from "@/lib/constants"
 import { errorMessage, isUnauthorized } from "@/lib/errors"
-import { clock, eur, locationLabel, longDate, sizeLabel } from "@/lib/format"
+import { clock, eur, locationLabel, longDate, monthlyPrice, sizeLabel } from "@/lib/format"
 import { serverText, type Text, t, tx } from "@/lib/i18n"
 import { client, orpc } from "@/lib/orpc"
-import { SIZES } from "@/lib/plans"
 import { useConfig, useJourney } from "@/lib/use-config"
 import { introSeen } from "../../meet/intro-step"
 import { betterPage, buildShare, SLOW_AFTER, tabTitle, useNow } from "./build"
@@ -102,7 +101,6 @@ export function Provisioning() {
     ? Math.max(0, (now - new Date(byId.server.at).getTime()) / 1000)
     : 0
   const trial = box.subscription.status === "trialing"
-  const spec = SIZES[box.size]
   const meetAce = journey && paid && !failed && !box.setup.onboardingComplete
   const installStatus: Status =
     byId.install.status === "failed" || byId.claim.status === "failed"
@@ -193,7 +191,7 @@ export function Provisioning() {
                   ? t("waiting for Stripe")
                   : trial
                     ? t("{price} today", { price: eur(0) })
-                    : t("{price} / month", { price: eur(spec.priceEur) })
+                    : t("{price} / month", { price: monthlyPrice(box) })
               }
               icon={<CreditCard className="size-6" />}
             />

@@ -164,6 +164,21 @@ export const de = {
     "Du brauchst außerdem einen eigenen KI Zugang, einen API Schlüssel von Anthropic, OpenAI oder OpenRouter.",
   "It is billed separately.": "Der wird getrennt abgerechnet.",
   "Continue to secure checkout": "Weiter zur sicheren Zahlung",
+  "I have a voucher code": "Ich habe einen Gutscheincode",
+  "Voucher code": "Gutscheincode",
+  Apply: "Einlösen",
+  "Your box is free, for good. You do not need a card.":
+    "Deine Box ist dauerhaft kostenlos. Du brauchst keine Karte.",
+  "The lower price stays for good.": "Der günstigere Preis gilt dauerhaft.",
+  "Your first month is free.": "Dein erster Monat ist kostenlos.",
+  "The lower price is for the first month.": "Der günstigere Preis gilt im ersten Monat.",
+  "Your first {count} months are free.": "Deine ersten {count} Monate sind kostenlos.",
+  "The lower price is for the first {count} months.":
+    "Der günstigere Preis gilt in den ersten {count} Monaten.",
+  "Every month": "Jeden Monat",
+  "With your voucher": "Mit deinem Gutschein",
+  "Your voucher ends, then every month": "Dein Gutschein endet, danach jeden Monat",
+  "Free with your voucher.": "Kostenlos mit deinem Gutschein.",
   "Payments by Stripe · cancel any time in two clicks":
     "Zahlung über Stripe · jederzeit in zwei Klicks kündbar",
   "Save box for later": "Box für später speichern",
@@ -854,6 +869,10 @@ export const de = {
     "Die Zahlung ist noch nicht eingerichtet. Versuche es später noch einmal.",
   "Boxes are not for sale yet. Try again later.":
     "Boxen gibt es noch nicht zu kaufen. Versuche es später noch einmal.",
+  "This voucher code is not valid or was used up.":
+    "Dieser Gutscheincode gilt nicht oder wurde schon eingelöst.",
+  "This voucher code cannot be used for this order.":
+    "Dieser Gutscheincode gilt nicht für diese Bestellung.",
   "This box already has a subscription.": "Diese Box hat schon ein Abo.",
   "The last payment failed. Update your card in Billing.":
     "Die letzte Zahlung ist fehlgeschlagen. Aktualisiere deine Karte unter Abrechnung.",

@@ -17,6 +17,8 @@ import {
   TeamActivity,
   TeamName,
   TeamPeople,
+  Voucher,
+  VoucherCode,
 } from "./domain"
 import { Template, TemplateInput } from "./templates"
 
@@ -139,9 +141,15 @@ export const cloudContract = {
     history: get().output(BillingHistory),
     /**
      * Stripe Checkout for a new box, or for one whose subscription ended (reactivation). With the
-     * trial only while `Billing.trialAvailable`. Returns the Stripe URL.
+     * trial only while `Billing.trialAvailable` and without a voucher. Returns the Stripe URL.
      */
-    checkout: oc.input(z.object({ boxId: z.string() })).output(z.object({ url: z.string() })),
+    checkout: oc
+      .input(z.object({ boxId: z.string(), voucher: VoucherCode.optional() }))
+      .output(z.object({ url: z.string() })),
+    /** Looks up a voucher code before the checkout. */
+    voucher: get()
+      .input(z.object({ code: VoucherCode }))
+      .output(Voucher),
     /**
      * Stripe's customer portal. `cancel` opens the cancellation of the box's subscription (needs
      * `boxId`), `payment_method` the card form, for one box or for all.

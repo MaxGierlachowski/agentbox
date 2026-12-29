@@ -149,6 +149,8 @@ export const subscriptions = sqliteTable(
     updatedAt: time("updated_at").notNull(),
     /** When the trial reminder was sent. */
     remindedAt: time("reminded_at"),
+    /** What the next charge costs with a voucher. null: the normal price. */
+    nextChargeCents: integer("next_charge_cents"),
   },
   (t) => [
     index("subscriptions_customer_idx").on(t.customerId),

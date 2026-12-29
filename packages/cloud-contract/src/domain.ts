@@ -77,6 +77,19 @@ export const Billing = z.object({
 })
 export type Billing = z.infer<typeof Billing>
 
+/** A voucher code and what it makes of the price. It takes the place of the free trial. */
+export const Voucher = z.object({
+  code: z.string(),
+  /** once: the first month. repeating: the first `months`. */
+  duration: z.enum(["once", "repeating", "forever"]),
+  months: z.number().int().nullable(),
+  /** The price per month with the voucher. */
+  todayCents: z.number().int(),
+})
+export type Voucher = z.infer<typeof Voucher>
+
+export const VoucherCode = z.string().trim().min(1).max(100)
+
 /** What was paid so far, as Stripe has it. Amounts are euro cents. */
 export const BillingHistory = z.object({
   /** Everything paid minus refunds. */
@@ -124,6 +137,8 @@ export const BoxSubscription = z.object({
   powerOffAt: z.iso.datetime().nullable(),
   /** canceled or unpaid: the box and its disk are deleted then. */
   deletesAt: z.iso.datetime().nullable(),
+  /** What the next charge costs with a voucher. null: the normal price. */
+  nextChargeCents: z.number().int().nullable(),
 })
 export type BoxSubscription = z.infer<typeof BoxSubscription>
 

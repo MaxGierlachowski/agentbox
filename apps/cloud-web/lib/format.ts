@@ -1,4 +1,4 @@
-import type { Location } from "@workspace/cloud-contract"
+import type { Box, Location } from "@workspace/cloud-contract"
 import { language, locale, type Text, t } from "./i18n"
 import { LOCATIONS, SIZES, TRIAL_DAYS } from "./plans"
 
@@ -23,9 +23,9 @@ export const dateTime = (d: Date | string) =>
 export const addDays = (d: Date, days: number) => new Date(d.getTime() + days * DAY_MS)
 
 /** The same day next month, like Stripe: Jan 31 is followed by Feb 28. */
-export function nextMonth(today = new Date()) {
+export function nextMonth(today = new Date(), months = 1) {
   const next = new Date(today)
-  next.setMonth(next.getMonth() + 1)
+  next.setMonth(next.getMonth() + months)
   if (next.getDate() !== today.getDate()) next.setDate(0)
   return next
 }
@@ -67,6 +67,13 @@ export function locationLabel(l: Location) {
 
 /** "€29", in German "29 €". */
 export const eur = (n: number) => (language() === "de" ? `${n}\u00a0€` : `€${n}`)
+
+/** "€29", or "€14.50" when it is not a whole number. */
+export const price = (cents: number) => (cents % 100 === 0 ? eur(cents / 100) : euros(cents))
+
+/** What a box costs per month from the next charge on. */
+export const monthlyPrice = ({ size, subscription }: Pick<Box, "size" | "subscription">) =>
+  price(subscription.nextChargeCents ?? SIZES[size].priceEur * 100)
 
 /** "€29.00" from cents. */
 export const euros = (cents: number) =>

@@ -73,6 +73,13 @@ Secrets (`wrangler secret put`, all optional):
 `JOURNEY=1` (var, staging) turns on the new journey: panel, order, build and introduction. The panel reads
 it as `journey` in `/api/config`; without it everything stays as before.
 
+Voucher codes are Stripe promotion codes: Products → Coupons → New, 100 % off, duration `Forever` (free for
+good) or `Once` (first month free), then "Use customer-facing promotion codes" with a redemption limit. The
+customer types the code before the checkout (`billing.voucher`, `billing/voucher.ts`). A voucher takes the place of
+the free trial, because the empty invoice of a trial would use up a `Once` coupon. Only a code that makes the box free
+for good skips the card. It counts for that subscription: a box that is ordered again needs a new code. A restricted
+Stripe key also needs read access to promotion codes and coupons.
+
 `STRIPE_TAX=1` (var) lets Stripe Tax add VAT at checkout and asks for the billing address and a VAT id. It
 needs an active registration under Tax in the Stripe account; whether prices include VAT is set there too.
 

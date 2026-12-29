@@ -75,6 +75,8 @@ function createFakeStripe() {
   const sessions = new Map<string, StripeObject>()
   /** The card a customer chose in the portal. */
   const customer: StripeObject = { id: "cus_test_1" }
+  /** Active promotion codes by their code. */
+  const promotionCodes = new Map<string, StripeObject>()
   let customers = 0
   const gone = () =>
     Response.json({ error: { code: "resource_missing", type: "invalid_request" } }, { status: 404 })
@@ -90,6 +92,10 @@ function createFakeStripe() {
       const all = lists[resource ?? ""] ?? []
       const start = all.findIndex((o) => o.id === searchParams.get("starting_after")) + 1
       return Response.json({ data: all.slice(start, start + 2), has_more: all.length > start + 2 })
+    }
+    if (resource === "promotion_codes") {
+      const code = promotionCodes.get(searchParams.get("code")?.toUpperCase() ?? "")
+      return Response.json({ data: code ? [code] : [] })
     }
     if (resource === "subscriptions") {
       const sub = subscriptions.get(id)
@@ -150,6 +156,7 @@ function createFakeStripe() {
     payments,
     refunded,
     openInvoices,
+    promotionCodes,
     declined,
     handle,
   }
