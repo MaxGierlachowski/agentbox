@@ -1,7 +1,8 @@
 "use client"
 
 import { type UseMutationResult, useMutation, useQuery } from "@tanstack/react-query"
-import type { Billing, Box, Location } from "@workspace/cloud-contract"
+import type { Backend, BackendId, Billing, Box, Location } from "@workspace/cloud-contract"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs"
 import { BeamCard } from "@workspace/ui/composites/stage/beam-card"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
 import { SignalPill } from "@workspace/ui/composites/stage/signal-pill"
@@ -22,7 +23,7 @@ import { eur, locationLabel, nextMonth, shortDate, trialDates } from "@/lib/form
 import { serverText, type Text, t, tx } from "@/lib/i18n"
 import { randomBoxName } from "@/lib/names"
 import { client, orpc } from "@/lib/orpc"
-import { BOX_SLUG, SIZES } from "@/lib/plans"
+import { BACKEND_NAMES, BOX_SLUG, SIZES } from "@/lib/plans"
 import { canManage, useMe } from "@/lib/session"
 import { readyTemplates, whenRoutine } from "@/lib/templates"
 import { useConfig, useJourney } from "@/lib/use-config"
@@ -70,6 +71,7 @@ export function NewBox() {
   }, [done, router])
 
   const boxes = useBoxes()
+  const backends = useQuery(orpc.boxes.backends.queryOptions())
   // There can be one open order: continue it instead of silently renaming its box.
   const open = boxId ? undefined : openOrder(boxes.data ?? [])
   useEffect(() => {
@@ -87,7 +89,9 @@ export function NewBox() {
     }),
   )
 
-  const failed = [me, boxes, saved].find((q) => q.isLoadingError && !isUnauthorized(q.error))
+  const failed = [me, boxes, backends, saved].find(
+    (q) => q.isLoadingError && !isUnauthorized(q.error),
+  )
   if (failed)
     return (
       <div className="lg:col-start-1">
@@ -98,7 +102,7 @@ export function NewBox() {
         />
       </div>
     )
-  if (done || open || (boxId && saved.isPending) || !boxes.data || !me.data)
+  if (done || open || (boxId && saved.isPending) || !boxes.data || !backends.data || !me.data)
     return (
       <div className="lg:col-start-1">
         <PageLoading label={t("Loading your box")} />
@@ -107,15 +111,18 @@ export function NewBox() {
   const member = !canManage(me.data)
   const reason = member
     ? t("Only admins of {team} can order boxes.", { team: me.data.team.name })
-    : boxId
-      ? null
-      : blockedReason(boxes.data)
+    : backends.data.length === 0
+      ? t("We have no servers to offer yet.")
+      : boxId
+        ? null
+        : blockedReason(boxes.data)
   if (reason) return <Blocked reason={reason} />
   return (
     <Configure
       // Remount with the saved box once it is loaded, so its values become the initial state.
       key={saved.data?.id ?? "new"}
       initial={saved.data ?? null}
+      backends={backends.data}
       billing={me.data.billing}
       checkout={checkout}
       onSaved={(id) => setBoxId(id)}
@@ -139,11 +146,13 @@ function Blocked({ reason }: { reason: string }) {
 
 function Configure({
   initial,
+  backends,
   billing,
   checkout,
   onSaved,
 }: {
   initial: Box | null
+  backends: Backend[]
   billing: Billing
   checkout: UseMutationResult<void, Error, () => Promise<Box>>
   onSaved: (id: string) => void
@@ -159,7 +168,7 @@ function Configure({
     staleTime: 5_000,
   })
   const name = typed ?? checkIdea.data?.suggestion ?? idea
-  const [location, setLocation] = useState<Location>(initial?.location ?? "fsn1")
+  const [{ backend, location }, setPlace] = useState(() => firstPlace(backends, initial))
   const [touched, setTouched] = useState(false)
   const savedNotice = useRef<HTMLDivElement>(null)
   // Saving remounts this form with the saved box (see NewBox), which drops focus from the
@@ -201,9 +210,11 @@ function Configure({
 
   const save = async () => {
     const sameTemplate = templateId === (initial?.template?.id ?? EMPTY)
-    if (initial && ownName && location === initial.location && sameTemplate) return initial
+    const samePlace = backend === initial?.backend && location === initial.location
+    if (initial && ownName && samePlace && sameTemplate) return initial
     const box = await client.boxes.create({
       name: slug,
+      backend,
       location,
       size: SIZE,
       templateId: templateId === EMPTY ? null : templateId,
@@ -313,7 +324,7 @@ function Configure({
         )}
 
         <TemplateChoice value={templateId} onChange={setTemplateId} />
-        <LocationChoice value={location} onChange={setLocation} />
+        <PlaceChoice backends={backends} value={{ backend, location }} onChange={setPlace} />
       </form>
 
       <aside className="flex min-w-0 flex-col gap-3.5 lg:col-start-2 lg:row-span-2 lg:row-start-1">
@@ -455,10 +466,72 @@ function TemplateChoice({ value, onChange }: { value: string; onChange: (id: str
   )
 }
 
-function LocationChoice({
+interface Place {
+  backend: BackendId
+  location: Location
+}
+
+/** The place of the saved box while it can still be ordered, else the preselected one. */
+function firstPlace(backends: Backend[], box: Box | null): Place {
+  const own = backends.find((b) => b.id === box?.backend)
+  if (box && own?.locations.includes(box.location))
+    return { backend: own.id, location: box.location }
+  const { id, locations } = own ?? (backends[0] as Backend)
+  return { backend: id, location: locations[0] as Location }
+}
+
+/** Most people have one backend and only see its locations. */
+function PlaceChoice({
+  backends,
   value,
   onChange,
 }: {
+  backends: Backend[]
+  value: Place
+  onChange: (place: Place) => void
+}) {
+  const choice = ({ id, locations }: Backend) => (
+    <LocationChoice
+      locations={locations}
+      value={value.location}
+      onChange={(location) => onChange({ backend: id, location })}
+    />
+  )
+  if (backends.length === 1) return choice(backends[0] as Backend)
+  return (
+    <Tabs
+      value={value.backend}
+      onValueChange={(id) => {
+        const next = backends.find((b) => b.id === id)
+        if (next) onChange(firstPlace([next], null))
+      }}
+      className="gap-3.5"
+    >
+      <TabsList
+        aria-label={t("Where it runs")}
+        className="w-full group-data-horizontal/tabs:h-11 sm:w-fit sm:group-data-horizontal/tabs:h-10"
+      >
+        {backends.map(({ id }) => (
+          <TabsTrigger key={id} value={id} className="px-5">
+            {BACKEND_NAMES[id]}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {backends.map((backend) => (
+        <TabsContent key={backend.id} value={backend.id}>
+          {choice(backend)}
+        </TabsContent>
+      ))}
+    </Tabs>
+  )
+}
+
+function LocationChoice({
+  locations,
+  value,
+  onChange,
+}: {
+  locations: Location[]
   value: Location
   onChange: (location: Location) => void
 }) {
@@ -470,20 +543,22 @@ function LocationChoice({
           <span className="font-medium">{t("Location")}</span>
           <span className="ml-3 text-ink-muted">{locationLabel(value)}</span>
         </span>
-        <TextButton
-          className="text-brand-ink"
-          aria-label={t("Change location")}
-          onClick={() => setChoosing(true)}
-        >
-          {t("Change")}
-        </TextButton>
+        {locations.length > 1 && (
+          <TextButton
+            className="text-brand-ink"
+            aria-label={t("Change location")}
+            onClick={() => setChoosing(true)}
+          >
+            {t("Change")}
+          </TextButton>
+        )}
       </p>
     )
   return (
     <fieldset>
       <legend className="mb-2.5 font-medium text-[13.5px]">{t("Location")}</legend>
       <div className="grid grid-cols-2 gap-2.5">
-        {PLACES.map(({ id, note }) => (
+        {PLACES.filter(({ id }) => locations.includes(id)).map(({ id, note }) => (
           <Option
             key={id}
             name="location"

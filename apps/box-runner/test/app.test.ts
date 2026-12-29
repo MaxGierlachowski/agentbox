@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test"
-import { HetznerProvider } from "../../cloud/src/provider/hetzner"
+import { ProxmoxProvider } from "../../cloud/src/provider/proxmox"
 import { NoCapacityError } from "../../cloud/src/provider/types"
 import { createApp } from "../src/app"
 import { loadConfig } from "../src/config"
@@ -73,7 +73,7 @@ const proxmox = async (url: string, init?: RequestInit) => {
 }
 
 let app: ReturnType<typeof createApp>
-let provider: HetznerProvider
+let provider: ProxmoxProvider
 
 beforeEach(() => {
   failStart = false
@@ -86,7 +86,7 @@ beforeEach(() => {
   ])
   app = createApp(cfg, proxmox)
   // The control plane's real client, so both sides of the API stay in step.
-  provider = new HetznerProvider(
+  provider = new ProxmoxProvider(
     token,
     async (url, init) => app.request(String(url), init),
     "https://runner.test/v1",
@@ -96,7 +96,7 @@ beforeEach(() => {
 const input = {
   boxId: "box_x",
   name: "demo",
-  location: "nbg1",
+  location: "private",
   size: "standard",
   userData: "#cloud-config\n",
 } as const
@@ -104,7 +104,7 @@ const input = {
 const seedUrl = (vm: FakeVm | undefined) =>
   atob(vm?.config.smbios1?.split("serial=")[1] ?? "").replace("ds=nocloud;s=", "")
 
-describe("box runner behind the control plane's Hetzner client", () => {
+describe("box runner behind the control plane's Proxmox adapter", () => {
   test("creates, finds, stops, starts and destroys a box", async () => {
     const server = await provider.create(input)
     expect(server).toMatchObject({ id: "9002", status: "running" })
@@ -127,7 +127,7 @@ describe("box runner behind the control plane's Hetzner client", () => {
   test("clones a prepared image, but only a template of the pool", async () => {
     vms.set(9100, { pool: cfg.PROXMOX_POOL, status: "stopped", template: true, config: {} })
     const withImage = (image: string) =>
-      new HetznerProvider(
+      new ProxmoxProvider(
         token,
         async (url, init) => app.request(String(url), init),
         "https://runner.test/v1",
@@ -166,14 +166,14 @@ describe("box runner behind the control plane's Hetzner client", () => {
   })
 
   test("says whether there is room, before a box is sold", async () => {
-    expect(await provider.freePlaces("standard", "fsn1")).toBe(1)
+    expect(await provider.freePlaces()).toBe(1)
     const server = await provider.create(input)
-    expect(await provider.freePlaces("standard", "fsn1")).toBe(0)
+    expect(await provider.freePlaces()).toBe(0)
     const headers = { authorization: `Bearer ${token}` }
     const answer = await app.request("/v1/capacity", { headers })
     expect(await answer.json()).toEqual({ free: 0, available: false })
     await provider.destroy(server.id)
-    expect(await provider.freePlaces("standard", "fsn1")).toBe(1)
+    expect(await provider.freePlaces()).toBe(1)
   })
 
   test("a VM that disappears during a request fails nobody else", async () => {

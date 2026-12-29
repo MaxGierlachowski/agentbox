@@ -3,13 +3,25 @@
  * page: `@workspace/cloud-contract/constants`. `domain.ts` builds its schemas from these.
  */
 
-export const LOCATION_IDS = ["fsn1", "nbg1", "hel1"] as const
+/** Where boxes can run. `fake` only simulates servers. */
+export const BACKEND_IDS = ["fake", "hetzner", "proxmox"] as const
+export type BackendId = (typeof BACKEND_IDS)[number]
+
+export const BACKEND_NAMES: Record<BackendId, string> = {
+  fake: "Simulation",
+  hetzner: "Hetzner",
+  proxmox: "Proxmox",
+}
+
+export const LOCATION_IDS = ["fsn1", "nbg1", "hel1", "private"] as const
 export type Location = (typeof LOCATION_IDS)[number]
 
-export const LOCATIONS: Record<Location, { city: string; country: string }> = {
+export const LOCATIONS: Record<Location, { city: string; country: string | null }> = {
   fsn1: { city: "Falkenstein", country: "DE" },
   nbg1: { city: "Nuremberg", country: "DE" },
   hel1: { city: "Helsinki", country: "FI" },
+  /** Our own host, which has no locations to choose from. */
+  private: { city: "Private server", country: null },
 }
 
 export const SIZE_IDS = ["standard", "lite"] as const

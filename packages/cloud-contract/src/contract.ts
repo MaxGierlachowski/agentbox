@@ -2,6 +2,8 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 import {
   Autonomy,
+  Backend,
+  BackendId,
   Backup,
   Billing,
   BillingHistory,
@@ -85,6 +87,8 @@ export const cloudContract = {
   },
   boxes: {
     list: get().output(z.array(Box)),
+    /** Where this user may order boxes, the default first. Empty: nowhere right now. */
+    backends: get().output(z.array(Backend)),
     get: get().input(Id).output(Box),
     progress: get().input(Id).output(BoxProgress),
     checkName: get()
@@ -101,6 +105,8 @@ export const cloudContract = {
       .input(
         z.object({
           name: BoxSlug,
+          /** Left out: the default backend. */
+          backend: BackendId.optional(),
           location: Location,
           size: BoxSize,
           /** A ready made template or one of the team; null for an empty box. */

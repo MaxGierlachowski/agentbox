@@ -1,5 +1,7 @@
 import {
   type Autonomy,
+  type Backend,
+  type BackendId,
   type Box,
   type BoxPage,
   type BoxProgress,
@@ -15,7 +17,7 @@ import {
   type TeamRole,
   type Template,
 } from "@workspace/cloud-contract"
-import { boxEvents, boxes, jobs, subscriptions } from "@workspace/cloud-db"
+import { backendAccess, boxEvents, boxes, jobs, subscriptions } from "@workspace/cloud-db"
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
 import type { CustomerRow, SessionInfo } from "../auth/session"
 import type { Ctx } from "../ctx"
@@ -67,10 +69,12 @@ export const boxTemplate = (row: BoxRow): Template | null =>
 
 export async function toApiBox(ctx: Ctx, row: BoxRow): Promise<Box> {
   const template = boxTemplate(row)
+  const hasBackups = ctx.backends().get(ctx.backendOf(row))?.hasBackups ?? false
   return {
     id: row.id,
     name: row.name,
     host: `${row.name}.${ctx.cfg.boxDomain}`,
+    backend: ctx.backendOf(row),
     location: row.location as Location,
     size: row.size as BoxSize,
     state: row.state as BoxState,
@@ -94,7 +98,7 @@ export async function toApiBox(ctx: Ctx, row: BoxRow): Promise<Box> {
       row.desiredState === "running" &&
       row.edgeTrusted &&
       row.endpointId !== null,
-    backups: ctx.provider().hasBackups && row.readyAt !== null && row.providerServerId !== null,
+    backups: hasBackups && row.readyAt !== null && row.providerServerId !== null,
     subscription: toApiSubscription(row, await subscriptionForBox(ctx, row.id)),
     template: template && { id: template.id, name: template.name },
     access: boxAccess(row),
@@ -279,6 +283,15 @@ async function orNameTaken<T>(write: Promise<T>): Promise<T> {
   }
 }
 
+/** Where a user may order boxes: the default backend, and what `backend_access` gives them. */
+export async function allowedBackends(ctx: Ctx, userId: string): Promise<Backend[]> {
+  const rows = await ctx.db.select().from(backendAccess).where(eq(backendAccess.userId, userId))
+  const allowed = [ctx.cfg.backends[0], ...rows.map((row) => row.backend)]
+  return [...ctx.backends()]
+    .filter(([id]) => allowed.includes(id))
+    .map(([id, { locations }]) => ({ id, locations }))
+}
+
 /**
  * Creates a box in state requested. A customer has at most one unpaid requested box: creating
  * again (for example after leaving the checkout) updates that box instead.
@@ -286,21 +299,33 @@ async function orNameTaken<T>(write: Promise<T>): Promise<T> {
 export async function createBox(
   ctx: Ctx,
   customer: CustomerRow,
-  input: { name: string; location: Location; size: BoxSize; template: Template | null },
+  userId: string,
+  input: {
+    name: string
+    backend?: BackendId
+    location: Location
+    size: BoxSize
+    template: Template | null
+  },
 ): Promise<BoxRow> {
   if (!SIZES[input.size].available)
     throw new UserError("BAD_REQUEST", "This box size is not available yet.")
-  const { name, location, size } = input
+  const { name, location, size, backend = ctx.cfg.backends[0] } = input
+  const place = (await allowedBackends(ctx, userId)).find((b) => b.id === backend)
+  if (!place?.locations.includes(location))
+    throw new UserError("BAD_REQUEST", "This location is not available. Choose another one.")
   const template = input.template && JSON.stringify(input.template)
   const unpaid = await unpaidBox(ctx, customer.id)
   const { reason } = await checkName(ctx, customer.id, name, unpaid?.id)
   if (reason) throw new UserError("CONFLICT", reason)
   const now = ctx.now()
   if (unpaid) {
+    // An old server stays behind on the other backend, where the janitor removes it.
+    const moved = ctx.backendOf(unpaid) !== backend ? { providerServerId: null } : {}
     const [row] = await orNameTaken(
       ctx.db
         .update(boxes)
-        .set({ name, location, size, template, updatedAt: now })
+        .set({ name, backend, location, size, template, updatedAt: now, ...moved })
         .where(eq(boxes.id, unpaid.id))
         .returning(),
     )
@@ -313,6 +338,7 @@ export async function createBox(
         id: newId("box"),
         customerId: customer.id,
         name,
+        backend,
         location,
         size,
         template,
@@ -459,7 +485,7 @@ const RESTORABLE: BoxState[] = ["booting", "converging", "ready", "stopped"]
 export async function listBackups(ctx: Ctx, box: BoxRow) {
   const { backups } = await toApiBox(ctx, box)
   if (!backups || !box.providerServerId) return []
-  return ctx.provider().listBackups(box.providerServerId)
+  return ctx.providerOf(box).listBackups(box.providerServerId)
 }
 
 /** Brings back an earlier day: the box keeps its address, its owner and its server. */
@@ -482,7 +508,7 @@ export async function restoreBox(
   if (!(await setBoxState(ctx, box, "booting", patch)))
     throw new UserError("CONFLICT", "This box changed meanwhile. Look at it again in a minute.")
   try {
-    await ctx.provider().restore(box.providerServerId, backup.id)
+    await ctx.providerOf(box).restore(box.providerServerId, backup.id)
   } catch (err) {
     console.error("restore failed", (err as Error).message.slice(0, 200))
     const { state, desiredState, healthy, stateChangedAt } = box

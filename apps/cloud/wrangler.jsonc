@@ -1,7 +1,7 @@
 // Agentbox Cloud control plane (ADR 0018). Sign in through Logto (ADR 0019, docs/cloud-logto-setup.md).
 // Secrets are set with `wrangler secret put`: LOGTO_APP_SECRET, LOGTO_M2M_APP_ID,
 // LOGTO_M2M_APP_SECRET, LOGTO_MANAGEMENT_RESOURCE, LOGTO_WEBHOOK_SECRET, STRIPE_SECRET_KEY,
-// STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_STANDARD, CLAIM_SIGNING_KEY, HCLOUD_TOKEN, RESEND_API_KEY
+// STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_STANDARD, CLAIM_SIGNING_KEY, HCLOUD_TOKEN, PROXMOX_TOKEN, RESEND_API_KEY
 // (emails, together with the var MAIL_FROM), ALLOWED_EMAILS (staging: only these may sign in).
 // All optional: features degrade safely (without Logto the panel says sign in is being set up).
 {
@@ -34,7 +34,12 @@
   "vars": {
     "APP_URL": "https://app.agentbox.mxgi.io",
     "BOX_DOMAIN": "box.agentbox.mxgi.io",
-    "PROVIDER": "fake",
+    // The first is for everybody, the others for users in the table backend_access (README.md).
+    // Once the secret HCLOUD_TOKEN is set: "hetzner,proxmox".
+    "BACKENDS": "fake,proxmox",
+    // Our own Proxmox host, shared with staging. Off until the secret PROXMOX_TOKEN is set.
+    "PROXMOX_API_URL": "https://boxes.agentbox.hosting.home.mxgi.io/v1",
+    "PROXMOX_IMAGE": "9180",
     "ENVIRONMENT": "production",
     // Verified in Resend. Emails go out once the secret RESEND_API_KEY is set as well.
     "MAIL_FROM": "Agentbox <no-reply@business.alias.mxgi.io>",
@@ -46,8 +51,8 @@
     "LOGTO_ACCOUNT_URL": ""
   },
   "observability": { "enabled": true },
-  // `wrangler deploy --env staging`: the same Worker with boxes on our own Proxmox host. The box
-  // runner (apps/box-runner) answers the Hetzner API there; HCLOUD_TOKEN is its RUNNER_TOKEN.
+  // `wrangler deploy --env staging`: the same Worker with boxes on our own Proxmox host for
+  // everybody (apps/box-runner). Its RUNNER_TOKEN is PROXMOX_TOKEN, or HCLOUD_TOKEN without Hetzner.
   "env": {
     "staging": {
       "name": "agentbox-cloud-staging",
@@ -65,16 +70,16 @@
         "BOX_DOMAIN": "box.agentbox.hosting.home.mxgi.io",
         // Printed by the staging edge (Dokploy, apps/cloud-edge/compose.yml) when it starts.
         "EDGE_PUBLIC_KEY": "QlAcyQE0jZxNlSsvOCRmcfU_qWJzpBh3PV3Vml_Wez0",
-        "PROVIDER": "hetzner",
+        "BACKENDS": "proxmox",
         // Without the secret ALLOWED_EMAILS nobody gets in.
         "INVITE_ONLY": "1",
         // Not for production before Anthropic agrees in writing, see src/env.ts.
         "PLAN_FOR_ACE": "1",
         // The new journey, not in production before it is tested here.
         "JOURNEY": "1",
-        "HCLOUD_API_URL": "https://boxes.agentbox.hosting.home.mxgi.io/v1",
+        "PROXMOX_API_URL": "https://boxes.agentbox.hosting.home.mxgi.io/v1",
         // Proxmox template with agentbox 0.1.0-rc.18 (apps/box-runner/README.md, Prepared image).
-        "BOX_IMAGE": "9180",
+        "PROXMOX_IMAGE": "9180",
         "ENVIRONMENT": "production",
         "MAIL_FROM": "Agentbox <no-reply@business.alias.mxgi.io>",
         // Google project "agentbox-staging": in test, only its test users can connect. Not a secret;

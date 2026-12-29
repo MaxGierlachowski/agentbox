@@ -61,6 +61,7 @@ const COUNTRIES: Record<string, Text> = { DE: "Germany", FI: "Finland" }
 
 export function locationLabel(l: Location) {
   const { country } = LOCATIONS[l]
+  if (!country) return t("Private server")
   const name = COUNTRIES[country]
   return name ? t(name) : country
 }

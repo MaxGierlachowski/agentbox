@@ -181,7 +181,7 @@ export function callbackState(state: BoxState, usable: boolean): BoxState {
 type Step = BoxProgress["steps"][number]
 
 const STEP_ORDER: BoxState[] = ["requested", "provisioning", "booting", "converging", "ready"]
-/** A whole build from a prepared image (`BOX_IMAGE`), from the order to ready. Without one: 9 minutes. */
+/** A whole build from a prepared image (`HCLOUD_IMAGE`, `PROXMOX_IMAGE`), from the order to ready. Without one: 9 minutes. */
 export const BUILD_SECONDS = 2 * 60
 
 /** What a box installs, in the customer's words: they never meet the parts behind Ace. */

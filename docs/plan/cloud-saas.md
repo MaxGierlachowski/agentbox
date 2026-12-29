@@ -37,7 +37,7 @@ Boxen in Produktion vor #9 (separater Agent User).
 | Login und Nutzerverwaltung | Logto als Identity Provider (ADR 0019): OIDC Authorization Code mit PKCE, der Worker ist vertraulicher Client und setzt danach seine eigene Session; Passkeys, Passwort, MFA, E Mail Änderung im Logto Account Center; Löschen über die Management API, optionaler Webhook | Fertige, geprüfte Nutzerverwaltung statt Eigenbau; Logto Cloud oder self hosted über `LOGTO_ENDPOINT` |
 | Bot Schutz, E Mail | in Logto (Sign in Experience, Rate Limits, E Mail Connector) | Kein Turnstile und kein Resend mehr im Worker |
 | Billing | Stripe Checkout Subscription, `trial_period_days: 7`, Karte Pflicht, Customer Portal, Webhooks per Fetch API und eigener HMAC Prüfung (kein schweres SDK) | Kleiner Bundle, volle Kontrolle |
-| VM Anbieter | `BoxProvider` Interface, `HetznerProvider` (fetch) und `FakeProvider`; Auswahl per `PROVIDER` Variable, Start mit `fake` | Ohne Hetzner Token voll testbar, Umschalten ohne Codeänderung |
+| VM Anbieter | `BoxProvider` Interface, ein Adapter pro Backend (`hetzner`, `proxmox`, `fake`); Auswahl per `BACKENDS` Variable, Freigabe weiterer Backends pro Benutzer in `backend_access` | Ohne Hetzner Token voll testbar, Umschalten ohne Codeänderung |
 | Signaturen | Ed25519 über WebCrypto (Claim Token, Edge Identity), `jose` | Läuft in Workers und Bun gleich |
 | Domain | Panel und API: `app.agentbox.mxgi.io`; Boxen später `<slug>.box.agentbox.mxgi.io` | Root `agentbox.mxgi.io` gehört der Landing |
 | Deploy | GitHub Actions mit `wrangler deploy`, Secret `CLOUDFLARE_API_TOKEN` im Repo; D1 und Domain legt Claude über den Cloudflare Connector an | Der Connector kann keine Bundles hochladen und keine Tokens anlegen |
@@ -192,7 +192,7 @@ und Zod Typen), `packages/cloud-db` (Schema, Migration), Boundaries Regeln, ADR 
 
 ## 11. Risiken
 
-1. Echte Boxen erst nach #9 und dem Edge Dienst; bis dahin läuft Produktion mit `PROVIDER=fake`
+1. Echte Boxen erst nach #9 und dem Edge Dienst; bis dahin läuft Produktion mit `BACKENDS=fake,proxmox`
    und „Open“ ist deaktiviert mit Hinweis.
 2. Claude Code Nutzungsbedingungen (cloud.md §10.1) blockieren weiter einen bezahlten Launch.
 3. Next.js 16 Static Export auf Workers Assets: Routen ohne Endung brauchen

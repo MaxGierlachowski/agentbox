@@ -4,7 +4,7 @@ const Env = z.object({
   PORT: z.coerce.number().default(8790),
   /** Where boxes fetch their cloud-init seed: the public https origin of this service. */
   PUBLIC_URL: z.url(),
-  /** The control plane sends this as its HCLOUD_TOKEN. */
+  /** The control plane sends this as its PROXMOX_TOKEN. */
   RUNNER_TOKEN: z.string().min(32),
   PROXMOX_URL: z.url(),
   /** `user@realm!name=secret` */

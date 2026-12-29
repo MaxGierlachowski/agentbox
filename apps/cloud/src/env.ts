@@ -1,6 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types"
+import { BACKEND_IDS, type BackendId } from "@workspace/cloud-contract/constants"
 import { normalizeEmail } from "./lib/disposable"
-import { HETZNER_API } from "./provider/hetzner"
 import { BASE_IMAGE } from "./provider/types"
 
 /** Worker bindings, vars (wrangler.jsonc) and secrets (`wrangler secret put`). Secrets are optional. */
@@ -9,7 +9,11 @@ export interface Env {
   ASSETS?: { fetch(request: Request): Promise<Response> }
   APP_URL: string
   BOX_DOMAIN: string
-  PROVIDER: "fake" | "hetzner"
+  /**
+   * Comma separated backends (BackendId). The first is for everybody, the others only for users
+   * listed in the table `backend_access`.
+   */
+  BACKENDS: string
   ENVIRONMENT: "production" | "development"
   /**
    * Logto tenant endpoint, e.g. `https://auth.example.com` or `https://<tenant>.logto.app`
@@ -38,13 +42,17 @@ export interface Env {
   /** Public key of the edge (apps/cloud-edge prints it). Empty: boxes cannot be opened. */
   EDGE_PUBLIC_KEY?: string
   HCLOUD_TOKEN?: string
-  /** Another server with the Hetzner API, e.g. apps/box-runner on staging. */
-  HCLOUD_API_URL?: string
   /**
-   * Image with agentbox preinstalled (`agentbox prepare-image`): a snapshot id at Hetzner, a template
-   * id at the box runner. Empty: plain Ubuntu, and every box installs everything.
+   * Snapshot with agentbox preinstalled (`agentbox prepare-image`). Empty: plain Ubuntu, and every
+   * box installs everything.
    */
-  BOX_IMAGE?: string
+  HCLOUD_IMAGE?: string
+  /** The box runner (apps/box-runner) in front of Proxmox, with `/v1`. */
+  PROXMOX_API_URL?: string
+  /** Its RUNNER_TOKEN. */
+  PROXMOX_TOKEN?: string
+  /** Like HCLOUD_IMAGE, but the id of a Proxmox template. */
+  PROXMOX_IMAGE?: string
   /** Emails to customers go through Resend; without the key and the sender none are sent. */
   RESEND_API_KEY?: string
   /** Sender, e.g. `Agentbox <no-reply@example.com>` (its domain verified in Resend). */
@@ -73,7 +81,10 @@ export interface Config {
   /** Origin of the panel, the only origin allowed to make state-changing requests. */
   origin: string
   boxDomain: string
-  provider: "fake" | "hetzner"
+  /** At least one; the first is the default. */
+  backends: [BackendId, ...BackendId[]]
+  hetzner: { token: string; image: string } | null
+  proxmox: { api: string; token: string; image: string } | null
   dev: boolean
   /** `__Host-ab_session` in production; `ab_session` without Secure on http://localhost. */
   sessionCookie: string
@@ -82,9 +93,6 @@ export interface Config {
   logto: LogtoConfig | null
   claimSigningKey: string | null
   edgePublicKey: string | null
-  hcloudToken: string | null
-  boxImage: string
-  hcloudApiUrl: string
   mail: { apiKey: string; from: string } | null
   /** null: everybody. */
   allowedEmails: string[] | null
@@ -169,6 +177,14 @@ function loadLogto(env: Env, appUrl: string, dev: boolean): LogtoConfig | null {
 
 const filled = (v: string | undefined) => (v?.trim() ? v.trim() : null)
 
+/** A typo must not quietly give everybody another backend. */
+function parseBackends(value: string): Config["backends"] {
+  const ids = value.split(",").map((id) => id.trim() as BackendId)
+  const unknown = ids.find((id) => !BACKEND_IDS.includes(id))
+  if (unknown !== undefined) throw new Error(`BACKENDS: unknown backend "${unknown}"`)
+  return ids as Config["backends"]
+}
+
 export function loadConfig(env: Env): Config {
   const url = new URL(env.APP_URL)
   const dev = env.ENVIRONMENT === "development"
@@ -177,13 +193,30 @@ export function loadConfig(env: Env): Config {
   const price = filled(env.STRIPE_PRICE_STANDARD)
   const mailKey = filled(env.RESEND_API_KEY)
   const mailFrom = filled(env.MAIL_FROM)
+  const backends = parseBackends(env.BACKENDS)
+  const hcloudToken = filled(env.HCLOUD_TOKEN)
+  const proxmoxApi = filled(env.PROXMOX_API_URL)
+  // Staging still keeps the token of the box runner as HCLOUD_TOKEN, from before there were backends.
+  const proxmoxToken =
+    filled(env.PROXMOX_TOKEN) ?? (backends.includes("hetzner") ? null : hcloudToken)
   const googleId = filled(env.GOOGLE_CLIENT_ID)
   const googleSecret = filled(env.GOOGLE_CLIENT_SECRET)
   return {
     appUrl: url.origin,
     origin: url.origin,
     boxDomain: env.BOX_DOMAIN,
-    provider: env.PROVIDER === "hetzner" ? "hetzner" : "fake",
+    backends,
+    hetzner: hcloudToken
+      ? { token: hcloudToken, image: filled(env.HCLOUD_IMAGE) ?? BASE_IMAGE }
+      : null,
+    proxmox:
+      proxmoxApi && proxmoxToken
+        ? {
+            api: proxmoxApi,
+            token: proxmoxToken,
+            image: filled(env.PROXMOX_IMAGE) ?? BASE_IMAGE,
+          }
+        : null,
     dev,
     sessionCookie: dev ? "ab_session" : "__Host-ab_session",
     secureCookies: !dev,
@@ -194,9 +227,6 @@ export function loadConfig(env: Env): Config {
     logto: loadLogto(env, url.origin, dev),
     claimSigningKey: filled(env.CLAIM_SIGNING_KEY),
     edgePublicKey: filled(env.EDGE_PUBLIC_KEY),
-    hcloudToken: filled(env.HCLOUD_TOKEN),
-    boxImage: filled(env.BOX_IMAGE) ?? BASE_IMAGE,
-    hcloudApiUrl: filled(env.HCLOUD_API_URL) ?? HETZNER_API,
     mail: mailKey && mailFrom ? { apiKey: mailKey, from: mailFrom } : null,
     allowedEmails:
       filled(env.ALLOWED_EMAILS)?.split(",").map(normalizeEmail) ??

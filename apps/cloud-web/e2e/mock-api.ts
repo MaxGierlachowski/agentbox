@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test"
 import type {
+  Backend,
   Billing,
   BillingHistory,
   Box,
@@ -31,6 +32,7 @@ export const box = (over: Partial<Box> = {}): Box => ({
   id: "b1",
   name: "studio",
   host: `${over.name ?? "studio"}.box.example.com`,
+  backend: "hetzner",
   location: "fsn1",
   size: "standard",
   state: "ready",
@@ -102,6 +104,7 @@ export type Scenario = {
   /** Nobody else is in the team. */
   alone?: boolean
   invites?: TeamPeople["invites"]
+  backends?: Backend[]
   see: (string | RegExp)[]
   not?: (string | RegExp)[]
 }
@@ -138,6 +141,7 @@ export async function mockApi(page: Page, s: Scenario) {
     me: { user, team, teams: [team], invites: [], billing, next: "boxes", boxId: null },
     "templates/list": [],
     "boxes/list": boxes,
+    "boxes/backends": s.backends ?? [{ id: "hetzner", locations: ["fsn1", "nbg1", "hel1"] }],
     "boxes/get": first,
     "boxes/progress": {
       box: first,
