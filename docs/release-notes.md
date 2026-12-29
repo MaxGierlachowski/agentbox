@@ -1,5 +1,10 @@
-Release candidate 18 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
+Release candidate 19 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
+
+Changes since rc.18:
+- **App and box update together:** pressing Update in the app updates your Agentbox too, as soon as nothing works on it,
+  and the app shows how far it is. From rc.18 it takes one more tap, from this version on it goes by itself.
+- **Agentbox 0.35.0** with the app's side of it.
 
 Changes since rc.17:
 - **Several repositories in one project:** say in the setup which ones belong together. Up to four are fetched at the
