@@ -151,16 +151,16 @@ function nextPayment(boxes: Box[]) {
   const due = boxes
     .filter((b) => ["trialing", "active"].includes(b.subscription.status))
     .filter((b) => !b.subscription.cancelAtPeriodEnd)
-    .map(({ size, subscription: { status, trialEndsAt, currentPeriodEnd } }) => ({
+    .map(({ size, subscription: { status, trialEndsAt, currentPeriodEnd, nextChargeCents } }) => ({
       day: (status === "trialing" ? trialEndsAt : currentPeriodEnd)?.slice(0, 10) ?? "",
-      eur: SIZES[size].priceEur,
+      cents: nextChargeCents ?? SIZES[size].priceEur * 100,
     }))
-    .filter((p) => p.day)
+    .filter((p) => p.day && p.cents > 0)
     .sort((a, b) => a.day.localeCompare(b.day))
   const day = due[0]?.day
   if (!day) return null
-  const total = due.filter((p) => p.day === day).reduce((sum, p) => sum + p.eur, 0)
-  return { day: `${day}T12:00:00Z`, cents: total * 100 }
+  const total = due.filter((p) => p.day === day).reduce((sum, p) => sum + p.cents, 0)
+  return { day: `${day}T12:00:00Z`, cents: total }
 }
 
 function Stats({ boxes, history }: { boxes: Box[]; history?: BillingHistory }) {

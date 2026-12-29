@@ -485,6 +485,45 @@ test("an error of the checkout stays on the page after the box was saved", async
   await expect(page.getByRole("alert").filter({ hasText: message })).toBeVisible()
 })
 
+test("a voucher shows its price before the checkout and goes along", async ({ page }) => {
+  await mockApi(page, { id: "voucher", see: [] })
+  const free = { code: "FRIEND", duration: "forever", months: null, todayCents: 0 }
+  const message = "This voucher code is not valid or was used up."
+  await page.route("**/api/rpc/billing/voucher**", (r) =>
+    r.request().postData()?.includes("FRIEND")
+      ? r.fulfill({ json: { json: free, meta: [] } })
+      : r.fulfill({
+          status: 400,
+          json: { json: { defined: false, code: "BAD_REQUEST", status: 400, message }, meta: [] },
+        }),
+  )
+  await page.route("**/api/rpc/boxes/create", (r) =>
+    r.fulfill({ json: { json: requested(), meta: [] } }),
+  )
+  await page.route("**/api/rpc/boxes/get**", (r) =>
+    r.fulfill({ json: { json: requested(), meta: [] } }),
+  )
+  await page.route("**/api/rpc/billing/checkout", (r) =>
+    r.fulfill({ json: { json: { url: "/checkout-of-stripe" }, meta: [] } }),
+  )
+  await page.goto("/new")
+  await page.getByRole("button", { name: "I have a voucher code" }).click()
+  const field = page.getByLabel("Voucher code")
+  await field.fill("NOPE")
+  await field.press("Enter")
+  await expect(page.getByText(message)).toBeVisible()
+  await field.fill("FRIEND")
+  await expect(page.getByText(message)).toHaveCount(0)
+  await page.getByRole("button", { name: "Apply" }).click()
+  await expect(page.getByText("Your box is free, for good. You do not need a card.")).toBeVisible()
+  await expect(page.getByText("Your trial", { exact: true })).toHaveCount(0)
+  await expectNoAxeViolations(page)
+  await shot(page, "voucher.png")
+  const order = page.waitForRequest("**/api/rpc/billing/checkout")
+  await page.getByRole("button", { name: "Continue to secure checkout" }).click()
+  expect((await order).postDataJSON().json).toEqual({ boxId: "b1", voucher: "FRIEND" })
+})
+
 test("the order goes on while the name is still being checked", async ({ page }) => {
   await mockApi(page, { id: "checking", see: [] })
   await page.route("**/api/rpc/boxes/checkName**", () => {}) // never answers

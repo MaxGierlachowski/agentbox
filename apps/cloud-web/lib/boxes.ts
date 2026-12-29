@@ -6,10 +6,10 @@ import { toast } from "@workspace/ui/components/sonner"
 import type { SignalTone } from "@workspace/ui/composites/stage/signal-pill"
 import { useEffect } from "react"
 import { errorMessage } from "./errors"
-import { eur, longDate, plural, shortDate } from "./format"
+import { longDate, monthlyPrice, plural, shortDate } from "./format"
 import { t } from "./i18n"
 import { client, orpc } from "./orpc"
-import { MAX_BOXES, SIZES } from "./plans"
+import { MAX_BOXES } from "./plans"
 
 export const isPaid = (sub: BoxSubscription) =>
   ["trialing", "active", "past_due"].includes(sub.status)
@@ -84,7 +84,7 @@ export function subscriptionInfo({ subscription: sub, size }: Pick<Box, "subscri
   tone: SignalTone
   text: string
 } {
-  const price = eur(SIZES[size].priceEur)
+  const price = monthlyPrice({ subscription: sub, size })
   const deleted = sub.deletesAt
     ? t("The box and its disk are deleted on {date}", { date: longDate(sub.deletesAt) })
     : t("The box and its disk are deleted after 30 days")
@@ -116,7 +116,12 @@ export function subscriptionInfo({ subscription: sub, size }: Pick<Box, "subscri
                 date: longDate(sub.currentPeriodEnd),
                 afterEnd: afterEnd(),
               })
-            : t("Next charge: {price} on {date}.", { price, date: longDate(sub.currentPeriodEnd) }),
+            : sub.nextChargeCents === 0
+              ? t("Free with your voucher.")
+              : t("Next charge: {price} on {date}.", {
+                  price,
+                  date: longDate(sub.currentPeriodEnd),
+                }),
       }
     case "past_due":
       return {

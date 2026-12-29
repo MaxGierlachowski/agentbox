@@ -22,6 +22,7 @@ export const NO_SUB: Box["subscription"] = {
   cancelAtPeriodEnd: false,
   powerOffAt: null,
   deletesAt: null,
+  nextChargeCents: null,
 }
 export const TRIAL = { ...NO_SUB, status: "trialing" as const, trialEndsAt: days(6.5) }
 export const ACTIVE = { ...NO_SUB, status: "active" as const, currentPeriodEnd: days(20) }

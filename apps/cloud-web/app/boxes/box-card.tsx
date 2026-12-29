@@ -33,7 +33,7 @@ import {
   usePortal,
 } from "@/lib/boxes"
 import { errorMessage } from "@/lib/errors"
-import { eur, locationLabel, longDate, since, sizeLabel } from "@/lib/format"
+import { eur, locationLabel, longDate, monthlyPrice, since, sizeLabel } from "@/lib/format"
 import { serverText, t } from "@/lib/i18n"
 import { client, orpc } from "@/lib/orpc"
 import { SIZES } from "@/lib/plans"
@@ -122,8 +122,8 @@ export function BoxCard({
               value={
                 <Link href="/billing" className="text-brand-ink underline underline-offset-4">
                   {box.subscription.status === "trialing"
-                    ? t("Trial, then {price}/month", { price: eur(SIZES[box.size].priceEur) })
-                    : t("{price}/month", { price: eur(SIZES[box.size].priceEur) })}
+                    ? t("Trial, then {price}/month", { price: monthlyPrice(box) })
+                    : t("{price}/month", { price: monthlyPrice(box) })}
                 </Link>
               }
             />

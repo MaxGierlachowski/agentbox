@@ -60,6 +60,7 @@ function toApiSubscription(box: BoxRow, sub: SubscriptionRow | null): BoxSubscri
     cancelAtPeriodEnd: sub?.cancelAtPeriodEnd ?? false,
     powerOffAt: sub && status === "past_due" ? iso(sub.statusChangedAt + PAST_DUE_GRACE_MS) : null,
     deletesAt: sub && ended ? iso(sub.statusChangedAt + CANCELED_RETENTION_MS) : null,
+    nextChargeCents: sub?.nextChargeCents ?? null,
   }
 }
 

@@ -21,6 +21,7 @@ import { type BoxRow, entitlement, type SubscriptionRow } from "../boxes/state"
 import type { Ctx } from "../ctx"
 import { sendMail } from "../lib/mail"
 import { StripeError, stripe, stripeList } from "./stripe"
+import { discounted, findVoucher, type StripeCoupon, VOUCHER_REFUSED } from "./voucher"
 
 /** Global cap on concurrent trials (cloud.md §7 abuse). */
 export const MAX_CONCURRENT_TRIALS = 100
@@ -280,6 +281,7 @@ export async function createCheckout(
   user: UserRow,
   customer: CustomerRow,
   boxId: string,
+  voucherCode?: string,
 ) {
   if (!ctx.cfg.stripe)
     throw new UserError("PRECONDITION_FAILED", "Billing is not configured yet. Try again later.")
@@ -300,7 +302,9 @@ export async function createCheckout(
 
   // closeCheckout may just have applied the first trial of this customer.
   const current = await ctx.db.query.customers.findFirst({ where: eq(customers.id, customer.id) })
-  const trial = await trialAvailable(ctx, current ?? customer)
+  const voucher = voucherCode ? await findVoucher(ctx, current ?? customer, voucherCode) : null
+  // Not both: the empty invoice of a trial would use up a voucher for one month.
+  const trial = !voucher && (await trialAvailable(ctx, current ?? customer))
   if (trial) {
     const trials = await ctx.db
       .select({ id: subscriptions.id })
@@ -323,7 +327,10 @@ export async function createCheckout(
     client_reference_id: box.id,
     expires_at: Math.floor(ctx.now() / 1000) + CHECKOUT_TTL_SECONDS,
     line_items: [{ price: ctx.cfg.stripe.price, quantity: 1 }],
-    payment_method_collection: "always",
+    // A card is only pointless when nothing will ever be charged.
+    payment_method_collection:
+      voucher?.duration === "forever" && voucher.todayCents === 0 ? "if_required" : "always",
+    ...(voucher ? { discounts: [{ promotion_code: voucher.promotionCode }] } : {}),
     // Only cards (with Apple Pay and Google Pay): "one trial per card" needs the card's fingerprint.
     payment_method_types: ["card"],
     wallet_options: { link: { display: "never" } },
@@ -331,7 +338,9 @@ export async function createCheckout(
     saved_payment_method_options: { allow_redisplay_filters: ["always", "limited"] },
     // Stripe fills in the id; as an encoded parameter it would not recognize the placeholder.
     success_url: `${returnUrl(ctx, { team: customer.id, box: box.id })}&session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: isNew ? `${app}/new?box=${box.id}` : `${app}/boxes`,
+    cancel_url: isNew
+      ? `${app}/new?${new URLSearchParams({ box: box.id, ...(voucher ? { voucher: voucher.code } : {}) })}`
+      : `${app}/boxes`,
     ...(ctx.cfg.stripe.tax
       ? {
           automatic_tax: { enabled: true },
@@ -352,6 +361,11 @@ export async function createCheckout(
           }
         : {}),
     },
+  }).catch((err) => {
+    // Stripe checks the limits of a code, for example "first order only".
+    if (voucher && err instanceof StripeError && err.status === 400)
+      throw new UserError("BAD_REQUEST", VOUCHER_REFUSED)
+    throw err
   })
   await ctx.db
     .update(boxes)
@@ -366,7 +380,12 @@ export async function createCheckout(
       throw err
     }
   }
-  await ctx.audit("billing.checkout", user.id, box.id, trial ? "trial" : "no-trial")
+  await ctx.audit(
+    "billing.checkout",
+    user.id,
+    box.id,
+    voucher ? "voucher" : trial ? "trial" : "no-trial",
+  )
   return { url: session.url }
 }
 
@@ -600,7 +619,21 @@ interface StripeSubscription {
   latest_invoice?: string | null
   metadata?: Record<string, string>
   default_payment_method?: string | null
-  items?: { data?: { current_period_end?: number }[] }
+  items?: { data?: { current_period_end?: number; price?: { unit_amount?: number | null } }[] }
+  /** Only the ones still to come: a voucher for one month is gone after the first invoice. */
+  discounts?: { end?: number | null; source: { coupon: StripeCoupon } }[]
+}
+
+const periodEnd = (sub: StripeSubscription) =>
+  sub.current_period_end ?? sub.items?.data?.[0]?.current_period_end
+
+/** null: the normal price. */
+function nextChargeCents(sub: StripeSubscription) {
+  const price = sub.items?.data?.[0]?.price?.unit_amount
+  const next = periodEnd(sub) ?? 0
+  const valid = (sub.discounts ?? []).filter((d) => !d.end || d.end > next)
+  if (!price || valid.length === 0) return null
+  return valid.reduce((cents, d) => discounted(cents, d.source.coupon), price)
 }
 
 const ms = (seconds: number | null | undefined) => (seconds ? seconds * 1000 : null)
@@ -623,7 +656,11 @@ export async function syncSubscription(ctx: Ctx, id: string) {
 /** null when Stripe does not have it (any more). */
 async function readSubscription(ctx: Ctx, id: string): Promise<StripeSubscription | null> {
   try {
-    return await stripe(ctx, "GET", `/subscriptions/${encodeURIComponent(id)}`)
+    return await stripe(
+      ctx,
+      "GET",
+      `/subscriptions/${encodeURIComponent(id)}?expand[]=discounts.source.coupon`,
+    )
   } catch (err) {
     if (!isGone(err)) throw err
     return null
@@ -667,7 +704,8 @@ async function applySubscription(ctx: Ctx, sub: StripeSubscription) {
     boxId,
     status,
     trialEnd: ms(sub.trial_end),
-    currentPeriodEnd: ms(sub.current_period_end ?? sub.items?.data?.[0]?.current_period_end),
+    currentPeriodEnd: ms(periodEnd(sub)),
+    nextChargeCents: nextChargeCents(sub),
     cancelAtPeriodEnd: Boolean(sub.cancel_at_period_end || sub.cancel_at),
     updatedAt: now,
     ...(existing?.status === status ? {} : { statusChangedAt: now }),
@@ -822,7 +860,10 @@ export async function sendTrialReminders(ctx: Ctx) {
     const box = await ctx.db.query.boxes.findFirst({ where: eq(boxes.id, sub.boxId ?? "") })
     if (!box) continue
     const date = new Date(sub.trialEnd ?? now).toLocaleDateString("en-GB", { dateStyle: "long" })
-    const price = SIZES[box.size as keyof typeof SIZES].priceEur
+    const price =
+      sub.nextChargeCents === null
+        ? SIZES[box.size as keyof typeof SIZES].priceEur
+        : sub.nextChargeCents / 100
     const sent = await sendMail(ctx, sub.customerId, `trial-${sub.id}`, {
       subject: `Your trial of ${box.name} ends on ${date}`,
       text: [

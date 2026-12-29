@@ -1,7 +1,7 @@
 "use client"
 
 import { type UseMutationResult, useMutation, useQuery } from "@tanstack/react-query"
-import type { Backend, BackendId, Billing, Box, Location } from "@workspace/cloud-contract"
+import type { Backend, BackendId, Billing, Box, Location, Voucher } from "@workspace/cloud-contract"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs"
 import { BeamCard } from "@workspace/ui/composites/stage/beam-card"
 import { ShimmerButton } from "@workspace/ui/composites/stage/shimmer-button"
@@ -19,7 +19,7 @@ import { TextButton } from "@/components/text-button"
 import { blockedReason, isPaid, openOrder, useBoxes, useResetOnReturn } from "@/lib/boxes"
 import { BOX_DOMAIN } from "@/lib/constants"
 import { errorMessage, isUnauthorized } from "@/lib/errors"
-import { eur, locationLabel, nextMonth, shortDate, trialDates } from "@/lib/format"
+import { eur, locationLabel, price as money, nextMonth, shortDate, trialDates } from "@/lib/format"
 import { serverText, type Text, t, tx } from "@/lib/i18n"
 import { randomBoxName } from "@/lib/names"
 import { client, orpc } from "@/lib/orpc"
@@ -27,6 +27,7 @@ import { BACKEND_NAMES, BOX_SLUG, SIZES } from "@/lib/plans"
 import { canManage, useMe } from "@/lib/session"
 import { readyTemplates, whenRoutine } from "@/lib/templates"
 import { useConfig, useJourney } from "@/lib/use-config"
+import { VoucherField } from "./voucher-field"
 
 /** One size for now, and one data center per country. */
 const SIZE = "standard"
@@ -45,6 +46,11 @@ function useDebounced<T>(value: T, ms = 300) {
     return () => clearTimeout(timer)
   }, [value, ms])
   return debounced
+}
+
+interface Order {
+  save: () => Promise<Box>
+  voucher?: string
 }
 
 const FORM_ID = "new-box"
@@ -81,9 +87,9 @@ export function NewBox() {
   // Lives here because saving remounts the form, and an error of the checkout must outlast that.
   const checkout = useResetOnReturn(
     useMutation({
-      mutationFn: async (save: () => Promise<Box>) => {
+      mutationFn: async ({ save, voucher }: Order) => {
         const box = await save()
-        const { url } = await client.billing.checkout({ boxId: box.id })
+        const { url } = await client.billing.checkout({ boxId: box.id, voucher })
         window.location.assign(url)
       },
     }),
@@ -154,10 +160,10 @@ function Configure({
   initial: Box | null
   backends: Backend[]
   billing: Billing
-  checkout: UseMutationResult<void, Error, () => Promise<Box>>
+  checkout: UseMutationResult<void, Error, Order>
   onSaved: (id: string) => void
 }) {
-  const { configured: billingConfigured, trialAvailable: trial } = billing
+  const { configured: billingConfigured, trialAvailable } = billing
   const planForAce = useConfig()?.planForAce
   const journey = useJourney()
   const [typed, setTyped] = useState(initial?.name ?? null)
@@ -229,6 +235,25 @@ function Configure({
   const error = checkout.error ?? saveOnly.error
   const price = eur(SPEC.priceEur)
 
+  // In the address, so the code outlasts the remount when the box is saved.
+  const [voucherCode, setVoucherCode] = useQueryState("voucher", parseAsString.withDefault(""))
+  const [voucherDraft, setVoucherDraft] = useState(voucherCode)
+  const voucherCheck = useQuery({
+    ...orpc.billing.voucher.queryOptions({ input: { code: voucherCode } }),
+    enabled: voucherCode !== "",
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  })
+  const voucher = (voucherCode && voucherCheck.data) || null
+  const trial = trialAvailable && !voucher
+  const today = trial ? eur(0) : voucher ? money(voucher.todayCents) : price
+
+  function applyVoucher(code: string) {
+    setVoucherDraft(code.trim())
+    setVoucherCode(code.trim())
+    if (checkout.isError) checkout.reset()
+  }
+
   function validate() {
     setTouched(true)
     // Keep the name that is sent: a late suggestion must not replace it.
@@ -239,7 +264,11 @@ function Configure({
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (validate() && billingConfigured) checkout.mutate(save)
+    if (!validate() || !billingConfigured) return
+    // Also a code that was typed but not applied: Stripe then shows the price with it.
+    const code = voucherDraft.trim()
+    if (code !== voucherCode) applyVoucher(code)
+    checkout.mutate({ save, voucher: code || undefined })
   }
 
   return (
@@ -340,10 +369,10 @@ function Configure({
             </div>
             <p className="flex items-baseline gap-2 sm:mt-1">
               <span className="font-[680] text-[40px] leading-none tracking-[-0.04em] sm:text-[52px]">
-                {trial ? eur(0) : price}
+                {today}
               </span>
               <span className="text-ink-muted text-sm">
-                {trial ? t("today") : t("today, then monthly")}
+                {trial || voucher ? t("today") : t("today, then monthly")}
               </span>
             </p>
             {billing.trialRefused && (
@@ -354,7 +383,23 @@ function Configure({
                 )}
               </Notice>
             )}
-            <PriceTimeline trial={trial} price={price} />
+            <PriceTimeline trial={trial} voucher={voucher} today={today} price={price} />
+            {billingConfigured && (
+              <VoucherField
+                value={voucherDraft}
+                onChange={(code) => {
+                  setVoucherDraft(code)
+                  // The old answer is not about what is typed now.
+                  if (voucherCode) setVoucherCode("")
+                }}
+                onApply={applyVoucher}
+                applied={voucher}
+                checking={voucherCheck.isFetching}
+                error={
+                  voucherCode && voucherCheck.isError ? errorMessage(voucherCheck.error) : null
+                }
+              />
+            )}
             {/* Below the button on a phone, so the button is on the first screen. */}
             <p className={cn("text-[13px] text-ink-muted", journey && "max-sm:order-last")}>
               {t("{vcpu} vCPU, {ramGb} GB memory, {diskGb} GB disk.", SPEC)}{" "}
@@ -599,7 +644,17 @@ function Option({
   )
 }
 
-function PriceTimeline({ trial, price }: { trial: boolean; price: string }) {
+function PriceTimeline({
+  trial,
+  voucher,
+  today,
+  price,
+}: {
+  trial: boolean
+  voucher: Voucher | null
+  today: string
+  price: string
+}) {
   const emails = useConfig()?.emailConfigured
   const dates = trialDates()
   return (
@@ -608,17 +663,29 @@ function PriceTimeline({ trial, price }: { trial: boolean; price: string }) {
         active
         title={t("Today")}
         note={t("We build your box, full access")}
-        amount={trial ? eur(0) : price}
+        amount={today}
       />
       {trial && emails && (
         <TimelineItem title={shortDate(dates.reminder)} note={t("We email you a reminder")} />
       )}
-      <TimelineItem
-        last
-        title={shortDate(trial ? dates.trialEnd : nextMonth())}
-        note={trial ? t("Trial ends, monthly billing starts") : t("Next monthly charge")}
-        amount={price}
-      />
+      {voucher?.duration === "forever" ? (
+        <TimelineItem last title={t("Every month")} note={t("With your voucher")} amount={today} />
+      ) : (
+        <TimelineItem
+          last
+          title={shortDate(
+            trial ? dates.trialEnd : nextMonth(new Date(), voucher?.months ?? undefined),
+          )}
+          note={
+            trial
+              ? t("Trial ends, monthly billing starts")
+              : voucher
+                ? t("Your voucher ends, then every month")
+                : t("Next monthly charge")
+          }
+          amount={price}
+        />
+      )}
     </ol>
   )
 }

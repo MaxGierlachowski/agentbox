@@ -14,6 +14,7 @@ import {
   keepSubscription,
 } from "../billing/service"
 import { StripeError } from "../billing/stripe"
+import { findVoucher } from "../billing/voucher"
 import { deleteBox } from "../boxes/delete"
 import { restartBox } from "../boxes/reconcile"
 import {
@@ -421,7 +422,14 @@ export const router = (() => {
       checkout: admin.billing.checkout.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
           await limit(ctx, "checkout", session)
-          return createCheckout(ctx, session.user, session.customer, input.boxId)
+          if (input.voucher) await limit(ctx, "voucher", session)
+          return createCheckout(ctx, session.user, session.customer, input.boxId, input.voucher)
+        }),
+      ),
+      voucher: admin.billing.voucher.handler(({ input, context: { ctx, session } }) =>
+        guard(async () => {
+          await limit(ctx, "voucher", session)
+          return findVoucher(ctx, session.customer, input.code)
         }),
       ),
       portal: admin.billing.portal.handler(({ input, context: { ctx, session } }) =>
