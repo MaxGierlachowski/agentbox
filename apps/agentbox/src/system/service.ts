@@ -4,7 +4,7 @@ import pkg from "../../package.json" with { type: "json" }
 import type { Config } from "../config"
 import { exec } from "../exec"
 import { hostApply } from "../host/helper"
-import { fetchNewestRelease, isNewer, UPDATE_UNIT } from "./update"
+import { fetchNewestRelease, isNewer, UPDATE_UNIT, updateStage } from "./update"
 
 interface UnitSpec {
   id: string
@@ -83,7 +83,7 @@ export class SystemService {
   /** GitHub allows 60 anonymous requests an hour: ask at most every 10 minutes. */
   private newest: { at: number; version: string } | null = null
 
-  async update(): Promise<Omit<BoxUpdate, "auto">> {
+  async update(): Promise<Omit<BoxUpdate, "auto" | "busy">> {
     if (!this.newest || Date.now() - this.newest.at > 10 * 60_000) {
       const version = await fetchNewestRelease()
       if (version) this.newest = { at: Date.now(), version }
@@ -92,11 +92,13 @@ export class SystemService {
     const state = (
       await exec(["systemctl", "is-active", UPDATE_UNIT], { timeoutMs: 5000 })
     ).stdout.trim()
+    const running = state === "active" || state === "activating"
     return {
       current: pkg.version,
       latest,
       available: latest !== null && isNewer(latest, pkg.version),
-      running: state === "active" || state === "activating",
+      running,
+      stage: running ? await updateStage() : null,
       failed: state === "failed",
     }
   }

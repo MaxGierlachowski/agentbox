@@ -50,6 +50,11 @@ export class AutoUpdate {
     this.d.kv.set(ON, value)
   }
 
+  /** A box that cannot tell counts as busy: nothing is cut off by mistake. */
+  busy() {
+    return this.d.busy().catch(() => true)
+  }
+
   start() {
     this.timer = setInterval(
       () =>

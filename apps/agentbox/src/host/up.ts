@@ -24,6 +24,7 @@ import { HermesFiles, quoteEnv } from "../hermes/config"
 import { boxWiring, namedProfiles, wireProfile } from "../hermes/profiles"
 import { PRIVATE_TOOLS } from "../paseo/homes"
 import { artifactDir, releaseArtifacts } from "../release"
+import { setUpdateStage } from "../system/update"
 import {
   type Arch,
   asUser,
@@ -291,8 +292,11 @@ export async function up(opts: UpOptions) {
   const ctx = await newCtx(cloud)
   console.log(`\n${pc.bold("agentbox up")} ${pkg.version} · ${os.pretty} · ${ctx.arch}\n`)
   try {
+    await setUpdateStage("install")
     if (!opts.skipInstall) await install(ctx)
+    await setUpdateStage("configure")
     const net = await configure(ctx, opts.listen)
+    await setUpdateStage("restart")
     await start(ctx)
     if (cloudMode(cloud)) await finishCloud(ctx, opts)
     else await finish(ctx, net)

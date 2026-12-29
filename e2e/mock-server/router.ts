@@ -462,6 +462,8 @@ export function createRouter(getState: () => MockState) {
         latest: "0.1.0",
         available: true,
         running: false,
+        stage: null,
+        busy: false,
         failed: false,
         auto: false,
       })),

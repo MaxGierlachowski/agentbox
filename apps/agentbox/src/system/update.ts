@@ -1,3 +1,5 @@
+import { readFile, rm, writeFile } from "node:fs/promises"
+import { UpdateStage } from "@workspace/contract"
 import { AGENTBOX_BASE_URL, AGENTBOX_RELEASES_API } from "../release"
 
 /**
@@ -7,6 +9,17 @@ import { AGENTBOX_BASE_URL, AGENTBOX_RELEASES_API } from "../release"
  * `agentbox up` restarts agentbox-config.service and would kill anything started inside it.
  */
 export const UPDATE_UNIT = "agentbox-update.service"
+
+/** Written by `agentbox up` as root, read by the service while the unit runs. */
+const STAGE_FILE = "/run/agentbox-update-stage"
+
+export const setUpdateStage = (stage: UpdateStage) => writeFile(STAGE_FILE, stage)
+export const clearUpdateStage = () => rm(STAGE_FILE, { force: true })
+
+export async function updateStage(file = STAGE_FILE): Promise<UpdateStage | null> {
+  const text = await readFile(file, "utf8").catch(() => "")
+  return UpdateStage.safeParse(text.trim()).data ?? null
+}
 
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/
 

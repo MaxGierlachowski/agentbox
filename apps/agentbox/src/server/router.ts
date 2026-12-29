@@ -67,7 +67,11 @@ export function createRouter(s: Services) {
       ),
       services: a.system.services.handler(() => guard(() => s.system.services())),
       update: a.system.update.handler(() =>
-        guard(async () => ({ ...(await s.system.update()), auto: s.autoUpdate.on })),
+        guard(async () => {
+          const state = await s.system.update()
+          const busy = state.available && !state.running && (await s.autoUpdate.busy())
+          return { ...state, busy, auto: s.autoUpdate.on }
+        }),
       ),
       updateAuto: a.system.updateAuto.handler(({ input }) => {
         s.autoUpdate.on = input.on

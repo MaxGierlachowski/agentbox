@@ -63,6 +63,10 @@ export const ServiceStatus = z.object({
 })
 export type ServiceStatus = z.infer<typeof ServiceStatus>
 
+/** What a running update does; missing while it still downloads. */
+export const UpdateStage = z.enum(["install", "configure", "restart"])
+export type UpdateStage = z.infer<typeof UpdateStage>
+
 /** Is a newer agentbox release out, and is an update running (agentbox-ui, Settings → About)? */
 export const BoxUpdate = z.object({
   current: z.string(),
@@ -70,6 +74,9 @@ export const BoxUpdate = z.object({
   latest: z.string().nullable(),
   available: z.boolean(),
   running: z.boolean(),
+  stage: UpdateStage.nullable(),
+  /** Ace or a coding agent works on something that an update would cut off; only asked while one is available. */
+  busy: z.boolean(),
   /** The last update run failed (`journalctl -u agentbox-update` on the box). */
   failed: z.boolean(),
   /** New releases install themselves at night. */
