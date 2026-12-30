@@ -17,6 +17,11 @@ async function violations(page: Page, path: string) {
 const PAGES = {
   fresh: ["/setup/"],
   onboarded: ["/setup/", "/login/", "/reset/", "/repair/"],
+  team: [
+    "/join/#invite=demo-invite-for-tom",
+    "/join/#invite=demo-invite-expired",
+    "/reset/#code=demo-reset-for-jonas",
+  ],
 } as const
 
 for (const [preset, paths] of Object.entries(PAGES)) {
@@ -28,7 +33,7 @@ for (const [preset, paths] of Object.entries(PAGES)) {
       for (const path of paths) {
         expect.soft(await violations(page, path), path).toEqual([])
         // Otherwise only the login would have been looked at.
-        expect(new URL(page.url()).pathname).toBe(path)
+        expect(new URL(page.url()).pathname).toBe(path.split("#")[0])
       }
     })
   }

@@ -9,13 +9,14 @@ import { useRouter } from "next/navigation"
 import { type ReactNode, useEffect } from "react"
 import { setupStatusQuery } from "@/lib/api"
 import { errorMessage, isUnauthorized } from "@/lib/errors"
+import { t } from "@/lib/i18n"
 import { orpc } from "@/lib/orpc"
 
 export function FullPageSpinner() {
   return (
     <div className="flex min-h-svh items-center justify-center" role="status">
       <Spinner className="size-6 text-muted-foreground" />
-      <span className="sr-only">Loading</span>
+      <span className="sr-only">{t("Loading")}</span>
     </div>
   )
 }
@@ -45,7 +46,7 @@ export function Gate({ children }: { children: ReactNode }) {
       <main className="flex min-h-svh items-center justify-center p-6">
         <Alert variant="destructive" className="max-w-md">
           <CircleAlertIcon />
-          <AlertTitle>agentbox is not responding as expected</AlertTitle>
+          <AlertTitle>{t("agentbox is not responding as expected")}</AlertTitle>
           <AlertDescription className="space-y-3">
             <p>{errorMessage(error)}</p>
             <Button
@@ -53,7 +54,7 @@ export function Gate({ children }: { children: ReactNode }) {
               variant="outline"
               onClick={() => void (setup.error ? setup : me).refetch()}
             >
-              Try again
+              {t("Try again")}
             </Button>
           </AlertDescription>
         </Alert>

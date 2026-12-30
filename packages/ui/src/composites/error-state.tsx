@@ -10,6 +10,7 @@ export function ErrorState({
   title = "Could not load this",
   message,
   onRetry,
+  retryLabel = "Retry",
   retrying,
   className,
 }: {
@@ -17,6 +18,7 @@ export function ErrorState({
   /** What went wrong, in plain words (the server's message is fine). */
   message?: ReactNode
   onRetry?: () => void
+  retryLabel?: string
   retrying?: boolean
   className?: string
 }) {
@@ -31,7 +33,7 @@ export function ErrorState({
         <AlertAction className="top-2.5">
           <Button size="sm" variant="outline" onClick={onRetry} disabled={retrying}>
             {retrying ? <Spinner /> : <RotateCwIcon />}
-            Retry
+            {retryLabel}
           </Button>
         </AlertAction>
       ) : null}

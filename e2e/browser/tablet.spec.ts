@@ -14,6 +14,11 @@ const SIZES = [
 const PAGES = {
   fresh: ["/setup/"],
   onboarded: ["/setup/", "/login/", "/reset/", "/repair/"],
+  team: [
+    "/join/#invite=demo-invite-for-tom",
+    "/join/#invite=demo-invite-expired",
+    "/reset/#code=demo-reset-for-jonas",
+  ],
 } as const
 
 /** What sticks out of the screen on the right, and lists that only fit by scrolling sideways. */
@@ -45,7 +50,7 @@ for (const [preset, paths] of Object.entries(PAGES)) {
         const at = `${path} at ${size.width}`
         await page.goto(path)
         await page.waitForLoadState("networkidle")
-        expect(new URL(page.url()).pathname).toBe(path)
+        expect(new URL(page.url()).pathname).toBe(path.split("#")[0])
         expect.soft(await tooWide(page), at).toEqual([])
         const scroll = await page.evaluate(() => document.documentElement.scrollWidth)
         expect.soft(scroll, at).toBeLessThanOrEqual(size.width)
@@ -57,7 +62,7 @@ for (const [preset, paths] of Object.entries(PAGES)) {
         expect.soft(zooming, `fields Safari zooms into, ${at}`).toBe(0)
         if (process.env.SHOTS)
           await page.screenshot({
-            path: `${process.env.SHOTS}/${preset}${path.replaceAll("/", "_")}${size.width}.png`,
+            path: `${process.env.SHOTS}/${preset}${path.replaceAll(/[/#=]/g, "_")}${size.width}.png`,
             fullPage: true,
           })
       }

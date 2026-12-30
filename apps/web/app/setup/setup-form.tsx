@@ -1,7 +1,6 @@
 "use client"
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
 import { Checkbox } from "@workspace/ui/components/checkbox"
 import { Input } from "@workspace/ui/components/input"
@@ -11,22 +10,24 @@ import { ShimmerButton } from "@workspace/ui/composites/onboarding/shimmer-butto
 import { SignalPill } from "@workspace/ui/composites/onboarding/signal-pill"
 import { AceSphere } from "@workspace/ui/composites/stage/ace-sphere"
 import { cn } from "@workspace/ui/lib/utils"
-import { ArrowRightIcon, CircleAlertIcon } from "lucide-react"
+import { ArrowRightIcon } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { type FormEvent, type ReactNode, useEffect, useState } from "react"
 import { CertExplainer } from "@/components/cert-explainer"
+import { FormError } from "@/components/form-error"
 import { FullPageSpinner } from "@/components/gate"
 import { PasswordInput, PasswordMeter } from "@/components/password-field"
+import { NewSignInName, validSignInName } from "@/components/sign-in-name"
 import { Stage } from "@/components/stage"
-import { ApiError, api, setupStatusQuery } from "@/lib/api"
+import { ApiError, api, plainOtp, setupStatusQuery } from "@/lib/api"
+import { errorMessage } from "@/lib/errors"
+import { t } from "@/lib/i18n"
 import { passwordStrength } from "@/lib/password"
-import { useMounted } from "@/lib/use-mounted"
 
 export function SetupForm() {
-  const mounted = useMounted()
   const status = useQuery(setupStatusQuery)
-  if (!mounted || status.isPending) return <FullPageSpinner />
+  if (status.isPending) return <FullPageSpinner />
   if (status.data?.claimed) {
     return (
       <ClaimStage>
@@ -34,18 +35,18 @@ export function SetupForm() {
           <div className="space-y-2 text-center">
             <AceSphere size={32} className="mx-auto" />
             <h1 className="font-semibold text-2xl text-ob-ink tracking-tight">
-              This box already has an owner
+              {t("This box already has an owner")}
             </h1>
             <p className="text-ob-ink-muted text-sm">
-              Setup runs only once. Sign in with the owner's password instead.
+              {t("Setup runs only once. Sign in instead, or ask for an invitation.")}
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-2">
             <ShimmerButton asChild>
-              <Link href="/login/">Sign in</Link>
+              <Link href="/login/">{t("Sign in")}</Link>
             </ShimmerButton>
             <Button asChild variant="outline" className="h-10 rounded-full px-4">
-              <Link href="/reset/">Forgot the password?</Link>
+              <Link href="/reset/">{t("Forgot your password?")}</Link>
             </Button>
           </div>
         </BeamCard>
@@ -67,7 +68,7 @@ function ClaimForm() {
   const [otp, setOtp] = useState(otpFromHash)
   const [prefilled] = useState(() => otp !== "")
   const [name, setName] = useState("")
-  const [email, setEmail] = useState("")
+  const [login, setLogin] = useState("")
   const [password, setPassword] = useState("")
   const [remember, setRemember] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -91,8 +92,8 @@ function ClaimForm() {
     return () => window.removeEventListener("hashchange", onHash)
   }, [])
 
-  const strength = passwordStrength(password, [name, email])
-  const canSubmit = otp.trim() && name.trim() && email.includes("@") && strength.score >= 3
+  const strength = passwordStrength(password, [name, login])
+  const canSubmit = otp.trim() && name.trim() && validSignInName(login) && strength.score >= 3
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -101,25 +102,22 @@ function ClaimForm() {
     setError(null)
     try {
       await api.claim({
-        otp: otp
-          .trim()
-          .toLowerCase()
-          .split(/[\s-]+/)
-          .join("-"),
+        otp: plainOtp(otp),
         name: name.trim(),
-        email: email.trim(),
+        login: login.trim(),
         password,
         remember,
       })
       await queryClient.invalidateQueries()
       router.replace("/")
     } catch (err) {
+      const status = err instanceof ApiError ? err.status : 0
       setError(
-        err instanceof ApiError && err.status === 404
-          ? "This box has already been claimed. Sign in instead."
-          : err instanceof Error
-            ? err.message
-            : String(err),
+        status === 404
+          ? t("This box has already been claimed. Sign in instead.")
+          : status === 401
+            ? t("This code is wrong, used or expired. Run sudo agentbox otp for a new one.")
+            : errorMessage(err),
       )
       setPending(false)
     }
@@ -136,21 +134,18 @@ function ClaimForm() {
         <form onSubmit={onSubmit} noValidate className="space-y-5">
           <div className="space-y-2 text-center">
             <AceSphere size={30} className="mx-auto" />
-            <h1 className="font-[680] text-[28px] text-ob-ink tracking-tight">Claim this box</h1>
+            <h1 className="font-[680] text-[28px] text-ob-ink tracking-tight">
+              {t("Claim this box")}
+            </h1>
             <p className="text-balance text-ob-ink-muted text-sm leading-relaxed">
-              Whoever enters the code first becomes the only owner.
-              {prefilled ? " We filled it in from the link the installer printed." : ""}
+              {t("Whoever enters the code first becomes the owner. You can invite others later.")}
+              {prefilled ? ` ${t("We filled in the code from your link.")}` : ""}
             </p>
           </div>
-          {error ? (
-            <Alert variant="destructive">
-              <CircleAlertIcon />
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          ) : null}
+          <FormError message={error} />
           <div className="space-y-2">
             <label htmlFor="otp" className={LABEL}>
-              One-time code
+              {t("One-time code")}
             </label>
             <Input
               id="otp"
@@ -171,13 +166,13 @@ function ClaimForm() {
             />
             <p id="otp-help" className="text-center text-ob-ink-muted text-xs">
               {prefilled
-                ? "Six words from the link in your console."
-                : "Six words printed by sudo agentbox up. Lost it? Run sudo agentbox otp."}
+                ? t("Six words from the link in your console.")
+                : t("Six words printed by sudo agentbox up. Lost it? Run sudo agentbox otp.")}
             </p>
           </div>
           <div className="space-y-2">
             <label htmlFor="name" className={LABEL}>
-              Your name
+              {t("Your name")}
             </label>
             <Input
               id="name"
@@ -191,27 +186,19 @@ function ClaimForm() {
             />
           </div>
           <div className="space-y-2">
-            <label htmlFor="email" className={LABEL}>
-              Email
+            <label htmlFor="login" className={LABEL}>
+              {t("Mail address or username")}
             </label>
-            <Input
-              id="email"
-              name="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-              required
-              aria-describedby="email-help"
+            <NewSignInName
+              id="login"
+              value={login}
+              onChange={(e) => setLogin(e.target.value)}
               className={INPUT}
             />
-            <p id="email-help" className="text-ob-ink-muted text-xs">
-              Your login name and a recovery hint. agentbox never sends mail.
-            </p>
           </div>
           <div className="space-y-2">
             <label htmlFor="password" className={LABEL}>
-              Password
+              {t("Password")}
             </label>
             <PasswordInput
               id="password"
@@ -219,13 +206,13 @@ function ClaimForm() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="new-password"
-              placeholder="At least 12 characters"
+              placeholder={t("At least 12 characters")}
               required
               minLength={12}
               aria-describedby="password-meter"
               className={INPUT}
             />
-            <PasswordMeter id="password-meter" password={password} userInputs={[name, email]} />
+            <PasswordMeter id="password-meter" password={password} userInputs={[name, login]} />
           </div>
           <div className="flex items-center gap-2.5">
             <Checkbox
@@ -234,7 +221,7 @@ function ClaimForm() {
               onCheckedChange={(v) => setRemember(v === true)}
             />
             <label htmlFor="remember" className="text-ob-ink-muted text-sm">
-              Keep me signed in on this device for 30 days
+              {t("Keep me signed in for 30 days")}
             </label>
           </div>
           <ShimmerButton
@@ -244,7 +231,7 @@ function ClaimForm() {
             className="w-full"
           >
             {pending ? <Spinner /> : null}
-            Claim and meet Ace
+            {t("Claim and meet Ace")}
             {!pending ? <ArrowRightIcon /> : null}
           </ShimmerButton>
         </form>
@@ -261,8 +248,8 @@ const INPUT =
 function ClaimStage({ children }: { children: ReactNode }) {
   return (
     <Stage
-      crumb="Setup"
-      actions={<SignalPill tone="live">Box online</SignalPill>}
+      crumb={t("Setup")}
+      actions={<SignalPill tone="live">{t("Box online")}</SignalPill>}
       className="items-center justify-center px-4 py-10 sm:py-16"
     >
       <main className="w-full max-w-[440px] space-y-4">
