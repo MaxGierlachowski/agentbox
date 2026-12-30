@@ -126,8 +126,8 @@ await step("A8 Caddy, as the guide in the app says", async () => {
     const nginxConf = `events {}\nhttp {\n${nginx.replace("listen 443 ssl;", "listen 9080;").replace(/\s*ssl_certificate.*;/g, "")}\n}\n`
     const setupNginx = `events {}\nhttp { server { listen 9080; location / {\nproxy_pass ${targets.lan};\nproxy_set_header Host $host;\n} } }\n`
     for (const [name, text, start] of [["caddy of the app", caddy, "caddy"], ["caddy of the setup", setup, "caddy"], ["nginx of the app", nginxConf, "nginx"], ["nginx of the setup", setupNginx, "nginx"]]) {
-      writeFileSync(`/root/front.${start}`, text)
-      const run = start === "caddy" ? spawn(sh("command -v caddy || ls /opt/agentbox/vendor/caddy*/caddy | head -1"), ["run", "--adapter", "caddyfile", "--config", "/root/front.caddy"], { stdio: "ignore", env: { ...process.env, HOME: "/tmp/front", XDG_CONFIG_HOME: "/tmp/front", CADDY_ADMIN: "127.0.0.1:2999" } }) : spawn("nginx", ["-c", "/root/front.nginx", "-g", "daemon off;"], { stdio: "ignore" })
+      writeFileSync(`/root/front.${start}`, start === "caddy" ? `{\n  admin off\n}\n${text}` : text)
+      const run = start === "caddy" ? spawn(sh("command -v caddy || ls /opt/agentbox/vendor/caddy*/caddy | head -1"), ["run", "--adapter", "caddyfile", "--config", "/root/front.caddy"], { stdio: "ignore", env: { ...process.env, HOME: "/tmp/front", XDG_CONFIG_HOME: "/tmp/front" } }) : spawn("nginx", ["-c", "/root/front.nginx", "-g", "daemon off;"], { stdio: "ignore" })
       await sleep(2500)
       const [is, said] = await ask(front.host)
       const open = await outside(front.host)
