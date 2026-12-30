@@ -21,7 +21,8 @@ Last updated: 2026-12-29 · Current release: **v0.1.0-rc.19** (pre-release) · C
      up. Hosted and connected automatically; phone and laptop pair over iroh.
 - **Stack, installed and wired automatically:** Paseo (+ paseo-multi-account, paseo-mcp),
   Hermes agent (+ hermes-paseo-bridge plugin), Agentbox, a streamed Chrome for site logins.
-- **Removed for good:** Plane, MetaMCP, CloudCLI, Tailscale. **Remote access only via iroh.**
+- **Removed for good:** Plane, MetaMCP, CloudCLI, Tailscale. **Remote access only via iroh**, except
+  Paseo's relay for the Paseo mobile app, off until the owner turns it on in Agentbox UI (ADR 0029).
 - **Onboarding with the least possible manual work**, aiming at "first task sent" as fast as possible:
   connect AI → pick a role (developer, manager, …) → skills and MCPs preconfigured for that role,
   extendable through autocomplete over a large library (no repo browsing, no uploads) → pre-filled
@@ -57,6 +58,7 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
   browser + runtime, fact-check review). `docs/plan/v1-interfaces.md`: contracts between repos and pins.
 - `docs/adr/0008–0012`: the v1 decisions (stack, one iroh gateway + device registry, OTP/LAN first
   access, native workloads without containers, catalog sources). 0004–0007 are superseded.
+  0029 amends 0009: Paseo's relay is the owner's switch, off by default.
 - `docs/spikes/`: results of spikes S1–S9 (all passed; S7 phone stream deferred).
 - `docs/vm-test.md`: step-by-step acceptance test on a clean Proxmox VM.
 - `docs/release-notes.md`, GitHub Releases: what each rc contains.

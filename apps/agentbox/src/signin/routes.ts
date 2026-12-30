@@ -100,8 +100,9 @@ export function signInRoutes(app: Hono<Env>, d: SignInRoutes) {
       const { message } = err as Error
       if (err instanceof LinkRefused)
         return c.json({ error: message, reason: err.reason }, err.reason === "unknown" ? 404 : 410)
-      if (err instanceof LoginTaken || err instanceof OthersDevice)
-        return c.json({ error: message }, 409)
+      if (err instanceof LoginTaken) return c.json({ error: message }, 409)
+      if (err instanceof OthersDevice)
+        return c.json({ error: message, reason: "other_person" }, 409)
       throw err
     }
   }

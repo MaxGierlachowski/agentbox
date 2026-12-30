@@ -156,6 +156,8 @@ export function createApp({
     if (irohId !== null && !auth.deviceFor(irohId)) {
       const key = devices.keyOf(irohId)
       if (key && !KEY_PATHS[key].includes(path)) return c.json({ error: "not found" }, 404)
+      // The sign-in service answers at the owner's domain, like a proxy that leads here.
+      if (key === "service") c.set("door", true)
       // Anybody else is a device while a pairing window is open.
       if (!key && path.startsWith("/api/") && !STRANGERS.includes(path))
         return c.json({ error: "unauthorized" }, 401)

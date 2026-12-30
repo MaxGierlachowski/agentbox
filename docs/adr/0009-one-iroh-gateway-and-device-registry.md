@@ -5,6 +5,8 @@
 - Note (2026-12-14): Hermes UI is now called **Agentbox UI** (repo `agentbox-ui`), agentbox's own
   console **Agentbox Setup**. The text below keeps the names of its date; on the box the component id
   stays `hermes-ui` (docs/HANDOFF.md, "Legacy identifiers").
+- Amended by 0029 (2026-12-30): Paseo's relay, off by default, may be turned on by the owner for the Paseo
+  mobile app. It is the only remote path besides the iroh gateway, and outside its device list.
 
 ## Context
 

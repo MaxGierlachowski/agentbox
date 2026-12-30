@@ -1,0 +1,55 @@
+# The sign-in service for self-hosters (apps/signin). A release tag publishes its image under the version in
+# apps/signin/package.json, unless that version is out already.
+name: Sign-in service
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths: ["apps/signin/**", "bun.lock", ".github/workflows/signin.yml"]
+  pull_request:
+    paths: ["apps/signin/**", "bun.lock", ".github/workflows/signin.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f apps/signin/Dockerfile -t signin .
+      - name: The image starts, and says what is missing
+        run: |
+          docker run --rm signin 2>&1 | tee missing.txt || true
+          grep -q "BOX_KEY is missing" missing.txt
+          ID=$(openssl rand -hex 32) KEY=$(openssl rand -hex 32)
+          docker run -d --name signin --read-only --cap-drop ALL -p 8793:8793 -e BOX_ID="$ID" -e BOX_KEY="$KEY" signin
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8793/
+          # No such box. The answer shows that the native part of iroh runs.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8793/.well-known/agentbox)" = 502
+          docker logs signin
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and push
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          IMAGE=ghcr.io/maxgierlachowski/agentbox-signin:$(jq -r .version apps/signin/package.json)
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker buildx imagetools inspect "$IMAGE"; then echo "$IMAGE is out already"; exit 0; fi
+          docker buildx create --use
+          docker buildx build -f apps/signin/Dockerfile --platform linux/amd64,linux/arm64 --push -t "$IMAGE" .

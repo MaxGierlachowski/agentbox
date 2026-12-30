@@ -243,6 +243,9 @@ test("joining over the link: a device gets in, a browser gets a session", async 
 
   const two = await invite()
   const web = { code: two.code, ...cleo, login: "cleo2" }
+  const others = await call("/api/join/redeem", iroh(two.id), { ...web, device })
+  expect([others.status, others.json.reason]).toEqual([409, "other_person"])
+  // The link still works after that.
   const inBrowser = await call("/api/join/redeem", lan, web)
   expect(inBrowser.status).toBe(200)
   const cookie = (inBrowser.headers.get("set-cookie") ?? "").split(";")[0] ?? ""
@@ -274,7 +277,7 @@ test("a new password can sign out every other device", async () => {
 })
 
 test("checking the domain says what is missing", async () => {
-  const { door: d, call, outside } = await box()
+  const { door: d, call, outside, devices } = await box()
   await d.save(DOMAIN)
   const result = async () => (await d.check()).result
   const fail = (code: string) => async () => {
@@ -286,6 +289,9 @@ test("checking the domain says what is missing", async () => {
     return new Response()
   }
   outside.fetch = arrives(door)
+  expect(await result()).toBe("ok")
+  const service = irohIdOf(await devices.makeServiceKey()) ?? ""
+  outside.fetch = arrives(iroh(service))
   expect(await result()).toBe("ok")
   outside.fetch = arrives(lan)
   expect(await d.check()).toMatchObject({ result: "other", message: expect.stringMatching(/Host/) })

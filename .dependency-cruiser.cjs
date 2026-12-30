@@ -1,6 +1,6 @@
 // An import that is no dependency of the package stays unresolved, as "@workspace/<name>".
 const BOX =
-  "^(apps/(agentbox|web)/|(packages|@workspace)/(contract|infra|providers)(/|$)|@workspace/(agentbox|web)(/|$))"
+  "^(apps/(agentbox|web|signin)/|(packages|@workspace)/(contract|infra|providers)(/|$)|@workspace/(agentbox|web|signin)(/|$))"
 const CLOUD =
   "^(apps/(cloud|cloud-web|cloud-edge|cloud-relay|box-runner|landing)/|packages/cloud-|@workspace/(cloud|box-runner|landing))"
 
