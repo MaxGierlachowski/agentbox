@@ -27,6 +27,12 @@ What this proves: types, lint, module rules, unit logic, the catalog, and every 
 mock of the oRPC contract. It does not prove the real server wired to systemd, Caddy, iroh, Hermes,
 Paseo or the streamed Chrome; the mock can drift from the real server.
 
+## Two real boxes with Docker
+
+`bun e2e/two-boxes/stand.ts up` installs two whole boxes with several people each, a fake AI service and
+a relay on this machine: connected boxes, rights and signing in with the real servers. See
+[`e2e/two-boxes/README.md`](../e2e/two-boxes/README.md).
+
 ## Needs a VM: the install workflow
 
 `agentbox up`, systemd units, Caddyfile and listeners, the iroh gateway, Chrome streaming, upgrade
