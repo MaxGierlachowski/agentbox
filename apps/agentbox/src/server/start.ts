@@ -459,6 +459,7 @@ export async function startServer(config: Config, webRoot: string | null) {
   const members = new MembersService({
     ...{ db, kv, auth, devices, activity, isGerman, mail: teamMail, lanUrl: config.lanUrl },
     cloud: links && {
+      name: boxHostname(),
       access: links.access,
       sync: async () => (await callback?.syncNow()) ?? false,
     },
