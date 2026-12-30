@@ -17,7 +17,7 @@ import pkg from "../../package.json" with { type: "json" }
 import { CATALOG } from "../catalog/service"
 import { accessBlock, writeFirstRun } from "../cli/first-run"
 import { type CloudConfig, cloudMode, readCloudConfig } from "../cloud/config"
-import { loadConfig } from "../config"
+import { type Config, loadConfig } from "../config"
 import { renderAccess } from "../devices/service"
 import { exec, execOk } from "../exec"
 import { HermesFiles, quoteEnv } from "../hermes/config"
@@ -1067,6 +1067,7 @@ async function finish(ctx: Ctx, net: Net) {
     ? readFileSync("/run/agentbox/cli.token", "utf8").trim()
     : null
   if (!token) return
+  await saveRelay(config)
   const claimed = await fetch("http://127.0.0.1:7777/api/setup/status")
     .then((r) => r.json() as Promise<{ claimed: boolean }>)
     .then((b) => b.claimed)
@@ -1082,6 +1083,17 @@ async function finish(ctx: Ctx, net: Net) {
   const block = accessBlock(config, { ...otp, path: "/setup/" }, process.env.SUDO_USER || "<you>")
   console.log(`${block}\n`)
   await writeFirstRun("/var/lib/agentbox/first-run.txt", block)
+}
+
+/** An own relay given to the installer; later it is changed in the settings. */
+async function saveRelay(config: Config) {
+  const { AGENTBOX_RELAY_URL: url, AGENTBOX_RELAY_TOKEN: token } = process.env
+  if (!url) return
+  const { apiClient } = await import("../cli/api")
+  const { result } = await apiClient(config).relay.save({ relay: { url, token } })
+  if (result === "ok") return console.log(`  Relay: ${pc.bold(url)}\n`)
+  const why = result === "refused" ? "does not let this box in" : "does not answer"
+  console.log(pc.yellow(`  The relay ${url} ${why}. The box uses the public ones for now.\n`))
 }
 
 /**

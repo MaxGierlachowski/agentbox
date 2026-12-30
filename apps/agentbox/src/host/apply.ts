@@ -1,8 +1,11 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { Relay } from "@workspace/contract"
 import { COMPONENTS, SCRIPTS } from "@workspace/providers"
 import { exec } from "../exec"
+import { writeFileAtomic } from "../fs"
+import { RELAY_ENV, renderRelayEnv } from "../relay/env"
 import { clearUpdateStage, UPDATE_UNIT, updateCommand } from "../system/update"
 import { restartWhenIdle } from "./idle-restart"
 import { restartOutdated } from "./outdated"
@@ -50,6 +53,15 @@ export async function hostApplyAction(action: string, target: string) {
     console.log(`restarted ${unit}`)
     return
   }
+  if (action === "relay") {
+    // Its access key must not show up in the process list, so it comes on stdin.
+    const next = renderRelayEnv(Relay.nullable().parse(await Bun.stdin.json()))
+    const file = Bun.file(RELAY_ENV)
+    const current = (await file.exists()) ? await file.text() : renderRelayEnv(null)
+    if (current === next) return
+    await writeFileAtomic(RELAY_ENV, next, 0o600)
+    return hostApplyAction("restart", "iroh")
+  }
   if (action === "restart-idle") {
     // Only Hermes understands the signal.
     if (target !== "hermes") throw new Error(`Unknown unit "${target}"`)
@@ -86,6 +98,6 @@ export async function hostApplyAction(action: string, target: string) {
     return
   }
   throw new Error(
-    `Unknown action "${action}" (restart | restart-idle | restart-outdated | cli | update)`,
+    `Unknown action "${action}" (restart | restart-idle | restart-outdated | relay | cli | update)`,
   )
 }

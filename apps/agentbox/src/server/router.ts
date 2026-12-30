@@ -365,6 +365,16 @@ export function createRouter(s: Services) {
         guard(async () => ({ ok: await s.devices.revoke(input.id) })),
       ),
     },
+    relay: {
+      get: a.relay.get.handler(() => s.relay.inUse()),
+      settings: a.relay.settings.handler(() => s.relay.settings()),
+      check: a.relay.check.handler(({ input }) =>
+        guard(async () => ({ result: await s.relay.check(input) })),
+      ),
+      save: a.relay.save.handler(({ input }) =>
+        guard(async () => ({ result: await s.relay.save(input.relay) })),
+      ),
+    },
     // The contract is there, the team is not yet (docs/adr/0025).
     members: {
       me: a.members.me.handler(noTeamYet),

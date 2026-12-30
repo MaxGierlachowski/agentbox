@@ -59,6 +59,8 @@ import { AgentHomes } from "../paseo/homes"
 import { ProfileService } from "../profiles/service"
 import { ProgramFiles } from "../programs/files"
 import { ProgramService } from "../programs/service"
+import { answers, checkRelay, isConnected } from "../relay/check"
+import { RelayService } from "../relay/service"
 import { RunService } from "../runs/service"
 import type { Services } from "../services"
 import { skillStore } from "../skills/repo-links"
@@ -106,7 +108,22 @@ export async function startServer(config: Config, webRoot: string | null) {
   const hermes = new Hermes(p.hermesHome)
   const restart = new HermesRestart(kv)
   const paseo = new PaseoConfig(p.paseoHome, p.claudeAccounts)
-  const devices = new DeviceService(db, config)
+  const relay = new RelayService({
+    ...{ kv, secrets, isConnected, answers },
+    managed: cloudMode(config.cloud),
+    initial: config.iroh.relayUrl,
+    check: checkRelay,
+    apply: async (next) => {
+      if (config.mode === "production") await hostApply({ action: "relay", relay: next })
+    },
+  })
+  let callback: CloudCallback | null = null
+  const devices = new DeviceService(
+    db,
+    config,
+    () => relay.connection(),
+    () => void callback?.tick(),
+  )
   await devices
     .trustEdge()
     .catch((err) => log.warn({ err: (err as Error).message }, "could not render iroh access"))
@@ -416,6 +433,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     runs,
     flows,
     devices,
+    relay,
     clis,
     programs,
     onboarding,
@@ -526,7 +544,7 @@ export async function startServer(config: Config, webRoot: string | null) {
 
   // Hosted boxes report their state to the control plane (ADR 0016).
   const cloud = config.cloud
-  const callback =
+  callback =
     cloudMode(cloud) && cloud.callback
       ? new CloudCallback({
           boxId: cloud.boxId,
@@ -540,12 +558,17 @@ export async function startServer(config: Config, webRoot: string | null) {
             endpoint_id: (await devices.endpointId()) ?? "",
             edge_trusted: devices.trustsEdge(),
             members: devices.members(),
+            // The control plane takes 500 at most.
+            devices: devices.access.devices.slice(0, 500),
+            pairing_until: devices.access.pairingUntil?.toISOString() ?? null,
           }),
           onGone: (ids) => devices.removeMembers(ids),
           onGoogle: (offered) => google.setOffered(offered),
+          onRelay: (next) => relay.setManaged(next),
         })
       : null
   callback?.start()
+  void relay.start()
   autoUpdate.start()
   services.browser.watchTabs()
   // Also brings accounts from before an update up to date.
@@ -576,6 +599,7 @@ export async function startServer(config: Config, webRoot: string | null) {
 
   const stop = async () => {
     callback?.stop()
+    relay.stop()
     autoUpdate.stop()
     flows.stop()
     devices.stop()

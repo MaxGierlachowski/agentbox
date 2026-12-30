@@ -15,6 +15,7 @@ import type { OnboardingService } from "./onboarding/service"
 import type { AgentHomes } from "./paseo/homes"
 import type { ProfileService } from "./profiles/service"
 import type { ProgramService } from "./programs/service"
+import type { RelayService } from "./relay/service"
 import type { RunService } from "./runs/service"
 import type { SkillTableService } from "./skills/table"
 import type { SoulService } from "./soul/service"
@@ -60,6 +61,7 @@ export interface Services {
   profiles: ProfileService
   browser: BrowserService
   devices: DeviceService
+  relay: RelayService
   runs: RunService
   secrets: SecretStore
 }

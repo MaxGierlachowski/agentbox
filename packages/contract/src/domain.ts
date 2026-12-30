@@ -729,6 +729,42 @@ export const Device = z.object({
 })
 export type Device = z.infer<typeof Device>
 
+/** Where the box and its devices meet when they find no direct way. */
+export const Relay = z.object({
+  url: z.string(),
+  /** The relay's access key. The devices need it, so everybody signed in gets it. */
+  token: z.string().optional(),
+})
+export type Relay = z.infer<typeof Relay>
+
+/** What a device keeps for its next connection; null: the public relays. */
+export const RelayInUse = z.object({
+  relay: Relay.nullable(),
+  source: z.enum(["public", "own", "cloud"]),
+})
+export type RelayInUse = z.infer<typeof RelayInUse>
+
+export const RelaySettings = z.object({
+  /** Agentbox Cloud looks after it: nothing to set. */
+  managed: z.boolean(),
+  /** The own relay; null: the public ones. */
+  url: z.string().nullable(),
+  hasToken: z.boolean(),
+  /** `away`: the own relay does not work, the box uses the public ones for now. */
+  state: z.enum(["connected", "connecting", "away"]),
+})
+export type RelaySettings = z.infer<typeof RelaySettings>
+
+/** A new own relay. Without `token` the saved one stays as long as the address does; "" removes it. */
+export const RelayInput = z.object({
+  url: z.string().trim().min(1).max(300),
+  token: z.string().max(512).optional(),
+})
+
+/** `refused`: it answers, but does not let the box in. */
+export const RelayCheck = z.enum(["ok", "unreachable", "refused"])
+export type RelayCheck = z.infer<typeof RelayCheck>
+
 export const PairingWindow = z.object({
   endpointId: z.string(),
   code: z.string(),

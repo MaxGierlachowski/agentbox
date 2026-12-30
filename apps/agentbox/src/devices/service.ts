@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import { dirname } from "node:path"
-import type { Device, Identity, PairingWindow } from "@workspace/contract"
+import type { Device, Identity, PairingWindow, Relay } from "@workspace/contract"
 import type { Db } from "@workspace/infra/db"
 import { schema } from "@workspace/infra/db"
 import { writeFileAtomic } from "@workspace/infra/fs"
@@ -51,10 +51,16 @@ export function renderAccess(irohIds: string[], windowOpen: boolean) {
 
 export class DeviceService {
   private timer: ReturnType<typeof setTimeout> | null = null
+  /** Who may connect, as last rendered for the gateway. */
+  access: { devices: string[]; pairingUntil: Date | null } = { devices: [], pairingUntil: null }
 
   constructor(
     private readonly db: Db,
     private readonly config: Config,
+    /** The relay for new links; null: the public ones. */
+    private readonly relay: () => Relay | null = () => null,
+    /** `access` changed. */
+    private readonly onAccess: () => void = () => {},
   ) {}
 
   list(): Device[] {
@@ -114,18 +120,26 @@ export class DeviceService {
       })
       .run()
     await this.sync()
+    const relay = this.relay()
     const fragment = new URLSearchParams({
       iroh: endpointId,
       pair: code,
       base: "/hermes",
-      ...(this.config.iroh.relayUrl ? { relay: this.config.iroh.relayUrl } : {}),
+      ...(relay && { relay: relay.url }),
+      ...(relay?.token && { rt: relay.token }),
     })
     return {
       endpointId,
       code,
       expiresAt: expiresAt.toISOString(),
       pwaLink: `${this.config.pwaUrl.replace(/\/$/, "")}/#${fragment}`,
-      connectCommand: `agentbox connect ${endpointId} --code ${code}`,
+      connectCommand: [
+        relay?.token && `AGENTBOX_RELAY_TOKEN=${relay.token}`,
+        `agentbox connect ${endpointId} --code ${code}`,
+        relay && `--relay ${relay.url}`,
+      ]
+        .filter(Boolean)
+        .join(" "),
     }
   }
 
@@ -305,10 +319,11 @@ export class DeviceService {
     }
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
-    if (open.length > 0) {
-      const closesAt = Math.max(...open.map((w) => w.expiresAt.getTime()))
-      this.timer = setTimeout(() => void this.sync(), closesAt - now.getTime() + 500)
-    }
+    const closesAt = Math.max(0, ...open.map((w) => w.expiresAt.getTime()))
+    if (closesAt) this.timer = setTimeout(() => void this.sync(), closesAt - now.getTime() + 500)
+    const before = JSON.stringify(this.access)
+    this.access = { devices: ids.sort(), pairingUntil: closesAt ? new Date(closesAt) : null }
+    if (JSON.stringify(this.access) !== before) this.onAccess()
   }
 
   stop() {

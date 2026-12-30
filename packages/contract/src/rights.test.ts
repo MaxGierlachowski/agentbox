@@ -129,6 +129,7 @@ describe("procedures", () => {
       "members/signInLinkRenew",
       "members/team",
       "members/updateMe",
+      "relay/get",
       "system/info",
     ])
   })

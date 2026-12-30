@@ -121,6 +121,10 @@ export function createRouter(getState: () => MockState) {
     }
   }
 
+  /** Hosts with "down" or "refused" in their name behave like it. */
+  const tryRelay = (url: string) =>
+    url.includes("down") ? "unreachable" : url.includes("refused") ? "refused" : "ok"
+
   const isCommunity = (item: CatalogItem) => !item.source.includes("curated")
   const acceptOf = (item: CatalogItem) => (isCommunity(item) ? `accept-${item.id}` : null)
   const found = (id: string): Found => {
@@ -1392,6 +1396,24 @@ export function createRouter(getState: () => MockState) {
       stop: a.workflows.stop.handler(({ input }) => {
         s().routines.delete(input.name)
         return { ok: true }
+      }),
+    },
+    relay: {
+      get: a.relay.get.handler(() => ({
+        relay: s().relay,
+        source: s().relay ? ("own" as const) : ("public" as const),
+      })),
+      settings: a.relay.settings.handler(() => ({
+        managed: false,
+        url: s().relay?.url ?? null,
+        hasToken: s().relay?.token !== undefined,
+        state: "connected" as const,
+      })),
+      check: a.relay.check.handler(({ input }) => ({ result: tryRelay(input.url) })),
+      save: a.relay.save.handler(({ input }) => {
+        const result = input.relay ? tryRelay(input.relay.url) : "ok"
+        if (result === "ok") s().relay = input.relay
+        return { result }
       }),
     },
     devices: {

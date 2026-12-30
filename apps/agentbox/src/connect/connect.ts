@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { mkdir, writeFile } from "node:fs/promises"
 import { homedir, hostname } from "node:os"
 import { join } from "node:path"
+import type { Relay, RelayInUse } from "@workspace/contract"
 import type { ServerWebSocket } from "bun"
 import pc from "picocolors"
 import { createIrohFetch } from "./iroh"
@@ -9,6 +10,8 @@ import { createIrohFetch } from "./iroh"
 interface SavedBox {
   endpointId: string
   pairedAt: string
+  /** Where the box was last met; missing: the public relays. */
+  relay?: Relay
 }
 
 const configDir = () =>
@@ -67,6 +70,7 @@ export async function connect(opts: {
   code?: string
   port: number
   name?: string
+  relay?: string
 }) {
   const dir = configDir()
   await mkdir(dir, { recursive: true, mode: 0o700 })
@@ -77,8 +81,16 @@ export async function connect(opts: {
       "Which box? Run `agentbox connect <endpoint-id> --code <code>` from the box's Devices page first.",
     )
 
+  const saved = boxes.find((b) => b.endpointId === endpointId)
+  const relay = opts.relay
+    ? { url: opts.relay, token: process.env.AGENTBOX_RELAY_TOKEN }
+    : saved?.relay
   const secretKey = await loadKey(dir)
-  const iroh = await createIrohFetch({ endpointId, ...(secretKey ? { secretKey } : {}) })
+  const iroh = await createIrohFetch({
+    endpointId,
+    ...(secretKey ? { secretKey } : {}),
+    ...(relay && { relayUrl: [relay.url], relayToken: relay.token }),
+  })
   if (!secretKey)
     await writeFile(join(dir, "connect.key"), `${iroh.exportSecretKey()}\n`, { mode: 0o600 })
 
@@ -94,10 +106,19 @@ export async function connect(opts: {
       throw new Error(`pairing failed (${res.status}): ${body.error ?? "rejected"}`)
     }
     console.log(pc.green("paired"))
-    const next = boxes.filter((b) => b.endpointId !== endpointId)
-    next.push({ endpointId, pairedAt: new Date().toISOString() })
-    await writeFile(join(dir, "boxes.json"), `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 })
   }
+  // The owner may have moved the box to another relay: the next start looks for it there.
+  const inUse = await iroh
+    .fetch("/hermes/api/box/relay/get")
+    .then(async (res) => (res.ok ? ((await res.json()) as { json: RelayInUse }).json : null))
+    .catch(() => null)
+  const pairedAt = opts.code || !saved ? new Date().toISOString() : saved.pairedAt
+  const box: SavedBox = {
+    ...{ endpointId, pairedAt },
+    relay: (inUse ? inUse.relay : relay) ?? undefined,
+  }
+  const next = [...boxes.filter((b) => b.endpointId !== endpointId), box]
+  await writeFile(join(dir, "boxes.json"), `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 })
 
   type WsData = {
     path: string

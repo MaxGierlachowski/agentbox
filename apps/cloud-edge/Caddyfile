@@ -18,7 +18,8 @@ https:// {
 	tls {
 		on_demand
 	}
-	# Scripts and styles only: streams must never be held back.
+	# The box compresses its own answers. These are for boxes from before that: scripts and styles only,
+	# streams must never be held back.
 	@assets path *.js *.css *.svg
 	encode @assets zstd gzip
 	reverse_proxy edge:8791 {
