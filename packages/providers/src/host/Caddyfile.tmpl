@@ -187,6 +187,10 @@
 		path /hermes/api/box/members/roles /hermes/api/box/members/saveRole /hermes/api/box/members/removeRole
 		path /hermes/api/box/members/team /hermes/api/box/members/saveTeam /hermes/api/box/members/activity
 		path /hermes/api/box/members/mail /hermes/api/box/members/saveMail /hermes/api/box/members/testMail
+		path /hermes/api/box/boxes/list /hermes/api/box/boxes/invite /hermes/api/box/boxes/inviteRevoke
+		path /hermes/api/box/boxes/inviteRestore /hermes/api/box/boxes/look /hermes/api/box/boxes/accept
+		path /hermes/api/box/boxes/confirm /hermes/api/box/boxes/reject /hermes/api/box/boxes/update
+		path /hermes/api/box/boxes/end
 		path /hermes/api/box/runs/list /hermes/api/box/runs/get /hermes/api/box/runs/cancel
 		path /hermes/api/box/runs/events
 	}
@@ -206,7 +210,16 @@
 		respond "not found" 404
 	}
 	# Between agentbox and agentbox-ui on the box itself.
-	handle /hermes/api/internal/* {
+	@internal path /hermes/api/internal/* /api/internal/*
+	handle @internal {
+		respond "not found" 404
+	}
+	# Connected boxes come over iroh only; agentbox checks which one it is.
+	@peer_elsewhere {
+		path /api/peer /api/peer/*
+		not header X-Agentbox-Via iroh
+	}
+	handle @peer_elsewhere {
 		respond "not found" 404
 	}
 	# Only agentbox itself has a use for the edge's identity.

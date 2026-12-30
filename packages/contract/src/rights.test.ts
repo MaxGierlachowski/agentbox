@@ -39,8 +39,8 @@ const member = person("jonas", "member")
 const viewer = person("mia", "viewer")
 
 test("the fixed roles are the matrix of the plan", () => {
-  expect(RIGHTS).toHaveLength(20)
-  expect(new Set(RIGHTS).size).toBe(20)
+  expect(RIGHTS).toHaveLength(21)
+  expect(new Set(RIGHTS).size).toBe(21)
   expect(FIXED_ROLES.owner).toEqual(RIGHTS)
   expect(RIGHTS.filter((r) => !FIXED_ROLES.admin.includes(r))).toEqual(["box.data"])
   expect([...FIXED_ROLES.member].sort()).toEqual([
@@ -122,6 +122,7 @@ describe("procedures", () => {
       "ai/connected",
       "auth/changePassword",
       "auth/me",
+      "boxes/list",
       "devices/add",
       "devices/confirm",
       "devices/list",

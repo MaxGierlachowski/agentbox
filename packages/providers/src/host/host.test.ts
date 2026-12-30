@@ -26,7 +26,11 @@ test("the edge config binds loopback except the LAN block and strips spoofable h
   expect(CADDYFILE).toContain("copy_headers X-Agentbox-User X-Agentbox-Member X-Agentbox-Actor")
   expect(CADDYFILE).toContain("request_header -X-Agentbox-Member")
   expect(CADDYFILE).toContain("request_header -X-Agentbox-Actor")
-  expect(CADDYFILE).toContain('handle /hermes/api/internal/* {\n\t\trespond "not found" 404')
+  expect(CADDYFILE).toMatch(
+    /@internal path \/hermes\/api\/internal\/\* \/api\/internal\/\*\n\s*handle @internal {\n\s*respond "not found" 404/,
+  )
+  // Other boxes get in over iroh only.
+  expect(CADDYFILE).toMatch(/@peer_elsewhere {[^}]*not header X-Agentbox-Via iroh[^}]*}/)
   expect(CADDYFILE).toContain("protocols h1 h2")
   expect(CADDYFILE).toContain("request>headers delete")
   expect(CADDYFILE.match(/import same_origin/g)).toHaveLength(2)

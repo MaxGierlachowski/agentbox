@@ -8,6 +8,7 @@ import {
   type Target,
 } from "@workspace/contract"
 import type { Caller, Via } from "../auth/auth"
+import type { Config } from "../config"
 import { type Actor, RECORDED } from "../members/activity"
 import type { Demand } from "../members/gate"
 import type { Person } from "../members/people"
@@ -45,6 +46,10 @@ async function guard<T>(fn: () => T | Promise<T>): Promise<T> {
   }
 }
 
+const notYet = (): never => {
+  throw new ORPCError("NOT_IMPLEMENTED", { message: "This Agentbox cannot do that yet." })
+}
+
 interface ToolkitChange {
   add: string[]
   remove: string[]
@@ -53,9 +58,11 @@ interface ToolkitChange {
   targets: Record<string, Target[]>
 }
 
-export function createRouter(s: Services) {
+export function createRouter(s: Services, { boxes }: Pick<Config, "boxes"> = { boxes: false }) {
   /** What each procedure asks for is in access.ts; changes worth knowing about go into the activity. */
   const allowed = os.middleware(async ({ context, path, procedure, next }, input) => {
+    // Switched off, it is as if the box did not have it.
+    if (path[0] === "boxes" && !boxes) throw new ORPCError("NOT_FOUND")
     const name = path.join("/")
     const identity = context.identity as Caller
     const refused = await s.gate.procedure(identity, name, procedure["~orpc"].route.method)
@@ -542,6 +549,19 @@ export function createRouter(s: Services) {
           }),
         ),
       ),
+    },
+    // Connecting with other boxes: the contract is there, what it does is still to come.
+    boxes: {
+      list: a.boxes.list.handler(() => []),
+      invite: a.boxes.invite.handler(notYet),
+      inviteRevoke: a.boxes.inviteRevoke.handler(notYet),
+      inviteRestore: a.boxes.inviteRestore.handler(notYet),
+      look: a.boxes.look.handler(notYet),
+      accept: a.boxes.accept.handler(notYet),
+      confirm: a.boxes.confirm.handler(notYet),
+      reject: a.boxes.reject.handler(notYet),
+      update: a.boxes.update.handler(notYet),
+      end: a.boxes.end.handler(notYet),
     },
     runs: {
       list: a.runs.list.handler(({ input }) => s.runs.list(input.limit)),

@@ -193,6 +193,29 @@ Mock with several people: `MOCK_PRESET=team bun run --cwd e2e mock`, then `POST 
 
 Mock for signing in (`e2e/mock-server/sign-in.ts`): it answers as a box; `MOCK_SERVER=cloud` or `/__mock/reset {"preset": "team", "signIn": {"server": "cloud", "boxes": 2, "needsBrowser": true, "oldBox": true}}` makes it the Cloud and its edge (`host` is the mock itself, over http). `POST /__mock/connect {"code", "person"}` confirms in the browser. `POST /__mock/as {"device": "dev_laptop"}` is a device from before that has to be asked. The domains `name.`, `unreachable.`, `certificate.` and `other.example.org` fail the check that way.
 
+## Connected boxes
+ADR 0028. **Switched off** (`BOXES_ON` in `packages/contract/src/boxes.ts`): everything below answers 404. One box turns it on with `[features] boxes = true` in `/etc/agentbox/config.toml` and `sudo agentbox up`; agentbox-ui then runs with `AGENTBOX_UI_BOXES=1` and names `boxes: true` in `/api/health`. The app shows only what agentbox-ui names.
+
+Types: `boxes.ts` (procedures, handshake), `peer.ts` (messages, link, what the two servers of a box tell each other). `peer.ts` imports nothing; agentbox-ui has it as `shared/peer.ts` (`node scripts/sync-rights.mjs`, its CI compares).
+
+- **Procedures** `{base}/api/box/boxes/*`: `list` for everyone (without `boxes.connect` only `active` and `ended` ones, `details: null`), the rest needs `boxes.connect` and is closed to Ace. States: `invited` → `confirm` (here somebody compares `details.code`) → `active` → `ended`; on the box that takes the link `waiting` → `active`. Refusals are a 409 with a `code` of `BOX_REFUSALS`, whose text can be shown.
+- **Link**: `<web app>/#box=<code>&at=<endpoint id>&key=<one-time iroh secret key, hex>[&relay=<url>[&rt=<token>]]`, only through `writeBoxLink` and `readBoxLink`. It works once, for 7 days, and only `boxes/invite` ever answers it.
+- **Box to box**, `POST /api/peer/*` on 7777 over iroh, JSON with `v: 1`, fields nobody knows are left out:
+
+| Route | Key | Body → answer |
+|---|---|---|
+| `look` | link | `PeerLook` → `PeerLookAnswer` |
+| `join` | link | `PeerJoin` → `PeerJoined`; the link is used then |
+| `ready` | connection | `PeerPlain` → `{ok: true}`, the inviting side confirmed |
+| `messages` | connection | `PeerMessages` → `MessageResults`; a message without a result is sent again |
+| `hello` | connection | `PeerHello` → `{ok: true}`: name, person, address or relay changed, or the box is back |
+| `end` | connection | `PeerPlain` → `{ok: true}` |
+
+  Refusals of `look` and `join`: 409 `{error, reason}` with a reason of `BOX_REFUSALS`. The caller is only ever told apart by `X-Iroh-Remote-Id`.
+- **The six digits** are the same on both sides: the first 4 bytes (big endian) of SHA-256 over the endpoint ids of the inviting and the other box, the new keys of the two in the same order, and the code, joined with `\n`; modulo 1000000, with leading zeros.
+- **On the box**, with `X-Agentbox-Proxy-Secret` and without `X-Agentbox-Via` (Caddy answers 404 to `/api/internal/*`): agentbox → agentbox-ui `POST http://127.0.0.1:8787/api/internal/boxes` (`BoxNews`); agentbox-ui → agentbox `POST http://127.0.0.1:7777/api/internal/boxes/send` (`BoxSend`), `GET http://127.0.0.1:7777/api/internal/boxes`.
+- **Mock**: `POST /__mock/reset {"preset":"team","boxes":true}` or `MOCK_BOXES=1`: two connections, `demoBoxLink("studio")` and one link per refusal; `POST /__mock/boxes {"id","does"}` plays the other box.
+
 ## Paseo daemon (agentbox-paseo.service)
 `paseo daemon run` with `PASEO_HOME=/home/agentbox/.paseo`, config: `daemon.listen=127.0.0.1:6767`, `features.webUi.enabled=false`, `daemon.mcp.injectIntoAgents=true`, `daemon.browserTools.enabled=false`.
 Relay (ADR 0029): `daemon.relay.enabled` is the owner's switch. Agentbox UI changes it through the daemon's config API (`set_daemon_config_request {config:{relay:{enabled}}}`), which takes effect without a restart. The unit sets no `PASEO_RELAY_ENABLED` (it would make the setting read-only). `install-paseo.sh` and `agentbox up` write `false` only when `config.json` has no value, because Paseo's default without one is on; an existing value is kept.
