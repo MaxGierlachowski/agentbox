@@ -212,8 +212,11 @@ Types: `boxes.ts` (procedures, handshake), `peer.ts` (messages, link, what the t
 | `end` | connection | `PeerPlain` → `{ok: true}` |
 
   Refusals of `look` and `join`: 409 `{error, reason}` with a reason of `BOX_REFUSALS`. The caller is only ever told apart by `X-Iroh-Remote-Id`.
+  After a disconnect the other box gets 410 `{reason: "ended"}` until it knows, a newer `v` gets 409 `outdated`. Every other key, a paired device too, gets 404. The key of a link is let in 7 days longer than the link works, so that it can say `expired`, `used` or `revoked`.
+- **Delivery** (`apps/agentbox/src/peers/courier.ts`): one thing after the other for each connection, tried again after 5 s, 30 s, 2 min, 10 min and then every 30 min, given up after 7 days. A `hello` or anything else from the other box sends at once what waits. The same message id again gets its first result, with another content `changed`.
 - **The six digits** are the same on both sides: the first 4 bytes (big endian) of SHA-256 over the endpoint ids of the inviting and the other box, the new keys of the two in the same order, and the code, joined with `\n`; modulo 1000000, with leading zeros.
-- **On the box**, with `X-Agentbox-Proxy-Secret` and without `X-Agentbox-Via` (Caddy answers 404 to `/api/internal/*`): agentbox → agentbox-ui `POST http://127.0.0.1:8787/api/internal/boxes` (`BoxNews`); agentbox-ui → agentbox `POST http://127.0.0.1:7777/api/internal/boxes/send` (`BoxSend`), `GET http://127.0.0.1:7777/api/internal/boxes`.
+- **On the box**, with `X-Agentbox-Proxy-Secret` and without `X-Agentbox-Via` (Caddy answers 404 to `/api/internal/*`): agentbox → agentbox-ui `POST http://127.0.0.1:8787/api/internal/boxes` (`BoxNews`); agentbox-ui → agentbox `POST http://127.0.0.1:7777/api/internal/boxes/send` (`BoxSend`), `GET http://127.0.0.1:7777/api/internal/boxes`. `{connections}` is always the whole list, ended ones included, `{results}` can come twice. Send answers 409 when the connection is not active.
+- **What people hear of a connection** (somebody accepted, connected, not confirmed, disconnected) comes from agentbox, to the person in charge. The activity log has `boxes/invite`, `inviteRevoke`, `inviteRestore`, `accept`, `confirm`, `reject` and `end`.
 - **Mock**: `POST /__mock/reset {"preset":"team","boxes":true}` or `MOCK_BOXES=1`: two connections, `demoBoxLink("studio")` and one link per refusal; `POST /__mock/boxes {"id","does"}` plays the other box.
 
 ## Paseo daemon (agentbox-paseo.service)

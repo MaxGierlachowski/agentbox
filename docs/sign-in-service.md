@@ -86,7 +86,7 @@ location / {
 | `The settings are not complete` in the log | The lines below it name the setting in `.env` |
 | `The box does not answer` in the log, or "Your box is not reachable" in the app | Is the box running? With a relay of its own, are `RELAY_URL` and `RELAY_TOKEN` right? Otherwise create a new key: only the latest one works |
 | The app says something else answers there | The domain leads to another service on the server |
-| "Too many tries" | 30 wrong passwords from one address in 15 minutes, 10 for one person or 60 in total in an hour. Devices that are signed in go on |
+| "Too many tries" | 30 wrong passwords from one address in 15 minutes, 10 for one name or 60 in total in an hour. Devices that are signed in go on |
 
 After a change in `.env` run `docker compose up -d` again.
 

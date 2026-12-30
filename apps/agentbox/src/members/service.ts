@@ -154,6 +154,7 @@ export class MembersService {
     const open = this.openInvites()
     for (const { id, kind, target, createdBy } of this.links.open()) {
       const by = inside.get(createdBy)
+      if (kind === "box" && by && can(by, "boxes.connect")) continue
       const meant = kind === "invite" ? open.find((i) => i.id === target) : this.people.get(target)
       if (by && meant && this.mayLink(by, kind, meant)) continue
       this.links.end({ id }, "revoked")
@@ -552,7 +553,8 @@ export class MembersService {
 
   /** What a link is for. Throws `LinkRefused` for one that does not work. */
   look(code: string): JoinOffer {
-    const { kind, target, createdBy, expiresAt } = this.links.find(code)
+    const { target, createdBy, expiresAt, ...link } = this.links.find(code)
+    const kind = link.kind === "invite" ? "invite" : "password"
     const meant = kind === "invite" ? this.findInvite(target) : this.find(target)
     const by = this.people.get(createdBy)
     return {

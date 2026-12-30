@@ -13,6 +13,8 @@ const PASEO_HOME = `${SVC_HOME}/.paseo`
 const BRIDGE = "hermes-paseo-bridge"
 /** Ace's helper in the background (made by agentbox-ui): not an assistant anybody talks to. */
 const BACKGROUND = "default-ace"
+/** Answers other boxes (made by agentbox-ui). It has to stay empty: what it knows could leave the box. */
+const FOR_BOXES = "default-boxes"
 
 type Run = (args: string[]) => Promise<{ code: number; stdout: string; stderr: string }>
 
@@ -51,7 +53,8 @@ export function namedProfiles(home: string) {
 }
 
 /** The assistants next to Ace. */
-export const assistants = (home: string) => namedProfiles(home).filter((p) => p !== BACKGROUND)
+export const assistants = (home: string) =>
+  namedProfiles(home).filter((p) => p !== BACKGROUND && p !== FOR_BOXES)
 
 export const profileHome = (home: string, profile: string) => join(home, "profiles", profile)
 
@@ -157,6 +160,7 @@ const sameFile = (a: string, b: string) =>
  * anything changed. `run` is the Hermes CLI as the service user.
  */
 export async function wireProfile(home: string, profile: string, w: ProfileWiring, run: Run) {
+  if (profile === FOR_BOXES) return false
   const files = new HermesFiles(profileHome(home, profile))
   if (profile === BACKGROUND) return quietBridge(files)
   let changed = await files.setValues([["browser.cdp_url", CDP_URL]])

@@ -30,8 +30,11 @@ export interface BoxCallback {
 
 export type BoxReport = Omit<BoxCallback, "box_id" | "version" | "setup_in_app" | "members_in_box">
 
-/** Report at least this often, even without a change. */
-export const REPORT_EVERY_MS = 5 * 60_000
+/**
+ * Report this often, even without a change. The answer says who may still come in, which has to count within 5
+ * minutes: that leaves one for the next look and a slow answer.
+ */
+export const REPORT_EVERY_MS = 4 * 60_000
 /** How often the state is sampled to report changes early. */
 export const CHECK_EVERY_MS = 60_000
 /** While the box starts: the customer watches the panel and waits for "Open". */
@@ -78,7 +81,7 @@ export interface CallbackDeps {
   random?: () => number
 }
 
-/** Reports the box's state to the control plane every 5 minutes and when it changes. */
+/** Reports the box's state to the control plane every 4 minutes and when it changes. */
 export class CloudCallback {
   private last: { body: string; open: boolean; at: number } | null = null
   private startedAt: number

@@ -1,11 +1,18 @@
 import { existsSync, readFileSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import { dirname } from "node:path"
-import type { BoxConnection, Device, PairingWindow, PersonRef, Relay } from "@workspace/contract"
+import {
+  type BoxConnection,
+  type Device,
+  MAX_BOXES,
+  type PairingWindow,
+  type PersonRef,
+  type Relay,
+} from "@workspace/contract"
 import type { Db } from "@workspace/infra/db"
 import { schema } from "@workspace/infra/db"
 import { writeFileAtomic } from "@workspace/infra/fs"
-import { and, eq, gt, isNull, ne } from "drizzle-orm"
+import { and, desc, eq, gt, isNotNull, isNull, ne, or } from "drizzle-orm"
 import { hashToken } from "../auth/auth"
 import { cloudMode } from "../cloud/config"
 import { type Config, paths } from "../config"
@@ -55,10 +62,14 @@ export function renderAccess(irohIds: string[], windowOpen: boolean) {
 /** The iroh id belongs to somebody else in the team. An id is no secret, so nobody loses a device by it. */
 export class OthersDevice extends Error {}
 
+export type KeyKind = "invite" | "service" | "box" | "boxInvite"
+
 type NewDevice = Pick<Device, "irohId" | "name" | "kind">
 
 /** The key of the sign-in service; the box keeps only its id. */
 const SERVICE_KEY = "signin.key"
+/** A link for another box may still ask why it does not work, this long after it ran out. */
+const ANSWER_MS = 7 * 24 * 60 * 60 * 1000
 type SavedKey = { irohId: string; createdAt: string }
 
 export class DeviceService {
@@ -356,14 +367,61 @@ export class DeviceService {
     return this.db
       .select()
       .from(joinLinks)
-      .where(and(isNull(joinLinks.ended), gt(joinLinks.expiresAt, now)))
+      .where(
+        and(
+          isNull(joinLinks.ended),
+          gt(joinLinks.expiresAt, now),
+          // Those are in `boxKeys`.
+          ne(joinLinks.kind, "box"),
+        ),
+      )
       .all()
   }
 
+  /** The keys of connected boxes, and those in links for one. None while connecting is switched off. */
+  private boxKeys(now = new Date()) {
+    if (!this.config.boxes) return { connected: [], links: [] }
+    const { peers, joinLinks } = schema
+    // An ended one may call until it has heard of it.
+    const isLetIn = or(ne(peers.state, "ended"), eq(peers.tell, "end"))
+    const rows = this.db
+      .select()
+      .from(peers)
+      .where(and(isNotNull(peers.inKey), isLetIn))
+      .all()
+    const links = this.db
+      .select()
+      .from(joinLinks)
+      .where(
+        and(
+          eq(joinLinks.kind, "box"),
+          gt(joinLinks.expiresAt, new Date(now.getTime() - ANSWER_MS)),
+        ),
+      )
+      .orderBy(desc(joinLinks.expiresAt))
+      .limit(MAX_BOXES)
+      .all()
+    return {
+      connected: rows.map((row) => row.inKey as string),
+      links: links.map(({ irohId, expiresAt }) => ({
+        irohId,
+        until: expiresAt.getTime() + ANSWER_MS,
+      })),
+    }
+  }
+
   /** Each kind of key opens a few ways only, see `KEY_PATHS`. */
-  keyOf(irohId: string): "invite" | "service" | null {
+  keyOf(irohId: string): KeyKind | null {
     if (irohId === this.serviceKey()?.irohId) return "service"
-    return this.openLinks().some((link) => link.irohId === irohId) ? "invite" : null
+    if (this.openLinks().some((link) => link.irohId === irohId)) return "invite"
+    const { connected, links } = this.boxKeys()
+    if (connected.includes(irohId)) return "box"
+    return links.some((link) => link.irohId === irohId) ? "boxInvite" : null
+  }
+
+  /** Whether this id already opens something here. */
+  isKnown(irohId: string) {
+    return irohId === this.edgeId() || (this.keyOf(irohId) ?? this.ownerOf(irohId)) !== null
   }
 
   async revoke(id: string) {
@@ -378,8 +436,8 @@ export class DeviceService {
   }
 
   /**
-   * Who the gateway lets in: devices of people who may use the box, the one-time keys of open links and the key
-   * of the sign-in service. A device of somebody suspended stays paired, but outside.
+   * Who the gateway lets in: devices of people who may use the box, the one-time keys of open links, connected
+   * boxes and the key of the sign-in service. A device of somebody suspended stays paired, but outside.
    */
   allowedIds(now = new Date()) {
     const { devices } = schema
@@ -387,10 +445,12 @@ export class DeviceService {
     const open = this.openLinks(now)
     const service = this.serviceKey()
     const inside = paired.filter((d) => d.kind === "edge" || this.people.inside(d.userId))
+    const boxes = this.boxKeys(now)
+    const known = [...inside, ...open, ...(service ? [service] : []), ...boxes.links]
     return {
-      ids: [...inside, ...open, ...(service ? [service] : [])].map((d) => d.irohId),
+      ids: [...known.map((d) => d.irohId), ...boxes.connected],
       /** When each link runs out. */
-      until: open.map((l) => l.expiresAt.getTime()),
+      until: [...open.map((l) => l.expiresAt.getTime()), ...boxes.links.map((l) => l.until)],
     }
   }
 

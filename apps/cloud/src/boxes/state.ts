@@ -13,7 +13,7 @@ export const PAST_DUE_GRACE_MS = 7 * DAY
 export const CANCELED_RETENTION_MS = 30 * DAY
 export const PROVISION_TIMEOUT_MS = 10 * MINUTE
 export const SETUP_TIMEOUT_MS = 20 * MINUTE
-/** Boxes report every 5 minutes: after three missed reports something is wrong. */
+/** Boxes report every 4 to 5 minutes: after three missed reports something is wrong. */
 export const SILENT_AFTER_MS = 16 * MINUTE
 
 /**

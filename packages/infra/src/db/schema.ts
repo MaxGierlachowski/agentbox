@@ -113,8 +113,8 @@ export const invites = sqliteTable("invites", {
 export const joinLinks = sqliteTable("join_links", {
   /** SHA-256 of the code. */
   id: text("id").primaryKey(),
-  kind: text("kind", { enum: ["invite", "password"] }).notNull(),
-  /** The invitation, or the person who gets a new password. */
+  kind: text("kind", { enum: ["invite", "password", "box"] }).notNull(),
+  /** The invitation, the person who gets a new password, or the connection with another box (`peers`). */
   target: text("target").notNull(),
   createdBy: text("created_by").notNull(),
   /** Endpoint id of the one-time key in the link; the gateway lets it in while the link works. */
@@ -122,6 +122,67 @@ export const joinLinks = sqliteTable("join_links", {
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
   ended: text("ended", { enum: ["used", "revoked", "renewed"] }),
 })
+
+/** Other boxes this one is connected with (ADR 0028). Our keys for them and access keys of relays are secrets. */
+export const peers = sqliteTable("peers", {
+  id: text("id").primaryKey(),
+  /** What the other box calls itself; empty while nobody took the link. */
+  name: text("name").notNull().default(""),
+  /** The name given to it here. */
+  label: text("label"),
+  relation: text("relation", { enum: ["own", "team"] })
+    .notNull()
+    .default("team"),
+  state: text("state", { enum: ["invited", "confirm", "waiting", "active", "ended"] }).notNull(),
+  endpointId: text("endpoint_id"),
+  relayUrl: text("relay_url"),
+  /** The iroh id it calls with. The gateway lets it in. */
+  inKey: text("in_key").unique(),
+  /** Six digits people compare before anything flows. */
+  code: text("code"),
+  /** Who is in charge over there, by name. */
+  person: text("person"),
+  /** Who is in charge here, and who invited it or took its link. */
+  contact: text("contact").notNull(),
+  invitedBy: text("invited_by").notNull(),
+  /** What it still has to hear from us, before any message. */
+  tell: text("tell", { enum: ["ready", "hello", "end"] }),
+  /** Nobody sees it any more; it only stays until the other box heard of the end. */
+  isGone: integer("is_gone", { mode: "boolean" }).notNull().default(false),
+  seenAt: integer("seen_at", { mode: "timestamp_ms" }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  endedAt: integer("ended_at", { mode: "timestamp_ms" }),
+})
+
+/** Messages on their way to another box, in order. */
+export const peerOutbox = sqliteTable(
+  "peer_outbox",
+  {
+    seq: integer("seq").primaryKey({ autoIncrement: true }),
+    peer: text("peer").notNull(),
+    id: text("id").notNull(),
+    body: text("body", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    /** What the other box answered; stays until agentbox-ui knows it. */
+    result: text("result", { mode: "json" }).$type<Record<string, unknown>>(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [uniqueIndex("peer_outbox_message").on(t.peer, t.id)],
+)
+
+/** Messages that came from another box, so that one sent twice counts once. */
+export const peerSeen = sqliteTable(
+  "peer_seen",
+  {
+    peer: text("peer").notNull(),
+    id: text("id").notNull(),
+    /** SHA-256 of the message. */
+    hash: text("hash").notNull(),
+    /** Why it was refused; null when it was taken. */
+    refused: text("refused"),
+    at: integer("at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.peer, t.id] })],
+)
 
 /** One-time passwords printed on the console: claiming the box, or resetting the owner password. */
 export const otps = sqliteTable("otps", {
