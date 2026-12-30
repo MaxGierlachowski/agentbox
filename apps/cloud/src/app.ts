@@ -28,6 +28,7 @@ import {
   originCheck,
   setBaseHeaders,
 } from "./lib/http"
+import { relayAccess, saveRelayAccess } from "./relay"
 import { router } from "./rpc/router"
 import { mayOpen, switchTeam } from "./team/service"
 
@@ -184,7 +185,8 @@ export function createApp(opts: AppOptions = {}) {
     return c.json({ ok: true })
   })
 
-  app.post("/api/box/callback", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
+  // Big enough for the devices of a large team.
+  app.post("/api/box/callback", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
     const ctx = c.get("ctx")
     const authorization = c.req.header("authorization")
     const parsed = BoxReport.safeParse(await c.req.json().catch(() => null))
@@ -197,6 +199,7 @@ export function createApp(opts: AppOptions = {}) {
     }
     const { box_id: _, ...callback } = parsed.data
     await applyCallback(ctx, box, callback)
+    await saveRelayAccess(ctx, box.id, callback)
     // The first visit makes the edge get a certificate for this box: do that before the customer does.
     if (callback.edge_trusted && !box.edgeTrusted)
       inBackground(
@@ -206,7 +209,8 @@ export function createApp(opts: AppOptions = {}) {
     const members = callback.members ?? []
     const may = await Promise.all(members.map((id) => mayOpen(ctx, box.id, id)))
     const gone = members.filter((_, i) => !may[i])
-    return c.json({ ok: true, gone, google: ctx.cfg.google !== null })
+    const relay = ctx.cfg.relayUrl ? { url: ctx.cfg.relayUrl } : null
+    return c.json({ ok: true, gone, google: ctx.cfg.google !== null, relay })
   })
 
   app.route("/api/box/google", googleBoxRoutes())
@@ -224,6 +228,12 @@ export function createApp(opts: AppOptions = {}) {
   app.get("/api/edge/access", async (c) => {
     const allowed = await mayOpen(c.get("ctx"), c.req.query("box") ?? "", c.req.query("user") ?? "")
     return allowed ? c.body(null, 200) : c.json({ error: "No access." }, 403)
+  })
+
+  // Asked by the relay when a box, a device or the edge connects to it.
+  app.get("/api/relay/access", async (c) => {
+    const access = await relayAccess(c.get("ctx"), c.req.query("endpoint") ?? "")
+    return access ? c.json(access) : c.json({ error: "No access." }, 403)
   })
 
   app.use("/api/rpc/*", bodyLimit({ maxSize: 64 * 1024 }), async (c, next) => {

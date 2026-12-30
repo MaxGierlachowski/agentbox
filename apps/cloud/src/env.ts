@@ -72,6 +72,11 @@ export interface Env {
    */
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
+  /**
+   * Our own iroh relay (apps/cloud-relay), e.g. `https://relay.example.com`. The boxes take it over
+   * with their next report. Empty: they use the public relays.
+   */
+  RELAY_URL?: string
   /** "1": the new journey (panel, order, build and introduction). Staging first; empty: as before. */
   JOURNEY?: string
 }
@@ -98,6 +103,7 @@ export interface Config {
   allowedEmails: string[] | null
   planForAce: boolean
   google: { clientId: string; clientSecret: string } | null
+  relayUrl: string | null
   journey: boolean
 }
 
@@ -233,6 +239,7 @@ export function loadConfig(env: Env): Config {
       (env.INVITE_ONLY === "1" ? [] : null),
     planForAce: env.PLAN_FOR_ACE === "1",
     google: googleId && googleSecret ? { clientId: googleId, clientSecret: googleSecret } : null,
+    relayUrl: filled(env.RELAY_URL),
     journey: env.JOURNEY === "1",
   }
 }
