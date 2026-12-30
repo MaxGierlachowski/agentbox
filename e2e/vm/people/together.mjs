@@ -73,7 +73,7 @@ await step("K14 a question and an approval say who answered", async () => {
   let chat = await settled(dora, id, (c) => c.session.pending?.length)
   const q = chat.session.pending[0]
   log("   pending", JSON.stringify(q).slice(0, 400))
-  const other = await api(owner, `sessions/${id}/respond`, { id: q.id, kind: q.kind, answer: "Blau", text: "Blau", choice: "Blau" })
+  const other = await api(owner, `sessions/${id}/respond`, { promptId: q.promptId, answer: "Blau" })
   log("   answered", JSON.stringify(other).slice(0, 300))
   check(other.status < 300, "answer refused")
   chat = await settled(owner, id)
@@ -88,7 +88,7 @@ await step("K14 an approval", async () => {
   const q = chat.session.pending?.[0]
   if (!q) throw new Error(`no approval asked: ${JSON.stringify(chat.messages.slice(-1)).slice(0, 300)}`)
   log("   pending", JSON.stringify(q).slice(0, 400))
-  const r = await api(dora, `sessions/${id}/respond`, { id: q.id, kind: q.kind, choice: "once", answer: "once" })
+  const r = await api(dora, `sessions/${id}/respond`, { promptId: q.promptId, choice: "once" })
   check(r.status < 300, JSON.stringify(r))
   await settled(dora, id)
   await openCard(maxPage, id)
