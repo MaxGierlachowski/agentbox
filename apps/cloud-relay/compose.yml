@@ -1,0 +1,68 @@
+# The relay for all Cloud boxes, behind a shared Traefik (Dokploy): Traefik passes port 443 of
+# RELAY_HOST through, the relay gets its own certificate. Traefik does not carry UDP 7842, so it is
+# published directly.
+# Environment: RELAY_HOST, ACME_CONTACT (an email address), CONTROL_PLANES.
+services:
+  gate:
+    build:
+      context: ../..
+      dockerfile: apps/cloud-relay/Dockerfile
+    restart: unless-stopped
+    environment:
+      CONTROL_PLANES: ${CONTROL_PLANES}
+    volumes: ["gate-data:/data"]
+
+  relay:
+    # The version of iroh inside the gateway on the boxes (0.6.4).
+    image: n0computer/iroh-relay:v1.5.0@sha256:50a2f5697d8f69537037503c81b989be17eeb694dbb2d3fdfd5418c9a71c8ec6
+    restart: unless-stopped
+    depends_on: [gate]
+    command: ["--config-path", "/etc/iroh-relay.toml"]
+    configs:
+      - source: relay
+        target: /etc/iroh-relay.toml
+    volumes: ["relay-certs:/certs"]
+    ports: ["7842:7842/udp"]
+    networks: [default, dokploy-network]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.tcp.routers.cloud-relay.rule=HostSNI(`${RELAY_HOST}`)
+      - traefik.tcp.routers.cloud-relay.entrypoints=websecure
+      - traefik.tcp.routers.cloud-relay.tls.passthrough=true
+      - traefik.tcp.routers.cloud-relay.service=cloud-relay
+      - traefik.tcp.services.cloud-relay.loadbalancer.server.port=443
+
+configs:
+  relay:
+    content: |
+      http_bind_addr = "0.0.0.0:80"
+      enable_quic_addr_discovery = true
+      enable_metrics = false
+
+      [tls]
+      https_bind_addr = "0.0.0.0:443"
+      quic_bind_addr = "0.0.0.0:7842"
+      hostname = "${RELAY_HOST}"
+      contact = "${ACME_CONTACT}"
+      cert_mode = "LetsEncrypt"
+      cert_dir = "/certs"
+
+      [access.http]
+      url = "http://gate:8792/"
+
+      [limits]
+      accept_conn_limit = 50.0
+      accept_conn_burst = 200
+
+      [limits.client.rx]
+      bytes_per_second = 12500000
+      max_burst_bytes = 25000000
+
+networks:
+  dokploy-network:
+    external: true
+
+volumes:
+  gate-data:
+  relay-certs:
