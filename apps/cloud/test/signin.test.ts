@@ -155,6 +155,14 @@ describe("address and password", () => {
     })
   })
 
+  test("where the Worker cannot check passwords, everybody signs in with the browser", async () => {
+    const t = await setup({ env: { ...env, LOGTO_M2M_APP_ID: "" } })
+    expect(await reason(await appOf(t).signIn("alice@example.com"))).toMatchObject({
+      status: 400,
+      reason: "browser",
+    })
+  })
+
   test("somebody who is not invited goes to the browser, which says why", async () => {
     const t = await setup({ env: { ...env, INVITE_ONLY: "1", ALLOWED_EMAILS: "a@example.com" } })
     t.idp.users.set("eve@example.com", { id: "eve", password: PASSWORD })
