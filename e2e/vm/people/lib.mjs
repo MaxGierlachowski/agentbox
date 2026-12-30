@@ -25,6 +25,7 @@ const failed = []
 const pages = new Map()
 /** One criterion: says how it went and goes on. */
 export async function step(name, run) {
+  if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return
   const from = Date.now()
   try {
     const note = await run()

@@ -8,7 +8,6 @@ import {
   log,
   onBoard,
   PASSWORD,
-  raw,
   Session,
   settings,
   sh,
