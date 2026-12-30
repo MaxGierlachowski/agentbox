@@ -37,6 +37,22 @@ test("an invitation leads to an account of one's own, once", async ({ page }) =>
   await expect(page).toHaveURL(/\/hermes\/$/)
 })
 
+test("a box with a domain names it for other devices", async ({ page, playwright, baseURL }) => {
+  const ada = await playwright.request.newContext({ baseURL })
+  await ada.post("/__mock/as", { data: { person: "person_ada" } })
+  const saved = await ada.post("/hermes/api/box/signin/saveDoor", {
+    data: { json: { domain: "box.example.org" } },
+  })
+  expect(saved.ok()).toBe(true)
+  await page.goto(INVITE)
+  await passwordField(page).fill(PASSWORD)
+  await page.getByRole("button", { name: "Join Example Studio" }).click()
+  await expect(page.getByRole("heading", { name: "You are in" })).toBeVisible()
+  await expect(page.getByText("box.example.org")).toBeVisible()
+  await page.getByRole("link", { name: "Open Agentbox" }).click()
+  await expect(page).toHaveURL(/\/hermes\/$/)
+})
+
 test("a link that does not work says why", async ({ page }) => {
   const reasons = {
     "#invite=demo-invite-expired": /It has expired/,

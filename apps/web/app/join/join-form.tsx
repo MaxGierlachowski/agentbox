@@ -6,6 +6,7 @@ import { Button } from "@workspace/ui/components/button"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import { Spinner } from "@workspace/ui/components/spinner"
+import { CopyField } from "@workspace/ui/composites/copy-field"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { type FormEvent, useEffect, useState } from "react"
@@ -27,18 +28,58 @@ export function JoinForm() {
   const router = useRouter()
   const code = useLinkCode("invite")
   const offer = useOffer(code)
+  const [server, setServer] = useState<string | null>(null)
   const isPassword = offer.data?.kind === "password"
   useEffect(() => {
     if (isPassword) router.replace(`/reset/#code=${code}`)
   }, [isPassword, code, router])
 
+  if (server) return <Welcome server={server} />
   if (!code) return <BrokenLink />
   if (offer.error) return <BrokenLink error={offer.error} onRetry={() => void offer.refetch()} />
   if (!offer.data || isPassword) return <FullPageSpinner />
-  return <Join key={code} code={code} offer={offer.data} onEnded={() => void offer.refetch()} />
+  return (
+    <Join
+      key={code}
+      code={code}
+      offer={offer.data}
+      onJoined={setServer}
+      onEnded={() => void offer.refetch()}
+    />
+  )
 }
 
-function Join({ code, offer, onEnded }: { code: string; offer: JoinOffer; onEnded: () => void }) {
+/** Once, since later nobody would look for it. */
+function Welcome({ server }: { server: string }) {
+  return (
+    <AuthShell
+      title={t("You are in")}
+      description={t(
+        "To use Agentbox on your phone or another computer, open the app there and sign in with this server:",
+      )}
+    >
+      <CopyField value={server} copyLabel={t("Copy")} />
+      <Button asChild size="lg" className="w-full">
+        <Link href="/" replace>
+          {t("Open Agentbox")}
+        </Link>
+      </Button>
+    </AuthShell>
+  )
+}
+
+function Join({
+  code,
+  offer,
+  onJoined,
+  onEnded,
+}: {
+  code: string
+  offer: JoinOffer
+  /** With the address to sign in at on other devices, when there is one. */
+  onJoined: (server: string) => void
+  onEnded: () => void
+}) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const [name, setName] = useState(offer.name)
@@ -55,8 +96,9 @@ function Join({ code, offer, onEnded }: { code: string; offer: JoinOffer; onEnde
     setPending(true)
     setError(null)
     try {
-      await api.join({ code, name: name.trim(), login: login.trim(), password })
+      const joined = await api.join({ code, name: name.trim(), login: login.trim(), password })
       queryClient.clear()
+      if (joined.server) return onJoined(joined.server)
       router.replace("/")
     } catch (err) {
       setPending(false)

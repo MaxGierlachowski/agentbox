@@ -1,4 +1,10 @@
-import type { ClaimRequest, JoinOffer, JoinRefusal, LoginRequest } from "@workspace/contract"
+import type {
+  ClaimRequest,
+  Joined,
+  JoinOffer,
+  JoinRefusal,
+  LoginRequest,
+} from "@workspace/contract"
 import { serverText, t } from "./i18n"
 
 /**
@@ -43,7 +49,7 @@ export const api = {
     call<{ ok: boolean }>("POST", "/api/auth/reset", input),
   joinLook: (code: string) => call<JoinOffer>("POST", "/api/join/look", { code }),
   join: (input: { code: string; name: string; login: string; password: string }) =>
-    call<{ ok: boolean }>("POST", "/api/join/redeem", input),
+    call<Joined>("POST", "/api/join/redeem", input),
   joinPassword: (input: { code: string; password: string }) =>
     call<{ ok: boolean }>("POST", "/api/join/password", input),
   logout: () => call<{ ok: boolean }>("POST", "/auth/logout"),

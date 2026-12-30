@@ -13,7 +13,7 @@ const SIZES = [
 ]
 const PAGES = {
   fresh: ["/setup/"],
-  onboarded: ["/setup/", "/login/", "/reset/", "/repair/"],
+  onboarded: ["/setup/", "/login/", "/reset/", "/repair/", "/away/"],
   team: [
     "/join/#invite=demo-invite-for-tom",
     "/join/#invite=demo-invite-expired",

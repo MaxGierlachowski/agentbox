@@ -7,19 +7,17 @@ import { Input } from "@workspace/ui/components/input"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { BeamCard } from "@workspace/ui/composites/onboarding/beam-card"
 import { ShimmerButton } from "@workspace/ui/composites/onboarding/shimmer-button"
-import { SignalPill } from "@workspace/ui/composites/onboarding/signal-pill"
 import { AceSphere } from "@workspace/ui/composites/stage/ace-sphere"
 import { cn } from "@workspace/ui/lib/utils"
 import { ArrowRightIcon } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { type FormEvent, type ReactNode, useEffect, useState } from "react"
-import { CertExplainer } from "@/components/cert-explainer"
+import { type FormEvent, useEffect, useState } from "react"
 import { FormError } from "@/components/form-error"
 import { FullPageSpinner } from "@/components/gate"
 import { PasswordInput, PasswordMeter } from "@/components/password-field"
+import { SETUP_INPUT, SETUP_LABEL, SetupStage } from "@/components/setup-stage"
 import { NewSignInName, validSignInName } from "@/components/sign-in-name"
-import { Stage } from "@/components/stage"
 import { ApiError, api, plainOtp, setupStatusQuery } from "@/lib/api"
 import { errorMessage } from "@/lib/errors"
 import { t } from "@/lib/i18n"
@@ -30,7 +28,7 @@ export function SetupForm() {
   if (status.isPending) return <FullPageSpinner />
   if (status.data?.claimed) {
     return (
-      <ClaimStage>
+      <SetupStage>
         <BeamCard beam={false} className="space-y-5 p-6 sm:p-8">
           <div className="space-y-2 text-center">
             <AceSphere size={32} className="mx-auto" />
@@ -50,7 +48,7 @@ export function SetupForm() {
             </Button>
           </div>
         </BeamCard>
-      </ClaimStage>
+      </SetupStage>
     )
   }
   return <ClaimForm />
@@ -109,7 +107,7 @@ function ClaimForm() {
         remember,
       })
       await queryClient.invalidateQueries()
-      router.replace("/")
+      router.replace("/away/")
     } catch (err) {
       const status = err instanceof ApiError ? err.status : 0
       setError(
@@ -129,7 +127,7 @@ function ClaimForm() {
     .filter(Boolean).length
 
   return (
-    <ClaimStage>
+    <SetupStage>
       <BeamCard className="p-6 sm:p-8">
         <form onSubmit={onSubmit} noValidate className="space-y-5">
           <div className="space-y-2 text-center">
@@ -144,7 +142,7 @@ function ClaimForm() {
           </div>
           <FormError message={error} />
           <div className="space-y-2">
-            <label htmlFor="otp" className={LABEL}>
+            <label htmlFor="otp" className={SETUP_LABEL}>
               {t("One-time code")}
             </label>
             <Input
@@ -159,7 +157,7 @@ function ClaimForm() {
               required
               aria-describedby="otp-help"
               className={cn(
-                INPUT,
+                SETUP_INPUT,
                 "h-14 text-center font-mono text-[17px] tracking-wide",
                 words === 6 && "border-ob-live/50",
               )}
@@ -171,7 +169,7 @@ function ClaimForm() {
             </p>
           </div>
           <div className="space-y-2">
-            <label htmlFor="name" className={LABEL}>
+            <label htmlFor="name" className={SETUP_LABEL}>
               {t("Your name")}
             </label>
             <Input
@@ -182,22 +180,22 @@ function ClaimForm() {
               autoComplete="name"
               required
               autoFocus={prefilled}
-              className={INPUT}
+              className={SETUP_INPUT}
             />
           </div>
           <div className="space-y-2">
-            <label htmlFor="login" className={LABEL}>
+            <label htmlFor="login" className={SETUP_LABEL}>
               {t("Mail address or username")}
             </label>
             <NewSignInName
               id="login"
               value={login}
               onChange={(e) => setLogin(e.target.value)}
-              className={INPUT}
+              className={SETUP_INPUT}
             />
           </div>
           <div className="space-y-2">
-            <label htmlFor="password" className={LABEL}>
+            <label htmlFor="password" className={SETUP_LABEL}>
               {t("Password")}
             </label>
             <PasswordInput
@@ -210,7 +208,7 @@ function ClaimForm() {
               required
               minLength={12}
               aria-describedby="password-meter"
-              className={INPUT}
+              className={SETUP_INPUT}
             />
             <PasswordMeter id="password-meter" password={password} userInputs={[name, login]} />
           </div>
@@ -231,31 +229,11 @@ function ClaimForm() {
             className="w-full"
           >
             {pending ? <Spinner /> : null}
-            {t("Claim and meet Ace")}
+            {t("Claim and go on")}
             {!pending ? <ArrowRightIcon /> : null}
           </ShimmerButton>
         </form>
       </BeamCard>
-    </ClaimStage>
-  )
-}
-
-const LABEL = "block font-medium text-ob-ink text-sm"
-const INPUT =
-  "h-11 rounded-xl border-ob-hairline-strong bg-ob-surface-sunken px-3.5 text-[15px] text-ob-ink placeholder:text-ob-ink-muted dark:bg-ob-surface-sunken"
-
-/** Onboarding 0: the claim card on the dark stage, the certificate note under it. */
-function ClaimStage({ children }: { children: ReactNode }) {
-  return (
-    <Stage
-      crumb={t("Setup")}
-      actions={<SignalPill tone="live">{t("Box online")}</SignalPill>}
-      className="items-center justify-center px-4 py-10 sm:py-16"
-    >
-      <main className="w-full max-w-[440px] space-y-4">
-        {children}
-        <CertExplainer />
-      </main>
-    </Stage>
+    </SetupStage>
   )
 }

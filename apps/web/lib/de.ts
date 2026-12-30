@@ -65,7 +65,36 @@ export const de = {
     "Dieser Code ist falsch, benutzt oder abgelaufen. Mit sudo agentbox otp bekommst du einen neuen.",
   "This box has already been claimed. Sign in instead.":
     "Diese Box wurde schon übernommen. Melde dich stattdessen an.",
-  "Claim and meet Ace": "Übernehmen und Ace kennenlernen",
+  "Claim and go on": "Übernehmen und weiter",
+
+  // Signing in from anywhere
+  "Sign in from anywhere": "Von überall anmelden",
+  "Phones and computers always connect with a QR code. With a domain of your own, a name and a password are enough, too.":
+    "Handys und Computer verbinden sich immer mit einem QR Code. Mit einer eigenen Domain reichen auch Name und Passwort.",
+  "Your domain": "Deine Domain",
+  Optional: "Freiwillig",
+  "Enter a domain such as box.example.org.": "Gib eine Domain ein, zum Beispiel box.example.org.",
+  "Save and check": "Speichern und prüfen",
+  Remove: "Entfernen",
+  "How to lead the domain to this box": "So führst du die Domain zu dieser Box",
+  "Your proxy or tunnel needs a valid certificate for the domain and one of these targets. The box opens no port for it, and below the domain it only answers the sign in.":
+    "Dein Proxy oder Tunnel braucht ein gültiges Zertifikat für die Domain und eins dieser Ziele. Die Box öffnet dafür keinen Port und beantwortet unter der Domain nur die Anmeldung.",
+  "From another computer in your network": "Von einem anderen Rechner in deinem Netzwerk",
+  "On the box itself, for a tunnel": "Auf der Box selbst, für einen Tunnel",
+  "It works. On a new device, enter {domain} as server.":
+    "Es geht. Gib auf einem neuen Gerät {domain} als Server ein.",
+  "There is no address for this name yet. Add it at your domain provider; it can take some minutes until it is known everywhere.":
+    "Zu diesem Namen gibt es noch keine Adresse. Trage sie bei deinem Domain Anbieter ein. Es kann ein paar Minuten dauern, bis sie überall bekannt ist.",
+  "Nothing answers at this address. Is your proxy or tunnel running, and is port 443 open there?":
+    "Unter dieser Adresse antwortet nichts. Läuft dein Proxy oder Tunnel, und ist dort Port 443 offen?",
+  "The certificate is not valid for this domain. Phones refuse to connect then. Get one for it in your proxy.":
+    "Das Zertifikat gilt nicht für diese Domain. Handys verbinden sich dann nicht. Hol in deinem Proxy eins dafür.",
+  "Something else answers at this address, not this box. Check the target in your proxy, and that it passes on the name of the domain.":
+    "Unter dieser Adresse antwortet etwas anderes, nicht diese Box. Prüfe das Ziel in deinem Proxy und ob er den Namen der Domain weitergibt.",
+  "You can change this later in the settings under Team.":
+    "Das kannst du später in den Einstellungen unter Team ändern.",
+  "Could not load the settings": "Die Einstellungen ließen sich nicht laden",
+  "Go on to Ace": "Weiter zu Ace",
 
   // Certificate
   "Did your browser warn about the certificate?": "Hat dein Browser vor dem Zertifikat gewarnt?",
@@ -88,6 +117,9 @@ export const de = {
   "Others see it on what you do here.": "So sehen dich die anderen im Team.",
   "Somebody on this box already signs in with this. Choose another one.":
     "Damit meldet sich auf dieser Box schon jemand an. Nimm etwas anderes.",
+  "You are in": "Du bist dabei",
+  "To use Agentbox on your phone or another computer, open the app there and sign in with this server:":
+    "Für dein Handy oder einen anderen Computer: Öffne dort die App und melde dich mit diesem Server an:",
   "Already in the team?": "Schon im Team?",
 
   // Links that do not work
