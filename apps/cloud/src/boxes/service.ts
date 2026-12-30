@@ -99,6 +99,7 @@ export async function toApiBox(ctx: Ctx, row: BoxRow): Promise<Box> {
       row.desiredState === "running" &&
       row.edgeTrusted &&
       row.endpointId !== null,
+    membersInBox: row.membersInBox,
     backups: hasBackups && row.readyAt !== null && row.providerServerId !== null,
     subscription: toApiSubscription(row, await subscriptionForBox(ctx, row.id)),
     template: template && { id: template.id, name: template.name },
@@ -462,6 +463,7 @@ export const REBUILD = {
   setupClaimed: false,
   aiConnected: false,
   setupInApp: false,
+  membersInBox: false,
   onboardingComplete: false,
 } satisfies Partial<BoxRow>
 
@@ -586,12 +588,11 @@ function pagePath(ctx: Ctx, box: BoxRow, page: BoxPage, autonomy?: Autonomy) {
   return old ?? (section ? `/hermes/settings?section=${section}` : "/hermes/settings")
 }
 
-/** A box knows only its owner, so everybody in the team opens it as the owner. */
+/** The ticket names the owner and, when it is somebody else of the team, who really asks. */
 export async function openUrl(
   ctx: Ctx,
   box: BoxRow,
-  customer: CustomerRow,
-  user: { id: string; name: string; email: string },
+  { customer, user, role }: Pick<SessionInfo, "customer" | "user" | "role">,
   page: BoxPage = "board",
   autonomy?: Autonomy,
 ) {
@@ -605,7 +606,12 @@ export async function openUrl(
   const path = pagePath(ctx, box, page, autonomy)
   const { id: boxId, endpointId } = box
   const sub = customer.userId
-  const who = user.id === sub ? {} : { member: user.id, memberName: user.name || user.email }
+  const who = role !== "owner" && {
+    member: user.id,
+    memberName: user.name || user.email,
+    memberRole: role,
+    memberEmail: user.email,
+  }
   return { url: await openLink(ctx, key, host, { sub, ...who, boxId, endpointId, path }) }
 }
 

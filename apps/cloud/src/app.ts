@@ -29,7 +29,7 @@ import {
   setBaseHeaders,
 } from "./lib/http"
 import { router } from "./rpc/router"
-import { mayOpen, switchTeam } from "./team/service"
+import { boxPeople, mayOpen, switchTeam } from "./team/service"
 
 export const VERSION = "0.1.0"
 
@@ -206,7 +206,9 @@ export function createApp(opts: AppOptions = {}) {
     const members = callback.members ?? []
     const may = await Promise.all(members.map((id) => mayOpen(ctx, box.id, id)))
     const gone = members.filter((_, i) => !may[i])
-    return c.json({ ok: true, gone, google: ctx.cfg.google !== null })
+    // Only a box that asks for them gets names and addresses.
+    const people = callback.members_in_box ? await boxPeople(ctx, box) : undefined
+    return c.json({ ok: true, gone, people, google: ctx.cfg.google !== null })
   })
 
   app.route("/api/box/google", googleBoxRoutes())

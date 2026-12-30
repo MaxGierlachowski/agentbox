@@ -152,9 +152,18 @@ test("a request carries the user's signed identity and nothing the client made u
 })
 
 test("the box learns which team member is asking", async () => {
-  await get("/", await signedIn({ member: "usr_2", memberName: "Zoë" }))
+  const zoe = { member: "usr_2", memberName: "Zoë" }
+  const more = { memberRole: "admin", memberEmail: "zoe@example.com" }
+  await get("/", await signedIn({ ...zoe, ...more }))
   const token = seen[0]?.init.headers.get(IDENTITY_HEADER) ?? ""
-  expect(decodeJwt(token)).toMatchObject({ sub: "usr_1", member: "usr_2", memberName: "Zoë" })
+  expect(decodeJwt(token)).toMatchObject({ sub: "usr_1", ...zoe, ...more })
+  expect(Math.abs((decodeJwt(token).openedAt as number) - Date.now() / 1000)).toBeLessThan(5)
+
+  // A control plane from before the roles.
+  await get("/", await signedIn(zoe))
+  const older = decodeJwt(seen[1]?.init.headers.get(IDENTITY_HEADER) ?? "")
+  expect(older).toMatchObject(zoe)
+  expect(older).not.toHaveProperty("memberRole")
 })
 
 test("the box's cookies stay on its own host and cannot replace the session", async () => {

@@ -6,6 +6,7 @@ import { toast } from "@workspace/ui/components/sonner"
 import Link from "next/link"
 import { useState } from "react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
+import { useOpenBox } from "@/lib/boxes"
 import { errorMessage } from "@/lib/errors"
 import { t } from "@/lib/i18n"
 import { client, orpc } from "@/lib/orpc"
@@ -33,9 +34,15 @@ export function AccessDialog({ box, onClose }: { box: Box; onClose: () => void }
       open
       onOpenChange={(open) => !open && onClose()}
       title={t("Who can use {name}?", { name: box.name })}
-      description={t(
-        "Whoever uses a box sees its files, its browser and every account connected on it. Admins can use every box.",
-      )}
+      description={
+        box.membersInBox ? (
+          <SetInBox box={box} />
+        ) : (
+          t(
+            "Whoever uses a box sees its files, its browser and every account connected on it. Admins can use every box.",
+          )
+        )
+      }
       alternative={
         people.error ? (
           <p role="alert" className="text-danger text-sm">
@@ -107,6 +114,28 @@ export function AccessDialog({ box, onClose }: { box: Box; onClose: () => void }
         await queryClient.invalidateQueries()
       }}
     />
+  )
+}
+
+/** The box has rights per person: this dialog only decides who gets in. */
+function SetInBox({ box }: { box: Box }) {
+  const open = useOpenBox(box.id)
+  return (
+    <>
+      {t(
+        "What each person may do, you set in the box. Whoever may give Ace tasks can reach almost everything on it. Admins can use every box.",
+      )}{" "}
+      {box.openable && (
+        <button
+          type="button"
+          disabled={open.isPending || open.isSuccess}
+          onClick={() => open.mutate("settings:members")}
+          className="cursor-pointer rounded text-brand-ink underline underline-offset-4 disabled:opacity-50"
+        >
+          {t("Set rights in the box")}
+        </button>
+      )}
+    </>
   )
 }
 
