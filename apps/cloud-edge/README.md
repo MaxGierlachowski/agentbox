@@ -34,6 +34,10 @@ Worker. Boxes built before that, or with an Agentbox release from before the edg
 certificate per box with Caddy, so it needs no DNS token. Let's Encrypt allows 50 new certificates a
 week per registered domain: use a wildcard certificate once there are more boxes than that.
 
+The apps sign in at the host of a box, without a session (ADR 0026, `src/device.ts`): `POST /.edge/device` takes a
+ticket for one device from the Worker and adds it on the box, `GET /.well-known/agentbox` and `POST /api/signin` go
+through to the box for people only it knows. A box from before that is answered with 409 `update`.
+
 Run one instance: used tickets are remembered in memory, and two edges with the same keys would fight
 over the relay.
 

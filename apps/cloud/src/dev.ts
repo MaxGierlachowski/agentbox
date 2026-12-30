@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, statSync } from "node:fs"
 import { join, normalize } from "node:path"
 import { openSqliteD1 } from "@workspace/cloud-db/testing"
 import { createApp } from "./app"
-import { createMockIdp } from "./auth/mock-idp"
+import { createMockIdp, mockSub } from "./auth/mock-idp"
 import { tick } from "./boxes/reconcile"
 import { createCtx } from "./ctx"
 import { type Env, MOCK_IDP_PATH } from "./env"
@@ -80,6 +80,13 @@ const mock = useMock
       m2m: { id: "mock-m2m", secret: "mock-m2m-secret" },
     })
   : null
+
+// For signing in in the apps with a password.
+mock?.users.set("ada@example.com", {
+  id: await mockSub("ada@example.com"),
+  password: "agentbox-dev",
+  name: "Ada Lovelace",
+})
 
 /** The Worker's outbound calls to the mock IdP stay in process. */
 const devFetch = async (input: string | URL | Request, init?: RequestInit) => {

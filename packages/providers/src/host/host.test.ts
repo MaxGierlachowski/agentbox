@@ -35,9 +35,24 @@ test("the edge config binds loopback except the LAN block and strips spoofable h
 })
 
 test("agentbox's own page shows the browser stream, behind the login", () => {
-  expect(CADDYFILE).toContain("@protected path /hermes/* /browser/*")
+  expect(CADDYFILE).toMatch(/forward_auth \/hermes\/\* 127.0.0.1:7777 {\s+uri \/api\/auth\/check\n/)
+  // The browser needs a right of its own.
+  expect(CADDYFILE).toMatch(
+    /forward_auth \/browser\/\* 127.0.0.1:7777 {\s+uri \/api\/auth\/check\?for=browser\n/,
+  )
   expect(CADDYFILE).toContain("handle_path /browser/stream/* {")
   expect(CADDYFILE).not.toContain("handle_path /browser/* {")
+})
+
+test("over the owner's domain only signing in answers, before anything else does", () => {
+  const door = CADDYFILE.match(/^\(door\) {\n[\s\S]*?^}/m)?.[0] ?? ""
+  expect(door).toContain("@open path / /.well-known/agentbox /api/signin\n")
+  expect(door).toContain("request_header -Cookie")
+  expect(door).toContain('respond "not found" 404')
+  for (const via of ["local", "lan"])
+    expect(CADDYFILE).toContain(`import edge ${via}\n\t\timport /etc/agentbox/door*.caddy\n`)
+  // Nobody says so themselves.
+  expect(CADDYFILE).toContain("request_header -X-Agentbox-Door")
 })
 
 test("Chrome on the box shows no windows of its own over a page", () => {

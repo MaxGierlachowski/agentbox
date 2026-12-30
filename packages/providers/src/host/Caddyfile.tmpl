@@ -28,6 +28,7 @@
 	request_header -X-Agentbox-Actor
 	request_header -X-Agentbox-Proxy-Secret
 	request_header -X-Agentbox-Via
+	request_header -X-Agentbox-Door
 }
 
 # The cloud edge's signed identity means something only on the iroh listener.
@@ -40,6 +41,23 @@
 (edge) {
 	request_header X-Agentbox-Proxy-Secret {env.AGENTBOX_PROXY_SECRET}
 	request_header X-Agentbox-Via {args[0]}
+}
+
+# Signing in from outside, at a domain of the owner (`signin/saveDoor`): below it there are the two ways to sign in
+# and the way to the web app. Also when a proxy tells the domain in X-Forwarded-Host only.
+(door) {
+	@door {
+		expression `{http.request.host}.lowerAscii() in ["{args[0]}", "{args[0]}."] || {http.request.header.X-Forwarded-Host}.lowerAscii().contains("{args[0]}")`
+	}
+	handle @door {
+		route {
+			request_header X-Agentbox-Door 1
+			request_header -Cookie
+			@open path / /.well-known/agentbox /api/signin
+			reverse_proxy @open 127.0.0.1:7777
+			respond "not found" 404
+		}
+	}
 }
 
 (apps) {
@@ -74,9 +92,12 @@
 	}
 	redir /hermes /hermes/ 308
 	redir /browser /browser/ 308
-	# agentbox-ui and the streamed browser: agentbox decides (session cookie or paired device).
-	@protected path /hermes/* /browser/*
-	forward_auth @protected 127.0.0.1:7777 {
+	# agentbox-ui and the streamed browser: agentbox decides (session cookie or paired device). The browser needs a
+	# right of its own, and only the matcher here knows for sure what an address leads to.
+	forward_auth /browser/* 127.0.0.1:7777 {
+		uri /api/auth/check?for=browser
+	}
+	forward_auth /hermes/* 127.0.0.1:7777 {
 		uri /api/auth/check
 		copy_headers X-Agentbox-User X-Agentbox-Member X-Agentbox-Actor
 	}
@@ -241,6 +262,7 @@ http://:8080 {
 		import strip
 		import strip_iroh
 		import edge local
+		import /etc/agentbox/door*.caddy
 		import same_origin
 		import apps
 	}
@@ -272,6 +294,7 @@ https://:8443 {
 		import strip
 		import strip_iroh
 		import edge lan
+		import /etc/agentbox/door*.caddy
 		import same_origin
 		import apps
 	}

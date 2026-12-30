@@ -80,6 +80,8 @@ export const paths = (c: Config) => ({
   cliToken: join(c.runtimeDir, "cli.token"),
   /** Shared with Caddy and agentbox-ui through their env files; proves a request came via Caddy. */
   proxySecret: join(c.etcDir, "proxy-secret"),
+  /** The domain people sign in at from outside; root writes it for Caddy. */
+  door: join(c.etcDir, "door.caddy"),
   irohDir: join(c.dataDir, "iroh"),
   /** Rendered allow list for iroh-gateway; a systemd path unit reloads the gateway on change. */
   irohEnv: join(c.dataDir, "iroh-access", "access.env"),

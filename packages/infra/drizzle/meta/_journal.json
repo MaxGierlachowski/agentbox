@@ -29,6 +29,13 @@
       "when": 1798181231753,
       "tag": "0003_organic_madame_masque",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798653579437,
+      "tag": "0004_members",
+      "breakpoints": true
     }
   ]
 }

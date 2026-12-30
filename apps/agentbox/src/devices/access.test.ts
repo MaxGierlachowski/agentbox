@@ -5,6 +5,7 @@ import { dirname, join } from "node:path"
 import type { Relay } from "@workspace/contract"
 import { openDb, schema } from "@workspace/infra/db"
 import { loadConfig, paths } from "../config"
+import { People } from "../members/people"
 import { DeviceService } from "./service"
 
 test("links name the relay, and whoever may connect is reported", async () => {
@@ -22,19 +23,21 @@ test("links name the relay, and whoever may connect is reported", async () => {
     .run()
   let relay: Relay | null = null
   let reports = 0
+  const ada = { id: "u", name: "Ada" }
   const devices = new DeviceService(
     db,
     config,
+    new People(db),
     () => relay,
     () => void reports++,
   )
-  const plain = await devices.pairStart("phone")
+  const plain = await devices.pairStart("phone", ada)
   expect(plain.pwaLink).not.toContain("relay=")
   expect(devices.access.pairingUntil).not.toBeNull()
   expect(reports).toBe(1)
 
   relay = { url: "https://relay.example.com", token: "k1" }
-  const { code, pwaLink, connectCommand } = await devices.pairStart("laptop")
+  const { code, pwaLink, connectCommand } = await devices.pairStart("laptop", ada)
   const link = new URLSearchParams(new URL(pwaLink).hash.slice(1))
   expect([link.get("relay"), link.get("rt")]).toEqual(["https://relay.example.com", "k1"])
   expect(connectCommand).toStartWith("AGENTBOX_RELAY_TOKEN=k1 agentbox connect ")
@@ -46,5 +49,8 @@ test("links name the relay, and whoever may connect is reported", async () => {
   expect(reports).toBe(1)
   await devices.sync()
   expect(reports).toBe(1)
+
+  await devices.makeServiceKey()
+  expect(devices.access.devices).toHaveLength(2)
   devices.stop()
 })

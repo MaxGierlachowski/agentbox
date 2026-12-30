@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import type { WriteRequest } from "@workspace/contract"
+import { allows, PROCEDURE_ACCESS, type WriteRequest } from "@workspace/contract"
 import { openDb } from "@workspace/infra/db"
 import { SecretStore } from "@workspace/infra/secrets"
 import pkg from "../../package.json" with { type: "json" }
@@ -51,6 +51,11 @@ import { log } from "../log"
 import { Connectors } from "../mcp/connectors"
 import { McpLogins } from "../mcp/logins"
 import { WriteGate } from "../mcp/writes"
+import { ActivityLog, SYSTEM } from "../members/activity"
+import { Gate } from "../members/gate"
+import { TeamMail } from "../members/mail"
+import { MembersService } from "../members/service"
+import { UiServer } from "../members/ui-server"
 import { localeOf, OnboardingService } from "../onboarding/service"
 import { PaseoConfig } from "../paseo/accounts"
 import { AgentLogins } from "../paseo/agent-logins"
@@ -63,6 +68,8 @@ import { answers, checkRelay, isConnected } from "../relay/check"
 import { RelayService } from "../relay/service"
 import { RunService } from "../runs/service"
 import type { Services } from "../services"
+import { Door } from "../signin/door"
+import { SignIn } from "../signin/service"
 import { skillStore } from "../skills/repo-links"
 import { SkillTableService } from "../skills/table"
 import { boxHostname, SoulService, type SoulValues } from "../soul/service"
@@ -97,6 +104,13 @@ export async function startServer(config: Config, webRoot: string | null) {
   const cliToken = randomToken()
   await writeFileAtomic(p.cliToken, cliToken, 0o640)
 
+  const proxySecret = () => {
+    try {
+      return existsSync(p.proxySecret) ? readFileSync(p.proxySecret, "utf8").trim() || null : null
+    } catch {
+      return null
+    }
+  }
   const auth = new Auth(db, config, cliToken)
   // Housekeeping: runs this process can't finish anymore, then old history and expired credentials.
   const interrupted = runs.failInterrupted()
@@ -121,6 +135,7 @@ export async function startServer(config: Config, webRoot: string | null) {
   const devices = new DeviceService(
     db,
     config,
+    auth.people,
     () => relay.connection(),
     () => void callback?.syncNow(),
   )
@@ -146,6 +161,7 @@ export async function startServer(config: Config, webRoot: string | null) {
   })
 
   const onboarding = new OnboardingService(kv, config.cloud?.template)
+  auth.people.ownerName = () => onboarding.get().name ?? ""
   const files = new HermesFiles(p.hermesHome)
   const git = new GitService({
     home: config.home,
@@ -328,22 +344,25 @@ export async function startServer(config: Config, webRoot: string | null) {
     ...{ kv, boxId: config.cloud?.boxId ?? "" },
     callback: cloudMode(config.cloud) ? config.cloud.callback : null,
   })
-  /** The question waits in the app; a notification brings the owner there. */
-  const tellAboutWrite = async ({ name }: WriteRequest) => {
-    const token = files.env("AGENTBOX_UI_NOTIFY_TOKEN")
-    const url = files.env("AGENTBOX_UI_NOTIFY_URL")
-    if (!token || !url) return
-    const isGerman = localeOf(onboarding.get()).language === "German"
-    const title = isGerman ? `${name} wartet auf deine Bestätigung` : `${name} waits for your yes`
-    const text = isGerman
+  const isGerman = () => localeOf(onboarding.get()).language === "German"
+  const uiServer = new UiServer({
+    proxySecret,
+    notifyToken: () => files.env("AGENTBOX_UI_NOTIFY_TOKEN"),
+    notifyUrl: () => files.env("AGENTBOX_UI_NOTIFY_URL"),
+  })
+  /** The question waits in the app; a notification brings those there who may answer it. */
+  const tellAboutWrite = ({ name }: WriteRequest) => {
+    const title = isGerman() ? `${name} wartet auf deine Bestätigung` : `${name} waits for your yes`
+    const text = isGerman()
       ? "Ein Agent möchte dort etwas ändern oder anlegen. Öffne Agentbox, um es dir anzusehen."
       : "An agent wants to change or create something there. Open Agentbox to look at it."
-    await fetch(url, {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ title, text, group: name }),
-      signal: AbortSignal.timeout(5000),
-    }).catch(() => log.warn("could not tell the owner about a waiting question"))
+    const { people } = auth
+    const may = people
+      .present()
+      .filter((row) => !row.suspendedAt)
+      .map((row) => people.person(row))
+      .filter((who) => allows(who, PROCEDURE_ACCESS["writes/answer"]) && who.projects === null)
+    return uiServer.notify({ title, text, group: name, people: may.map((who) => who.id) })
   }
   const writes = new WriteGate({ notify: (request) => void tellAboutWrite(request) })
   const logins = new McpLogins({
@@ -421,13 +440,46 @@ export async function startServer(config: Config, webRoot: string | null) {
   const autoUpdate = new AutoUpdate({
     kv,
     onByDefault: cloudMode(config.cloud) && config.cloud.autoUpdate,
-    system,
+    system: {
+      update: () => system.update(),
+      startUpdate: async (version) => {
+        const started = await system.startUpdate(version)
+        activity.record(SYSTEM, "system/updateStart", version)
+        return started
+      },
+    },
     timezone: () => localeOf(onboarding.get()).timezone,
     // Somebody at the box's browser counts as work, too.
     busy: async () => existsSync(p.browserLock) || (await boxIsBusy(config)),
     restartOutdated: () => hostApply({ action: "restart-outdated" }),
   })
+  const activity = new ActivityLog(db, auth.people)
+  const teamMail = new TeamMail({ kv, secrets })
+  const links = cloudMode(config.cloud) ? cloudLinks(config.cloud) : null
+  const members = new MembersService({
+    ...{ db, kv, auth, devices, activity, isGerman, mail: teamMail, lanUrl: config.lanUrl },
+    cloud: links && {
+      access: links.access,
+      sync: async () => (await callback?.syncNow()) ?? false,
+    },
+    live: {
+      people: (changed) => uiServer.changed(changed),
+      browser: async () => void (await hostApply({ action: "reload", unit: "caddy" })),
+    },
+    tell: (person, notice) => void uiServer.notify({ ...notice, people: [person] }),
+  })
+  const gate = new Gate(auth.people, () => uiServer.asking())
+  const door = new Door({
+    ...{ file: p.door, lanUrl: config.lanUrl, isHosted: cloudMode(config.cloud) },
+    hostedAt: () => kv.get<string>("cloud.host"),
+    apply: (domain) => hostApply({ action: "door", domain }),
+  })
+  const signIn = new SignIn({
+    ...{ auth, devices, members, activity },
+    announce: (person, device) => void uiServer.signedIn(person, device),
+  })
   const services: Services = {
+    ...{ gate, members, teamMail, activity, door, signIn },
     auth,
     secrets,
     runs,
@@ -457,7 +509,7 @@ export async function startServer(config: Config, webRoot: string | null) {
       stop: (name) => stopRoutine(hermes, name),
     },
     startRoutines: () => createRoutines(hermes, config.cloud?.template?.routines ?? []),
-    cloudLinks: cloudMode(config.cloud) ? cloudLinks(config.cloud) : null,
+    cloudLinks: links,
     templateUrl: async () => {
       if (!config.cloud || !cloudMode(config.cloud)) return null
       const { roles, firstTask: chosen, firstTaskAlternatives } = onboarding.get()
@@ -506,13 +558,6 @@ export async function startServer(config: Config, webRoot: string | null) {
     writes,
   }
 
-  const proxySecret = () => {
-    try {
-      return existsSync(p.proxySecret) ? readFileSync(p.proxySecret, "utf8").trim() || null : null
-    } catch {
-      return null
-    }
-  }
   const router = createRouter(services)
   const archive = {
     download: (signal: AbortSignal) => downloadStream(config, profiles.list(), signal),
@@ -527,7 +572,8 @@ export async function startServer(config: Config, webRoot: string | null) {
       }),
   }
   const app = createApp({
-    ...{ config, auth, router, devices, archive, proxySecret, webRoot },
+    ...{ config, auth, router, devices, gate, activity, members, signIn, door, archive },
+    ...{ proxySecret, webRoot },
     tools: { connectors, logins, toolkit },
   })
 
@@ -557,18 +603,21 @@ export async function startServer(config: Config, webRoot: string | null) {
             ai_connected: kv.get<boolean>("ai.hermesReady") === true,
             endpoint_id: (await devices.endpointId()) ?? "",
             edge_trusted: devices.trustsEdge(),
-            members: devices.members(),
+            members: members.cloudIds(),
             // The control plane takes 500 at most.
             devices: devices.access.devices.slice(0, 500),
             pairing_until: devices.access.pairingUntil?.toISOString() ?? null,
           }),
-          onGone: (ids) => devices.removeMembers(ids),
+          onGone: (ids) => members.removeCloud(ids),
+          onHost: (host) => (host ? kv.set("cloud.host", host) : kv.delete("cloud.host")),
+          onPeople: (people, asOf) => members.syncCloud(people, asOf),
           onGoogle: (offered) => google.setOffered(offered),
           onRelay: (next) => relay.setManaged(next),
         })
       : null
   callback?.start()
   void relay.start()
+  void uiServer.start(() => members.news())
   autoUpdate.start()
   services.browser.watchTabs()
   // Also brings accounts from before an update up to date.
@@ -601,6 +650,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     callback?.stop()
     relay.stop()
     autoUpdate.stop()
+    uiServer.stop()
     flows.stop()
     devices.stop()
     server.stop()

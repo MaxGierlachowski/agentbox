@@ -5,7 +5,7 @@ import { createMockIdp, type MockIdp } from "../src/auth/mock-idp"
 import { signStripePayload } from "../src/billing/stripe"
 import { tick } from "../src/boxes/reconcile"
 import { loadClaimKey } from "../src/claim"
-import { type Ctx, createCtx } from "../src/ctx"
+import { type AppOptions, type Ctx, createCtx } from "../src/ctx"
 import type { Env } from "../src/env"
 import type { Backends } from "../src/provider/backends"
 import { FakeProvider } from "../src/provider/fake"
@@ -199,10 +199,11 @@ export async function setup(options: TestOptions = {}) {
   }
   let provider: FakeProvider | null = null
   const claimKey = await loadClaimKey(TEST_CLAIM_JWK)
-  const opts = {
+  const opts: AppOptions = {
     now,
     fetch,
     claimKey,
+    sleep: async () => {},
     backends: (ctx: Ctx): Backends => {
       provider ??= new FakeProvider(ctx.db, now)
       return new Map([["fake", provider], ...(options.backends?.(ctx) ?? [])])
@@ -359,6 +360,7 @@ export async function setup(options: TestOptions = {}) {
     db,
     d1,
     ctx,
+    opts,
     clock,
     outbound,
     stripe,

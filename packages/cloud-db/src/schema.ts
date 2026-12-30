@@ -61,6 +61,21 @@ export const oidcFlows = sqliteTable("oidc_flows", {
   usedAt: time("used_at"),
 })
 
+/** An app that waits for somebody to confirm its sign in on `/connect` (ADR 0026). */
+export const browserSignIns = sqliteTable("browser_sign_ins", {
+  id: text("id").primaryKey(),
+  /** Four digits the app shows. */
+  code: text("code").notNull(),
+  /** SHA-256 of the secret only the app has. */
+  challenge: text("challenge").notNull(),
+  /** `NewDevice` as JSON. */
+  device: text("device").notNull(),
+  wrongCodes: integer("wrong_codes").notNull().default(0),
+  /** Who confirmed it. */
+  userId: text("user_id"),
+  expiresAt: time("expires_at").notNull(),
+})
+
 /** Also a team: `userId` owns it, `teamMembers` holds everybody else. */
 export const customers = sqliteTable("customers", {
   id: text("id").primaryKey(),

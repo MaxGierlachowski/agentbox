@@ -38,3 +38,7 @@ export const OpenTicket = z.object({
   path: z.string().startsWith("/"),
 })
 export type OpenTicket = z.infer<typeof OpenTicket>
+
+/** `GET /api/edge/box?host=`: how the edge reaches a box for somebody without a ticket. */
+export const EdgeBox = z.object({ boxId: z.string(), endpointId: EndpointId })
+export type EdgeBox = z.infer<typeof EdgeBox>

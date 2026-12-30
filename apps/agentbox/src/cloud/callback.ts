@@ -1,4 +1,4 @@
-import { CloudPerson } from "@workspace/contract"
+import { CloudPerson, DoorDomain } from "@workspace/contract"
 import { z } from "zod"
 import { log } from "../log"
 
@@ -47,6 +47,8 @@ interface Answer {
   people?: unknown
   google?: boolean
   relay?: { url: string } | null
+  /** Where the edge serves this box; missing without an edge. */
+  host?: unknown
 }
 
 const People = z.array(CloudPerson)
@@ -64,6 +66,8 @@ export interface CallbackDeps {
    * list: a control plane that does not answer takes nobody's access away.
    */
   onPeople?: (people: CloudPerson[], asOf: Date) => Promise<void>
+  /** The box's own address, null when it has none. */
+  onHost?: (host: string | null) => void
   /** Whether the control plane can connect Google. */
   onGoogle?: (offered: boolean) => void
   /** The relay the box should use; null: the public ones, undefined: not said. */
@@ -151,8 +155,11 @@ export class CloudCallback {
       const sent = answer !== null
       // Healthy comes before the claim, which lets the edge in.
       if (sent) this.last = { body: json, open: body.healthy && body.edge_trusted, at: this.now() }
-      if (answer) this.deps.onGoogle?.(answer.google === true)
-      if (answer) this.deps.onRelay?.(answer.relay)
+      if (answer) {
+        this.deps.onGoogle?.(answer.google === true)
+        this.deps.onRelay?.(answer.relay)
+        this.deps.onHost?.(DoorDomain.safeParse(answer.host).data ?? null)
+      }
       const people = this.deps.onPeople && People.safeParse(answer?.people)
       if (people?.success) await this.deps.onPeople?.(people.data, asOf)
       const gone = answer?.gone?.filter((id) => body.members.includes(id)) ?? []

@@ -15,11 +15,15 @@ const ORIGIN_EXEMPT = [
   "/api/box/google/start",
   "/api/box/google/token",
   "/api/box/google/refresh",
+  // The apps sign in from any origin, with a password and without cookies.
+  "/api/signin",
+  "/api/signin/start",
+  "/api/signin/finish",
 ]
 
 /**
  * CSRF: every /api request except GET and HEAD must come from the panel's own origin. OPTIONS is
- * not exempt: there is no CORS, and an OPTIONS request would otherwise reach the procedures.
+ * not exempt: only the sign in of the apps has CORS, and an OPTIONS request would otherwise reach the procedures.
  */
 export const originCheck: MiddlewareHandler<HonoEnv> = async (c, next) => {
   const method = c.req.method
