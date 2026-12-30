@@ -53,7 +53,7 @@ certificate warning.
 
 ## Tell your box
 
-In the app under Settings, Connection: enter the address and the access key. The box tries the relay first and
+In the app under Settings, "Signing in from anywhere" (without a team: Connection): enter the address and the access key. The box tries the relay first and
 only saves one that works. "Use the public one" brings you back at any time.
 
 Or right at the installation:
