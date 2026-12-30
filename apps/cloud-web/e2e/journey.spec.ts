@@ -89,6 +89,14 @@ const SCENARIOS: Scenario[] = [
       "Team name",
       "Activity",
     ],
+    not: ["People and their rights"],
+  },
+  {
+    id: "access-rights",
+    path: "/access",
+    boxes: [box({ membersInBox: true })],
+    see: ["What each person may do, you set in the box.", "People and their rights"],
+    not: ["Whoever uses a box sees"],
   },
   {
     id: "access-member",
@@ -174,6 +182,28 @@ test("links into the box ask for a page of the chosen box", async ({ page }) => 
   )
   expect(other).toContain('"page":"settings:overview"')
   expect(other).toContain('"id":"b2"')
+})
+
+test("who gets in is set here, what they may do in the box", async ({ page }) => {
+  await mockApi(page, {
+    id: "rights",
+    journey: true,
+    boxes: [box({ membersInBox: true }), second],
+    see: [],
+  })
+  await page.goto("/access")
+  const dialog = page.getByRole("dialog")
+  await page.getByRole("button", { name: "Change access to client-one" }).click()
+  await expect(dialog.getByText("Whoever uses a box sees")).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Set rights in the box" })).toHaveCount(0)
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+
+  await page.getByRole("button", { name: "Change access to studio" }).click()
+  await shot(page, "journey-access-rights-dialog.png")
+  const request = page.waitForRequest("**/api/rpc/boxes/openUrl**")
+  await dialog.getByRole("button", { name: "Set rights in the box" }).click()
+  const { url, postData } = { url: (await request).url(), postData: (await request).postData() }
+  expect(decodeURIComponent(url + (postData ?? ""))).toContain('"page":"settings:members"')
 })
 
 const journeyOn = (page: Page) =>

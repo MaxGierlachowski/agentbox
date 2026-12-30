@@ -1,4 +1,5 @@
 import {
+  type BoxPerson,
   MAX_TEAM_MEMBERS,
   type Me,
   type MemberRole,
@@ -20,6 +21,7 @@ import { and, asc, desc, eq, gt, isNull, or } from "drizzle-orm"
 import { alias } from "drizzle-orm/sqlite-core"
 import type { CustomerRow, SessionInfo, UserRow } from "../auth/session"
 import { mayUse, UserError } from "../boxes/service"
+import type { BoxRow } from "../boxes/state"
 import type { Ctx } from "../ctx"
 import { newId } from "../lib/crypto"
 import { normalizeEmail } from "../lib/disposable"
@@ -303,6 +305,29 @@ export async function mayOpen(ctx: Ctx, boxId: string, userId: string) {
     .limit(1)
   if (!row) return false
   return row.ownerId === userId || (row.role !== null && mayUse(row, row.role, userId))
+}
+
+/** Everybody who may open a box, for the team on the box itself. Open invitations are not in it. */
+export async function boxPeople(
+  ctx: Ctx,
+  box: Pick<BoxRow, "customerId" | "access">,
+): Promise<BoxPerson[]> {
+  const [owner] = await ctx.db
+    .select({ user: users })
+    .from(customers)
+    .innerJoin(users, eq(users.id, customers.userId))
+    .where(eq(customers.id, box.customerId))
+  // Never an answer without the owner: the box takes the list as complete.
+  if (!owner) throw new Error("owner row missing")
+  const members = (await membersOf(ctx, box.customerId)).filter((m) =>
+    mayUse(box, m.role, m.user.id),
+  )
+  return [{ user: owner.user, role: "owner" as const }, ...members].map(({ user, role }) => ({
+    id: user.id,
+    name: user.name || null,
+    email: user.email,
+    role,
+  }))
 }
 
 /** Account deletion: the user leaves every team, and their own team ends. */

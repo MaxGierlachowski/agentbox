@@ -122,7 +122,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     db,
     config,
     () => relay.connection(),
-    () => void callback?.tick(),
+    () => void callback?.syncNow(),
   )
   await devices
     .trustEdge()

@@ -35,4 +35,9 @@ owner (ADR 0016), and all access to a hosted box goes through the edge.
   members with its report, at least every 5 minutes; the answer lists who may no longer use the box
   (`gone`), and the box removes their devices. Boxes before 0.1.0-rc.11 do not do this, and devices
   paired before the update belong to the owner: remove those on the box under Devices.
+- Since 2026-12-30 a box that reports `members_in_box` has rights per person (ADR 0025). The answer then
+  holds `people`, everybody who may use it with name, address and role; who is missing leaves the box. The
+  edge's identity token also names the member's role, address and when they opened the box, so they can work
+  before the next report. Without a valid list the box changes nothing. Rights set on the box stay there,
+  and the control plane never learns of people who are only on the box.
 - The Worker, its migration `0006_teams.sql` and the edge have to be deployed together.

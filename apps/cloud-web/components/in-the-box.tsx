@@ -25,6 +25,8 @@ export function InTheBox({
   if (!journey || !boxes || !box) return null
   const busy = open.isPending || open.isSuccess
   const usable = box.openable && box.setup.onboardingComplete
+  // A box from before it had a team has no such page.
+  const shown = links.filter(([, section]) => section !== "members" || box.membersInBox)
   return (
     <aside
       aria-label={t("Settings in the box")}
@@ -52,7 +54,7 @@ export function InTheBox({
         )}
         {usable ? (
           <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
-            {links.map(([label, section]) => (
+            {shown.map(([label, section]) => (
               <button
                 key={section}
                 type="button"

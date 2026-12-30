@@ -49,6 +49,7 @@ export const box = (over: Partial<Box> = {}): Box => ({
   setup: { claimed: true, aiConnected: true, onboardingComplete: true },
   error: null,
   openable: true,
+  membersInBox: false,
   backups: true,
   subscription: ACTIVE,
   template: null,
