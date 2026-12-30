@@ -9,6 +9,7 @@ bun e2e/two-boxes/stand.ts up          # about 6 minutes the first time, 2 after
 bun e2e/two-boxes/check.ts             # does the stand work? 10 seconds
 bun e2e/two-boxes/stand.ts connect     # connect the two
 bun e2e/two-boxes/check-connected.ts   # a question and its answer, also with a box off or cut off
+bun e2e/two-boxes/check-ace.ts         # Ace answers, suggests and asks
 bun e2e/two-boxes/stand.ts down        # remove everything but the prepared image
 ```
 

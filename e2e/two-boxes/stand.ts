@@ -162,7 +162,9 @@ async function installBox(id: BoxId, image: string) {
       `mkdir -p /etc/agentbox/env && printf '%s' '${config}' > /etc/agentbox/config.toml`,
     )
     await inBox(id, `echo IROH_RELAY_URL=${relay} > /etc/agentbox/env/iroh.env`)
-    const units = "[Manager]\\nDefaultEnvironment=AGENTBOX_PLAIN_RELAY=1\\n"
+    // Ace answers alone from released facts: off by default.
+    const units =
+      "[Manager]\\nDefaultEnvironment=AGENTBOX_PLAIN_RELAY=1 AGENTBOX_UI_BOXES_SELF=1\\n"
     const dir = "/etc/systemd/system.conf.d"
     await inBox(
       id,
@@ -173,6 +175,8 @@ async function installBox(id: BoxId, image: string) {
   // The version stays the same after a change, so the installer sees no reason to restart it.
   await inBox(id, "systemctl restart agentbox-hermes-ui")
   await useAi(id)
+  // Ace reads which tools agentbox-ui has only when he starts.
+  await inBox(id, "systemctl restart agentbox-hermes")
   // Without the relay nothing gets from one box to the other.
   await inBox(id, "timeout 60 bash -c 'until curl -sf localhost:8090/healthz; do sleep 1; done'")
   say(`${TEAMS[id].name}: installed`)
@@ -186,7 +190,7 @@ async function useAi(id: BoxId) {
   )
   await inBox(
     id,
-    `grep -qF ${url} /home/agentbox/.hermes/config.yaml || { runuser -u agentbox -- env HOME=/home/agentbox bash -c '${set.join(" && ")}' && systemctl restart agentbox-hermes; }`,
+    `grep -qF ${url} /home/agentbox/.hermes/config.yaml || { runuser -u agentbox -- env HOME=/home/agentbox bash -c '${set.join(" && ")}' ; }`,
   )
 }
 

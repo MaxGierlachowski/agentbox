@@ -18,7 +18,7 @@ interface Ask {
   model: string
   stream?: boolean
   messages: Message[]
-  tools?: { function: { name: string } }[]
+  tools?: { function: { name: string; description?: string } }[]
 }
 interface Rule {
   box?: string
@@ -36,30 +36,33 @@ const textOf = (message?: Message) =>
     ? message.content
     : ((message?.content ?? []) as { text?: string }[]).map((part) => part.text ?? "").join("\n")
 
-/** Hermes puts a prefix before the names of tools from a server. */
-const toolName = (body: Ask, wanted: string) =>
-  body.tools
-    ?.map((t) => t.function.name)
-    .find((name) => name === wanted || name.endsWith(`_${wanted}`))
+/** A tool as Hermes offers it: with a prefix when it comes from a server, and most only through `tool_call`. */
+function useTool(body: Ask, wanted: string, input: string): Act {
+  const fits = (name: string) => name === wanted || name.endsWith(`__${wanted}`)
+  const tools = (body.tools ?? []).map((t) => t.function)
+  const direct = tools.find((t) => fits(t.name))
+  if (direct) return { call: { tool: direct.name, input } }
+  const listed = tools.find((t) => t.name === "tool_search")?.description?.match(/^- (\w+)/gm)
+  const name = listed?.map((line) => line.slice(2)).find(fits)
+  if (!name) return { say: `There is no tool ${wanted}` }
+  const calls = [{ name, arguments: JSON.parse(input) }]
+  return { call: { tool: "tool_call", input: JSON.stringify({ calls }) } }
+}
 
 function decide(box: string, body: Ask): Act {
   const last = body.messages.at(-1)
   if (last?.role === "tool") return { say: textOf(last) }
   const asked = textOf(body.messages.findLast((m) => m.role === "user"))
-  const call = (wanted: string, input: string): Act => {
-    const tool = toolName(body, wanted)
-    return tool ? { call: { tool, input } } : { say: `There is no tool ${wanted}` }
-  }
   // Connecting an AI asks for a word made up for that moment.
   const ready = asked.match(/READY-\w+/)?.[0]
   if (ready) return { say: ready }
   const order = asked.match(/^CALL (\S+) (\{.*\})\s*$/m)
-  if (order) return call(order[1] as string, order[2] as string)
+  if (order) return useTool(body, order[1] as string, order[2] as string)
   const said = asked.match(/^SAY (.+)$/m)?.[1]
   if (said) return { say: said }
   const whole = JSON.stringify(body)
   const rule = rules.find((r) => (!r.box || r.box === box) && new RegExp(r.when, "i").test(whole))
-  if (rule?.call) return call(rule.call.tool, JSON.stringify(rule.call.input))
+  if (rule?.call) return useTool(body, rule.call.tool, JSON.stringify(rule.call.input))
   return { say: rule?.say ?? "pong" }
 }
 

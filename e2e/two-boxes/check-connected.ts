@@ -1,29 +1,9 @@
 // The whole way between two connected boxes: a question, its answer, and what happens while the other box is off
 // or cut off. Run it after `up` and `connect`. About a minute.
 import { strictEqual as equal } from "node:assert"
-import type { Session } from "./box"
+import { api, otherBox, type Question } from "./questions"
 import { ownerOf, setCut, turnOff, turnOn } from "./stand"
 import { step, until } from "./steps"
-
-interface Question {
-  id: string
-  text: string
-  state: string
-  delivery?: string
-  messages: { type: string; text?: string }[]
-}
-
-async function api<T>(session: Session, path: string, body?: object): Promise<T> {
-  const init = body && { method: "POST", body: JSON.stringify(body) }
-  const res = await session.fetch(`/hermes/api/boxes${path}`, init)
-  if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`)
-  return res.json()
-}
-
-const otherBox = async (session: Session) => {
-  const { boxes } = await api<{ boxes: { id: string; state: string }[] }>(session, "")
-  return boxes.find((box) => box.state === "active")?.id ?? ""
-}
 
 const max = await ownerOf("dev")
 const cfo = await otherBox(max)
