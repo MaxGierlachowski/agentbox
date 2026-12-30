@@ -1,5 +1,7 @@
 "use client"
 
+import { ORPCError } from "@orpc/client"
+import { MISSING_RIGHT } from "@workspace/contract"
 import { useRouter } from "next/navigation"
 import { useEffect } from "react"
 import { appAnswers, go } from "@/lib/api"
@@ -21,8 +23,15 @@ function Leave() {
   useEffect(() => {
     async function leave() {
       if (!(await appAnswers())) return router.replace("/repair/")
-      const { finishedAt } = await client.onboarding.get()
-      go(newAddress(window.location, finishedAt !== null))
+      const setupDone = await client.onboarding.get().then(
+        ({ finishedAt }) => finishedAt !== null,
+        // Whoever may not set up the box has nothing to finish either.
+        (error) => {
+          if (error instanceof ORPCError && error.code === MISSING_RIGHT) return true
+          throw error
+        },
+      )
+      go(newAddress(window.location, setupDone))
     }
     leave().catch(() => router.replace("/repair/"))
   }, [router])

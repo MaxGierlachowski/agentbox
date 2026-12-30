@@ -5,6 +5,7 @@ import { Input } from "@workspace/ui/components/input"
 import { cn } from "@workspace/ui/lib/utils"
 import { EyeIcon, EyeOffIcon } from "lucide-react"
 import { type ComponentProps, useState } from "react"
+import { t } from "@/lib/i18n"
 import { passwordStrength } from "@/lib/password"
 
 type InputProps = Omit<ComponentProps<typeof Input>, "type">
@@ -20,7 +21,7 @@ export function PasswordInput({ className, ...props }: InputProps) {
         variant="ghost"
         size="icon-sm"
         className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground"
-        aria-label={visible ? "Hide password" : "Show password"}
+        aria-label={visible ? t("Hide password") : t("Show password")}
         aria-pressed={visible}
         onClick={() => setVisible((v) => !v)}
       >
@@ -59,13 +60,13 @@ export function PasswordMeter({
       </div>
       <p className="flex justify-between gap-3 text-xs">
         <span className="text-muted-foreground">
-          {password ? s.hint : "Use 12 or more characters."}
+          {password ? s.hint : t("Use 12 or more characters.")}
         </span>
         {password ? (
           <span
             className={cn(
               "shrink-0 font-medium",
-              s.score >= 3 ? "text-emerald-600" : "text-muted-foreground",
+              s.score >= 3 ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground",
             )}
           >
             {s.label}

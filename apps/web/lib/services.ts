@@ -1,7 +1,8 @@
 import type { ServiceStatus } from "@workspace/contract"
+import { type Text, t } from "./i18n"
 
 /** Plain names for the box's services; the systemd unit names stay out of the UI. */
-const FRIENDLY: Record<string, { name: string; description: string }> = {
+const FRIENDLY: Record<string, { name: Text; description: Text }> = {
   config: { name: "The box itself", description: "This page and the settings of the box" },
   caddy: { name: "Web access", description: "Serves the box over HTTPS on your network" },
   iroh: { name: "Remote access", description: "Encrypted link for your paired devices" },
@@ -14,5 +15,8 @@ const FRIENDLY: Record<string, { name: string; description: string }> = {
 }
 
 export function serviceName(s: Pick<ServiceStatus, "id" | "label">) {
-  return FRIENDLY[s.id] ?? { name: s.label, description: "" }
+  const known = FRIENDLY[s.id]
+  return known
+    ? { name: t(known.name), description: t(known.description) }
+    : { name: s.label, description: "" }
 }
