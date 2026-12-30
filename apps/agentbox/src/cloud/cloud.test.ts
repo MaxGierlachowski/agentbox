@@ -12,6 +12,7 @@ import { People } from "../members/people"
 import { CLI, PROXY, testBox } from "../members/test-box"
 import {
   type BoxReport,
+  type CallbackDeps,
   CHECK_EVERY_MS,
   CHECK_STARTING_MS,
   CloudCallback,
@@ -20,6 +21,7 @@ import {
 } from "./callback"
 import { ClaimError, verifyClaimToken } from "./claim"
 import { type CloudConfig, readCloudConfig } from "./config"
+import { verifyEdgeIdentity } from "./edge"
 
 // Fixed Ed25519 test keys (never used anywhere else).
 const CONTROL = {
@@ -236,7 +238,8 @@ const viaIroh = (irohId: string, identity?: string) => ({
 
 async function identity(claims: Claims = {}, key = OTHER, typ = "edge-identity") {
   const iat = claims.iat ?? Math.floor(Date.now() / 1000)
-  return new SignJWT({ member: claims.member, memberName: claims.memberName })
+  const { member, memberName, memberRole, memberEmail, openedAt } = claims
+  return new SignJWT({ member, memberName, memberRole, memberEmail, openedAt })
     .setProtectedHeader({ alg: "EdDSA", typ })
     .setAudience(claims.aud ?? BOX)
     .setSubject(claims.sub ?? "usr_1")
@@ -273,6 +276,20 @@ test("the edge counts only with a signed identity of the owner", async () => {
   expect(await check(viaIroh(EDGE_ID, await identity({ iat: now - 600, exp: now + 60 })))).toBe(401)
   expect(await check(viaIroh(EDGE_ID, await identity({}, CONTROL)))).toBe(401)
   expect(await check(viaIroh(EDGE_ID, await identity({}, OTHER, "JWT")))).toBe(401)
+})
+
+test("the edge says who asks, an older one less", async () => {
+  const now = Math.floor(Date.now() / 1000)
+  const read = async (claims: object) =>
+    verifyEdgeIdentity(await identity(claims as Claims), edgeCloud)
+  const zoe = { member: "usr_2", memberName: "Zoë" }
+  expect(await read(zoe)).toMatchObject({ ...zoe, memberRole: null, openedAt: null })
+  const more = { ...zoe, memberEmail: "zoe@example.com", openedAt: now }
+  expect(await read({ ...more, memberRole: "admin" })).toEqual({
+    ...{ ...more, sub: "usr_1", memberRole: "admin" },
+    openedAt: new Date(now * 1000),
+  })
+  expect(await read({ ...more, memberRole: "owner" })).toMatchObject({ memberRole: null })
 })
 
 test("an identity from anyone but the edge over iroh is worthless", async () => {
@@ -325,6 +342,40 @@ test("a device paired by a team member goes when the member does", async () => {
   expect(members.cloudIds()).toEqual([])
   expect(await check(viaIroh(PHONE_ID))).toBe(401)
   expect(await check(viaIroh(OWNER_PHONE))).toBe(200)
+})
+
+test("the edge adds the device of whoever signed in at the Cloud, unless they are paused here", async () => {
+  const { call, check, members, auth } = await claimedBox()
+  await Bun.write(paths(config).irohEndpointId, "endpoint123\n")
+  const openedAt = Math.floor(Date.now() / 1000)
+  const zoe = { member: "usr_2", memberName: "Zoë", memberRole: "admin", openedAt }
+  const add = async (claims: object, irohId = PHONE_ID) => {
+    const edge = viaIroh(EDGE_ID, await identity(claims as Claims))
+    const device = { irohId, name: "iPhone", kind: "phone" }
+    const res = await call("/api/rpc/devices/add", { json: device }, edge)
+    return {
+      status: res.status,
+      json: ((await res.json()) as { json: Record<string, unknown> }).json,
+    }
+  }
+  expect((await add(zoe)).json).toMatchObject({
+    ...{ person: { name: "Zoë" }, box: { endpointId: "endpoint123", base: "/hermes" } },
+  })
+  expect(await check(viaIroh(PHONE_ID))).toBe(200)
+  const row = auth.people.byCloudId("usr_2")
+  expect(row?.role).toBe("admin")
+  // The owner cannot take it over, and the edge itself is no device.
+  expect(await add({})).toMatchObject({ status: 409, json: { code: "other_person" } })
+  expect((await add({}, EDGE_ID)).status).toBe(409)
+
+  const ada = auth.people.person(auth.people.owner() as never)
+  await members.suspend(ada, row?.id ?? "", true)
+  expect(await add(zoe)).toMatchObject({ status: 409, json: { code: "suspended" } })
+  expect(await check(viaIroh(PHONE_ID))).toBe(401)
+  // Without a valid identity nothing is said about anybody.
+  const body = { json: { irohId: PHONE_ID, name: "x", kind: "phone" } }
+  expect((await call("/api/rpc/devices/add", body, viaIroh(EDGE_ID))).status).toBe(401)
+  expect((await call("/api/rpc/devices/add", body, viaIroh(PHONE_ID))).status).toBe(401)
 })
 
 test("a new edge replaces the old one; without an edge none is left", async () => {
@@ -407,7 +458,11 @@ test("the template of the order is read; an unreadable one is ignored", async ()
 
 // ---- callback ----------------------------------------------------------------------------------
 
-function reporter(responses: number[], answer: object = { ok: true }) {
+function reporter(
+  responses: number[],
+  answer: object = { ok: true },
+  onPeople?: CallbackDeps["onPeople"],
+) {
   const calls: { url: string; init: RequestInit }[] = []
   const sleeps: number[] = []
   let now = 0
@@ -420,7 +475,9 @@ function reporter(responses: number[], answer: object = { ok: true }) {
     members: [],
   }
   const gone: string[] = []
+  const hosts: (string | null)[] = []
   const cb = new CloudCallback({
+    onHost: (host) => void hosts.push(host),
     boxId: BOX,
     version: "1.2.3",
     url: cloud.callback?.url ?? "",
@@ -429,6 +486,7 @@ function reporter(responses: number[], answer: object = { ok: true }) {
     onGone: async (members) => {
       gone.push(...members)
     },
+    onPeople,
     fetch: (async (url: string, init: RequestInit) => {
       calls.push({ url, init })
       return Response.json(answer, { status: responses.shift() ?? 200 })
@@ -444,6 +502,7 @@ function reporter(responses: number[], answer: object = { ok: true }) {
     calls,
     sleeps,
     gone,
+    hosts,
     advance: (ms: number) => {
       now += ms
     },
@@ -472,6 +531,7 @@ test("the callback posts exactly the agreed body with the bearer token", async (
     edge_trusted: true,
     members: [],
     setup_in_app: true,
+    members_in_box: false,
   })
 })
 
@@ -482,6 +542,53 @@ test("the answer to a report names the members who lost access", async () => {
   r.set({ members: ["usr_2", "usr_3"] })
   expect(await r.cb.tick()).toBe(true)
   expect(r.gone).toEqual(["usr_2"])
+})
+
+test("the people of the Cloud team arrive as a complete list, or not at all", async () => {
+  const got: unknown[] = []
+  const take: CallbackDeps["onPeople"] = async (people, asOf) => {
+    got.push([people.map((p) => p.id), asOf.getTime()])
+  }
+  const ada = { id: "usr_1", name: "Ada", email: "ada@example.com", role: "owner" }
+  const r = reporter([], { people: [ada], gone: ["usr_2"] }, take)
+  r.set({ members: ["usr_2"] })
+  r.advance(1000)
+  await r.cb.tick()
+  expect(JSON.parse(r.calls[0]?.init.body as string).members_in_box).toBe(true)
+  // Who is missing in the list is gone, so nobody has to say it twice.
+  expect([got, r.gone]).toEqual([[[["usr_1"], 1000]], []])
+  // Asked for, it does not wait for the next report.
+  expect(await r.cb.tick()).toBe(false)
+  expect(await r.cb.syncNow()).toBe(true)
+  expect(got).toHaveLength(2)
+
+  got.length = 0
+  await reporter([], { people: [] }, take).cb.tick()
+  expect(got).toEqual([[[], 0]])
+  got.length = 0
+  // An older control plane, one that is down, and one that sends something unknown.
+  await reporter([], { ok: true }, take).cb.tick()
+  expect(await reporter([500, 500, 500], { people: [] }, take).cb.syncNow()).toBe(false)
+  await reporter([], { people: [ada, { ...ada, role: "boss" }] }, take).cb.tick()
+  expect(got).toEqual([])
+})
+
+test("the answer to a report names the address of the box", async () => {
+  const told = async (host?: string) => {
+    const r = reporter([], { ok: true, host })
+    await r.cb.tick()
+    return r.hosts
+  }
+  expect(await told("ada.box.example.org")).toEqual(["ada.box.example.org"])
+  expect(await told()).toEqual([null])
+  expect(await told("https://evil.example/x")).toEqual([null])
+})
+
+test("a sync during a report waits and asks again", async () => {
+  const r = reporter([], { people: [] }, async () => {})
+  const all = await Promise.all([r.cb.tick(), r.cb.syncNow(), r.cb.syncNow()])
+  expect(all).toEqual([true, true, true])
+  expect(r.calls).toHaveLength(2)
 })
 
 test("the callback reports on change and every 5 minutes, not in between", async () => {

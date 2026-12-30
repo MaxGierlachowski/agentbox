@@ -66,6 +66,14 @@ export class UiServer {
     }
   }
 
+  /** Not a notice like the others: Ace knows the token for those and could make one up. */
+  async signedIn(person: string, device: { id: string; name: string }) {
+    const at = Math.floor(Date.now() / 1000)
+    await this.call("signin", { person, device, at }).catch(() =>
+      log.warn("could not tell the app about a new device"),
+    )
+  }
+
   /** A notice in the inbox of `people`. */
   async notify(notice: Notice) {
     const token = this.d.notifyToken()

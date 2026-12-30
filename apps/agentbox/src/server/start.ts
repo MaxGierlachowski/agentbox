@@ -66,6 +66,8 @@ import { ProgramFiles } from "../programs/files"
 import { ProgramService } from "../programs/service"
 import { RunService } from "../runs/service"
 import type { Services } from "../services"
+import { Door } from "../signin/door"
+import { SignIn } from "../signin/service"
 import { skillStore } from "../skills/repo-links"
 import { SkillTableService } from "../skills/table"
 import { boxHostname, SoulService, type SoulValues } from "../soul/service"
@@ -439,7 +441,10 @@ export async function startServer(config: Config, webRoot: string | null) {
   let callback: CloudCallback | null = null
   const members = new MembersService({
     ...{ db, kv, auth, devices, activity, isGerman, mail: teamMail, lanUrl: config.lanUrl },
-    cloud: links && { access: links.access, sync: async () => (await callback?.tick()) ?? false },
+    cloud: links && {
+      access: links.access,
+      sync: async () => (await callback?.syncNow()) ?? false,
+    },
     live: {
       people: (changed) => uiServer.changed(changed),
       browser: async () => void (await hostApply({ action: "reload", unit: "caddy" })),
@@ -447,8 +452,17 @@ export async function startServer(config: Config, webRoot: string | null) {
     tell: (person, notice) => void uiServer.notify({ ...notice, people: [person] }),
   })
   const gate = new Gate(auth.people, () => uiServer.asking())
+  const door = new Door({
+    ...{ file: p.door, lanUrl: config.lanUrl, isHosted: cloudMode(config.cloud) },
+    hostedAt: () => kv.get<string>("cloud.host"),
+    apply: (domain) => hostApply({ action: "door", domain }),
+  })
+  const signIn = new SignIn({
+    ...{ auth, devices, members, activity },
+    announce: (person, device) => void uiServer.signedIn(person, device),
+  })
   const services: Services = {
-    ...{ gate, members, teamMail, activity },
+    ...{ gate, members, teamMail, activity, door, signIn },
     auth,
     secrets,
     runs,
@@ -540,7 +554,8 @@ export async function startServer(config: Config, webRoot: string | null) {
       }),
   }
   const app = createApp({
-    ...{ config, auth, router, devices, gate, activity, archive, proxySecret, webRoot },
+    ...{ config, auth, router, devices, gate, activity, members, signIn, door, archive },
+    ...{ proxySecret, webRoot },
     tools: { connectors, logins, toolkit },
   })
 
@@ -573,6 +588,8 @@ export async function startServer(config: Config, webRoot: string | null) {
             members: members.cloudIds(),
           }),
           onGone: (ids) => members.removeCloud(ids),
+          onHost: (host) => (host ? kv.set("cloud.host", host) : kv.delete("cloud.host")),
+          onPeople: (people, asOf) => members.syncCloud(people, asOf),
           onGoogle: (offered) => google.setOffered(offered),
         })
       : null

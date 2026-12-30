@@ -121,4 +121,7 @@ export const RECORDED: Partial<Record<Procedure, Target>> = {
   "browser/setLock": ({ locked }) => (locked ? "on" : "off"),
   "devices/pairStart": nothing,
   "devices/rename": field("name"),
+  "signin/saveDoor": ({ domain }) => (domain ? String(domain) : "off"),
+  "signin/makeKey": nothing,
+  "signin/removeKey": nothing,
 }

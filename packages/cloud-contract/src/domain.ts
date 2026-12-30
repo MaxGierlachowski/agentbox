@@ -188,6 +188,8 @@ export const Box = z.object({
   error: z.string().nullable(),
   /** The box runs and can be opened from the panel. */
   openable: z.boolean(),
+  /** The box has a team of its own: what somebody may do is set there (`settings:members`). */
+  membersInBox: z.boolean(),
   /** The provider saves this box every day and can bring back an earlier day. */
   backups: z.boolean(),
   subscription: BoxSubscription,
@@ -207,6 +209,7 @@ export const BOX_SETTINGS = [
   "bot",
   "usage",
   "devices",
+  "members",
   "about",
 ] as const
 export type BoxSettings = (typeof BOX_SETTINGS)[number]
@@ -368,8 +371,20 @@ export const BoxCallback = z.object({
   setup_in_app: z.boolean().optional(),
   /** Team members with a paired device (since 0.1.0-rc.11). */
   members: z.array(z.string().max(64)).max(100).optional(),
+  /** The box mirrors the team: the answer then holds `people`. */
+  members_in_box: z.boolean().optional(),
+  /** Iroh endpoint ids that may connect to the box: the relay lets them in, too. */
+  devices: z
+    .array(z.string().regex(/^[0-9a-f]{64}$/))
+    .max(500)
+    .optional(),
+  /** When the open pairing window of the box closes; null without one. */
+  pairing_until: z.iso.datetime().nullable().optional(),
 })
 export type BoxCallback = z.infer<typeof BoxCallback>
+
+/** Somebody who may use a box. The answer to the callback lists all of them, the owner included. */
+export type BoxPerson = { id: string; name: string | null; email: string; role: TeamRole }
 
 /** The same callback while a new box still installs: the step it is at. */
 export const BoxInstallStep = z.object({

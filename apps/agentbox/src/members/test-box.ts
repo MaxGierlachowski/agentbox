@@ -1,11 +1,14 @@
+import { rm } from "node:fs/promises"
 import type { Db } from "@workspace/infra/db"
 import { Auth } from "../auth/auth"
-import type { Config } from "../config"
+import { type Config, paths } from "../config"
 import { DeviceService } from "../devices/service"
 import { Kv } from "../kv"
 import { createApp } from "../server/app"
 import { createRouter } from "../server/router"
 import type { Services } from "../services"
+import { Door, doorLine } from "../signin/door"
+import { SignIn } from "../signin/service"
 import { NotAnArchive } from "../system/restore"
 import { ActivityLog } from "./activity"
 import { Gate } from "./gate"
@@ -44,9 +47,24 @@ export function testBox(db: Db, config: Config, webRoot: string | null = null) {
     },
     tell: (person, { title }) => void seen.told.push({ person, title }),
   })
+  /** What `host apply door` does as root. */
+  const applyDoor = async (domain: string | null) => {
+    if (domain) await Bun.write(paths(config).door, doorLine(domain))
+    else await rm(paths(config).door, { force: true })
+  }
+  const outside = { fetch: fetch as unknown, lookup: async () => ({}) as unknown }
+  const door = new Door({
+    ...{ file: paths(config).door, lanUrl: config.lanUrl, isHosted: false, apply: applyDoor },
+    fetch: ((url: string) => (outside.fetch as typeof fetch)(url)) as typeof fetch,
+    lookup: () => outside.lookup(),
+  })
+  const signIn = new SignIn({
+    ...{ auth, devices, members, activity },
+    announce: (person, { name }) => void seen.told.push({ person, title: name }),
+  })
   const gate = new Gate(auth.people, async () => seen.asking)
   const catalog = { item: () => undefined }
-  const services = { auth, devices, activity, members, teamMail, gate, catalog }
+  const services = { auth, devices, activity, members, teamMail, gate, catalog, door, signIn }
   const router = createRouter(services as unknown as Services)
   const archive = {
     download: async () => new Blob(["archive"]).stream(),
@@ -56,9 +74,9 @@ export function testBox(db: Db, config: Config, webRoot: string | null = null) {
     },
   }
   const app = createApp({
-    ...{ config, auth, router, devices, gate, activity, archive, webRoot },
+    ...{ config, auth, router, devices, gate, activity, archive, webRoot, members, door, signIn },
     tools: {} as never,
     proxySecret: () => PROXY,
   })
-  return { ...services, db, app, seen }
+  return { ...services, db, app, seen, outside }
 }

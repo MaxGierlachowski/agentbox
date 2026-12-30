@@ -25,13 +25,13 @@ import {
 import type { Db } from "@workspace/infra/db"
 import { schema } from "@workspace/infra/db"
 import { and, desc, eq, isNull, ne } from "drizzle-orm"
-import type { Auth } from "../auth/auth"
+import type { Auth, Caller } from "../auth/auth"
 import type { DeviceService } from "../devices/service"
 import type { Kv } from "../kv"
 import { log } from "../log"
 import type { ActivityLog, Actor } from "./activity"
 import { SYSTEM } from "./activity"
-import { irohIdOf, JoinLinks } from "./links"
+import { irohIdOf, JoinLinks, LinkRefused } from "./links"
 import { inviteMail, type TeamMail } from "./mail"
 import type { People, Person, PersonRow } from "./people"
 
@@ -115,6 +115,14 @@ export class MembersService {
     return result
   }
 
+  /** Ends the open connections of somebody who lost a device; the others come back by themselves. */
+  reconnect(id: string) {
+    const person = this.inside().get(id)
+    if (!person) return
+    const told = this.d.live.people([news(person)])
+    void told.catch((err) => warn(err, "agentbox-ui not told"))
+  }
+
   /** Everybody, for agentbox-ui after a start. */
   news(): TeamNews {
     return [...this.inside().values()].map(news)
@@ -168,7 +176,8 @@ export class MembersService {
     }
   }
 
-  me(who: Person): Me {
+  /** `device`: the one that asks. */
+  me(who: Person, device: string | null): Me {
     const {
       status: _s,
       setHere: _h,
@@ -177,7 +186,13 @@ export class MembersService {
       createdAt: _c,
       ...me
     } = this.show(this.find(who.id))
-    return { ...me, team: this.team() }
+    const asking = device && this.d.devices.get(device)
+    return {
+      ...{ ...me, team: this.team() },
+      device: asking
+        ? { id: asking.id, name: asking.name, confirmed: asking.confirmedAt !== null }
+        : null,
+    }
   }
 
   list() {
@@ -208,7 +223,7 @@ export class MembersService {
 
   // ---- oneself ------------------------------------------------------------------------------
 
-  async updateMe(who: Person, changes: MyChanges) {
+  async updateMe(who: Person, changes: MyChanges, device: string | null) {
     const row = this.find(who.id)
     const email = changes.email === undefined ? row.email : (changes.email ?? "")
     const username = changes.username === undefined ? row.username : changes.username
@@ -226,22 +241,28 @@ export class MembersService {
         nameSetHere: row.nameSetHere || changes.name !== undefined,
       }),
     )
-    return this.me(who)
+    return this.me(who, device)
   }
 
-  /** `session` stays signed in, every other one ends. */
+  /** Every other session ends, with `signOutDevices` every other device, too. */
   async setPassword(
     who: Person,
-    { current, next }: { current?: string; next: string },
-    session: string | null,
+    given: { current?: string; next: string; signOutDevices?: boolean },
+    { session, device }: Pick<Caller, "session" | "device">,
   ) {
+    const { current, next, signOutDevices } = given
     const row = this.find(who.id)
     if (row.passwordHash && !(await this.d.auth.checkPassword(row, current ?? "")))
       throw new Error("The current password is wrong")
     if (!row.email && !row.username) throw new Error("Choose a mail address or a username first.")
     await this.d.auth.setPassword(row.id, next, session)
+    if (signOutDevices) {
+      const { devices } = this.d
+      for (const { id } of devices.list(row.id)) if (id !== device) await devices.revoke(id)
+      this.reconnect(row.id)
+    }
     this.record(who, "setPassword", null)
-    return this.me(who)
+    return this.me(who, device)
   }
 
   // ---- others -------------------------------------------------------------------------------
@@ -532,7 +553,7 @@ export class MembersService {
     const row = await this.change(() => {
       // Again: another device may have been faster.
       const link = this.links.find(code)
-      if (link.kind !== "invite") throw new Error("This link is not an invitation.")
+      if (link.kind !== "invite") throw new LinkRefused("unknown")
       const invite = this.findInvite(link.target)
       if (this.people.byLogin(login)) throw new LoginTaken()
       if (device) this.d.devices.checkFree(null, device.irohId)
@@ -564,8 +585,7 @@ export class MembersService {
 
   async newPassword(code: string, password: string) {
     const { kind, target, id } = this.links.find(code)
-    if (kind !== "password" || !this.people.inside(target))
-      throw new Error("This link is not for a new password.")
+    if (kind !== "password" || !this.people.inside(target)) throw new LinkRefused("unknown")
     this.links.end({ id }, "used")
     await this.d.auth.setPassword(target, password)
     await this.d.devices.sync()

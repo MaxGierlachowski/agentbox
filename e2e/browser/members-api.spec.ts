@@ -149,35 +149,14 @@ test("the first person claims the box with a username and signs in with it", asy
   })
 })
 
-test("the owner of a cloud box sets a first password, then signs in anywhere with the link", async ({
-  request,
-}) => {
+test("the owner of a cloud box sets a first password", async ({ request }) => {
   const data = { preset: "onboarded", cloudOwner: true }
   await request.post(`${MOCK}/__mock/reset`, { data })
   await as(request, "person_ada")
   expect((await get(request, "members/me")).json).toMatchObject({ hasPassword: false })
-  expect((await get(request, "members/signInLink")).json).toBeNull()
-
   await post(request, "members/setPassword", { next: "long-enough-word" })
   const again = await post(request, "members/setPassword", { next: "another-long-word" })
   expect(again.status).toBe(400)
-
-  const { link } = (await get(request, "members/signInLink")).json
-  const signin = new URLSearchParams(link.split("#")[1]).get("signin")
-  const device = { irohId: "ab".repeat(32), name: "Laptop", kind: "laptop" }
-  const redeem = (password: string) =>
-    request.post(`${MOCK}/hermes/api/signin/redeem`, { data: { signin, password, device } })
-  const wrong = await redeem("not-the-password")
-  expect(wrong.status()).toBe(400)
-  expect(await wrong.json()).toMatchObject({ reason: "password" })
-  const person = { id: "person_ada", name: "Ada Example" }
-  expect(await (await redeem("long-enough-word")).json()).toEqual({ ok: true, person })
-  expect((await get(request, "devices/list")).json).toContainEqual(
-    expect.objectContaining({ name: "Laptop", person }),
-  )
-
-  await post(request, "members/signInLinkRenew", {})
-  expect((await redeem("long-enough-word")).status()).toBe(404)
 })
 
 test("a paired device belongs to who showed the code", async ({ request }) => {

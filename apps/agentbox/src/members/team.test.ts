@@ -372,7 +372,7 @@ test("a reset link sets a new password once and ends the sessions", async () => 
   const { link } = (await members.resetLink(who(ada), ben)) as { link: string }
   const code = linkParams(link).get("invite") ?? ""
   expect(members.look(code)).toMatchObject({ kind: "password", name: "Ben" })
-  expect(members.join({ code, ...cleo })).rejects.toThrow("not an invitation")
+  expect(members.join({ code, ...cleo })).rejects.toMatchObject({ reason: "unknown" })
   await members.newPassword(code, PASSWORD)
   expect(await auth.verifyLogin("ben", PASSWORD)).toMatchObject({ id: ben })
   expect((await fetch("/api/auth/check", cookie)).status).toBe(401)

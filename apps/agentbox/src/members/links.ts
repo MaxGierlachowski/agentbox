@@ -18,7 +18,7 @@ const PKCS8 = Buffer.from("302e020100300506032b657004220420", "hex")
 const hex = (part: string | undefined) => Buffer.from(part ?? "", "base64url").toString("hex")
 
 /** A one-time iroh identity. It is the only stranger the gateway lets in, and reaches only the routes to join. */
-function newKey() {
+export function newKey() {
   const { d, x } = generateKeyPairSync("ed25519").privateKey.export({ format: "jwk" })
   return { key: hex(d), irohId: hex(x) }
 }

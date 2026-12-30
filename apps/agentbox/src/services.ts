@@ -20,6 +20,8 @@ import type { AgentHomes } from "./paseo/homes"
 import type { ProfileService } from "./profiles/service"
 import type { ProgramService } from "./programs/service"
 import type { RunService } from "./runs/service"
+import type { Door } from "./signin/door"
+import type { SignIn } from "./signin/service"
 import type { SkillTableService } from "./skills/table"
 import type { SoulService } from "./soul/service"
 import type { AutoUpdate } from "./system/auto-update"
@@ -67,6 +69,8 @@ export interface Services {
   /** Who may do what: every procedure and file route asks it first. */
   gate: Gate
   members: MembersService
+  signIn: SignIn
+  door: Door
   teamMail: TeamMail
   activity: ActivityLog
   runs: RunService

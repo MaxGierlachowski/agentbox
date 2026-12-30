@@ -2,7 +2,7 @@
 const BOX =
   "^(apps/(agentbox|web)/|(packages|@workspace)/(contract|infra|providers)(/|$)|@workspace/(agentbox|web)(/|$))"
 const CLOUD =
-  "^(apps/(cloud|cloud-web|cloud-edge|box-runner|landing)/|packages/cloud-|@workspace/(cloud|box-runner|landing))"
+  "^(apps/(cloud|cloud-web|cloud-edge|cloud-relay|box-runner|landing)/|packages/cloud-|@workspace/(cloud|box-runner|landing))"
 
 /** Module boundaries from docs/implementation-plan.md, section 5. */
 module.exports = {

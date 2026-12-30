@@ -726,6 +726,8 @@ export const Device = z.object({
   lastSeenAt: z.iso.datetime().nullable(),
   /** Whose it is: who showed the pairing code. Missing on a box without a team. */
   person: z.object({ id: z.string(), name: z.string() }).nullish(),
+  /** False: from before the box had a team, and nobody has said yet that it is theirs. */
+  confirmed: z.boolean().optional(),
 })
 export type Device = z.infer<typeof Device>
 

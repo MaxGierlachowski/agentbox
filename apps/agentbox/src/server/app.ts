@@ -28,12 +28,15 @@ import { CALLBACK_PATH, type McpLogins } from "../mcp/logins"
 import { connectPage } from "../mcp/page"
 import type { ActivityLog } from "../members/activity"
 import type { Gate } from "../members/gate"
+import type { MembersService } from "../members/service"
+import type { Door } from "../signin/door"
+import { isSignInPath, KEY_PATHS, signInRoutes } from "../signin/routes"
+import { type SignIn, SignInRefused } from "../signin/service"
 import { NotAnArchive } from "../system/restore"
 import type { ToolkitService } from "../toolkit/service"
+import type { Env } from "./env"
 import { type AppRouter, actorOf } from "./router"
 import { createStaticHandler } from "./static"
-
-export type Env = { Variables: { via: Via } }
 
 export interface AppDeps {
   config: Config
@@ -42,6 +45,9 @@ export interface AppDeps {
   devices: DeviceService
   gate: Gate
   activity: ActivityLog
+  members: MembersService
+  signIn: SignIn
+  door: Door
   /** The owner's work as one archive, out of the box and back in. */
   archive: {
     download: (signal: AbortSignal) => Promise<ReadableStream>
@@ -78,6 +84,9 @@ export function createApp({
   devices,
   gate,
   activity,
+  members,
+  signIn,
+  door,
   archive,
   tools: { logins, connectors, toolkit },
   proxySecret,
@@ -126,12 +135,20 @@ export function createApp({
   app.use(async (c, next) => {
     const via = edgeVia(c.req.raw.headers, proxySecret())
     c.set("via", via)
+    const isDoor = via !== "direct" && c.req.header("x-agentbox-door") === "1"
+    c.set("door", isDoor)
+    const { path } = c.req
     const host = c.req.header("host") ?? ""
+    if (isDoor && !isSignInPath(path))
+      return path === "/" ? c.redirect(webApp(host), 302) : c.text("Not found", 404)
     // Direct requests must address the loopback listener. Through Caddy the Host is the LAN IP,
     // localhost:8080 or whatever the iroh client sends; Caddy already matched the site.
-    // Strangers over iroh: a device while a pairing window is open, or the one-time key of a link.
-    if (via === "iroh" && c.req.path.startsWith("/api/") && !STRANGERS.includes(c.req.path)) {
-      if (!auth.deviceFor(c.req.header("x-iroh-remote-id") ?? null))
+    const irohId = via === "iroh" ? (c.req.header("x-iroh-remote-id") ?? "") : null
+    if (irohId !== null && !auth.deviceFor(irohId)) {
+      const key = devices.keyOf(irohId)
+      if (key && !KEY_PATHS[key].includes(path)) return c.json({ error: "not found" }, 404)
+      // Anybody else is a device while a pairing window is open.
+      if (!key && path.startsWith("/api/") && !STRANGERS.includes(path))
         return c.json({ error: "unauthorized" }, 401)
     }
     if (via === "direct" && !isLoopbackHost(host, config)) {
@@ -139,7 +156,8 @@ export function createApp({
       return c.text("Forbidden host", 403)
     }
     const origin = c.req.header("origin")
-    if (c.req.method !== "GET" && c.req.method !== "HEAD" && origin) {
+    const isChange = c.req.method !== "GET" && c.req.method !== "HEAD"
+    if (isChange && origin && !isSignInPath(path)) {
       const originHost = URL.canParse(origin) ? new URL(origin).host : ""
       const devOk =
         config.mode === "development" && /^(localhost|127\.0\.0\.1):3100$/.test(originHost)
@@ -147,6 +165,12 @@ export function createApp({
     }
     await next()
   })
+
+  /** The web app with this domain as its server. */
+  const webApp = (host: string) => {
+    const server = door.domain() ?? host
+    return `${config.pwaUrl.replace(/\/$/, "")}/#${new URLSearchParams({ server })}`
+  }
 
   app.get("/healthz", (c) => c.text("ok"))
 
@@ -317,6 +341,15 @@ export function createApp({
     return c.json({ ok: true, device: { id: device.id, name: device.name }, person: device.person })
   })
 
+  signInRoutes(app, {
+    ...{ auth, members, signIn, door, limiter, clientKey },
+    startSession: (c, person) => {
+      const session = auth.createSession(person, true)
+      const { value, ...opts } = sessionCookie(c.get("via"), session.token, session.maxAgeSeconds)
+      setCookie(c, SESSION_COOKIE, value, opts)
+    },
+  })
+
   // ---- oRPC ------------------------------------------------------------------------------
 
   app.use("/api/rpc/*", bodyLimit({ maxSize: 1024 * 1024 }), async (c, next) => {
@@ -328,6 +361,12 @@ export function createApp({
     })
     // An unpaired iroh client never reaches procedures (the gateway only admits pairing paths
     // while a window is open; this is the second line of defence).
+    if (!identity && c.req.path === "/api/rpc/devices/add") {
+      const isSuspended = await auth.isSuspendedAtEdge(via, c.req.raw.headers)
+      const { reason, status, message } = new SignInRefused("suspended")
+      if (isSuspended)
+        return c.json({ json: { defined: false, code: reason, status, message } }, 409)
+    }
     if (via === "iroh" && !identity) return c.json({ error: "unauthorized" }, 401)
     const { matched, response } = await rpc.handle(c.req.raw, {
       prefix: "/api/rpc",

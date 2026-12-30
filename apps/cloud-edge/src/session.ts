@@ -1,4 +1,9 @@
-import { OPEN_TICKET_TTL_SECONDS, OPEN_TICKET_TYP, OpenTicket } from "@workspace/cloud-contract"
+import {
+  MemberRole,
+  OPEN_TICKET_TTL_SECONDS,
+  OPEN_TICKET_TYP,
+  OpenTicket,
+} from "@workspace/cloud-contract"
 import { errors, importJWK, jwtVerify, SignJWT } from "jose"
 import { z } from "zod"
 import type { Config } from "./config"
@@ -12,8 +17,12 @@ const Session = z.object({
   sub: z.string(),
   member: z.string().optional(),
   memberName: z.string().optional(),
+  memberRole: MemberRole.optional(),
+  memberEmail: z.string().optional(),
   boxId: z.string(),
   endpointId: z.string(),
+  /** When they opened the box from the panel (seconds). */
+  iat: z.number().optional(),
 })
 export type Session = z.infer<typeof Session>
 
@@ -54,8 +63,8 @@ export function ticketReader(cfg: Config) {
 
 export function sessions(key: Uint8Array) {
   return {
-    create: ({ sub, member, memberName, boxId, endpointId }: Session, host: string) =>
-      new SignJWT({ member, memberName, boxId, endpointId })
+    create: ({ sub, iat: _, ...user }: Session, host: string) =>
+      new SignJWT(Session.omit({ sub: true, iat: true }).parse(user))
         .setProtectedHeader({ alg: "HS256", typ: SESSION_TYP })
         .setSubject(sub)
         .setAudience(host)

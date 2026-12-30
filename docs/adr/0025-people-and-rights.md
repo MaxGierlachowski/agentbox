@@ -27,10 +27,8 @@ owner can, and nothing showed who had done it. A self-hosted box had no way to l
   owner: who claimed the box, or the Cloud account that ordered it. A device paired with a code is signed in as
   the person who showed the code.
 - **Links to join** carry a code and a one-time iroh key behind the `#`, so no web server sees them. The gateway
-  lets that key in and nobody else, and it reaches only the routes to join and to sign in.
-- **Signing in from anywhere** works with a personal link of the same kind plus the password. An address and a
-  password alone are not enough outside the box's network: nobody but us could say which box is meant, and a
-  self-hosted box has no account with us.
+  lets that key in and nobody else, and it reaches only the routes to join.
+- **Signing in from anywhere** is ADR 0026.
 
 ## Consequences
 

@@ -146,15 +146,27 @@ export class Auth {
 
   /** The edge serves many users: it counts only with a token for this box's owner that names who is asking. */
   private async fromEdge(headers: Headers): Promise<Caller | null> {
+    const row = await this.edgePerson(headers)
+    return row && !row.suspendedAt ? this.caller(row, { via: "session" }) : null
+  }
+
+  /** Whoever the edge brings, also when they are suspended here. */
+  private async edgePerson(headers: Headers) {
     const { cloud } = this.config
     const owner = this.owner()
     if (!cloudMode(cloud) || owner?.authProvider !== "cloud") return null
     const user = await verifyEdgeIdentity(headers.get(EDGE_IDENTITY_HEADER), cloud)
     if (!user || owner.externalId !== user.sub) return null
-    if (!user.member) return this.caller(owner, { via: "session" })
-    const { member: id, memberName: name } = user
-    const row = this.people.fromEdge({ id, name, email: null, role: "member" }, null)
-    return row && !row.suspendedAt ? this.caller(row, { via: "session" }) : null
+    if (!user.member) return owner
+    const { member: id, memberName: name, memberEmail: email, memberRole, openedAt } = user
+    return this.people.fromEdge({ id, name, email, role: memberRole ?? "member" }, openedAt)
+  }
+
+  /** The edge asks for somebody who is suspended on the box. */
+  async isSuspendedAtEdge(via: Via, headers: Headers) {
+    if (via !== "iroh" || this.deviceFor(headers.get("x-iroh-remote-id"))?.kind !== "edge")
+      return false
+    return Boolean((await this.edgePerson(headers))?.suspendedAt)
   }
 
   private developer(): Caller | null {
@@ -428,6 +440,17 @@ export class RateLimiter {
     }
     h.count++
     return h.count <= this.max
+  }
+
+  /** The last attempt was fine and does not count. */
+  giveBack(key: string) {
+    const h = this.hits.get(key)
+    if (h) h.count--
+  }
+
+  waitSeconds(key: string) {
+    const since = this.hits.get(key)?.since ?? this.now()
+    return Math.max(1, Math.ceil((since + this.windowMs - this.now()) / 1000))
   }
 
   /** Keys currently tracked. */

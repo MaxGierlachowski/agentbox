@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import { dirname } from "node:path"
-import type { Device, PairingWindow, PersonRef } from "@workspace/contract"
+import type { BoxConnection, Device, PairingWindow, PersonRef } from "@workspace/contract"
 import type { Db } from "@workspace/infra/db"
 import { schema } from "@workspace/infra/db"
 import { writeFileAtomic } from "@workspace/infra/fs"
@@ -9,7 +9,9 @@ import { and, eq, gt, isNull, ne } from "drizzle-orm"
 import { hashToken } from "../auth/auth"
 import { cloudMode } from "../cloud/config"
 import { type Config, paths } from "../config"
+import { Kv } from "../kv"
 import { log } from "../log"
+import { newKey } from "../members/links"
 import type { People } from "../members/people"
 
 export const PAIR_TTL_MS = 10 * 60 * 1000
@@ -55,14 +57,21 @@ export class OthersDevice extends Error {}
 
 type NewDevice = Pick<Device, "irohId" | "name" | "kind">
 
+/** The key of the sign-in service; the box keeps only its id. */
+const SERVICE_KEY = "signin.key"
+type SavedKey = { irohId: string; createdAt: string }
+
 export class DeviceService {
   private timer: ReturnType<typeof setTimeout> | null = null
+  private readonly kv: Kv
 
   constructor(
     private readonly db: Db,
     private readonly config: Config,
     private readonly people: People,
-  ) {}
+  ) {
+    this.kv = new Kv(db)
+  }
 
   private ref(userId: string): PersonRef | null {
     const row = this.people.get(userId)
@@ -105,6 +114,7 @@ export class DeviceService {
         createdAt: d.createdAt.toISOString(),
         lastSeenAt: d.lastSeenAt?.toISOString() ?? null,
         person: this.ref(d.userId),
+        confirmed: d.confirmedAt !== null,
       }))
   }
 
@@ -126,15 +136,21 @@ export class DeviceService {
     return readFileSync(file, "utf8").trim() || null
   }
 
-  /** A link that opens the app and connects it with this box. The part behind # never reaches a web server. */
-  async appLink(what: Record<string, string>) {
+  /** How a device reaches the box. */
+  async connection(): Promise<Omit<BoxConnection, "name">> {
     const endpointId = await this.endpointId()
     if (!endpointId)
       throw new Error("The iroh gateway is not online yet. Check `systemctl status agentbox-iroh`.")
     const { relayUrl } = this.config.iroh
+    return { endpointId, base: "/hermes", relay: relayUrl ? { url: relayUrl } : null }
+  }
+
+  /** A link that opens the app and connects it with this box. The part behind # never reaches a web server. */
+  async appLink(what: Record<string, string>) {
+    const { endpointId, base, relay } = await this.connection()
     const fragment = new URLSearchParams({
-      ...{ iroh: endpointId, ...what, base: "/hermes" },
-      ...(relayUrl ? { relay: relayUrl } : {}),
+      ...{ iroh: endpointId, ...what, base },
+      ...(relay ? { relay: relay.url } : {}),
     })
     return { endpointId, link: `${this.config.pwaUrl.replace(/\/$/, "")}/#${fragment}` }
   }
@@ -242,22 +258,27 @@ export class DeviceService {
 
   /**
    * Lets a device in for somebody who signed in, without a pairing window. It only names its id, so it cannot
-   * take over one that belongs to somebody else.
+   * take over one that belongs to somebody else, unless it is itself connected (`isItself`).
    */
-  async add(userId: string, device: NewDevice) {
+  async add(userId: string, device: NewDevice, isItself = false) {
     const id = this.db.transaction(() => {
-      this.checkFree(userId, device.irohId)
+      this.checkFree(isItself ? this.ownerOf(device.irohId) : userId, device.irohId)
       return this.put(userId, device)
     })
     await this.sync()
     return id
   }
 
-  checkFree(userId: string | null, irohId: string) {
+  /** Whose device this is right now. */
+  ownerOf(irohId: string) {
     const { devices } = schema
     const known = this.db.select().from(devices).where(eq(devices.irohId, irohId)).get()
-    const taken = known && !known.revokedAt && this.people.get(known.userId)
-    if (irohId === this.edgeId() || (taken && taken.id !== userId))
+    return (known && !known.revokedAt && this.people.get(known.userId)?.id) || null
+  }
+
+  checkFree(userId: string | null, irohId: string) {
+    const owner = this.ownerOf(irohId)
+    if (irohId === this.edgeId() || this.keyOf(irohId) || (owner && owner !== userId))
       throw new OthersDevice("This device already belongs to somebody else on this Agentbox.")
   }
 
@@ -290,6 +311,49 @@ export class DeviceService {
     return Boolean(row)
   }
 
+  /** "Yes, that is me." */
+  confirm(id: string) {
+    this.db
+      .update(schema.devices)
+      .set({ confirmedAt: new Date() })
+      .where(eq(schema.devices.id, id))
+      .run()
+  }
+
+  // ---- keys that are no device --------------------------------------------------------------
+
+  serviceKey() {
+    return this.kv.get<SavedKey>(SERVICE_KEY)
+  }
+
+  /** The only time the key exists outside the service. Replaces the one before. */
+  async makeServiceKey() {
+    const { key, irohId } = newKey()
+    this.kv.set<SavedKey>(SERVICE_KEY, { irohId, createdAt: new Date().toISOString() })
+    await this.sync()
+    return key
+  }
+
+  async removeServiceKey() {
+    this.kv.delete(SERVICE_KEY)
+    await this.sync()
+  }
+
+  private openLinks(now = new Date()) {
+    const { joinLinks } = schema
+    return this.db
+      .select()
+      .from(joinLinks)
+      .where(and(isNull(joinLinks.ended), gt(joinLinks.expiresAt, now)))
+      .all()
+  }
+
+  /** Each kind of key opens a few ways only, see `KEY_PATHS`. */
+  keyOf(irohId: string): "invite" | "service" | null {
+    if (irohId === this.serviceKey()?.irohId) return "service"
+    return this.openLinks().some((link) => link.irohId === irohId) ? "invite" : null
+  }
+
   async revoke(id: string) {
     const row = this.db
       .update(schema.devices)
@@ -302,20 +366,17 @@ export class DeviceService {
   }
 
   /**
-   * Who the gateway lets in: devices of people who may use the box, and the one-time keys of open links. A device
-   * of somebody suspended stays paired, but outside.
+   * Who the gateway lets in: devices of people who may use the box, the one-time keys of open links and the key
+   * of the sign-in service. A device of somebody suspended stays paired, but outside.
    */
   allowedIds(now = new Date()) {
-    const { devices, joinLinks } = schema
+    const { devices } = schema
     const paired = this.db.select().from(devices).where(isNull(devices.revokedAt)).all()
-    const open = this.db
-      .select()
-      .from(joinLinks)
-      .where(and(isNull(joinLinks.ended), gt(joinLinks.expiresAt, now)))
-      .all()
+    const open = this.openLinks(now)
+    const service = this.serviceKey()
     const inside = paired.filter((d) => d.kind === "edge" || this.people.inside(d.userId))
     return {
-      ids: [...inside, ...open].map((d) => d.irohId),
+      ids: [...inside, ...open, ...(service ? [service] : [])].map((d) => d.irohId),
       /** When each link runs out. */
       until: open.map((l) => l.expiresAt.getTime()),
     }

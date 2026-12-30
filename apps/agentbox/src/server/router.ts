@@ -13,6 +13,7 @@ import type { Demand } from "../members/gate"
 import type { Person } from "../members/people"
 import { setupOverview } from "../onboarding/overview"
 import type { Services } from "../services"
+import { SignInRefused } from "../signin/service"
 
 export interface RpcContext {
   identity: Caller | null
@@ -38,6 +39,8 @@ async function guard<T>(fn: () => T | Promise<T>): Promise<T> {
     return await fn()
   } catch (err) {
     if (err instanceof ORPCError) throw err
+    if (err instanceof SignInRefused)
+      throw new ORPCError(err.reason, { status: err.status, message: err.message })
     throw new ORPCError("BAD_REQUEST", { message: (err as Error).message })
   }
 }
@@ -98,9 +101,9 @@ export function createRouter(s: Services) {
       await work()
       return { ok: true }
     })
-  // Goes with the next version of the contract (plan part S0).
-  const notYet = (): never => {
-    throw new ORPCError("NOT_FOUND")
+  const door = () => {
+    const key = s.devices.serviceKey()
+    return { ...s.door.show(), key: key && { createdAt: key.createdAt } }
   }
   return os.router({
     system: {
@@ -137,7 +140,9 @@ export function createRouter(s: Services) {
       })),
       changePassword: a.auth.changePassword.handler(({ input, context }) =>
         guard(async () => {
-          await s.members.setPassword(person(context.identity), input, null)
+          await s.members.setPassword(person(context.identity), input, {
+            ...{ session: null, device: null },
+          })
           return { ok: true }
         }),
       ),
@@ -427,20 +432,45 @@ export function createRouter(s: Services) {
           return { ok }
         }),
       ),
-    },
-    members: {
-      me: m.me.handler(({ context }) => guard(() => s.members.me(person(context.identity)))),
-      updateMe: m.updateMe.handler(({ input, context }) =>
-        guard(() => s.members.updateMe(person(context.identity), input)),
+      add: a.devices.add.handler(({ input, context }) =>
+        guard(() => s.signIn.addDevice(person(context.identity).id, input)),
       ),
-      setPassword: m.setPassword.handler(({ input, context }) =>
-        guard(() => {
-          const { session } = context.identity
-          return s.members.setPassword(person(context.identity), input, session)
+      confirm: a.devices.confirm.handler(({ context }) => {
+        const { device } = context.identity
+        if (device) s.devices.confirm(device)
+        return { ok: device !== null }
+      }),
+    },
+    signin: {
+      door: a.signin.door.handler(door),
+      saveDoor: a.signin.saveDoor.handler(({ input }) =>
+        guard(async () => {
+          await s.door.save(input.domain)
+          return door()
         }),
       ),
-      signInLink: m.signInLink.handler(notYet),
-      signInLinkRenew: m.signInLinkRenew.handler(notYet),
+      checkDoor: a.signin.checkDoor.handler(() => guard(() => s.door.check())),
+      makeKey: a.signin.makeKey.handler(() =>
+        guard(async () => {
+          const { endpointId, relay } = await s.devices.connection()
+          return { key: await s.devices.makeServiceKey(), endpointId, relay }
+        }),
+      ),
+      removeKey: a.signin.removeKey.handler(async () => {
+        await s.devices.removeServiceKey()
+        return door()
+      }),
+    },
+    members: {
+      me: m.me.handler(({ context }) =>
+        guard(() => s.members.me(person(context.identity), context.identity.device)),
+      ),
+      updateMe: m.updateMe.handler(({ input, context }) =>
+        guard(() => s.members.updateMe(person(context.identity), input, context.identity.device)),
+      ),
+      setPassword: m.setPassword.handler(({ input, context }) =>
+        guard(() => s.members.setPassword(person(context.identity), input, context.identity)),
+      ),
       directory: m.directory.handler(() => s.members.directory()),
       list: m.list.handler(() => s.members.list()),
       sync: m.sync.handler(() => guard(() => s.members.sync())),
