@@ -138,28 +138,33 @@ A hosted box reports `setup_in_app: true` in its callback, so the control plane 
 The mock server (`bun run --cwd e2e mock`) serves all of this at `http://127.0.0.1:7799/hermes/api/box/`.
 
 ## People and rights
-ADR 0025. Types: `packages/contract/src/members.ts`; rights, roles and rules: `rights.ts`; the right of each procedure: `access.ts`. agentbox-ui has `rights.ts` as `shared/rights.ts` (there `node scripts/sync-rights.mjs`, its CI compares). **Until the team is built, the box answers 404 to `members/*` and `/api/join/*`**, like every older box: the app then shows no team and allows everything.
+ADR 0025. Types: `packages/contract/src/members.ts`; rights, roles and rules: `rights.ts`; the right of each procedure: `access.ts`. agentbox-ui has `rights.ts` as `shared/rights.ts` (there `node scripts/sync-rights.mjs`, its CI compares). **Until the team is built, the box answers 404 to `members/*`, `/api/join/*` and `/api/signin/redeem`**, like every older box: the app then shows no team and allows everything.
 
 - **A missing right is a 409 with the code `missing_right`, never a 401 or 403**, because the apps sign the device out on those. The box: `{"json":{"code":"missing_right","message":…}}` (`new ORPCError(MISSING_RIGHT, { status: 409, message })`), agentbox-ui: `{"error":…,"code":"missing_right"}`. Other refusals (giving more than one has, the last owner) are a 400 whose `message` can be shown.
 - **Own cards**: `cards.own` and `approvals.answer` count for cards somebody created or is in charge of, and for all with `cards.all`. Use `mayChangeCard`, `mayAnswer`, `mayAssign`, `seesProject`, `mayGive`, `mayManage`, not checks of your own. Save rights only through `completeRights`.
 - **Who is asking**: `/api/auth/check` answers `X-Agentbox-Actor`, Caddy passes it to agentbox-ui and drops one from outside. It is base64url of JSON `{id, name, color, role, rights, projects, device}` (`encodeActor`, `decodeActor`). `projects: null` means all. `decodeActor` answers null for a missing or broken header: with `AGENTBOX_UI_MEMBERS=1` (set by agentbox's unit once the box sends the header) nobody is let in then, without it there is one person who may do everything. `X-Agentbox-User` and `X-Agentbox-Member` stay.
 - **After a change** agentbox calls `POST http://127.0.0.1:8787/api/internal/members` with `X-Agentbox-Proxy-Secret` and `{people: [{id, gone}]}` (`MembersChanged`). agentbox-ui ends the live connections of these people; the app connects again, reads `members/me` and has the new rights. Caddy answers 404 to everything below `/hermes/api/internal/`.
-- **Ace** (the CLI identity) may change nothing in `members/*`.
+- **Ace** (the CLI identity) may change nothing in `members/*` and not read `signInLink`: `NOT_FOR_ACE` in `access.ts` names everything that is closed to him.
+- **The first person is the owner**: who claims the box, or the Cloud account that ordered it. Everybody signs in the same way, with a mail address or a username (unique, no `@`) and a password. A device paired with a code belongs to who showed the code: `devices/pairStart`, `devices/list` and the answer of `pair/redeem` name the `person` `{id, name}`.
 
 | For | Routes below `{base}/api/box/members/` |
 |---|---|
-| everybody | `me` (rights, projects, `team.people`: with 1 nothing shows who did what), `updateMe`, `directory` (names and colors by id, also of those who are `gone`), `team` |
+| everybody | `me` (rights, projects, `hasPassword`, `team.people`: with 1 nothing shows who did what), `updateMe`, `setPassword` `{current?, next}` (`current` only when there is one already; `auth/changePassword` stays for older apps), `signInLink` (null without a password), `signInLinkRenew`, `directory` (names and colors by id, also of those who are `gone`), `team` |
 | people | `list`, `sync` (asks the Cloud now), `update` `{id, role?, rights?, projects?}` (`rights: null`: back to the role's; `asInCloud: true`: follows the Cloud team again), `suspend`, `remove`, `resetLink`, `transfer`. Devices of somebody: `devices/list` `{person}` |
 | invitations | `invites`, `invite`, `inviteRenew` (both answer the links, once), `inviteRevoke`, `inviteSend` `{id, link}` (the box keeps no link, so the app sends it back to have it mailed) |
 | roles | `roles`, `saveRole`, `removeRole` `{id, instead?}` |
 | rest | `saveTeam`, `activity` (`before` = the last `next`), `mail`, `saveMail`, `testMail` |
 
-**Joining**, open without a sign in and rate limited (429), also below `/hermes` for the app over iroh. Never 401 or 403.
+**Joining**, open without a sign in and rate limited (429), also below `/hermes` for the app over iroh, like `/api/signin/redeem`. Never 401 or 403.
 - Link: `<ui_url>/#iroh=<endpointId>&base=/hermes&invite=<code>&key=<one-time iroh secret key, hex>[&relay=<url>]`, in the same network `https://<lan>:8443/join/#invite=<code>`. New password: `/reset/#code=<code>`.
 - `POST /api/join/look` `{code}` → `{kind: "invite" | "password", team, name, email, invitedBy, expiresAt}`. A link that does not work: 410 (404 for an unknown one) with `{error, reason}`, `reason` is `expired`, `used`, `revoked`, `renewed` or `unknown`.
-- `POST /api/join/redeem` `{code, name, device: {irohId, name, kind}}` with the device's own lasting id (it connects with that from then on), or `{code, name, email, password}` in a browser, which sets the session cookie. Answers `{ok: true, person: {id}}`; 409 with `error` when the address is taken.
+- `POST /api/join/redeem` `{code, name, device: {irohId, name, kind}}` with the device's own lasting id (it connects with that from then on), or `{code, name, login, password}` in a browser, which sets the session cookie. Answers `{ok: true, person: {id, name}}`; 409 with `error` when somebody signs in with that `login` already.
 - `POST /api/join/password` `{code, password}`.
-- `GET /api/setup/status` answers `askEmail` when the login has to ask who it is; `POST /api/auth/login` then takes `email`.
+
+**Signing in**. In the box's own network: `POST /api/auth/login` `{login, password, remember?}`, `login` is the mail address or username (without it, from older pages, the owner). `POST /api/setup/claim` takes `login` too, `email` still works. Anywhere else with the person's own link and their password:
+- Link: `<ui_url>/#iroh=<endpointId>&base=/hermes&signin=<code>&key=<iroh secret key, hex>[&relay=<url>]`. It works until it is renewed, or the person is suspended or removed.
+- `POST /api/signin/redeem` `{signin, password, device: {irohId, name, kind}}` → `{ok: true, person: {id, name}}`. Wrong password: 400 with `reason: "password"`, a link that was renewed: 404. Rate limited like joining (10 wrong passwords per person and hour).
+- The keys of both kinds of links reach only `/api/join/*` and `/api/signin/redeem`.
 
 **What agentbox-ui adds to its own API** (parts M4 and M6 build against this; people are ids of `directory`):
 - a card: `createdBy`, `assignee` (`CardPeople`); a message: `by`; `resolution.by` of an answered question stays as it is, the person is `resolution.person`.
@@ -167,7 +172,7 @@ ADR 0025. Types: `packages/contract/src/members.ts`; rights, roles and rules: `r
 - History of a card: `GET /api/sessions/:id/history` → `{entries: [{at, by: {kind: "person" | "ace" | "automation", id, name}, action, target}]}`.
 - `GET /api/people/prefs`, `POST /api/people/prefs` `{notify: "mine" | "all"}` for the one who asks.
 
-Mock with several people: `MOCK_PRESET=team bun run --cwd e2e mock`, then `POST /__mock/as {"person": "person_ada" | "person_diana" | "person_jonas" | "person_mia"}` signs in as owner, admin, member or viewer. It checks rights like the box.
+Mock with several people: `MOCK_PRESET=team bun run --cwd e2e mock`, then `POST /__mock/as {"person": "person_ada" | "person_diana" | "person_jonas" | "person_mia"}` signs in as owner, admin, member or viewer. It checks rights like the box. Everybody but Mia (username `mia`, no password) signs in with their address and the password of the mock. `POST /__mock/reset {"preset": "team", "cloudOwner": true}` is a hosted box whose owner has no password yet.
 
 ## Paseo daemon (agentbox-paseo.service)
 `paseo daemon run` with `PASEO_HOME=/home/agentbox/.paseo`, config: `daemon.listen=127.0.0.1:6767`, `daemon.relay.enabled=false`, `features.webUi.enabled=false`, `daemon.mcp.injectIntoAgents=true`, `daemon.browserTools.enabled=false`.

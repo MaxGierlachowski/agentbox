@@ -2,17 +2,22 @@ import { describe, expect, test } from "bun:test"
 import {
   type Actor,
   allows,
+  ClaimRequest,
   completeRights,
+  contract,
   decodeActor,
   encodeActor,
   FIXED_ROLES,
   type FixedRole,
+  LoginRequest,
   mayAnswer,
   mayAssign,
   mayChangeCard,
   mayGive,
   mayManage,
+  NOT_FOR_ACE,
   PROCEDURE_ACCESS,
+  type Procedure,
   RIGHTS,
   type Right,
   switchRight,
@@ -119,6 +124,9 @@ describe("procedures", () => {
       "devices/revoke",
       "members/directory",
       "members/me",
+      "members/setPassword",
+      "members/signInLink",
+      "members/signInLinkRenew",
       "members/team",
       "members/updateMe",
       "system/info",
@@ -129,6 +137,13 @@ describe("procedures", () => {
     expect(open(member).filter((name) => !open(viewer).includes(name))).toEqual([
       "onboarding/ideas",
     ])
+  })
+
+  test("Ace changes nothing in the team and reads nobody's sign-in link", () => {
+    for (const [name, procedure] of Object.entries(contract.members)) {
+      const reads = procedure["~orpc"].route.method === "GET" && name !== "signInLink"
+      expect(NOT_FOR_ACE.includes(`members/${name}` as Procedure), name).toBe(!reads)
+    }
   })
 
   test("what is only for root stays closed for the owner", () => {
@@ -166,5 +181,22 @@ describe("the person in the header", () => {
     expect(decodeActor(raw({ ...actor, rights: ["board.view", "later.right"] }))?.rights).toEqual([
       "board.view",
     ])
+  })
+})
+
+describe("signing in", () => {
+  const claim = { otp: "river-lamp", name: "Max", password: "long-enough-word" }
+
+  test("the owner is claimed with a mail address or a username, older pages send the address", () => {
+    expect(ClaimRequest.parse({ ...claim, login: " Max.G " }).login).toBe("max.g")
+    expect(ClaimRequest.parse({ ...claim, login: "Max@Example.org" }).login).toBe("max@example.org")
+    expect(ClaimRequest.parse({ ...claim, email: "Max@Example.org" }).email).toBe("max@example.org")
+    for (const login of [undefined, "", "m", "max g", "@max", "max@"])
+      expect(ClaimRequest.safeParse({ ...claim, login }).success).toBe(false)
+  })
+
+  test("an older login page asks for the password alone", () => {
+    expect(LoginRequest.parse({ password: "x" }).login).toBeUndefined()
+    expect(LoginRequest.parse({ login: " Max ", password: "x" }).login).toBe("max")
   })
 })

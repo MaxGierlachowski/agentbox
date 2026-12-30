@@ -104,7 +104,7 @@ const get = () => oc.route({ method: "GET" })
  * Cookie-setting flows are plain Hono routes and not part of this contract:
  * `POST /api/setup/claim`, `POST /api/auth/login`, `POST /auth/logout`, `GET /api/auth/check`
  * (Caddy forward_auth), `POST /api/devices/pair/redeem` (devices pairing over iroh) and
- * `POST /api/join/look|redeem|password` (links for new people, see members.ts).
+ * `POST /api/join/look|redeem|password`, `POST /api/signin/redeem` (links for people, see members.ts).
  *
  * access.ts says which right each procedure asks for.
  */
@@ -123,6 +123,7 @@ export const contract = {
   auth: {
     /** `hasPassword` is false for owners who sign in through their Agentbox account only. */
     me: get().output(Identity.extend({ hasPassword: z.boolean() })),
+    /** For older apps; `members.setPassword` also sets the first one. */
     changePassword: oc
       .input(z.object({ current: z.string(), next: z.string().min(12) }))
       .output(Ok),
@@ -448,6 +449,17 @@ export const contract = {
   members: {
     me: get().output(Me),
     updateMe: oc.input(MyChanges).output(Me),
+    /** `current` only when there is a password already. Ends every other session of the person. */
+    setPassword: oc
+      .input(z.object({ current: z.string().optional(), next: z.string().min(12).max(1000) }))
+      .output(Me),
+    /**
+     * The caller's own link to sign in on a new device from anywhere, together with their password. Null
+     * without a password. Ace must not read it.
+     */
+    signInLink: get().output(z.object({ link: z.string() }).nullable()),
+    /** The old link stops working; devices stay. */
+    signInLinkRenew: oc.output(z.object({ link: z.string() })),
     /** The names of everybody, also of those who left. */
     directory: get().output(z.array(DirectoryEntry)),
     list: get().output(z.array(TeamPerson)),

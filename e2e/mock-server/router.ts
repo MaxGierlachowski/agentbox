@@ -28,7 +28,7 @@ import {
 import { bundleIds, catalogIn } from "./catalog"
 import { COMMUNITY, INSTALLS } from "./community"
 import { guideApprove, guideRetry, guideSend, guideView } from "./guide"
-import { type MockPerson, membersOf, OWNER_ID } from "./members"
+import { type MockPerson, membersOf, OWNER_ID, ownerOf } from "./members"
 import { DEFAULT_MODELS, type MockState, type RunEntry } from "./state"
 
 export interface MockContext {
@@ -95,7 +95,8 @@ export function createRouter(getState: () => MockState) {
   })
   const a = os.use(authed)
   const members = (context: { who: MockPerson }) => membersOf(s(), context.who)
-  const devicesOf = (person: string) => s().devices.filter((d) => (d.person ?? OWNER_ID) === person)
+  const devicesOf = (person: string) =>
+    s().devices.filter((d) => (d.person?.id ?? OWNER_ID) === person)
 
   const hit = (id: string, reason: string | null = null): CatalogHit | null => {
     const item = catalog().byId.get(id)
@@ -252,7 +253,7 @@ export function createRouter(getState: () => MockState) {
     if (entry.pollsLeft > 0) return f
     if (entry.kind === "oauth") {
       s().oauth.add(entry.item ?? "")
-      Object.assign(f, { state: "done", user: s().owner?.email ?? "you", message: null })
+      Object.assign(f, { state: "done", user: ownerOf(s())?.email ?? "you", message: null })
       return f
     }
     if (entry.kind === "program") {
@@ -269,7 +270,7 @@ export function createRouter(getState: () => MockState) {
         ready: false,
         message: null,
       }
-      Object.assign(f, { state: "done", user: s().owner?.email ?? "you", message: "Signed in" })
+      Object.assign(f, { state: "done", user: ownerOf(s())?.email ?? "you", message: "Signed in" })
       return f
     }
     if (entry.kind === "claude") {
@@ -331,7 +332,7 @@ export function createRouter(getState: () => MockState) {
 
   function soulUserDefault() {
     const st = s()
-    const name = st.owner?.name ?? "you"
+    const name = ownerOf(st)?.name ?? "you"
     return [
       "# Who you are",
       `You are Ace, ${name}'s assistant on their personal Agentbox (agentbox-demo).`,
@@ -521,14 +522,17 @@ export function createRouter(getState: () => MockState) {
     },
     auth: {
       me: a.auth.me.handler(({ context }) => {
-        const { id, name, email, hasPassword } = members(context).me()
-        return { login: email ?? id, name, via: "session" as const, person: id, hasPassword }
+        const { id, name, email, username, hasPassword } = members(context).me()
+        return {
+          login: email ?? username ?? id,
+          name,
+          via: "session" as const,
+          person: id,
+          hasPassword,
+        }
       }),
       changePassword: a.auth.changePassword.handler(({ input, context }) => {
-        const holder = context.who.role === "owner" ? s().owner : context.who
-        if (!holder || holder.password !== input.current)
-          throw new ORPCError("BAD_REQUEST", { message: "The current password is wrong" })
-        holder.password = input.next
+        members(context).setPassword(input.next, input.current)
         return { ok: true }
       }),
     },
@@ -1387,7 +1391,7 @@ export function createRouter(getState: () => MockState) {
         // Only who manages the team sees the devices of others.
         return of === context.who.id ? devicesOf(of) : members(context).devicesOf(of)
       }),
-      pairStart: a.devices.pairStart.handler(({ input }) => {
+      pairStart: a.devices.pairStart.handler(({ context }) => {
         const endpointId = "8f3c1a9e27b44d0f9e6a5b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e"
         const code = Array.from(
           { length: 8 },
@@ -1400,8 +1404,8 @@ export function createRouter(getState: () => MockState) {
           expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
           pwaLink: `${pwa}/#iroh=${endpointId}&pair=${code}&base=/hermes`,
           connectCommand: `agentbox connect ${endpointId} --code ${code}`,
+          person: { id: context.who.id, name: context.who.name },
         }
-        void input
         return s().pairing as never
       }),
       rename: a.devices.rename.handler(({ input, context }) => {
@@ -1411,7 +1415,7 @@ export function createRouter(getState: () => MockState) {
       }),
       revoke: a.devices.revoke.handler(({ input, context }) => {
         const device = s().devices.find((d) => d.id === input.id)
-        const of = device?.person ?? OWNER_ID
+        const of = device?.person?.id ?? OWNER_ID
         // Throws for somebody they may not manage.
         if (of !== context.who.id) members(context).devicesOf(of)
         s().devices = s().devices.filter((d) => d !== device)
@@ -1424,6 +1428,14 @@ export function createRouter(getState: () => MockState) {
         members(context).updateMe(input)
         return members(context).me()
       }),
+      setPassword: a.members.setPassword.handler(({ input, context }) => {
+        members(context).setPassword(input.next, input.current)
+        return members(context).me()
+      }),
+      signInLink: a.members.signInLink.handler(({ context }) => members(context).signInLink()),
+      signInLinkRenew: a.members.signInLinkRenew.handler(({ context }) =>
+        members(context).signInLinkRenew(),
+      ),
       directory: a.members.directory.handler(({ context }) => members(context).directory()),
       list: a.members.list.handler(({ context }) => members(context).list()),
       sync: a.members.sync.handler(({ context }) => members(context).list()),

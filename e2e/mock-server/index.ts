@@ -10,8 +10,18 @@
  * `POST /__mock/as {"person":"person_mia"}`, which signs in as somebody of `MOCK_PRESET=team`.
  */
 import { RPCHandler } from "@orpc/server/fetch"
-import { type AiStatus, BOX_ROUTES } from "@workspace/contract"
-import { createTeam, DEMO_INVITE, DEMO_RESET, join, OWNER_ID } from "./members"
+import { type AiStatus, BOX_ROUTES, ClaimRequest } from "@workspace/contract"
+import {
+  addDevice,
+  createTeam,
+  DEMO_INVITE,
+  DEMO_RESET,
+  join,
+  OWNER_ID,
+  ownerOf,
+  personFor,
+  signIn,
+} from "./members"
 import { createRouter } from "./router"
 import {
   CLAIM_OTP,
@@ -84,7 +94,7 @@ const server = Bun.serve({
       req = new Request(url, req)
     }
 
-    if (path.startsWith("/hermes/api/join/")) path = path.slice("/hermes".length)
+    if (/^\/hermes\/api\/(join|signin)\//.test(path)) path = path.slice("/hermes".length)
 
     // ---- test helpers ----
     if (path === "/__mock/reset" && req.method === "POST") {
@@ -93,7 +103,11 @@ const server = Bun.serve({
       if (typeof b.runLineDelayMs === "number") state.runLineDelayMs = b.runLineDelayMs
       if (Array.isArray(b.failItems)) state.failItems = b.failItems.map(String)
       if (b.planForAce) state.ai.planForAce = b.planForAce as AiStatus["planForAce"]
-      if (b.cloudOwner) state.cloudOwner = true
+      const owner = ownerOf(state)
+      if (b.cloudOwner && owner) {
+        state.cloudOwner = true
+        Object.assign(owner, { source: "cloud", password: null })
+      }
       if (b.probeError) state.probeError = str(b.probeError)
       return json({ ok: true })
     }
@@ -107,22 +121,19 @@ const server = Bun.serve({
     if (path === "/__mock/pair" && req.method === "POST") {
       if (!state.pairing) return json({ error: "no pairing window" }, 409)
       const b = await body(req)
-      state.devices.push({
-        id: `dev_${crypto.randomUUID().slice(0, 8)}`,
-        name: str(b.name) || "Phone",
-        kind: "phone",
-        irohId: crypto.randomUUID().replaceAll("-", "").repeat(2),
-        createdAt: new Date().toISOString(),
-        lastSeenAt: new Date().toISOString(),
-      })
+      const who = state.team.people.find((p) => p.id === state.pairing?.person?.id)
+      if (!who) return json({ error: "no such person" }, 409)
+      const irohId = crypto.randomUUID().replaceAll("-", "").repeat(2)
+      addDevice(state, who, { irohId, name: str(b.name) || "Phone", kind: "phone" })
       state.pairing = null
-      return json({ ok: true })
+      return json({ ok: true, person: { id: who.id, name: who.name } })
     }
 
     // ---- plain cookie routes ----
-    if (path === "/api/setup/status") {
-      const people = state.team.people.filter((p) => p.status === "active")
-      return json({ claimed: state.claimed, askEmail: people.length > 1 })
+    if (path === "/api/setup/status") return json({ claimed: state.claimed })
+    if (path === "/api/signin/redeem" && req.method === "POST") {
+      const answer = signIn(state, await body(req))
+      return json(answer.body, answer.status)
     }
     if (/^\/api\/join\/(look|redeem|password)$/.test(path) && req.method === "POST") {
       const answer = join(state, path.slice("/api/join/".length), await body(req))
@@ -132,11 +143,8 @@ const server = Bun.serve({
     if (path === "/api/setup/claim" && req.method === "POST") {
       if (state.claimed) return json({ error: "not found" }, 404)
       const b = await body(req)
-      const name = str(b.name).trim()
-      const email = str(b.email).trim()
-      const password = str(b.password)
-      if (!name || !email.includes("@") || password.length < 12)
-        return json({ error: "Check the form fields." }, 400)
+      const parsed = ClaimRequest.safeParse(b)
+      if (!parsed.success) return json({ error: "Check the form fields." }, 400)
       if (str(b.otp).trim().toLowerCase().replaceAll(" ", "-") !== CLAIM_OTP)
         return json(
           {
@@ -146,8 +154,12 @@ const server = Bun.serve({
           401,
         )
       state.claimed = true
-      state.owner = { name, email, password }
-      state.team = createTeam(state.owner)
+      const { name, password, login, email = login } = parsed.data
+      const isMail = email?.includes("@")
+      state.team = createTeam({
+        ...{ name, password },
+        ...{ email: (isMail && email) || null, username: (!isMail && email) || null },
+      })
       return json({ ok: true }, 200, { "set-cookie": newSession(Boolean(b.remember)) })
     }
     if (path === "/api/download")
@@ -158,24 +170,26 @@ const server = Bun.serve({
         : json({ error: "This file is not a complete download from an Agentbox" }, 400)
     if (path === "/api/auth/login" && req.method === "POST") {
       const b = await body(req)
-      if (!state.owner)
+      const owner = ownerOf(state)
+      if (!owner)
         return json(
           { error: "This box is not claimed yet. Open the setup link from the console." },
           409,
         )
-      const email = str(b.email).trim().toLowerCase() || state.owner.email
-      const who = state.team.people.find((p) => p.email === email && p.status === "active")
-      const password = who?.role === "owner" ? state.owner.password : who?.password
-      if (!who || str(b.password) !== password) return json({ error: "Wrong password" }, 401)
+      // Like the box: older pages send no name, then it is the owner.
+      const who = str(b.login) ? personFor(state, str(b.login)) : owner
+      if (who?.status !== "active" || !who.password || who.password !== str(b.password))
+        return json({ error: b.login ? "Wrong name or password" : "Wrong password" }, 401)
       return json({ ok: true }, 200, { "set-cookie": newSession(Boolean(b.remember), who.id) })
     }
     if (path === "/api/auth/reset" && req.method === "POST") {
       const b = await body(req)
+      const owner = ownerOf(state)
       if (str(b.password).length < 12)
         return json({ error: "Code and a password of 12+ characters required" }, 400)
-      if (str(b.otp).trim().toLowerCase().replaceAll(" ", "-") !== RESET_OTP || !state.owner)
+      if (str(b.otp).trim().toLowerCase().replaceAll(" ", "-") !== RESET_OTP || !owner)
         return json({ error: "Wrong or expired code" }, 401)
-      state.owner.password = str(b.password)
+      owner.password = str(b.password)
       return json({ ok: true })
     }
     if (path === "/auth/logout" && req.method === "POST") {

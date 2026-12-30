@@ -2,17 +2,20 @@ import { ORPCError } from "@orpc/server"
 import {
   type ActivityEntry,
   completeRights,
+  type Device,
   type DirectoryEntry,
   FIXED_ROLES,
   type Invite,
   type InviteLink,
   isFixedRole,
+  type Joined,
   type JoinOffer,
   JoinPassword,
   JoinRedeem,
   type JoinRefusal,
   type MailState,
   type Me,
+  type MyChanges,
   mayGive,
   mayManage,
   type NewInvite,
@@ -20,6 +23,7 @@ import {
   type PersonColor,
   type Right,
   type RoleDraft,
+  SignInRedeem,
   type Team,
   type TeamPerson,
   type TeamRole,
@@ -38,6 +42,7 @@ export interface MockPerson {
   id: string
   name: string
   email: string | null
+  username: string | null
   color: PersonColor
   role: string
   /** Rights for this person alone. */
@@ -46,7 +51,9 @@ export interface MockPerson {
   status: "active" | "suspended" | "removed"
   source: "box" | "cloud"
   setHere: boolean
-  /** The owner's is in `state.owner`. */
+  /** Of the link to sign in elsewhere; made when it is first asked for. */
+  signInCode: string | null
+  /** Null: signs in with a paired device or through the Cloud only. */
   password: string | null
   lastSeenAt: string | null
   createdAt: string
@@ -75,7 +82,14 @@ const person = (
   given: Pick<MockPerson, "id" | "name" | "email"> & Partial<MockPerson>,
 ): MockPerson => ({
   ...{ color: "blue", role: "member", own: null, projects: null, status: "active", source: "box" },
-  ...{ setHere: false, password: null, lastSeenAt: null, createdAt: at() },
+  ...{
+    username: null,
+    signInCode: null,
+    setHere: false,
+    password: null,
+    lastSeenAt: null,
+    createdAt: at(),
+  },
   ...given,
 })
 
@@ -86,8 +100,12 @@ const entry = (
   when = at(),
 ): ActivityEntry => ({ id: id("act"), at: when, by, action, target })
 
+type NewOwner = Pick<MockPerson, "name" | "email" | "password"> & Partial<MockPerson>
+
+export const ownerOf = (state: MockState) => state.team.people.find((p) => p.role === "owner")
+
 /** `full`: a box several people use, with one of everything the pages can show. */
-export function createTeam(owner: { name: string; email: string } | null, full = false): TeamState {
+export function createTeam(owner: NewOwner | null, full = false): TeamState {
   const people = owner ? [person({ id: OWNER_ID, ...owner, role: "owner", color: "violet" })] : []
   const team: TeamState = {
     ...{ name: "Agentbox", people, roles: [], invites: [], links: [], activity: [], mail: null },
@@ -104,7 +122,13 @@ export function createTeam(owner: { name: string; email: string } | null, full =
       ...{ color: "amber", projects: ["default"], lastSeenAt: at(-DAY) },
     }),
     person({
-      ...{ id: "person_mia", name: "Mia Example", email: null, createdAt: long.createdAt },
+      ...{
+        id: "person_mia",
+        name: "Mia Example",
+        email: null,
+        username: "mia",
+        createdAt: long.createdAt,
+      },
       ...{ role: "viewer", color: "pink" },
     }),
     person({
@@ -184,14 +208,14 @@ export function membersOf(state: MockState, who: MockPerson) {
   const me = holder(who)
 
   const show = (p: MockPerson): TeamPerson => {
-    const { own, password, status, ...rest } = holder(p)
+    const { own, password, status, signInCode: _, ...rest } = holder(p)
     return {
       ...rest,
       roleName: roleName(p.role),
       adjusted: own !== null,
       status: status === "suspended" ? "suspended" : "active",
-      hasPassword: p.role === "owner" ? !state.cloudOwner : password !== null,
-      devices: state.devices.filter((d) => (d.person ?? OWNER_ID) === p.id).length,
+      hasPassword: password !== null,
+      devices: state.devices.filter((d) => (d.person?.id ?? OWNER_ID) === p.id).length,
     }
   }
   const showInvite = (i: MockInvite): Invite => ({
@@ -237,11 +261,9 @@ export function membersOf(state: MockState, who: MockPerson) {
   }
   const inviteLink = (i: MockInvite): InviteLink => {
     const code = link("invite", i.id, i.expiresAt)
-    const box = "8f3c1a9e27b44d0f9e6a5b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e"
-    const app = "https://maxgierlachowski.github.io/agentbox-ui"
     return {
       invite: showInvite(i),
-      link: `${app}/#iroh=${box}&base=/hermes&invite=${code}&key=${"0f".repeat(32)}`,
+      link: appLink(`invite=${code}`),
       lanLink: `https://192.168.1.50:8443/join/#invite=${code}`,
     }
   }
@@ -266,11 +288,29 @@ export function membersOf(state: MockState, who: MockPerson) {
       } = show(who)
       return { ...rest, team: showTeam() }
     },
-    updateMe: (changes: Partial<Pick<MockPerson, "name" | "color" | "email">>) => {
-      const taken = present().some((p) => p.id !== who.id && p.email === changes.email)
-      if (changes.email && taken) throw refuse("Somebody else uses this address.")
+    updateMe: (changes: MyChanges) => {
+      const next = { ...who, ...changes }
+      const others = present().filter((p) => p.id !== who.id)
+      if (who.source === "cloud" && next.email !== who.email)
+        throw refuse("Change this address in your Agentbox account.")
+      if (next.email && others.some((p) => p.email === next.email))
+        throw refuse("Somebody else uses this address.")
+      if (next.username && others.some((p) => p.username === next.username))
+        throw refuse("Somebody else uses this username.")
+      if (who.password && !next.email && !next.username)
+        throw refuse("Keep a mail address or a username to sign in with.")
       Object.assign(who, changes)
-      if (who.role === "owner" && state.owner) Object.assign(state.owner, changes)
+    },
+    setPassword: (next: string, current?: string) => {
+      if (who.password && who.password !== current) throw refuse("The current password is wrong")
+      if (!who.email && !who.username) throw refuse("Choose a mail address or a username first.")
+      who.password = next
+    },
+    signInLink: () => (who.password ? signInLink(who) : null),
+    signInLinkRenew: () => {
+      if (!who.password) throw refuse("Set a password first.")
+      who.signInCode = null
+      return signInLink(who)
     },
     directory: (): DirectoryEntry[] =>
       team.people.map(({ id, name, color, status }) => ({
@@ -309,7 +349,7 @@ export function membersOf(state: MockState, who: MockPerson) {
       if (p.source === "cloud") throw refuse("Remove this person in the team of Agentbox Cloud.")
       p.status = "removed"
       state.endSessions(p.id)
-      state.devices = state.devices.filter((d) => d.person !== p.id)
+      state.devices = state.devices.filter((d) => d.person?.id !== p.id)
       log("members/remove", p.name)
     },
     resetLink: (wanted: string) => {
@@ -325,8 +365,7 @@ export function membersOf(state: MockState, who: MockPerson) {
       const p = find(wanted)
       if (p.id === who.id || p.status !== "active") throw refuse("Choose somebody else.")
       Object.assign(p, { role: "owner", own: null, projects: null })
-      Object.assign(who, { role: "admin", own: null, password: state.owner?.password ?? null })
-      state.owner = { name: p.name, email: p.email ?? "", password: p.password ?? "" }
+      Object.assign(who, { role: "admin", own: null })
       log("members/transfer", p.name)
     },
     invites: () => team.invites.map(showInvite),
@@ -365,7 +404,7 @@ export function membersOf(state: MockState, who: MockPerson) {
     /** Of somebody else. */
     devicesOf: (wanted: string) => {
       const p = managed(wanted)
-      return state.devices.filter((d) => d.person === p.id)
+      return state.devices.filter((d) => d.person?.id === p.id)
     },
     roles: () => [...Object.keys(FIXED_ROLES), ...team.roles.map((r) => r.id)].map(showRole),
     saveRole: ({ id: wanted, name, rights }: RoleDraft) => {
@@ -423,24 +462,66 @@ export function membersOf(state: MockState, who: MockPerson) {
   }
 }
 
+const appLink = (what: string) => {
+  const box = "8f3c1a9e27b44d0f9e6a5b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e"
+  const app = "https://maxgierlachowski.github.io/agentbox-ui"
+  return `${app}/#iroh=${box}&base=/hermes&${what}&key=${"0f".repeat(32)}`
+}
+const signInLink = (p: MockPerson) => {
+  p.signInCode ??= crypto.randomUUID().replaceAll("-", "")
+  return { link: appLink(`signin=${p.signInCode}`) }
+}
+
 const REFUSALS: Record<JoinRefusal["reason"], string> = {
   unknown: "This link does not exist. Check that you copied all of it.",
   expired: "This link has expired. Ask for a new one.",
   used: "This link was already used. Ask for a new one.",
   revoked: "This invitation was taken back.",
   renewed: "There is a newer link. Ask for it.",
+  password: "Wrong password",
+}
+
+/** Whoever signs in with this mail address or username, unless they are out. */
+export const personFor = (state: MockState, login: string) =>
+  state.team.people.find(
+    (p) => p.status !== "removed" && [p.email, p.username].includes(login.trim().toLowerCase()),
+  )
+
+export const addDevice = (
+  state: MockState,
+  { id: of, name }: MockPerson,
+  device: Pick<Device, "irohId" | "name" | "kind">,
+) =>
+  state.devices.push({
+    ...{ id: id("dev"), ...device, person: { id: of, name } },
+    ...{ createdAt: at(), lastSeenAt: at() },
+  })
+
+const signedIn = ({ id, name }: MockPerson): Joined => ({ ok: true, person: { id, name } })
+
+/** `/api/signin/redeem`: somebody's own link and their password on a new device. */
+export function signIn(state: MockState, input: unknown): Answer {
+  const parsed = SignInRedeem.safeParse(input)
+  if (!parsed.success) return { status: 400, body: { error: "Check the form fields." } }
+  const { signin, password, device } = parsed.data
+  const who = state.team.people.find((p) => p.signInCode === signin && p.status === "active")
+  if (!who) return refused("unknown")
+  if (who.password !== password) return refused("password")
+  addDevice(state, who, device)
+  return { status: 200, body: signedIn(who) }
 }
 
 type Answer = { status: number; body: unknown; session?: string }
+
+const refused = (reason: JoinRefusal["reason"]): Answer => ({
+  status: { unknown: 404, password: 400 }[reason as string] ?? 410,
+  body: { error: REFUSALS[reason], reason },
+})
 
 /** `/api/join/look|redeem|password`. `session`: the person who is signed in now. */
 export function join(state: MockState, step: string, input: Record<string, unknown>): Answer {
   const { team } = state
   const link = team.links.find((l) => l.code === input.code)
-  const refused = (reason: JoinRefusal["reason"]): Answer => ({
-    status: reason === "unknown" ? 404 : 410,
-    body: { error: REFUSALS[reason], reason },
-  })
   if (!link) return refused("unknown")
   if (link.ended) return refused(link.ended)
   if (link.expiresAt < at()) return refused("expired")
@@ -468,25 +549,22 @@ export function join(state: MockState, step: string, input: Record<string, unkno
   const parsed = JoinRedeem.safeParse(input)
   if (!parsed.success || !invite) return wrong
   const given = parsed.data
-  const email = "email" in given ? given.email : invite.email
-  if (email && team.people.some((p) => p.email === email && p.status !== "removed"))
-    return { status: 409, body: { error: "Somebody with this address is already in the team." } }
+  const login = "login" in given ? given.login : null
+  if (login && personFor(state, login))
+    return { status: 409, body: { error: "Somebody in the team signs in with this already." } }
   const joined = person({
-    ...{ id: id("person"), name: given.name, email, role: invite.role },
+    ...{ id: id("person"), name: given.name, role: invite.role },
+    ...(login?.includes("@") ? { email: login } : { email: invite.email, username: login }),
     ...{ projects: invite.projects, lastSeenAt: at(), color: "green" },
     password: "password" in given ? given.password : null,
   })
   team.people.push(joined)
   team.invites = team.invites.filter((i) => i !== invite)
   link.ended = "used"
-  if ("device" in given)
-    state.devices.push({
-      ...{ id: id("dev"), ...given.device, person: joined.id },
-      ...{ createdAt: at(), lastSeenAt: at() },
-    })
+  if ("device" in given) addDevice(state, joined, given.device)
   team.activity.unshift(
     entry({ kind: "person", id: joined.id, name: joined.name }, "join/redeem", null),
   )
   const session = "password" in given ? joined.id : undefined
-  return { status: 200, body: { ok: true, person: { id: joined.id } }, session }
+  return { status: 200, body: signedIn(joined), session }
 }

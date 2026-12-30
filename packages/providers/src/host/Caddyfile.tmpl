@@ -58,8 +58,9 @@
 		rewrite * /api/devices/pair/redeem
 		reverse_proxy 127.0.0.1:7777
 	}
-	# Links for new people: they have no device or session yet. agentbox checks and rate limits them.
-	@join path /hermes/api/join/look /hermes/api/join/redeem /hermes/api/join/password
+	# Links to join or sign in: whoever has one has no device or session yet. agentbox checks and rate
+	# limits them.
+	@join path /hermes/api/join/look /hermes/api/join/redeem /hermes/api/join/password /hermes/api/signin/redeem
 	handle @join {
 		uri strip_prefix /hermes
 		reverse_proxy 127.0.0.1:7777
@@ -146,6 +147,7 @@
 		path /hermes/api/box/devices/list /hermes/api/box/devices/pairStart /hermes/api/box/devices/rename
 		path /hermes/api/box/devices/revoke
 		path /hermes/api/box/members/me /hermes/api/box/members/updateMe /hermes/api/box/members/directory
+		path /hermes/api/box/members/setPassword /hermes/api/box/members/signInLink /hermes/api/box/members/signInLinkRenew
 		path /hermes/api/box/members/list /hermes/api/box/members/sync /hermes/api/box/members/update
 		path /hermes/api/box/members/suspend /hermes/api/box/members/remove /hermes/api/box/members/resetLink
 		path /hermes/api/box/members/transfer /hermes/api/box/members/invites /hermes/api/box/members/invite

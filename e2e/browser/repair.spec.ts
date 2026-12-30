@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test"
-import { reset, signIn } from "./sign-in"
+import { reset, signIn, signInAs } from "./sign-in"
 
 const appDown = (page: Page) => page.route("**/hermes/**", (r) => r.fulfill({ status: 502 }))
 
@@ -34,7 +34,8 @@ test("on Agentbox Cloud it leads to the account, where the box can be restarted"
 }) => {
   await reset(page, "onboarded", { cloudOwner: true })
   await appDown(page)
-  await signIn(page)
+  await signInAs(page)
+  await page.goto("/")
   await expect(page.getByRole("link", { name: "Open your Agentbox account" })).toBeVisible()
   await expect(page.getByText("sudo agentbox up")).toHaveCount(0)
 })

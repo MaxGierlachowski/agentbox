@@ -369,6 +369,9 @@ export function createRouter(s: Services) {
     members: {
       me: a.members.me.handler(noTeamYet),
       updateMe: a.members.updateMe.handler(noTeamYet),
+      setPassword: a.members.setPassword.handler(noTeamYet),
+      signInLink: a.members.signInLink.handler(noTeamYet),
+      signInLinkRenew: a.members.signInLinkRenew.handler(noTeamYet),
       directory: a.members.directory.handler(noTeamYet),
       list: a.members.list.handler(noTeamYet),
       sync: a.members.sync.handler(noTeamYet),

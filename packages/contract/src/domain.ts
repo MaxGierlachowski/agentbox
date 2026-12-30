@@ -724,8 +724,8 @@ export const Device = z.object({
   irohId: z.string(),
   createdAt: z.iso.datetime(),
   lastSeenAt: z.iso.datetime().nullable(),
-  /** Whose it is. */
-  person: z.string().nullish(),
+  /** Whose it is: who showed the pairing code. Missing on a box without a team. */
+  person: z.object({ id: z.string(), name: z.string() }).nullish(),
 })
 export type Device = z.infer<typeof Device>
 
@@ -737,6 +737,8 @@ export const PairingWindow = z.object({
   pwaLink: z.string(),
   /** Laptop: run this command. */
   connectCommand: z.string(),
+  /** Who the new device is signed in as. Missing on a box without a team. */
+  person: z.object({ id: z.string(), name: z.string() }).nullish(),
 })
 export type PairingWindow = z.infer<typeof PairingWindow>
 

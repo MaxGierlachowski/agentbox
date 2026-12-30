@@ -23,8 +23,14 @@ owner can, and nothing showed who had done it. A self-hosted box had no way to l
   ones, sign the device out.
 - **One header carries the person** from agentbox to agentbox-ui (`X-Agentbox-Actor`). Caddy deletes what came
   from outside first. The app only hides what somebody may not do; the servers refuse it.
-- **Links for new people** carry a code and a one-time iroh key behind the `#`, so no web server sees them. The
-  gateway lets that key in and nobody else, and it reaches only `/api/join/*`.
+- **Everybody has an account on the box**: a mail address or a username, and a password. The first one is the
+  owner: who claimed the box, or the Cloud account that ordered it. A device paired with a code is signed in as
+  the person who showed the code.
+- **Links to join** carry a code and a one-time iroh key behind the `#`, so no web server sees them. The gateway
+  lets that key in and nobody else, and it reaches only the routes to join and to sign in.
+- **Signing in from anywhere** works with a personal link of the same kind plus the password. An address and a
+  password alone are not enough outside the box's network: nobody but us could say which box is meant, and a
+  self-hosted box has no account with us.
 
 ## Consequences
 

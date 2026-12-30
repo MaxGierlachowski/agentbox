@@ -21,3 +21,9 @@ export async function signIn(page: Page) {
   await enterPassword(page)
   await page.waitForURL(/\/(hermes|repair)\//)
 }
+
+/** Without the form: somebody without a password, or anybody of the preset `team`. */
+export async function signInAs(page: Page, person = "person_ada") {
+  const res = await page.request.post("/__mock/as", { data: { person } })
+  expect(res.ok()).toBe(true)
+}

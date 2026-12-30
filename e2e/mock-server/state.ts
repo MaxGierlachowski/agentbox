@@ -49,8 +49,7 @@ export interface MockState {
   /** Delay per run log line; tests that act while a run is going slow it down. */
   runLineDelayMs: number
   claimed: boolean
-  owner: { name: string; email: string; password: string } | null
-  /** The owner signs in through the control plane and has no password on the box. */
+  /** Hosted box: the owner comes from the control plane and has no password here yet. */
   cloudOwner: boolean
   /** Token → id of the person. */
   sessions: Map<string, string>
@@ -119,12 +118,11 @@ export function createState(preset: Preset = "fresh"): MockState {
   const onboarded = preset === "onboarded" || preset === "team"
   const connected = onboarded || preset === "connected"
   const tz = "Europe/Berlin"
-  const owner = { name: "Ada Example", email: "ada@example.org" }
+  const owner = { name: "Ada Example", email: "ada@example.org", password: DEMO_PASSWORD }
   const sessions = new Map<string, string>()
   const state: MockState = {
     runLineDelayMs: 120,
     claimed,
-    owner: claimed ? { ...owner, password: DEMO_PASSWORD } : null,
     team: createTeam(claimed ? owner : null, preset === "team"),
     cloudOwner: false,
     sessions,

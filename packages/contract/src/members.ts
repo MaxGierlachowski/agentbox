@@ -11,6 +11,18 @@ export const ProjectAccess = z.array(z.string().min(1).max(200)).max(200).nullab
 
 const PersonName = z.string().trim().min(1).max(60)
 const Email = z.email().max(200)
+/** For people without a mail address. No `@`, so it is never one. */
+export const Username = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9][a-z0-9._-]{1,31}$/)
+/** What people sign in with: their mail address or username. Both are unique on the box, in any case. */
+export const SignInName = z.union([Email.toLowerCase(), Username])
+const Password = z.string().min(12).max(1000)
+/** The person a device belongs to. */
+export const PersonRef = z.object({ id: z.string(), name: z.string() })
+export type PersonRef = z.infer<typeof PersonRef>
 /** A fixed role (`owner`, `admin`, `member`, `viewer`) or the id of an own one. */
 const RoleRef = z.string().min(1).max(64)
 
@@ -18,6 +30,8 @@ export const TeamPerson = z.object({
   id: z.string(),
   name: z.string(),
   email: z.string().nullable(),
+  /** People can have a mail address, a username, both, or neither while they use paired devices only. */
+  username: z.string().nullable(),
   color: Color,
   role: RoleRef,
   /** Name of an own role; null for the fixed ones, which every surface names in its own language. */
@@ -53,6 +67,7 @@ export const Me = TeamPerson.pick({
   id: true,
   name: true,
   email: true,
+  username: true,
   color: true,
   role: true,
   roleName: true,
@@ -139,11 +154,14 @@ export type MailState = z.infer<typeof MailState>
 
 // ---- inputs --------------------------------------------------------------------------------
 
+/** Whoever has a password keeps a mail address or a username. The address of Cloud people comes from there. */
 export const MyChanges = z.object({
   name: PersonName.optional(),
   color: Color.optional(),
-  email: Email.optional(),
+  email: Email.toLowerCase().nullable().optional(),
+  username: Username.nullable().optional(),
 })
+export type MyChanges = z.infer<typeof MyChanges>
 export const PersonChanges = z.object({
   id: z.string(),
   role: RoleRef.optional(),
@@ -173,7 +191,12 @@ export type RoleDraft = z.infer<typeof RoleDraft>
 // Open without a sign in and rate limited, also below /hermes/ for the app. They never answer 401 or 403.
 
 const Code = z.string().min(16).max(200)
-const Password = z.string().min(12).max(1000)
+/** The device names its own lasting iroh id. It connects with that from then on. */
+const NewDevice = z.object({
+  irohId: z.string().regex(/^[0-9a-f]{64}$/),
+  name: z.string().trim().min(1).max(100),
+  kind: z.enum(["phone", "laptop", "other"]),
+})
 
 /** `POST /api/join/look`: what a link is for. Does not use it up. */
 export const JoinLook = z.object({ code: Code })
@@ -190,44 +213,58 @@ export const JoinOffer = z.object({
 export type JoinOffer = z.infer<typeof JoinOffer>
 
 /**
- * `POST /api/join/redeem`, once: a device over the one-time key of the link names its own lasting key, a browser
- * in the same network sets mail and password and gets the session cookie.
+ * `POST /api/join/redeem`, once: a device that came with the one-time key of the link, or a browser in the same
+ * network, which sets a password and gets the session cookie.
  */
 export const JoinRedeem = z.union([
-  z.object({
-    code: Code,
-    name: PersonName,
-    device: z.object({
-      irohId: z.string().regex(/^[0-9a-f]{64}$/),
-      name: z.string().trim().min(1).max(100),
-      kind: z.enum(["phone", "laptop", "other"]),
-    }),
-  }),
-  z.object({ code: Code, name: PersonName, email: Email, password: Password }),
+  z.object({ code: Code, name: PersonName, device: NewDevice }),
+  z.object({ code: Code, name: PersonName, login: SignInName, password: Password }),
 ])
 export type JoinRedeem = z.infer<typeof JoinRedeem>
-export const Joined = z.object({ ok: z.literal(true), person: z.object({ id: z.string() }) })
+
+/**
+ * `POST /api/signin/redeem`: a new device of somebody who is in the team, with their own sign-in link and their
+ * password. Works again and again until the link is renewed. A wrong password is a 400 with `reason: "password"`.
+ */
+export const SignInRedeem = z.object({
+  signin: Code,
+  password: z.string().min(1).max(1000),
+  device: NewDevice,
+})
+export type SignInRedeem = z.infer<typeof SignInRedeem>
+/** The answer to both, and to `POST /api/devices/pair/redeem`: who the device or browser is signed in as. */
+export const Joined = z.object({ ok: z.literal(true), person: PersonRef })
 export type Joined = z.infer<typeof Joined>
 
 /** `POST /api/join/password`, once. Ends the person's sessions. */
 export const JoinPassword = z.object({ code: Code, password: Password })
 
-/** Why a link does not work: 404 for `unknown`, else 410. */
+/** Why a link does not work: 404 for `unknown`, 400 for `password`, else 410. */
 export const JoinRefusal = z.object({
   error: z.string(),
-  reason: z.enum(["unknown", "expired", "used", "revoked", "renewed"]),
+  reason: z.enum(["unknown", "expired", "used", "revoked", "renewed", "password"]),
 })
 export type JoinRefusal = z.infer<typeof JoinRefusal>
 
-/** `GET /api/setup/status`. `askEmail`: more than one person can sign in, so the login asks who it is. */
-export const SetupStatus = z.object({ claimed: z.boolean(), askEmail: z.boolean().optional() })
-export type SetupStatus = z.infer<typeof SetupStatus>
-/** `POST /api/auth/login`. Without `email` the owner. */
+/** `POST /api/setup/claim`: makes the owner. Older pages send `email` instead of `login`. */
+export const ClaimRequest = z
+  .object({
+    otp: z.string().min(3).max(200),
+    name: z.string().trim().min(1).max(100),
+    login: SignInName.optional(),
+    email: Email.toLowerCase().optional(),
+    password: Password,
+    remember: z.boolean().optional(),
+  })
+  .refine((claim) => claim.login ?? claim.email, { path: ["login"], message: "login required" })
+export type ClaimRequest = z.infer<typeof ClaimRequest>
+/** `POST /api/auth/login`. The page always asks for both; without `login` (older pages) it is the owner. */
 export const LoginRequest = z.object({
-  email: z.string().max(200).optional(),
+  login: z.string().trim().toLowerCase().max(200).optional(),
   password: z.string().min(1).max(1000),
   remember: z.boolean().optional(),
 })
+export type LoginRequest = z.infer<typeof LoginRequest>
 
 /** Somebody with access to this box in the Cloud team. The report's answer holds all of them (part M3). */
 export const CloudPerson = z.object({
