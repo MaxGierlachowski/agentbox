@@ -11,6 +11,7 @@ Continuing the project on a new machine or in a new session: start with `docs/HA
 
 - `apps/agentbox` – CLI (`up`, `serve`, `otp`, `api`, `connect`, `host apply`), Hono server, services, binary build (`scripts/compile.ts`)
 - `apps/web` – Next.js App Router, **static export only**
+- `apps/signin` – sign-in service for self-hosters whose box cannot be reached from outside, a container of its own (`docs/sign-in-service.md`)
 - `packages/contract` – oRPC contract and run event types, shared by web and server
 - `packages/infra` – SQLite/Drizzle, age secret store, filesystem helpers
 - `packages/providers` – host installation: pinned component manifest, install scripts, systemd units, Caddyfile

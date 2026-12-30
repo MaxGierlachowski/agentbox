@@ -277,7 +277,7 @@ test("a new password can sign out every other device", async () => {
 })
 
 test("checking the domain says what is missing", async () => {
-  const { door: d, call, outside } = await box()
+  const { door: d, call, outside, devices } = await box()
   await d.save(DOMAIN)
   const result = async () => (await d.check()).result
   const fail = (code: string) => async () => {
@@ -289,6 +289,9 @@ test("checking the domain says what is missing", async () => {
     return new Response()
   }
   outside.fetch = arrives(door)
+  expect(await result()).toBe("ok")
+  const service = irohIdOf(await devices.makeServiceKey()) ?? ""
+  outside.fetch = arrives(iroh(service))
   expect(await result()).toBe("ok")
   outside.fetch = arrives(lan)
   expect(await d.check()).toMatchObject({ result: "other", message: expect.stringMatching(/Host/) })
