@@ -1,4 +1,6 @@
 import {
+  BOX_INVITE_KEY_PATHS,
+  BOX_KEY_PATHS,
   INVITE_KEY_PATHS,
   JoinLook,
   JoinPassword,
@@ -11,7 +13,7 @@ import type { Context, Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { cors } from "hono/cors"
 import type { Auth, RateLimiter } from "../auth/auth"
-import { OthersDevice } from "../devices/service"
+import { type KeyKind, OthersDevice } from "../devices/service"
 import { LinkRefused } from "../members/links"
 import { LoginTaken, type MembersService } from "../members/service"
 import type { Env } from "../server/env"
@@ -21,10 +23,12 @@ import { type SignIn, SignInRefused } from "./service"
 export const isSignInPath = (path: string) => (SIGN_IN_PATHS as readonly string[]).includes(path)
 /** As agentbox sees them: Caddy takes `/hermes` away. */
 const JOIN_PATHS = INVITE_KEY_PATHS.map((path) => path.replace("/hermes", ""))
-/** What the holder of a one-time key or of the sign-in service's key reaches, and nothing else. */
-export const KEY_PATHS: Record<"invite" | "service", readonly string[]> = {
+/** What the holder of a key that is no device reaches, and nothing else. */
+export const KEY_PATHS: Record<KeyKind, readonly string[]> = {
   invite: JOIN_PATHS,
   service: SIGN_IN_PATHS,
+  box: BOX_KEY_PATHS,
+  boxInvite: BOX_INVITE_KEY_PATHS,
 }
 
 const small = bodyLimit({ maxSize: 8 * 1024 })
