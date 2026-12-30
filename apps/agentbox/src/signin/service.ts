@@ -11,7 +11,7 @@ import type { ActivityLog } from "../members/activity"
 import type { MembersService } from "../members/service"
 
 const HOUR = 60 * 60 * 1000
-const WRONG_PER_PERSON = 10
+const WRONG_PER_LOGIN = 10
 /** Behind a proxy every request has the same address, so this counts for the whole box. */
 const WRONG_FROM_OUTSIDE = 60
 
@@ -43,7 +43,7 @@ export type From = {
 
 /** New devices for people with an address and a password (ADR 0026). The gateway stays closed until both fit. */
 export class SignIn {
-  private readonly perPerson = new RateLimiter(WRONG_PER_PERSON, HOUR)
+  private readonly perLogin = new RateLimiter(WRONG_PER_LOGIN, HOUR)
   private readonly outside = new RateLimiter(WRONG_FROM_OUTSIDE, HOUR)
 
   constructor(
@@ -60,22 +60,25 @@ export class SignIn {
   async signIn({ login, password, device }: SignInRequest, from: From): Promise<SignedIn> {
     const { auth } = this.d
     const row = auth.people.byLogin(login)
-    const giveBack = this.count(`${from.place} ${row?.id ?? login}`, from.place === "outside")
+    // By what was entered: counted by person, a second name of theirs would be blocked with the first and tell so.
+    const giveBack = this.count(`${from.place} ${login}`, from.place === "outside")
     if (!(await auth.checkPassword(row, password)) || !row) throw new SignInRefused("password")
     giveBack()
     return this.addDevice(row.id, device, from.irohId === device.irohId)
   }
 
   /** Counts before the check, so that many at once do not get more tries. */
-  private count(person: string, isOutside: boolean) {
-    const { perPerson, outside } = this
-    if (!perPerson.attempt(person)) throw new SignInRefused("wait", perPerson.waitSeconds(person))
-    if (isOutside && !outside.attempt("box")) {
-      perPerson.giveBack(person)
+  private count(login: string, isOutside: boolean) {
+    const { perLogin, outside } = this
+    // The box first: made up names must not fill the memory once it takes no more.
+    if (isOutside && !outside.attempt("box"))
       throw new SignInRefused("wait", outside.waitSeconds("box"))
+    if (!perLogin.attempt(login)) {
+      if (isOutside) outside.giveBack("box")
+      throw new SignInRefused("wait", perLogin.waitSeconds(login))
     }
     return () => {
-      perPerson.giveBack(person)
+      perLogin.giveBack(login)
       if (isOutside) outside.giveBack("box")
     }
   }

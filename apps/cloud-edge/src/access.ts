@@ -7,7 +7,7 @@ const TIMEOUT_MS = 3_000
 /**
  * Asks the control plane, at most once a minute, whether a team member may still open the box. The
  * session cookie outlives their removal. While the control plane does not answer, the last answer
- * counts: the cookie proves that they were allowed.
+ * counts: the cookie proves that they were allowed. `isNew` asks in any case: a new device stays.
  */
 export function accessCheck(
   appUrl: string,
@@ -15,12 +15,12 @@ export function accessCheck(
     fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) }),
 ) {
   const answers = new Map<string, { until: number; allowed: Promise<boolean> }>()
-  return ({ boxId, member }: Session): Promise<boolean> => {
+  return ({ boxId, member }: Session, isNew = false): Promise<boolean> => {
     if (!member) return Promise.resolve(true)
     const key = `${boxId} ${member}`
     const last = answers.get(key)
     const now = Date.now()
-    if (last && last.until > now) return last.allowed
+    if (!isNew && last && last.until > now) return last.allowed
     const query = new URLSearchParams({ box: boxId, user: member })
     const allowed = http(`${appUrl}/api/edge/access?${query}`)
       .then((res) => {

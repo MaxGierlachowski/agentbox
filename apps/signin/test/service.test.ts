@@ -92,6 +92,9 @@ test("30 wrong passwords per address, others go on", async () => {
   expect((await signIn("proxy", { "x-forwarded-for": "1.1.1.1, 2.2.2.2" })).status).toBe(400)
   time.now += 15 * 60_000
   expect((await signIn()).status).toBe(400)
+  // Whoever has a whole IPv6 network has no more tries than others.
+  for (let i = 0; i < 30; i++) await signIn(`2001:db8:1:2::${i}`)
+  expect((await signIn("2001:db8:1:2:ffff::")).status).toBe(429)
 })
 
 test("signing in, and a box that is away, use up no tries", async () => {
