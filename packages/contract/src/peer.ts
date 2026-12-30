@@ -24,9 +24,9 @@ export const PEER_LIMITS = {
 
 /** The names follow A2A 1.0. */
 export const QUESTION_STATES = [
-  /** Nobody over there has looked at it yet. */
+  /** The person over there has to answer, or nothing over there has looked at it yet. */
   "open",
-  /** Ace over there works on an answer, or the person has seen it. */
+  /** Ace over there looks whether he may answer himself, and suggests something to the person. */
   "working",
   /** The other side asked back; the one who asked has to write. */
   "input",
@@ -41,7 +41,16 @@ export const isOver = (state: QuestionState) =>
 
 /** `asker` and `answerer`: the side that asked the question, and the other one. */
 export type PeerSide = "asker" | "answerer"
-export const PEER_MESSAGE_TYPES = ["ask", "text", "answer", "decline", "cancel", "seen"] as const
+/** `seen`: Ace over there has begun. `waiting`: he is done, now it is up to the person. Both without a text. */
+export const PEER_MESSAGE_TYPES = [
+  "ask",
+  "text",
+  "answer",
+  "decline",
+  "cancel",
+  "seen",
+  "waiting",
+] as const
 export type PeerMessageType = (typeof PEER_MESSAGE_TYPES)[number]
 
 export type PeerMessage = {
@@ -79,6 +88,7 @@ const STEPS: Record<
   decline: { by: "answerer", next: "declined" },
   cancel: { by: "asker", next: "cancelled" },
   seen: { by: "answerer", next: "working" },
+  waiting: { by: "answerer", next: "open" },
 }
 
 /** The question after a message, null when this message may not come now. `null` as state: there is none yet. */
@@ -93,8 +103,8 @@ export function stateAfter(
   if (step.by !== "both" && step.by !== by) return null
   // What the asker adds puts the question back to the other side.
   if (type === "text" && by === "asker") return state === "input" ? "open" : state
-  // Having seen it does not take back that they asked.
-  if (type === "seen" && state === "input") return state
+  // What Ace does does not take back that they asked.
+  if ((type === "seen" || type === "waiting") && state === "input") return state
   return step.next
 }
 
@@ -132,7 +142,7 @@ export function readPeerMessage(value: unknown): PeerMessage | null {
   }
   if (text !== undefined && typeof text !== "string") return null
   if (text && bytesOf(text) > PEER_LIMITS.text) return null
-  if (text?.trim() && type !== "seen") message.text = text
+  if (text?.trim() && type !== "seen" && type !== "waiting") message.text = text
   if (type === "ask") {
     if (!oneOf(["question", "decision"] as const, kind)) return null
     message.kind = kind

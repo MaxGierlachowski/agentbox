@@ -93,6 +93,8 @@ test("a question goes its way and ends once", () => {
   expect(stateAfter("open", "ask", "asker")).toBeNull()
   expect(stateAfter(null, "answer", "answerer")).toBeNull()
   expect(stateAfter("open", "seen", "answerer")).toBe("working")
+  expect(stateAfter("working", "waiting", "answerer")).toBe("open")
+  expect(stateAfter("input", "waiting", "answerer")).toBe("input")
   expect(stateAfter("working", "text", "answerer")).toBe("input")
   expect(stateAfter("input", "seen", "answerer")).toBe("input")
   expect(stateAfter("input", "text", "asker")).toBe("open")
