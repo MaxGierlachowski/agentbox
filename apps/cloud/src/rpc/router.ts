@@ -37,6 +37,7 @@ import {
 } from "../boxes/service"
 import type { Ctx } from "../ctx"
 import { hit, type LimitName } from "../lib/rate-limit"
+import { confirmConnect, connectRequest } from "../signin/browser"
 import {
   acceptInvite,
   activity,
@@ -211,6 +212,18 @@ export const router = (() => {
           await releaseAccount(ctx, await customerOf(ctx, user.id))
           if (user.logtoSub && logto) await deleteLogtoUser(ctx, logto, user.logtoSub)
           await deleteLocalAccount(ctx, user, "user")
+          return { ok: true }
+        }),
+      ),
+    },
+
+    connect: {
+      get: a.connect.get.handler(({ input, context: { ctx } }) =>
+        guard(() => connectRequest(ctx, input.id)),
+      ),
+      confirm: a.connect.confirm.handler(({ input, context: { ctx, session } }) =>
+        guard(async () => {
+          await confirmConnect(ctx, session.user.id, input)
           return { ok: true }
         }),
       ),
@@ -398,14 +411,7 @@ export const router = (() => {
       openUrl: a.boxes.openUrl.handler(({ input, context: { ctx, session } }) =>
         guard(async () => {
           const box = await sessionBox(ctx, session, input.id)
-          const opened = await openUrl(
-            ctx,
-            box,
-            session.customer,
-            session.user,
-            input.page,
-            input.autonomy,
-          )
+          const opened = await openUrl(ctx, box, session, input.page, input.autonomy)
           await ctx.teamAudit(session.customer.id, "box.opened", session.user.id, box.id)
           return opened
         }),

@@ -1,5 +1,13 @@
-import { OPEN_TICKET_TTL_SECONDS, OPEN_TICKET_TYP, OpenTicket } from "@workspace/cloud-contract"
-import { errors, importJWK, jwtVerify, SignJWT } from "jose"
+import {
+  DEVICE_TICKET_TTL_SECONDS,
+  DEVICE_TICKET_TYP,
+  DeviceTicket,
+  MemberRole,
+  OPEN_TICKET_TTL_SECONDS,
+  OPEN_TICKET_TYP,
+  OpenTicket,
+} from "@workspace/cloud-contract"
+import { errors, importJWK, type JWTPayload, jwtVerify, SignJWT } from "jose"
 import { z } from "zod"
 import type { Config } from "./config"
 
@@ -12,8 +20,12 @@ const Session = z.object({
   sub: z.string(),
   member: z.string().optional(),
   memberName: z.string().optional(),
+  memberRole: MemberRole.optional(),
+  memberEmail: z.string().optional(),
   boxId: z.string(),
   endpointId: z.string(),
+  /** When they opened the box from the panel (seconds). */
+  iat: z.number().optional(),
 })
 export type Session = z.infer<typeof Session>
 
@@ -28,34 +40,49 @@ async function verified<T>(verify: () => Promise<T>) {
 }
 
 /** Accepts each of the control plane's tickets once, and only for the host it was made for. */
-export function ticketReader(cfg: Config) {
+function ticketReader<T extends { jti: string }>(
+  cfg: Config,
+  typ: string,
+  ttl: number,
+  claimsOf: (payload: JWTPayload) => T,
+) {
   const used = new Map<string, number>()
   const key = importJWK({ kty: "OKP", crv: "Ed25519", x: cfg.CONTROL_PLANE_PUBLIC_KEY }, "EdDSA")
   return async (ticket: string, host: string) => {
     const claims = await verified(async () => {
       const { payload } = await jwtVerify(ticket, await key, {
         algorithms: ["EdDSA"],
-        typ: OPEN_TICKET_TYP,
+        typ,
         issuer: cfg.APP_URL,
         audience: host,
         requiredClaims: ["exp", "iat"],
-        maxTokenAge: OPEN_TICKET_TTL_SECONDS,
+        maxTokenAge: ttl,
         clockTolerance: 5,
       })
-      return OpenTicket.parse(payload)
+      return claimsOf(payload)
     })
     const now = Date.now()
     for (const [jti, until] of used) if (until < now) used.delete(jti)
     if (!claims || used.has(claims.jti)) return null
-    used.set(claims.jti, now + 2 * OPEN_TICKET_TTL_SECONDS * 1000)
+    used.set(claims.jti, now + 2 * ttl * 1000)
     return claims
   }
 }
 
+export const openTicketReader = (cfg: Config) =>
+  ticketReader(cfg, OPEN_TICKET_TYP, OPEN_TICKET_TTL_SECONDS, (p) => OpenTicket.parse(p))
+
+/** `iat` stays in: the box takes it for when they signed in. */
+export const deviceTicketReader = (cfg: Config) =>
+  ticketReader(cfg, DEVICE_TICKET_TYP, DEVICE_TICKET_TTL_SECONDS, (p) => ({
+    ...DeviceTicket.parse(p),
+    iat: p.iat,
+  }))
+
 export function sessions(key: Uint8Array) {
   return {
-    create: ({ sub, member, memberName, boxId, endpointId }: Session, host: string) =>
-      new SignJWT({ member, memberName, boxId, endpointId })
+    create: ({ sub, iat: _, ...user }: Session, host: string) =>
+      new SignJWT(Session.omit({ sub: true, iat: true }).parse(user))
         .setProtectedHeader({ alg: "HS256", typ: SESSION_TYP })
         .setSubject(sub)
         .setAudience(host)

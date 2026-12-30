@@ -9,16 +9,28 @@ const TYP = "edge-identity"
 const MAX_LIFETIME_S = 60
 const CLOCK_TOLERANCE_S = 30
 
+export interface EdgeIdentity {
+  /** Control-plane user id of the owner. */
+  sub: string
+  /** The team member who asks; null: the owner. */
+  member: string | null
+  memberName: string | null
+  memberEmail: string | null
+  /** As it was when they opened the box; the report's answer is newer. Null from older edges. */
+  memberRole: "admin" | "member" | null
+  /** When they opened the box from the panel; null from older edges. */
+  openedAt: Date | null
+}
+
 /**
  * Verifies the token the edge adds to every forwarded request against the pinned edge key.
- * Returns the owner's control-plane user id, and the team member's when one of them is asking.
- * Null when the token is missing or invalid.
+ * Null when it is missing or invalid.
  */
 export async function verifyEdgeIdentity(
   token: string | null,
   cloud: Pick<CloudConfig, "boxId" | "edge">,
   now = new Date(),
-): Promise<{ sub: string; member: string | null; memberName: string | null } | null> {
+): Promise<EdgeIdentity | null> {
   if (!token || !cloud.edge.publicKey) return null
   try {
     const key = await importJWK({ kty: "OKP", crv: "Ed25519", x: cloud.edge.publicKey }, ALG)
@@ -33,10 +45,14 @@ export async function verifyEdgeIdentity(
     })
     if (!payload.sub) return null
     const text = (claim: unknown) => (typeof claim === "string" ? claim : null)
+    const { memberRole: role, openedAt } = payload
     return {
       sub: payload.sub,
       member: text(payload.member),
       memberName: text(payload.memberName),
+      memberEmail: text(payload.memberEmail),
+      memberRole: role === "admin" || role === "member" ? role : null,
+      openedAt: typeof openedAt === "number" ? new Date(openedAt * 1000) : null,
     }
   } catch (err) {
     if (err instanceof errors.JOSEError) return null

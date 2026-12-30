@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { Box, Me, TeamActivity, TeamPeople } from "@workspace/cloud-contract"
+import type { Box, BoxPerson, Me, TeamActivity, TeamPeople } from "@workspace/cloud-contract"
 import { MAX_TEAM_MEMBERS } from "@workspace/cloud-contract"
 import { TEAM_HEADER } from "@workspace/cloud-contract/constants"
 import { boxes, users } from "@workspace/cloud-db"
@@ -185,7 +185,7 @@ describe("roles", () => {
       .update(boxes)
       .set({ callbackTokenHash: await sha256Hex(token) })
       .where(eq(boxes.id, box.id))
-    const gone = async () => {
+    const report = async (extra = {}) => {
       const res = await t.browser().request("/api/box/callback", {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
@@ -196,16 +196,33 @@ describe("roles", () => {
           onboarding_complete: true,
           endpoint_id: "ep1",
           members: [bobId, "usr_stranger"],
+          ...extra,
         }),
       })
-      return ((await res.json()) as { gone: string[] }).gone
+      return (await res.json()) as { gone: string[]; people?: BoxPerson[] }
     }
+    const gone = async () => (await report()).gone
     expect(await gone()).toEqual(["usr_stranger"])
 
     await limit([])
     expect(await gone()).toEqual([bobId, "usr_stranger"])
+
+    // A box with a team of its own gets everybody who may use it, others no names at all.
+    expect(await report()).not.toHaveProperty("people")
+    expect(await report()).not.toHaveProperty("host")
+    t.env.EDGE_PUBLIC_KEY = EDGE_KEY
+    expect(await report()).toMatchObject({ host: "alice-box.box.test.example" })
+    const people = async () => (await report({ members_in_box: true })).people
+    const owner = { name: "Test User", email: "alice@example.com", role: "owner" }
+    expect(await people()).toMatchObject([owner])
+    expect(await alice.rpc("boxes/get", { id: box.id })).toMatchObject({ membersInBox: true })
+    await alice.rpc("team/invite", { email: "eve@example.com", role: "admin" })
+    await limit([bobId])
+    expect(await people()).toMatchObject([owner, { id: bobId, role: "member" }])
+    await limit([])
     await alice.rpc("team/setRole", { userId: bobId, role: "admin" })
     expect(await edge()).toBe(200)
+    expect(await people()).toMatchObject([owner, { id: bobId, role: "admin" }])
     await alice.rpc("team/setRole", { userId: bobId, role: "member" })
     await limit(null)
     expect(await edge()).toBe(200)
@@ -231,6 +248,8 @@ describe("roles", () => {
       sub: aliceId,
       member: bobId,
       memberName: expect.any(String),
+      memberRole: "member",
+      memberEmail: "bob@example.com",
     })
     const own = await claims(alice)
     expect(own.sub).toBe(aliceId)

@@ -26,6 +26,9 @@ and tests; the Worker treats `mock` as "not configured".
 | `GET /api/auth/callback` | `state` + browser binding | code exchange, ID token check (JWKS, issuer, audience, expiry, nonce), user by `sub`, session cookie; errors go to `/login?error=` |
 | `POST /api/auth/logout` | | ends the session, answers `{ ok, endSessionUrl }` (Logto sign out back to `/login`) |
 | `POST /api/logto/webhook` | `logto-signature-sha-256` | `User.Deleted` deletes the local account, `User.Data.Updated` copies email and name; 503 without `LOGTO_WEBHOOK_SECRET` |
+| `GET /.well-known/agentbox`, `POST /api/signin` | address and password | sign in of the apps (ADR 0026): checked at Logto's Management API, which has no limits, so ours count (`password`, `passwordIp`); answers every box the person may use with a ticket for this device; open for every origin, no cookie, never 401 or 403 |
+| `POST /api/signin/start`, `/api/signin/finish` | a secret of the app | the same through the browser: the app shows four digits, `/connect` asks for them (`connect.*`) |
+| `GET /api/edge/box?host=` | | the edge: box id and iroh id of a running box |
 | `GET /api/auth/session` | | `{ signedIn }`, always 200 |
 | `GET /api/billing/return?box=&session_id=&flow=` | session cookie | where Checkout and the portal send the customer: reads the result from Stripe (no webhook needed), copies a new default card to the subscriptions and pays their overdue invoices with it, redirects to the panel |
 | `POST /api/stripe/webhook` | Stripe-Signature | an event only says which subscription changed: its state is read from Stripe, so order and repeats do not matter; the event id is recorded after processing. A live subscription without a box to pay for (deleted box, second checkout) is refunded and canceled |
@@ -38,7 +41,7 @@ and tests; the Worker treats `mock` as "not configured".
 
 Bodies of the plain routes are zod schemas in `packages/cloud-contract/src/http.ts`. Every `/api`
 request other than GET and HEAD (OPTIONS included) must carry `Origin: <APP_URL>` (except the
-webhooks and the box callback). The Worker answers only on the custom domain (`workers_dev` and
+webhooks, the box callback and the sign in of the apps). The Worker answers only on the custom domain (`workers_dev` and
 preview URLs off). An account from before Logto is linked to a Logto user only by a verified email;
 the sessions it had end then (account pre-hijacking). Deleting a box expires its
 open checkout and cancels its subscription first. Account deletion does that for every box, deletes

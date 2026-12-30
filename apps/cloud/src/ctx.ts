@@ -13,6 +13,7 @@ export interface AppOptions {
   fetch?: Fetch
   backends?: (ctx: Ctx) => Backends
   claimKey?: ClaimKey
+  sleep?: (ms: number) => Promise<unknown>
 }
 
 export interface Ctx {
@@ -21,6 +22,7 @@ export interface Ctx {
   db: Db
   now: () => number
   http: Fetch
+  sleep: (ms: number) => Promise<unknown>
   /** The backends that are set up, the default first. */
   backends: () => Backends
   backendOf: (box: { backend: string | null }) => BackendId
@@ -56,6 +58,7 @@ export function createCtx(env: Env, opts: AppOptions = {}): Ctx {
     db,
     now,
     http,
+    sleep: opts.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
     backends: () => {
       backends ??= (opts.backends ?? openBackends)(ctx)
       return backends

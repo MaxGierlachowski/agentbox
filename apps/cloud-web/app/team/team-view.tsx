@@ -21,6 +21,7 @@ import { List, Row } from "@/components/list"
 import { PanelShell } from "@/components/panel-shell"
 import { Section } from "@/components/section"
 import { TextButton } from "@/components/text-button"
+import { isDeleting, useBoxes } from "@/lib/boxes"
 import { errorMessage } from "@/lib/errors"
 import { dateTime, longDate } from "@/lib/format"
 import { type Text, t } from "@/lib/i18n"
@@ -101,6 +102,8 @@ export function Invite() {
   const [email, setEmail] = useState("")
   const [role, setRole] = useState<MemberRole>("member")
   const [error, setError] = useState<string | null>(null)
+  const boxes = useBoxes().data?.filter((b) => !isDeleting(b))
+  const rightsInBox = Boolean(boxes?.length) && boxes?.every((b) => b.membersInBox)
   /** Invited without an email from us: the admin has to tell them. */
   const [tell, setTell] = useState<string | null>(null)
   const invite = useMutation({
@@ -136,13 +139,17 @@ export function Invite() {
     <Section
       title={t("Invite somebody")}
       description={
-        journey
+        rightsInBox
           ? t(
-              "Whoever uses a box sees its files, its browser and every account connected on it. For things not everybody should see, use a separate box.",
+              "What each person may do, you set in the box. Whoever may give Ace tasks can reach almost everything on it. For things not everybody should see, use a separate box.",
             )
-          : t(
-              "Everybody in the team works on a box with full access: its files, its browser and every account connected on it. For things not everybody should see, use a separate box and choose who can use it.",
-            )
+          : journey
+            ? t(
+                "Whoever uses a box sees its files, its browser and every account connected on it. For things not everybody should see, use a separate box.",
+              )
+            : t(
+                "Everybody in the team works on a box with full access: its files, its browser and every account connected on it. For things not everybody should see, use a separate box and choose who can use it.",
+              )
       }
     >
       <form noValidate onSubmit={submit} className="flex flex-col gap-4">

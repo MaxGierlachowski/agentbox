@@ -61,6 +61,21 @@ export const oidcFlows = sqliteTable("oidc_flows", {
   usedAt: time("used_at"),
 })
 
+/** An app that waits for somebody to confirm its sign in on `/connect` (ADR 0026). */
+export const browserSignIns = sqliteTable("browser_sign_ins", {
+  id: text("id").primaryKey(),
+  /** Four digits the app shows. */
+  code: text("code").notNull(),
+  /** SHA-256 of the secret only the app has. */
+  challenge: text("challenge").notNull(),
+  /** `NewDevice` as JSON. */
+  device: text("device").notNull(),
+  wrongCodes: integer("wrong_codes").notNull().default(0),
+  /** Who confirmed it. */
+  userId: text("user_id"),
+  expiresAt: time("expires_at").notNull(),
+})
+
 /** Also a team: `userId` owns it, `teamMembers` holds everybody else. */
 export const customers = sqliteTable("customers", {
   id: text("id").primaryKey(),
@@ -187,6 +202,8 @@ export const boxes = sqliteTable(
     healthy: bool("healthy"),
     /** The box reported that its setup runs in its app. */
     setupInApp: bool("setup_in_app"),
+    /** The box reported that it mirrors the team and has rights per person. */
+    membersInBox: bool("members_in_box"),
     callbackTokenHash: text("callback_token_hash"),
     /** The open Stripe Checkout, if any. */
     checkoutSessionId: text("checkout_session_id"),
@@ -201,10 +218,28 @@ export const boxes = sqliteTable(
     readyAt: time("ready_at"),
     lastSeenAt: time("last_seen_at"),
     deletedAt: time("deleted_at"),
+    /** Somebody pairs a new device with the box: until then the relay lets unknown ones in. */
+    pairingUntil: time("pairing_until"),
   },
   (t) => [
     index("boxes_customer_idx").on(t.customerId),
+    index("boxes_endpoint_idx").on(t.endpointId),
     uniqueIndex("boxes_name_live_idx").on(t.name).where(sql`deleted_at IS NULL`),
+  ],
+)
+
+/** Devices of a box and the edge, by iroh endpoint id: the relay lets them in (apps/cloud-relay). */
+export const relayEndpoints = sqliteTable(
+  "relay_endpoints",
+  {
+    endpointId: text("endpoint_id").notNull(),
+    boxId: text("box_id")
+      .notNull()
+      .references(() => boxes.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.endpointId, t.boxId] }),
+    index("relay_endpoints_box_idx").on(t.boxId),
   ],
 )
 

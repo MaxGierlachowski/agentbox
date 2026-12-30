@@ -43,6 +43,16 @@ export interface MockIdp {
   managementCalls: { method: string; path: string; body: string }[]
   /** Status the Management API answers with (default 204 for DELETE, 200 for PATCH). */
   managementStatus: number | null
+  /** Users with a password, by email: for signing in in the apps. */
+  users: Map<string, MockUser>
+}
+
+export interface MockUser {
+  id: string
+  password: string | null
+  name?: string
+  isSuspended?: boolean
+  secondFactor?: boolean
 }
 
 /** Deterministic Logto-like user id for an email, so signing in again finds the same user. */
@@ -77,6 +87,7 @@ export async function createMockIdp(opts: MockIdpOptions): Promise<MockIdp> {
     tamper: {},
     managementCalls: [],
     managementStatus: null,
+    users: new Map(),
     async handle(request) {
       const url = new URL(request.url)
       if (!url.href.startsWith(`${endpoint}/`)) return null
@@ -181,11 +192,14 @@ export async function createMockIdp(opts: MockIdpOptions): Promise<MockIdp> {
         return Response.redirect(back, 302)
       }
 
-      if (path.startsWith("/api/users/")) {
+      if (path === "/api/users" || path.startsWith("/api/users/")) {
         const token = (request.headers.get("authorization") ?? "").replace(/^Bearer /, "")
         if (!accessTokens.has(token))
           return Response.json({ code: "auth.unauthorized" }, { status: 401 })
-        idp.managementCalls.push({ method: request.method, path, body: await request.text() })
+        const body = await request.text()
+        idp.managementCalls.push({ method: request.method, path, body })
+        const answer = idp.managementStatus ? null : userApi(idp.users, path, q, body)
+        if (answer) return answer
         const status = idp.managementStatus ?? (request.method === "DELETE" ? 204 : 200)
         return status === 204 ? new Response(null, { status }) : Response.json({}, { status })
       }
@@ -194,6 +208,29 @@ export async function createMockIdp(opts: MockIdpOptions): Promise<MockIdp> {
     },
   }
   return idp
+}
+
+/** The parts of the Management API that check a password. */
+function userApi(
+  users: Map<string, MockUser>,
+  path: string,
+  query: URLSearchParams,
+  body: string,
+): Response | null {
+  if (path === "/api/users") {
+    const email = query.get("search.primaryEmail") ?? ""
+    const user = users.get(email)
+    const { password: _, ...profile } = user ?? { password: null }
+    return Response.json(user ? [{ isSuspended: false, primaryEmail: email, ...profile }] : [])
+  }
+  const [, id, action] = path.match(/^\/api\/users\/([^/]+)\/(.+)$/) ?? []
+  const user = [...users.values()].find((u) => u.id === id)
+  if (action === "mfa-verifications") return Response.json(user?.secondFactor ? [{}] : [])
+  if (action !== "password/verify") return null
+  const right = user?.password && user.password === JSON.parse(body).password
+  return right
+    ? new Response(null, { status: 204 })
+    : Response.json({ code: "session.invalid_credentials" }, { status: 422 })
 }
 
 /** The dev server's stand-in for Logto's sign in page. */

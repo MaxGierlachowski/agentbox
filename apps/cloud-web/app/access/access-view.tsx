@@ -46,6 +46,7 @@ export function AccessView() {
               "Access here decides which people get into a box. Which phones and computers are paired, and what Ace may do on his own, you set in the box.",
             )}
             links={[
+              [t("People and their rights"), "members"],
               [t("Phone and devices"), "devices"],
               [t("What Ace may do"), "bot"],
             ]}

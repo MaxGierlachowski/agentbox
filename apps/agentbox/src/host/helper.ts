@@ -10,18 +10,23 @@ export type HostAction =
       action: "restart"
       unit: "hermes" | "hermes-ui" | "paseo" | "chrome" | "kasmvnc" | "caddy" | "iroh"
     }
+  | { action: "reload"; unit: "caddy" }
   | { action: "restart-idle"; unit: "hermes" }
   | { action: "restart-outdated" }
+  | { action: "door"; domain: string | null }
   | { action: "cli"; ids: string[] }
   | { action: "update"; version: string }
 
 export function hostActionArgs(a: HostAction): string[] {
   switch (a.action) {
     case "restart":
+    case "reload":
     case "restart-idle":
       return [a.action, a.unit]
     case "restart-outdated":
       return [a.action, "all"]
+    case "door":
+      return [a.action, a.domain ?? "off"]
     case "cli":
       return ["cli", a.ids.join(",")]
     case "update":

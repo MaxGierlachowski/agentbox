@@ -580,6 +580,14 @@ export const de = {
   "Who can use {name}?": "Wer darf {name} nutzen?",
   "Whoever uses a box sees its files, its browser and every account connected on it. Admins can use every box.":
     "Wer eine Box nutzt, sieht ihre Dateien, ihren Browser und jedes dort verbundene Konto. Admins können jede Box nutzen.",
+  "What each person may do, you set in the box. Whoever may give Ace tasks can reach almost everything on it. Admins can use every box.":
+    "Was jemand darf, stellst du in der Box ein. Wer Ace Aufgaben geben darf, kann fast alles auf ihr erreichen. Admins können jede Box nutzen.",
+  "Set rights in the box": "Rechte in der Box einstellen",
+  "People and their rights": "Personen und ihre Rechte",
+  "What each person may do, you set in the box. Whoever may give Ace tasks can reach almost everything on it. For things not everybody should see, use a separate box.":
+    "Was jemand darf, stellst du in der Box ein. Wer Ace Aufgaben geben darf, kann fast alles auf ihr erreichen. Nimm eine eigene Box für alles, was nicht alle sehen sollen.",
+  "People you removed on the box itself since then are back too. Check its team afterwards.":
+    "Auch Personen, die du seitdem auf der Box selbst entfernt hast, sind wieder da. Sieh danach in ihrem Team nach.",
   "You can choose people here once they joined your team as members.":
     "Personen kannst du hier auswählen, sobald sie deinem Team als Mitglied beigetreten sind.",
   "See your team": "Team ansehen",
@@ -908,4 +916,19 @@ export const de = {
   "Team not found": "Team nicht gefunden",
   "This invitation is no longer valid.": "Diese Einladung gilt nicht mehr.",
   "This template does not exist anymore.": "Diese Vorlage gibt es nicht mehr.",
+  "Sign in to the app": "In der App anmelden",
+  "You are signed in": "Du bist angemeldet",
+  "Go back to the app. You can close this page.":
+    "Geh zurück zur App. Diese Seite kannst du schließen.",
+  "Start again in the app": "Starte in der App noch einmal",
+  "New device: {name}": "Neues Gerät: {name}",
+  "Code from the app": "Code aus der App",
+  "4 digits": "4 Ziffern",
+  "Confirm only if you are signing in to the app yourself right now.":
+    "Bestätige nur, wenn du dich gerade selbst in der App anmeldest.",
+  Confirm: "Bestätigen",
+  "This is not my account. Sign out": "Das ist nicht mein Konto. Abmelden",
+  "This request is no longer valid. Start again in the app.":
+    "Diese Anfrage gilt nicht mehr. Starte in der App noch einmal.",
+  "This is not the code the app shows.": "Das ist nicht der Code aus der App.",
 }

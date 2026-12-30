@@ -16,6 +16,8 @@ Environment=AGENTBOX_UI_PORT=8787
 Environment=AGENTBOX_UI_HOST=127.0.0.1
 Environment=AGENTBOX_UI_REMOTE=off
 Environment=AGENTBOX_UI_AUTH=proxy
+# Every request names the person who asks (X-Agentbox-Actor); without one nobody is let in.
+Environment=AGENTBOX_UI_MEMBERS=1
 Environment=AGENTBOX_UI_BASE_PATH=/hermes
 Environment=AGENTBOX_UI_DATA_DIR=/var/lib/agentbox/hermes-ui
 Environment=AGENTBOX_UI_PAIRING_URL=/devices/?pair=1

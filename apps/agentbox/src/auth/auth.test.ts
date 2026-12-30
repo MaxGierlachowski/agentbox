@@ -4,15 +4,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { openDb, schema } from "@workspace/infra/db"
 import { type Config, loadConfig, paths } from "../config"
-import { DeviceService } from "../devices/service"
-import { createApp } from "../server/app"
-import { createRouter } from "../server/router"
-import type { Services } from "../services"
-import { NotAnArchive } from "../system/restore"
-import { Auth, edgeVia, RateLimiter } from "./auth"
+import type { PersonRow } from "../members/people"
+import { PROXY, testBox } from "../members/test-box"
+import { type Auth, edgeVia, RateLimiter } from "./auth"
 import { generateOtp, hashOtp, normalizeOtp } from "./otp"
 
-const PROXY = "proxy-secret-for-tests"
 const PHONE1 = "a".repeat(64)
 const PHONE2 = "b".repeat(64)
 let dir: string
@@ -26,26 +22,7 @@ afterEach(() => rm(dir, { recursive: true, force: true }))
 
 function setup() {
   const db = openDb(":memory:")
-  const auth = new Auth(db, config, "cli-secret-token")
-  const devices = new DeviceService(db, config)
-  const router = createRouter({ auth, devices } as unknown as Services)
-  const archive = {
-    download: async () => new Blob(["archive"]).stream(),
-    restore: async (stream: ReadableStream) => {
-      if ((await new Response(stream).text()) !== "archive") throw new NotAnArchive("Not ours")
-      return []
-    },
-  }
-  const app = createApp({
-    config,
-    auth,
-    router,
-    devices,
-    archive,
-    tools: {} as never,
-    proxySecret: () => PROXY,
-    webRoot: null,
-  })
+  const { auth, devices, app } = testBox(db, config)
   const call = (
     path: string,
     init: Omit<RequestInit, "headers"> & {
@@ -63,6 +40,8 @@ function setup() {
   }
   return { db, auth, devices, app, call }
 }
+
+const ada = ({ people }: Auth) => people.person(people.owner() as PersonRow)
 
 const json = (body: unknown) => ({
   method: "POST",
@@ -91,9 +70,9 @@ test("an OTP works once and not after expiry", () => {
 
 test("prune drops expired sessions, OTPs and login links", () => {
   const { auth, db } = setup()
-  auth.createSession("ada@example.com")
+  auth.createSession("ada")
   auth.issueOtp("claim")
-  auth.createLoginLink("ada@example.com")
+  auth.createLoginLink("ada")
   auth.prune(new Date())
   expect(db.select().from(schema.sessions).all()).toHaveLength(1)
   auth.prune(new Date(Date.now() + 31 * 24 * 60 * 60 * 1000))
@@ -225,7 +204,7 @@ test("login, session and forward_auth", async () => {
   const { auth, call } = setup()
   await auth.createOwner({
     name: "Ada",
-    email: "ada@example.com",
+    login: "ada@example.com",
     password: "correct horse battery",
   })
   expect(
@@ -261,7 +240,7 @@ test("a spoofed iroh id is ignored without the proxy secret and unknown ids are 
   const { auth, call } = setup()
   await auth.createOwner({
     name: "Ada",
-    email: "ada@example.com",
+    login: "ada@example.com",
     password: "correct horse battery",
   })
   // Direct request with an iroh header: treated as direct, no identity.
@@ -281,12 +260,13 @@ test("pairing: a code pairs one iroh id once; revoke removes access", async () =
   const { auth, devices, call } = setup()
   await auth.createOwner({
     name: "Ada",
-    email: "ada@example.com",
+    login: "ada@example.com",
     password: "correct horse battery",
   })
   await Bun.write(paths(config).irohEndpointId, "endpoint123\n")
-  const win = await devices.pairStart("phone")
+  const win = await devices.pairStart("phone", ada(auth))
   expect(win.pwaLink).toContain("#iroh=endpoint123&pair=")
+  expect(win.person?.name).toBe("Ada")
   expect(win.pwaLink).toContain("base=%2Fhermes")
   expect(await readFile(paths(config).irohEnv, "utf8")).toContain("IROH_ALLOW_PATHS=/\n")
 

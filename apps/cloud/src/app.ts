@@ -1,5 +1,10 @@
 import { RPCHandler } from "@orpc/server/fetch"
-import { BoxReport, DevStartTrialRequest, type PublicConfig } from "@workspace/cloud-contract"
+import {
+  BoxReport,
+  DevStartTrialRequest,
+  type EdgeBox,
+  type PublicConfig,
+} from "@workspace/cloud-contract"
 import { TEAM_HEADER } from "@workspace/cloud-contract/constants"
 import { boxes } from "@workspace/cloud-db"
 import { eq } from "drizzle-orm"
@@ -16,7 +21,7 @@ import {
 } from "./billing/service"
 import { verifyStripeSignature } from "./billing/stripe"
 import { applyCallback, applyInstallStep, readSystem, reconcileNow } from "./boxes/reconcile"
-import { boxByToken, isBoxHost, UserError } from "./boxes/service"
+import { boxAtHost, boxByToken, isOpenable, UserError } from "./boxes/service"
 import { type AppOptions, createCtx } from "./ctx"
 import { googleBoxRoutes, googleOwnerRoutes } from "./google/routes"
 import { hmacSha256Hex, timingSafeEqual } from "./lib/crypto"
@@ -28,8 +33,10 @@ import {
   originCheck,
   setBaseHeaders,
 } from "./lib/http"
+import { relayAccess, saveRelayAccess } from "./relay"
 import { router } from "./rpc/router"
-import { mayOpen, switchTeam } from "./team/service"
+import { signInRoutes } from "./signin/routes"
+import { boxPeople, mayOpen, switchTeam } from "./team/service"
 
 export const VERSION = "0.1.0"
 
@@ -37,7 +44,7 @@ export function createApp(opts: AppOptions = {}) {
   const app = new Hono<HonoEnv>()
   const rpc = new RPCHandler(router)
 
-  for (const path of ["/api/*", "/from-box", "/connect-google"]) {
+  for (const path of ["/api/*", "/from-box", "/connect-google", "/.well-known/agentbox"]) {
     app.use(path, async (c, next) => {
       c.set("ctx", createCtx(c.env, opts))
       await next()
@@ -74,6 +81,7 @@ export function createApp(opts: AppOptions = {}) {
   })
 
   app.route("/api/auth", authRoutes())
+  app.route("/", signInRoutes())
 
   // Logto webhook (optional): keeps email and name in step, deletes accounts deleted in Logto.
   app.post("/api/logto/webhook", bodyLimit({ maxSize: 256 * 1024 }), async (c) => {
@@ -184,7 +192,8 @@ export function createApp(opts: AppOptions = {}) {
     return c.json({ ok: true })
   })
 
-  app.post("/api/box/callback", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
+  // Big enough for the devices of a large team.
+  app.post("/api/box/callback", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
     const ctx = c.get("ctx")
     const authorization = c.req.header("authorization")
     const parsed = BoxReport.safeParse(await c.req.json().catch(() => null))
@@ -197,6 +206,7 @@ export function createApp(opts: AppOptions = {}) {
     }
     const { box_id: _, ...callback } = parsed.data
     await applyCallback(ctx, box, callback)
+    await saveRelayAccess(ctx, box.id, callback)
     // The first visit makes the edge get a certificate for this box: do that before the customer does.
     if (callback.edge_trusted && !box.edgeTrusted)
       inBackground(
@@ -206,7 +216,12 @@ export function createApp(opts: AppOptions = {}) {
     const members = callback.members ?? []
     const may = await Promise.all(members.map((id) => mayOpen(ctx, box.id, id)))
     const gone = members.filter((_, i) => !may[i])
-    return c.json({ ok: true, gone, google: ctx.cfg.google !== null })
+    // Only a box that asks for them gets names and addresses.
+    const people = callback.members_in_box ? await boxPeople(ctx, box) : undefined
+    // What people of the box enter as server in the apps. Without an edge nothing answers there.
+    const host = ctx.cfg.edgePublicKey ? `${box.name}.${ctx.cfg.boxDomain}` : undefined
+    const relay = ctx.cfg.relayUrl ? { url: ctx.cfg.relayUrl } : null
+    return c.json({ ok: true, gone, people, host, google: ctx.cfg.google !== null, relay })
   })
 
   app.route("/api/box/google", googleBoxRoutes())
@@ -216,14 +231,28 @@ export function createApp(opts: AppOptions = {}) {
   app.get("/api/edge/host", async (c) => {
     const ctx = c.get("ctx")
     const domain = c.req.query("domain") ?? ""
-    const exists = domain === ctx.cfg.boxDomain || (await isBoxHost(ctx, domain))
+    const exists = domain === ctx.cfg.boxDomain || (await boxAtHost(ctx, domain)) !== undefined
     return exists ? c.body(null, 200) : c.json({ error: "Not found." }, 404)
+  })
+
+  // Asked by the edge before it passes a sign in on to a box, which has people we do not know.
+  app.get("/api/edge/box", async (c) => {
+    const ctx = c.get("ctx")
+    const box = await boxAtHost(ctx, c.req.query("host") ?? "")
+    if (!box || !isOpenable(ctx, box)) return c.json({ error: "Not found." }, 404)
+    return c.json({ boxId: box.id, endpointId: box.endpointId } satisfies EdgeBox)
   })
 
   // Asked by the edge while a team member uses a box: 200 until they are removed.
   app.get("/api/edge/access", async (c) => {
     const allowed = await mayOpen(c.get("ctx"), c.req.query("box") ?? "", c.req.query("user") ?? "")
     return allowed ? c.body(null, 200) : c.json({ error: "No access." }, 403)
+  })
+
+  // Asked by the relay when a box, a device or the edge connects to it.
+  app.get("/api/relay/access", async (c) => {
+    const access = await relayAccess(c.get("ctx"), c.req.query("endpoint") ?? "")
+    return access ? c.json(access) : c.json({ error: "No access." }, 403)
   })
 
   app.use("/api/rpc/*", bodyLimit({ maxSize: 64 * 1024 }), async (c, next) => {

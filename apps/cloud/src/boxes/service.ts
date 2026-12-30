@@ -93,18 +93,22 @@ export async function toApiBox(ctx: Ctx, row: BoxRow): Promise<Box> {
       onboardingComplete: row.onboardingComplete,
     },
     error: row.error,
-    openable:
-      ctx.cfg.edgePublicKey !== null &&
-      row.state === "ready" &&
-      row.desiredState === "running" &&
-      row.edgeTrusted &&
-      row.endpointId !== null,
+    openable: isOpenable(ctx, row),
+    membersInBox: row.membersInBox,
     backups: hasBackups && row.readyAt !== null && row.providerServerId !== null,
     subscription: toApiSubscription(row, await subscriptionForBox(ctx, row.id)),
     template: template && { id: template.id, name: template.name },
     access: boxAccess(row),
   }
 }
+
+/** Whether the edge gets people into the box right now. */
+export const isOpenable = (ctx: Ctx, row: BoxRow): row is BoxRow & { endpointId: string } =>
+  ctx.cfg.edgePublicKey !== null &&
+  row.state === "ready" &&
+  row.desiredState === "running" &&
+  row.edgeTrusted &&
+  row.endpointId !== null
 
 const boxAccess = ({ access }: Pick<BoxRow, "access">): string[] | null =>
   access === null ? null : JSON.parse(access)
@@ -126,18 +130,17 @@ export async function boxByToken(ctx: Ctx, id: string, authorization: string | u
   return ok ? box : null
 }
 
-/** Whether a box that can be opened lives at `<name>.<boxDomain>`. */
-export async function isBoxHost(ctx: Ctx, host: string) {
+/** The box that trusts our edge and lives at `<name>.<boxDomain>`. */
+export async function boxAtHost(ctx: Ctx, host: string) {
   const suffix = `.${ctx.cfg.boxDomain}`
-  if (!host.endsWith(suffix)) return false
-  const box = await ctx.db.query.boxes.findFirst({
+  if (!host.endsWith(suffix)) return undefined
+  return ctx.db.query.boxes.findFirst({
     where: and(
       eq(boxes.name, host.slice(0, -suffix.length)),
       eq(boxes.edgeTrusted, true),
       isNull(boxes.deletedAt),
     ),
   })
-  return Boolean(box)
 }
 
 /** Live (not deleted) boxes of a customer, oldest first. */
@@ -462,6 +465,7 @@ export const REBUILD = {
   setupClaimed: false,
   aiConnected: false,
   setupInApp: false,
+  membersInBox: false,
   onboardingComplete: false,
 } satisfies Partial<BoxRow>
 
@@ -586,12 +590,26 @@ function pagePath(ctx: Ctx, box: BoxRow, page: BoxPage, autonomy?: Autonomy) {
   return old ?? (section ? `/hermes/settings?section=${section}` : "/hermes/settings")
 }
 
-/** A box knows only its owner, so everybody in the team opens it as the owner. */
+/** The ticket names the owner and, when it is somebody else of the team, who really asks. */
+/** Who a ticket is for: the owner of the box, and who it is when that is somebody of the team. */
+export const ticketPerson = ({
+  customer,
+  user,
+  role,
+}: Pick<SessionInfo, "customer" | "user" | "role">) => ({
+  sub: customer.userId,
+  ...(role !== "owner" && {
+    member: user.id,
+    memberName: user.name || user.email,
+    memberRole: role,
+    memberEmail: user.email,
+  }),
+})
+
 export async function openUrl(
   ctx: Ctx,
   box: BoxRow,
-  customer: CustomerRow,
-  user: { id: string; name: string; email: string },
+  { customer, user, role }: Pick<SessionInfo, "customer" | "user" | "role">,
   page: BoxPage = "board",
   autonomy?: Autonomy,
 ) {
@@ -604,9 +622,14 @@ export async function openUrl(
     )
   const path = pagePath(ctx, box, page, autonomy)
   const { id: boxId, endpointId } = box
-  const sub = customer.userId
-  const who = user.id === sub ? {} : { member: user.id, memberName: user.name || user.email }
-  return { url: await openLink(ctx, key, host, { sub, ...who, boxId, endpointId, path }) }
+  return {
+    url: await openLink(ctx, key, host, {
+      ...ticketPerson({ customer, user, role }),
+      boxId,
+      endpointId,
+      path,
+    }),
+  }
 }
 
 const BUILDING: BoxState[] = ["provisioning", "booting", "converging"]

@@ -1,4 +1,4 @@
-# 0026 – Paseo's relay, only when the owner turns it on
+# 0029 – Paseo's relay, only when the owner turns it on
 
 - Status: accepted
 - Date: 2026-12-30

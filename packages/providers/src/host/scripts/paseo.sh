@@ -57,7 +57,7 @@ pcfg() { runuser -u "$SVC_USER" -- env HOME="$SVC_HOME" PASEO_HOME="$PASEO_HOME"
 pget() { runuser -u "$SVC_USER" -- env HOME="$SVC_HOME" PASEO_HOME="$PASEO_HOME" \
            /usr/local/bin/paseo daemon config get "$1" --home "$PASEO_HOME"; }
 # @RELAY_BEGIN@
-# The relay (pairing the Paseo app) is the owner's switch in Agentbox UI, off on a new box (ADR 0026).
+# The relay (pairing the Paseo app) is the owner's switch in Agentbox UI, off on a new box (ADR 0029).
 # Without a value Paseo turns it on, so it is set before the daemon can start; a value is kept.
 # A config that can't be read stops here: nothing is overwritten and the running daemon stays as it is.
 relay="$(pget daemon.relay.enabled | node -e '

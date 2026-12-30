@@ -1,5 +1,10 @@
 import { afterAll, beforeEach, expect, test } from "bun:test"
-import { EDGE_OPEN_PATH, OPEN_TICKET_TYP } from "@workspace/cloud-contract"
+import {
+  DEVICE_TICKET_TYP,
+  EDGE_DEVICE_PATH,
+  EDGE_OPEN_PATH,
+  OPEN_TICKET_TYP,
+} from "@workspace/cloud-contract"
 import { createIrohFetch } from "iroh-fetch"
 import {
   decodeJwt,
@@ -152,9 +157,18 @@ test("a request carries the user's signed identity and nothing the client made u
 })
 
 test("the box learns which team member is asking", async () => {
-  await get("/", await signedIn({ member: "usr_2", memberName: "Zoë" }))
+  const zoe = { member: "usr_2", memberName: "Zoë" }
+  const more = { memberRole: "admin", memberEmail: "zoe@example.com" }
+  await get("/", await signedIn({ ...zoe, ...more }))
   const token = seen[0]?.init.headers.get(IDENTITY_HEADER) ?? ""
-  expect(decodeJwt(token)).toMatchObject({ sub: "usr_1", member: "usr_2", memberName: "Zoë" })
+  expect(decodeJwt(token)).toMatchObject({ sub: "usr_1", ...zoe, ...more })
+  expect(Math.abs((decodeJwt(token).openedAt as number) - Date.now() / 1000)).toBeLessThan(5)
+
+  // A control plane from before the roles.
+  await get("/", await signedIn(zoe))
+  const older = decodeJwt(seen[1]?.init.headers.get(IDENTITY_HEADER) ?? "")
+  expect(older).toMatchObject(zoe)
+  expect(older).not.toHaveProperty("memberRole")
 })
 
 test("the box's cookies stay on its own host and cannot replace the session", async () => {
@@ -246,4 +260,132 @@ test("the edge's own host tells which iroh identity a box has to trust", async (
   })
   expect(iroh.endpointId).toBe(endpointId)
   await iroh.close()
+})
+
+const DEVICE = { irohId: "d".repeat(64), name: "iPhone", kind: "phone" }
+const SIGNED_IN = {
+  person: { id: "p1", name: "Ada" },
+  box: { name: "ada", endpointId: ENDPOINT, base: "/hermes", relay: null },
+}
+
+/** An edge whose box answers `reply`, asked by an app from another origin. */
+function deviceEdge(reply: () => Response, may = true) {
+  const calls: { path: string; init: RequestInit & { headers: Record<string, string> } }[] = []
+  const client = {
+    ...box,
+    fetch: async (path: string, init: RequestInit) => {
+      calls.push({ path, init: init as (typeof calls)[0]["init"] })
+      return reply()
+    },
+  } as BoxClient
+  const known = async (host: string) =>
+    host === HOST ? { boxId: "box_1", endpointId: ENDPOINT } : null
+  const { fetch: handle } = createEdge(
+    cfg,
+    keys,
+    async () => client,
+    async () => may,
+    known,
+  )
+  const ask = (path: string, body?: unknown, host = HOST) =>
+    handle(
+      new Request(`https://${host}${path}`, {
+        method: body ? "POST" : "GET",
+        headers: { host, origin: "https://elsewhere.example", cookie: "a=b" },
+        body: body ? JSON.stringify(body) : undefined,
+      }),
+      server as never,
+    ) as Promise<Response>
+  return { ask, calls }
+}
+const deviceTicket = (over: Record<string, unknown> = {}, typ = DEVICE_TICKET_TYP) =>
+  ticket({ device: DEVICE, member: "usr_2", memberEmail: "bob@example.com", ...over }, typ)
+
+test("a device ticket adds exactly this device as this person, once", async () => {
+  const { ask, calls } = deviceEdge(() => Response.json({ json: SIGNED_IN }))
+  const token = await deviceTicket()
+  const res = await ask(EDGE_DEVICE_PATH, { ticket: token })
+  expect(await res.json()).toEqual(SIGNED_IN)
+  expect(res.headers.get("access-control-allow-origin")).toBe("*")
+  expect(res.headers.get("set-cookie")).toBeNull()
+  expect(calls[0]?.path).toBe("/api/rpc/devices/add")
+  expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ json: DEVICE })
+  expect(decodeJwt(calls[0]?.init.headers[IDENTITY_HEADER] ?? "")).toMatchObject({
+    sub: "usr_1",
+    member: "usr_2",
+    memberEmail: "bob@example.com",
+  })
+  expect((await ask(EDGE_DEVICE_PATH, { ticket: token })).status).toBe(404)
+  expect(calls).toHaveLength(1)
+})
+
+test("wrong tickets and people without access add nothing", async () => {
+  const { ask, calls } = deviceEdge(() => Response.json({ json: SIGNED_IN }))
+  const now = Math.floor(Date.now() / 1000)
+  const bad = [
+    deviceTicket({ aud: `eve.${DOMAIN}` }),
+    deviceTicket({ iat: now - 400, exp: now - 100 }),
+    deviceTicket({ device: undefined }),
+    deviceTicket({ path: "/" }, OPEN_TICKET_TYP),
+  ]
+  for (const token of await Promise.all(bad)) {
+    const res = await ask(EDGE_DEVICE_PATH, { ticket: token })
+    expect(res.status).toBe(404)
+    expect(await res.json()).toMatchObject({ reason: "ticket" })
+  }
+  const removed = deviceEdge(() => Response.json({ json: SIGNED_IN }), false)
+  expect((await removed.ask(EDGE_DEVICE_PATH, { ticket: await deviceTicket() })).status).toBe(404)
+  expect([...calls, ...removed.calls]).toEqual([])
+  // Nor does a device ticket open the box in a browser.
+  const opened = await get(`${EDGE_OPEN_PATH}?ticket=${await deviceTicket({ path: "/" })}`)
+  expect(opened.headers.get("set-cookie")).toBeNull()
+})
+
+test("refusals of the box pass, a box from before this needs an update", async () => {
+  const cases = [
+    [409, { json: { code: "other_person", message: "Belongs to Ada." } }, 409, "other_person"],
+    [409, { json: { code: "suspended", message: "Suspended." } }, 409, "suspended"],
+    [404, { json: { code: "NOT_FOUND" } }, 409, "update"],
+    [401, { json: { code: "UNAUTHORIZED" } }, 502, undefined],
+  ] as const
+  for (const [status, body, expected, reason] of cases) {
+    const { ask } = deviceEdge(() => Response.json(body, { status }))
+    const res = await ask(EDGE_DEVICE_PATH, { ticket: await deviceTicket() })
+    expect(res.status).toBe(expected)
+    expect(((await res.json()) as { reason?: string }).reason).toBe(reason)
+  }
+})
+
+test("a password goes through to the box without a session, and nothing else does", async () => {
+  const { ask, calls } = deviceEdge(() => Response.json(SIGNED_IN))
+  const input = { login: "eve", password: "secret", device: DEVICE }
+  expect(await (await ask("/api/signin", input)).json()).toEqual(SIGNED_IN)
+  expect(calls[0]?.init.headers).toEqual({ "content-type": "application/json" })
+  expect(JSON.parse(String(calls[0]?.init.body))).toEqual(input)
+  expect((await ask("/api/signin", input, `none.${DOMAIN}`)).status).toBe(404)
+  expect((await ask("/api/rpc/devices/add", input)).status).toBe(401)
+  expect(calls).toHaveLength(1)
+
+  for (let i = 1; i < 30; i++) await ask("/api/signin", input)
+  const res = await ask("/api/signin", input)
+  expect(res.status).toBe(429)
+  expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0)
+  expect(calls).toHaveLength(30)
+})
+
+test("what the box answers never signs an app out", async () => {
+  const wrong = { error: "Wrong.", reason: "password" }
+  const refused = deviceEdge(() =>
+    Response.json(wrong, { status: 400, headers: { "retry-after": "7", "set-cookie": "a=b" } }),
+  )
+  const res = await refused.ask("/api/signin", {})
+  expect(await res.json()).toEqual(wrong)
+  expect(res.headers.get("retry-after")).toBe("7")
+  expect(res.headers.get("set-cookie")).toBeNull()
+  const old = deviceEdge(() => new Response("<html>", { status: 401 }))
+  expect(await (await old.ask("/api/signin", {})).json()).toMatchObject({ reason: "update" })
+  expect((await old.ask("/.well-known/agentbox")).status).toBe(409)
+  const server = { v: 1, kind: "box", name: "Ada" }
+  const box = deviceEdge(() => Response.json(server))
+  expect(await (await box.ask("/.well-known/agentbox")).json()).toEqual(server)
 })

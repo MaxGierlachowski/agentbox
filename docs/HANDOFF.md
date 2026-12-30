@@ -22,7 +22,7 @@ Last updated: 2026-12-29 · Current release: **v0.1.0-rc.19** (pre-release) · C
 - **Stack, installed and wired automatically:** Paseo (+ paseo-multi-account, paseo-mcp),
   Hermes agent (+ hermes-paseo-bridge plugin), Agentbox, a streamed Chrome for site logins.
 - **Removed for good:** Plane, MetaMCP, CloudCLI, Tailscale. **Remote access only via iroh**, except
-  Paseo's relay for the Paseo mobile app, off until the owner turns it on in Agentbox UI (ADR 0026).
+  Paseo's relay for the Paseo mobile app, off until the owner turns it on in Agentbox UI (ADR 0029).
 - **Onboarding with the least possible manual work**, aiming at "first task sent" as fast as possible:
   connect AI → pick a role (developer, manager, …) → skills and MCPs preconfigured for that role,
   extendable through autocomplete over a large library (no repo browsing, no uploads) → pre-filled
@@ -58,7 +58,7 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
   browser + runtime, fact-check review). `docs/plan/v1-interfaces.md`: contracts between repos and pins.
 - `docs/adr/0008–0012`: the v1 decisions (stack, one iroh gateway + device registry, OTP/LAN first
   access, native workloads without containers, catalog sources). 0004–0007 are superseded.
-  0026 amends 0009: Paseo's relay is the owner's switch, off by default.
+  0029 amends 0009: Paseo's relay is the owner's switch, off by default.
 - `docs/spikes/`: results of spikes S1–S9 (all passed; S7 phone stream deferred).
 - `docs/vm-test.md`: step-by-step acceptance test on a clean Proxmox VM.
 - `docs/release-notes.md`, GitHub Releases: what each rc contains.
@@ -122,7 +122,7 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
 - Cloud: plan (`docs/plan/cloud.md`), ADRs 0014 to 0016, `infra/` (OpenTofu: AWS control plane, Hetzner
   box firewall; `infra/check.sh` runs without any account).
 - Box side cloud hooks (ADR 0016): `cloud.toml`, `agentbox up --claim-token`, cloud mode, box callback.
-  See [docs/cloud-box.md](cloud-box.md). The edge is `apps/cloud-edge`.
+  See [docs/cloud-box.md](cloud-box.md). The edge is `apps/cloud-edge`, the relay all Cloud boxes use `apps/cloud-relay`.
 - Still open from the audit: #9 (agents share the uid with the secrets, an agent can take over the
   owner), #5 (no release signatures). Both block a paid launch.
 - Companion follow-ups: agentbox-ui's server pins `@getpaseo/client` 0.15.0 (daemon mode only; the box

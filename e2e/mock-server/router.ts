@@ -14,10 +14,23 @@ import type {
   Selection,
   Workflow,
 } from "@workspace/contract"
-import { contract, FIRST_SETUP_AREAS, stepsOf } from "@workspace/contract"
+import {
+  allows,
+  contract,
+  FIRST_SETUP_AREAS,
+  MISSING_RIGHT,
+  MISSING_RIGHT_STATUS,
+  MISSING_RIGHT_TEXT,
+  PROCEDURE_ACCESS,
+  type Procedure,
+  SIGN_IN_REFUSALS,
+  stepsOf,
+} from "@workspace/contract"
 import { bundleIds, catalogIn } from "./catalog"
 import { COMMUNITY, INSTALLS } from "./community"
 import { guideApprove, guideRetry, guideSend, guideView } from "./guide"
+import { type MockPerson, membersOf, OWNER_ID, ownerOf } from "./members"
+import { boxConnection, checkDoor, enter, makeKey } from "./sign-in"
 import { DEFAULT_MODELS, type MockState, type RunEntry } from "./state"
 
 export interface MockContext {
@@ -71,13 +84,25 @@ export function createRouter(getState: () => MockState) {
     return { ...own, byId: new Map([...own.byId, ...added]) }
   }
 
-  const authed = os.middleware(({ context, next }) => {
-    if (!context.session || !s().sessions.has(context.session)) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Sign in first" })
-    }
-    return next()
+  const missingRight = () =>
+    new ORPCError(MISSING_RIGHT, { status: MISSING_RIGHT_STATUS, message: MISSING_RIGHT_TEXT })
+  const authed = os.middleware(({ context, next, path }) => {
+    const id = s().sessions.get(context.session ?? "")
+    const who = s().team.people.find((p) => p.id === id)
+    if (!who) throw new ORPCError("UNAUTHORIZED", { message: "Sign in first" })
+    if (!allows(membersOf(s(), who).me(), PROCEDURE_ACCESS[path.join("/") as Procedure]))
+      throw missingRight()
+    return next({ context: { who } })
   })
   const a = os.use(authed)
+  /** The writing calls belong to no project, so nobody with chosen projects sees them. */
+  const allProjects = (context: { who: MockPerson }) => {
+    if (context.who.projects !== null) throw missingRight()
+  }
+  const members = (context: { who: MockPerson; session: string | null }) =>
+    membersOf(s(), context.who, context.session)
+  const devicesOf = (person: string) =>
+    s().devices.filter((d) => (d.person?.id ?? OWNER_ID) === person)
 
   const hit = (id: string, reason: string | null = null): CatalogHit | null => {
     const item = catalog().byId.get(id)
@@ -234,7 +259,7 @@ export function createRouter(getState: () => MockState) {
     if (entry.pollsLeft > 0) return f
     if (entry.kind === "oauth") {
       s().oauth.add(entry.item ?? "")
-      Object.assign(f, { state: "done", user: s().owner?.email ?? "you", message: null })
+      Object.assign(f, { state: "done", user: ownerOf(s())?.email ?? "you", message: null })
       return f
     }
     if (entry.kind === "program") {
@@ -251,7 +276,7 @@ export function createRouter(getState: () => MockState) {
         ready: false,
         message: null,
       }
-      Object.assign(f, { state: "done", user: s().owner?.email ?? "you", message: "Signed in" })
+      Object.assign(f, { state: "done", user: ownerOf(s())?.email ?? "you", message: "Signed in" })
       return f
     }
     if (entry.kind === "claude") {
@@ -313,7 +338,7 @@ export function createRouter(getState: () => MockState) {
 
   function soulUserDefault() {
     const st = s()
-    const name = st.owner?.name ?? "you"
+    const name = ownerOf(st)?.name ?? "you"
     return [
       "# Who you are",
       `You are Ace, ${name}'s assistant on their personal Agentbox (agentbox-demo).`,
@@ -502,17 +527,18 @@ export function createRouter(getState: () => MockState) {
       ),
     },
     auth: {
-      me: a.auth.me.handler(() => ({
-        login: s().owner?.email ?? "owner",
-        name: s().owner?.name ?? null,
-        via: "session" as const,
-        hasPassword: !s().cloudOwner,
-      })),
-      changePassword: a.auth.changePassword.handler(({ input }) => {
-        const owner = s().owner
-        if (!owner || owner.password !== input.current)
-          throw new ORPCError("BAD_REQUEST", { message: "The current password is wrong" })
-        owner.password = input.next
+      me: a.auth.me.handler(({ context }) => {
+        const { id, name, email, username, hasPassword } = members(context).me()
+        return {
+          login: email ?? username ?? id,
+          name,
+          via: "session" as const,
+          person: id,
+          hasPassword,
+        }
+      }),
+      changePassword: a.auth.changePassword.handler(({ input, context }) => {
+        members(context).setPassword(input.next, input.current)
         return { ok: true }
       }),
     },
@@ -893,8 +919,14 @@ export function createRouter(getState: () => MockState) {
       }),
     },
     writes: {
-      list: a.writes.list.handler(() => []),
-      answer: a.writes.answer.handler(() => ({ ok: true })),
+      list: a.writes.list.handler(({ context }) => {
+        allProjects(context)
+        return []
+      }),
+      answer: a.writes.answer.handler(({ context }) => {
+        allProjects(context)
+        return { ok: true }
+      }),
     },
     skills: {
       table: a.skills.table.handler(() => {
@@ -1366,9 +1398,13 @@ export function createRouter(getState: () => MockState) {
       }),
     },
     devices: {
-      list: a.devices.list.handler(() => s().devices),
-      pairStart: a.devices.pairStart.handler(({ input }) => {
-        const endpointId = "8f3c1a9e27b44d0f9e6a5b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e"
+      list: a.devices.list.handler(({ input, context }) => {
+        const of = input?.person ?? context.who.id
+        // Only who manages the team sees the devices of others.
+        return of === context.who.id ? devicesOf(of) : members(context).devicesOf(of)
+      }),
+      pairStart: a.devices.pairStart.handler(({ context }) => {
+        const { endpointId } = boxConnection(s())
         const code = Array.from(
           { length: 8 },
           () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 31)],
@@ -1380,17 +1416,109 @@ export function createRouter(getState: () => MockState) {
           expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
           pwaLink: `${pwa}/#iroh=${endpointId}&pair=${code}&base=/hermes`,
           connectCommand: `agentbox connect ${endpointId} --code ${code}`,
+          person: { id: context.who.id, name: context.who.name },
         }
-        void input
         return s().pairing as never
       }),
-      rename: a.devices.rename.handler(({ input }) => {
-        const device = s().devices.find((d) => d.id === input.id)
+      rename: a.devices.rename.handler(({ input, context }) => {
+        const device = devicesOf(context.who.id).find((d) => d.id === input.id)
         if (device) device.name = input.name
         return { ok: Boolean(device) }
       }),
-      revoke: a.devices.revoke.handler(({ input }) => {
-        s().devices = s().devices.filter((d) => d.id !== input.id)
+      revoke: a.devices.revoke.handler(({ input, context }) => {
+        const device = s().devices.find((d) => d.id === input.id)
+        const of = device?.person?.id ?? OWNER_ID
+        // Throws for somebody they may not manage.
+        if (of !== context.who.id) members(context).devicesOf(of)
+        s().devices = s().devices.filter((d) => d !== device)
+        return { ok: true }
+      }),
+      add: a.devices.add.handler(({ input, context }) => {
+        const answer = enter(s(), context.who, input)
+        if ("box" in answer) return answer
+        const status = SIGN_IN_REFUSALS[answer.reason]
+        throw new ORPCError(answer.reason, { status, message: answer.error })
+      }),
+      confirm: a.devices.confirm.handler(({ context }) => {
+        const id = s().sessionDevices.get(context.session ?? "")
+        const device = s().devices.find((d) => d.id === id)
+        if (!device) throw new ORPCError("BAD_REQUEST", { message: "This is no paired device." })
+        const { id: person, name } = context.who
+        Object.assign(device, { confirmed: true, person: { id: person, name } })
+        return { ok: true }
+      }),
+    },
+    signin: {
+      door: a.signin.door.handler(() => s().signIn.door),
+      saveDoor: a.signin.saveDoor.handler(({ input }) =>
+        Object.assign(s().signIn.door, { domain: input.domain }),
+      ),
+      checkDoor: a.signin.checkDoor.handler(() => checkDoor(s())),
+      makeKey: a.signin.makeKey.handler(() => makeKey(s())),
+      removeKey: a.signin.removeKey.handler(() => Object.assign(s().signIn.door, { key: null })),
+    },
+    members: {
+      me: a.members.me.handler(({ context }) => members(context).me()),
+      updateMe: a.members.updateMe.handler(({ input, context }) => {
+        members(context).updateMe(input)
+        return members(context).me()
+      }),
+      setPassword: a.members.setPassword.handler(({ input, context }) => {
+        members(context).setPassword(input.next, input.current, input.signOutDevices)
+        return members(context).me()
+      }),
+      directory: a.members.directory.handler(({ context }) => members(context).directory()),
+      list: a.members.list.handler(({ context }) => members(context).list()),
+      sync: a.members.sync.handler(({ context }) => members(context).list()),
+      update: a.members.update.handler(({ input, context }) => members(context).update(input)),
+      suspend: a.members.suspend.handler(({ input, context }) =>
+        members(context).suspend(input.id, input.suspended),
+      ),
+      remove: a.members.remove.handler(({ input, context }) => {
+        members(context).remove(input.id)
+        return { ok: true }
+      }),
+      resetLink: a.members.resetLink.handler(({ input, context }) =>
+        members(context).resetLink(input.id),
+      ),
+      transfer: a.members.transfer.handler(({ input, context }) => {
+        members(context).transfer(input.id)
+        return { ok: true }
+      }),
+      invites: a.members.invites.handler(({ context }) => members(context).invites()),
+      invite: a.members.invite.handler(({ input, context }) => members(context).invite(input)),
+      inviteSend: a.members.inviteSend.handler(({ input, context }) => {
+        members(context).inviteSend(input.id, input.link)
+        return { ok: true }
+      }),
+      inviteRenew: a.members.inviteRenew.handler(({ input, context }) =>
+        members(context).inviteRenew(input.id),
+      ),
+      inviteRevoke: a.members.inviteRevoke.handler(({ input, context }) => {
+        members(context).inviteRevoke(input.id)
+        return { ok: true }
+      }),
+      roles: a.members.roles.handler(({ context }) => members(context).roles()),
+      saveRole: a.members.saveRole.handler(({ input, context }) =>
+        members(context).saveRole(input),
+      ),
+      removeRole: a.members.removeRole.handler(({ input, context }) => {
+        members(context).removeRole(input.id, input.instead)
+        return { ok: true }
+      }),
+      team: a.members.team.handler(({ context }) => members(context).team()),
+      saveTeam: a.members.saveTeam.handler(({ input, context }) =>
+        members(context).saveTeam(input.name),
+      ),
+      activity: a.members.activity.handler(({ input, context }) =>
+        members(context).activity(input),
+      ),
+      mail: a.members.mail.handler(({ context }) => members(context).mail()),
+      saveMail: a.members.saveMail.handler(({ input, context }) =>
+        members(context).saveMail(input.server),
+      ),
+      testMail: a.members.testMail.handler(({ context }) => {
+        members(context).testMail()
         return { ok: true }
       }),
     },

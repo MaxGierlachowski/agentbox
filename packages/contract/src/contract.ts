@@ -51,6 +51,24 @@ import {
   WriteRequest,
 } from "./domain"
 import { RunEvent, RunStatus, RunStep } from "./events"
+import {
+  ActivityEntry,
+  DirectoryEntry,
+  Invite,
+  InviteLink,
+  MailServer,
+  MailState,
+  Me,
+  MyChanges,
+  NewDevice,
+  NewInvite,
+  PersonChanges,
+  RoleDraft,
+  Team,
+  TeamPerson,
+  TeamRole,
+} from "./members"
+import { DoorCheck, DoorDomain, ServiceKey, SignedIn, SignInDoor } from "./signin"
 
 const RunSummary = z.object({
   id: z.string(),
@@ -87,7 +105,11 @@ const get = () => oc.route({ method: "GET" })
  *
  * Cookie-setting flows are plain Hono routes and not part of this contract:
  * `POST /api/setup/claim`, `POST /api/auth/login`, `POST /auth/logout`, `GET /api/auth/check`
- * (Caddy forward_auth) and `POST /api/devices/pair/redeem` (devices pairing over iroh).
+ * (Caddy forward_auth), `POST /api/devices/pair/redeem` (devices pairing over iroh) and
+ * `POST /api/join/look|redeem|password` (links for people, see members.ts), `GET /.well-known/agentbox` and
+ * `POST /api/signin` (address and password on a new device, see signin.ts).
+ *
+ * access.ts says which right each procedure asks for.
  */
 export const contract = {
   system: {
@@ -104,6 +126,7 @@ export const contract = {
   auth: {
     /** `hasPassword` is false for owners who sign in through their Agentbox account only. */
     me: get().output(Identity.extend({ hasPassword: z.boolean() })),
+    /** For older apps; `members.setPassword` also sets the first one. */
     changePassword: oc
       .input(z.object({ current: z.string(), next: z.string().min(12) }))
       .output(Ok),
@@ -287,7 +310,7 @@ export const contract = {
   /** Writing calls of connectors that ask the owner every time (Google). */
   writes: {
     list: get().output(z.array(WriteRequest)),
-    /** Counts for this one call. Only the owner may. */
+    /** Counts for this one call. Not for Ace. */
     answer: oc.input(z.object({ id: z.string(), allow: z.boolean() })).output(Ok),
   },
   skills: {
@@ -410,7 +433,10 @@ export const contract = {
     stop: oc.input(Workflow.pick({ name: true })).output(Ok),
   },
   devices: {
-    list: get().output(z.array(Device)),
+    /** The caller's own. Those of somebody else (`person`) need `members.manage`. */
+    list: get()
+      .input(z.object({ person: z.string().optional() }).optional())
+      .output(z.array(Device)),
     pairStart: oc
       .input(z.object({ kind: z.enum(["phone", "laptop", "other"]).default("phone") }))
       .output(PairingWindow),
@@ -418,6 +444,105 @@ export const contract = {
       .input(z.object({ id: z.string(), name: z.string().trim().min(1).max(100) }))
       .output(Ok),
     revoke: oc.input(z.object({ id: z.string() })).output(Ok),
+    /**
+     * A new device of the caller, without a pairing code. The edge of Agentbox Cloud calls it at `/api/rpc` for
+     * whoever signed in there. 409 with the code `other_person` or `suspended`.
+     */
+    add: oc.input(NewDevice).output(SignedIn),
+    /** "Yes, that is me", from the device that asks (`members/me` has it). */
+    confirm: oc.output(Ok),
+  },
+  /** Signing in from outside the own network on a self-hosted box (ADR 0026). Nothing for Ace. */
+  signin: {
+    door: get().output(SignInDoor),
+    /** Null closes it. */
+    saveDoor: oc.input(z.object({ domain: DoorDomain.nullable() })).output(SignInDoor),
+    /** Checks the saved domain. */
+    checkDoor: oc.output(DoorCheck),
+    /** Replaces the one before. */
+    makeKey: oc.output(ServiceKey),
+    removeKey: oc.output(SignInDoor),
+  },
+  /**
+   * The team of the box (ADR 0025). Ace may change nothing here. A box from before it answers 404, then the app
+   * shows no team and lets its one owner do everything.
+   */
+  members: {
+    me: get().output(Me),
+    updateMe: oc.input(MyChanges).output(Me),
+    /**
+     * `current` only when there is a password already. Ends every other session of the person; devices stay,
+     * unless `signOutDevices` removes all but the one that asks.
+     */
+    setPassword: oc
+      .input(
+        z.object({
+          current: z.string().optional(),
+          next: z.string().min(12).max(1000),
+          signOutDevices: z.boolean().optional(),
+        }),
+      )
+      .output(Me),
+    /** The names of everybody, also of those who left. */
+    directory: get().output(z.array(DirectoryEntry)),
+    list: get().output(z.array(TeamPerson)),
+    /** Hosted box: asks the Cloud for its team now. Without one it answers the same list. */
+    sync: oc.output(z.array(TeamPerson)),
+    update: oc.input(PersonChanges).output(TeamPerson),
+    /** Signs out at once and keeps out until it is taken back. */
+    suspend: oc.input(z.object({ id: z.string(), suspended: z.boolean() })).output(TeamPerson),
+    /** People of the Cloud team are removed there. */
+    remove: oc.input(z.object({ id: z.string() })).output(Ok),
+    /**
+     * Links to set a new password, for one hour, like those of an invitation. Not for the owner
+     * (`sudo agentbox reset-owner`).
+     */
+    resetLink: oc
+      .input(z.object({ id: z.string() }))
+      .output(InviteLink.omit({ invite: true }).extend({ expiresAt: z.iso.datetime() })),
+    /** Self hosted only: makes somebody else the owner, the caller becomes an admin. */
+    transfer: oc.input(z.object({ id: z.string() })).output(Ok),
+    /** The open ones and those that ran out. */
+    invites: get().output(z.array(Invite)),
+    invite: oc.input(NewInvite).output(InviteLink),
+    /**
+     * Mails the link through the owner's mail server. The box keeps no link, so the caller sends it along. It takes
+     * only code and key from it, checks both against the invitation and builds the address itself, so nobody
+     * can mail a foreign one. Link and key never go into logs or errors.
+     */
+    inviteSend: oc.input(z.object({ id: z.string(), link: z.string().max(2000) })).output(Ok),
+    /** A new link; the old one stops working. */
+    inviteRenew: oc.input(z.object({ id: z.string() })).output(InviteLink),
+    inviteRevoke: oc.input(z.object({ id: z.string() })).output(Ok),
+    /** The fixed ones first. */
+    roles: get().output(z.array(TeamRole)),
+    /** Fixed roles stay as they are. Counts at once for everybody who has it. */
+    saveRole: oc.input(RoleDraft).output(TeamRole),
+    /** `instead`: the role of those who have it; refused without it while somebody does. */
+    removeRole: oc.input(z.object({ id: z.string(), instead: z.string().optional() })).output(Ok),
+    team: get().output(Team),
+    saveTeam: oc.input(z.object({ name: z.string().trim().min(1).max(60) })).output(Team),
+    /** Newest first. `next` goes into `before` for older ones; null: that was all. */
+    activity: get()
+      .input(
+        z.object({
+          person: z.string().optional(),
+          before: z.string().optional(),
+          limit: z.number().int().min(1).max(200).default(50),
+        }),
+      )
+      .output(z.object({ entries: z.array(ActivityEntry), next: z.string().nullable() })),
+    /** Null: invitations go out as a link only. */
+    mail: get().output(MailState.nullable()),
+    /** `password` left out keeps the saved one. `server: null` forgets everything. */
+    saveMail: oc
+      .input(
+        z.object({
+          server: MailServer.extend({ password: z.string().max(1000).optional() }).nullable(),
+        }),
+      )
+      .output(MailState.nullable()),
+    testMail: oc.input(z.object({ to: z.email().max(200) })).output(Ok),
   },
   runs: {
     list: get()

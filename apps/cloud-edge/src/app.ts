@@ -3,14 +3,15 @@ import type { Server, WebSocketHandler } from "bun"
 import { ACCESS_CHECK_MS, type AccessCheck, accessCheck } from "./access"
 import type { BoxClient, Connect } from "./boxes"
 import type { Config } from "./config"
+import { deviceRoutes, type HostLookup, hostLookup } from "./device"
 import { requestHeaders, responseHeaders, sameOrigin } from "./headers"
 import { IDENTITY_HEADER, type Keys } from "./keys"
 import {
+  openTicketReader,
   SESSION_COOKIE,
   SESSION_TTL_SECONDS,
   type Session,
   sessions,
-  ticketReader,
 } from "./session"
 
 export interface SocketData {
@@ -42,8 +43,10 @@ export function createEdge(
   keys: Keys,
   connect: Connect,
   mayOpen: AccessCheck = accessCheck(cfg.APP_URL),
+  boxAt: HostLookup = hostLookup(cfg.APP_URL),
 ) {
-  const readTicket = ticketReader(cfg)
+  const readTicket = openTicketReader(cfg)
+  const device = deviceRoutes(cfg, keys, connect, mayOpen, boxAt)
   const session = sessions(keys.session)
   const boxesPage = `${cfg.APP_URL}/boxes`
 
@@ -76,9 +79,9 @@ export function createEdge(
     return Response.json({ error: "Open the box from the panel." }, { status: 401 })
   }
 
-  async function headersFor(req: Request, { boxId, sub, member, memberName }: Session) {
+  async function headersFor(req: Request, user: Session) {
     const headers = requestHeaders(req.headers)
-    headers.set(IDENTITY_HEADER, await keys.signIdentity(boxId, sub, member, memberName))
+    headers.set(IDENTITY_HEADER, await keys.signIdentity(user))
     return headers
   }
 
@@ -135,6 +138,8 @@ export function createEdge(
     if (host === cfg.BOX_DOMAIN) return ownHost(url.pathname)
     if (!host.endsWith(`.${cfg.BOX_DOMAIN}`)) return new Response("Not found", { status: 404 })
     if (url.pathname === EDGE_OPEN_PATH) return open(url, host)
+    const answer = await device(req, url.pathname, host)
+    if (answer) return answer
 
     const user = await session.read(readCookie(req) ?? "", host)
     if (!user || !(await mayOpen(user))) return signIn(req)
