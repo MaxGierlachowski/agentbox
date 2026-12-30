@@ -25,6 +25,7 @@
 (strip) {
 	request_header -X-Agentbox-User
 	request_header -X-Agentbox-Member
+	request_header -X-Agentbox-Actor
 	request_header -X-Agentbox-Proxy-Secret
 	request_header -X-Agentbox-Via
 }
@@ -57,13 +58,20 @@
 		rewrite * /api/devices/pair/redeem
 		reverse_proxy 127.0.0.1:7777
 	}
+	# Links to join or sign in: whoever has one has no device or session yet. agentbox checks and rate
+	# limits them.
+	@join path /hermes/api/join/look /hermes/api/join/redeem /hermes/api/join/password /hermes/api/signin/redeem
+	handle @join {
+		uri strip_prefix /hermes
+		reverse_proxy 127.0.0.1:7777
+	}
 	redir /hermes /hermes/ 308
 	redir /browser /browser/ 308
 	# agentbox-ui and the streamed browser: agentbox decides (session cookie or paired device).
 	@protected path /hermes/* /browser/*
 	forward_auth @protected 127.0.0.1:7777 {
 		uri /api/auth/check
-		copy_headers X-Agentbox-User X-Agentbox-Member
+		copy_headers X-Agentbox-User X-Agentbox-Member X-Agentbox-Actor
 	}
 	# agentbox-ui reaches these agentbox procedures only, each one named here; the same list is in
 	# packages/contract/src/box-routes.ts. First the short names released apps already use: the box
@@ -138,6 +146,15 @@
 		path /hermes/api/box/browser/status /hermes/api/box/browser/setLock /hermes/api/box/browser/open
 		path /hermes/api/box/devices/list /hermes/api/box/devices/pairStart /hermes/api/box/devices/rename
 		path /hermes/api/box/devices/revoke
+		path /hermes/api/box/members/me /hermes/api/box/members/updateMe /hermes/api/box/members/directory
+		path /hermes/api/box/members/setPassword /hermes/api/box/members/signInLink /hermes/api/box/members/signInLinkRenew
+		path /hermes/api/box/members/list /hermes/api/box/members/sync /hermes/api/box/members/update
+		path /hermes/api/box/members/suspend /hermes/api/box/members/remove /hermes/api/box/members/resetLink
+		path /hermes/api/box/members/transfer /hermes/api/box/members/invites /hermes/api/box/members/invite
+		path /hermes/api/box/members/inviteSend /hermes/api/box/members/inviteRenew /hermes/api/box/members/inviteRevoke
+		path /hermes/api/box/members/roles /hermes/api/box/members/saveRole /hermes/api/box/members/removeRole
+		path /hermes/api/box/members/team /hermes/api/box/members/saveTeam /hermes/api/box/members/activity
+		path /hermes/api/box/members/mail /hermes/api/box/members/saveMail /hermes/api/box/members/testMail
 		path /hermes/api/box/runs/list /hermes/api/box/runs/get /hermes/api/box/runs/cancel
 		path /hermes/api/box/runs/events
 	}
@@ -154,6 +171,10 @@
 		reverse_proxy 127.0.0.1:7777
 	}
 	handle /hermes/api/box/* {
+		respond "not found" 404
+	}
+	# Between agentbox and agentbox-ui on the box itself.
+	handle /hermes/api/internal/* {
 		respond "not found" 404
 	}
 	# Only agentbox itself has a use for the edge's identity.

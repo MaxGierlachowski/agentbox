@@ -48,6 +48,8 @@ bun run --cwd packages/infra db:generate   # after changing src/db/schema.ts
   LAN listener (:8443) may face the network. CDP (9333) is never proxied.
 - Edge headers (`X-Agentbox-Via`, `X-Iroh-Remote-Id`) count only together with the Caddy proxy
   secret; `X-Iroh-Remote-Id` only on the iroh listener. Remote access is iroh only (ADR 0009).
+- Every procedure names the right it needs in `packages/contract/src/access.ts` (ADR 0025). A missing right is
+  a 409 `missing_right`, never a 401 or 403: the apps sign the device out on those.
 - Pin every component in the host manifest; never install "latest" at runtime.
 - Hermes is changed only through its CLI/config via `apps/agentbox/src/hermes` (no fork, no core patches).
 - Keep `trustedDependencies: []` in the root package.json.

@@ -6,10 +6,22 @@
  *   AGENTBOX_API=http://127.0.0.1:7799 bun run --cwd apps/web dev
  *
  * Implements the full oRPC contract, also below `/hermes/api/box/` as on the box, plus the plain
- * cookie routes. Test helpers live under `/__mock/*` (reset, simulate a device redeeming a code).
+ * cookie routes. Test helpers live under `/__mock/*`: reset, simulate a device redeeming a code, and
+ * `POST /__mock/as {"person":"person_mia"}`, which signs in as somebody of `MOCK_PRESET=team`.
  */
 import { RPCHandler } from "@orpc/server/fetch"
-import { type AiStatus, BOX_ROUTES } from "@workspace/contract"
+import { type AiStatus, BOX_ROUTES, ClaimRequest } from "@workspace/contract"
+import {
+  addDevice,
+  createTeam,
+  DEMO_INVITE,
+  DEMO_RESET,
+  join,
+  OWNER_ID,
+  ownerOf,
+  personFor,
+  signIn,
+} from "./members"
 import { createRouter } from "./router"
 import {
   CLAIM_OTP,
@@ -36,9 +48,9 @@ const readCookie = (req: Request) =>
     .find((c) => c.startsWith(`${COOKIE}=`))
     ?.slice(COOKIE.length + 1) ?? null
 
-function newSession(remember?: boolean) {
+function newSession(remember?: boolean, person = OWNER_ID) {
   const token = crypto.randomUUID()
-  state.sessions.add(token)
+  state.sessions.set(token, person)
   const maxAge = remember ? 30 * 86400 : 12 * 3600
   return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}`
 }
@@ -82,6 +94,8 @@ const server = Bun.serve({
       req = new Request(url, req)
     }
 
+    if (/^\/hermes\/api\/(join|signin)\//.test(path)) path = path.slice("/hermes".length)
+
     // ---- test helpers ----
     if (path === "/__mock/reset" && req.method === "POST") {
       const b = await body(req)
@@ -89,36 +103,48 @@ const server = Bun.serve({
       if (typeof b.runLineDelayMs === "number") state.runLineDelayMs = b.runLineDelayMs
       if (Array.isArray(b.failItems)) state.failItems = b.failItems.map(String)
       if (b.planForAce) state.ai.planForAce = b.planForAce as AiStatus["planForAce"]
-      if (b.cloudOwner) state.cloudOwner = true
+      const owner = ownerOf(state)
+      if (b.cloudOwner && owner) {
+        state.cloudOwner = true
+        Object.assign(owner, { source: "cloud", password: null })
+      }
       if (b.probeError) state.probeError = str(b.probeError)
       return json({ ok: true })
     }
     if (path === "/__mock/state") return json({ ...state, sessions: state.sessions.size })
+    if (path === "/__mock/as" && req.method === "POST") {
+      const person = str((await body(req)).person)
+      if (!state.team.people.some((p) => p.id === person && p.status === "active"))
+        return json({ error: "no such person" }, 404)
+      return json({ ok: true }, 200, { "set-cookie": newSession(false, person) })
+    }
     if (path === "/__mock/pair" && req.method === "POST") {
       if (!state.pairing) return json({ error: "no pairing window" }, 409)
       const b = await body(req)
-      state.devices.push({
-        id: `dev_${crypto.randomUUID().slice(0, 8)}`,
-        name: str(b.name) || "Phone",
-        kind: "phone",
-        irohId: crypto.randomUUID().replaceAll("-", "").repeat(2),
-        createdAt: new Date().toISOString(),
-        lastSeenAt: new Date().toISOString(),
-      })
+      const who = state.team.people.find((p) => p.id === state.pairing?.person?.id)
+      if (!who) return json({ error: "no such person" }, 409)
+      const irohId = crypto.randomUUID().replaceAll("-", "").repeat(2)
+      addDevice(state, who, { irohId, name: str(b.name) || "Phone", kind: "phone" })
       state.pairing = null
-      return json({ ok: true })
+      return json({ ok: true, person: { id: who.id, name: who.name } })
     }
 
     // ---- plain cookie routes ----
     if (path === "/api/setup/status") return json({ claimed: state.claimed })
+    if (path === "/api/signin/redeem" && req.method === "POST") {
+      const answer = signIn(state, await body(req))
+      return json(answer.body, answer.status)
+    }
+    if (/^\/api\/join\/(look|redeem|password)$/.test(path) && req.method === "POST") {
+      const answer = join(state, path.slice("/api/join/".length), await body(req))
+      const cookie = answer.session && newSession(false, answer.session)
+      return json(answer.body, answer.status, cookie ? { "set-cookie": cookie } : {})
+    }
     if (path === "/api/setup/claim" && req.method === "POST") {
       if (state.claimed) return json({ error: "not found" }, 404)
       const b = await body(req)
-      const name = str(b.name).trim()
-      const email = str(b.email).trim()
-      const password = str(b.password)
-      if (!name || !email.includes("@") || password.length < 12)
-        return json({ error: "Check the form fields." }, 400)
+      const parsed = ClaimRequest.safeParse(b)
+      if (!parsed.success) return json({ error: "Check the form fields." }, 400)
       if (str(b.otp).trim().toLowerCase().replaceAll(" ", "-") !== CLAIM_OTP)
         return json(
           {
@@ -128,7 +154,12 @@ const server = Bun.serve({
           401,
         )
       state.claimed = true
-      state.owner = { name, email, password }
+      const { name, password, login, email = login } = parsed.data
+      const isMail = email?.includes("@")
+      state.team = createTeam({
+        ...{ name, password },
+        ...{ email: (isMail && email) || null, username: (!isMail && email) || null },
+      })
       return json({ ok: true }, 200, { "set-cookie": newSession(Boolean(b.remember)) })
     }
     if (path === "/api/download")
@@ -139,21 +170,26 @@ const server = Bun.serve({
         : json({ error: "This file is not a complete download from an Agentbox" }, 400)
     if (path === "/api/auth/login" && req.method === "POST") {
       const b = await body(req)
-      if (!state.owner)
+      const owner = ownerOf(state)
+      if (!owner)
         return json(
           { error: "This box is not claimed yet. Open the setup link from the console." },
           409,
         )
-      if (str(b.password) !== state.owner.password) return json({ error: "Wrong password" }, 401)
-      return json({ ok: true }, 200, { "set-cookie": newSession(Boolean(b.remember)) })
+      // Like the box: older pages send no name, then it is the owner.
+      const who = str(b.login) ? personFor(state, str(b.login)) : owner
+      if (who?.status !== "active" || !who.password || who.password !== str(b.password))
+        return json({ error: b.login ? "Wrong name or password" : "Wrong password" }, 401)
+      return json({ ok: true }, 200, { "set-cookie": newSession(Boolean(b.remember), who.id) })
     }
     if (path === "/api/auth/reset" && req.method === "POST") {
       const b = await body(req)
+      const owner = ownerOf(state)
       if (str(b.password).length < 12)
         return json({ error: "Code and a password of 12+ characters required" }, 400)
-      if (str(b.otp).trim().toLowerCase().replaceAll(" ", "-") !== RESET_OTP || !state.owner)
+      if (str(b.otp).trim().toLowerCase().replaceAll(" ", "-") !== RESET_OTP || !owner)
         return json({ error: "Wrong or expired code" }, 401)
-      state.owner.password = str(b.password)
+      owner.password = str(b.password)
       return json({ ok: true })
     }
     if (path === "/auth/logout" && req.method === "POST") {
@@ -204,3 +240,4 @@ console.log(`agentbox mock server on http://${server.hostname}:${server.port}`)
 console.log(`  preset: ${process.env.MOCK_PRESET ?? "fresh"}`)
 console.log(`  claim:  http://localhost:3100/setup/#otp=${CLAIM_OTP}`)
 console.log(`  reset:  ${RESET_OTP}  ·  password for claimed presets: ${DEMO_PASSWORD}`)
+console.log(`  links (preset team): /join/#invite=${DEMO_INVITE}  /reset/#code=${DEMO_RESET}`)
