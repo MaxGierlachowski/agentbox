@@ -6,7 +6,10 @@ const SETUP: Access = { any: ["ace.manage", "apps.manage", "code.manage", "ai.ma
 /** Installs and clones; the checks list them, too. */
 const RUNS: Access = { any: ["apps.manage", "code.manage", "box.manage"] }
 const LOGINS: Access = { any: ["apps.manage", "code.manage", "ai.manage"] }
-/** They belong to no card, so the right to answer for own cards is not enough. */
+/**
+ * They belong to no card, so the right to answer for own cards is not enough, and to no project, so the handler
+ * also refuses whoever sees chosen projects only (`projects` is not null).
+ */
 const WRITES: Access = { all: ["approvals.answer", "cards.all"] }
 
 /**

@@ -82,18 +82,21 @@ export function createRouter(getState: () => MockState) {
     return { ...own, byId: new Map([...own.byId, ...added]) }
   }
 
+  const missingRight = () =>
+    new ORPCError(MISSING_RIGHT, { status: MISSING_RIGHT_STATUS, message: MISSING_RIGHT_TEXT })
   const authed = os.middleware(({ context, next, path }) => {
     const id = s().sessions.get(context.session ?? "")
     const who = s().team.people.find((p) => p.id === id)
     if (!who) throw new ORPCError("UNAUTHORIZED", { message: "Sign in first" })
     if (!allows(membersOf(s(), who).me(), PROCEDURE_ACCESS[path.join("/") as Procedure]))
-      throw new ORPCError(MISSING_RIGHT, {
-        status: MISSING_RIGHT_STATUS,
-        message: MISSING_RIGHT_TEXT,
-      })
+      throw missingRight()
     return next({ context: { who } })
   })
   const a = os.use(authed)
+  /** The writing calls belong to no project, so nobody with chosen projects sees them. */
+  const allProjects = (context: { who: MockPerson }) => {
+    if (context.who.projects !== null) throw missingRight()
+  }
   const members = (context: { who: MockPerson }) => membersOf(s(), context.who)
   const devicesOf = (person: string) =>
     s().devices.filter((d) => (d.person?.id ?? OWNER_ID) === person)
@@ -913,8 +916,14 @@ export function createRouter(getState: () => MockState) {
       }),
     },
     writes: {
-      list: a.writes.list.handler(() => []),
-      answer: a.writes.answer.handler(() => ({ ok: true })),
+      list: a.writes.list.handler(({ context }) => {
+        allProjects(context)
+        return []
+      }),
+      answer: a.writes.answer.handler(({ context }) => {
+        allProjects(context)
+        return { ok: true }
+      }),
     },
     skills: {
       table: a.skills.table.handler(() => {

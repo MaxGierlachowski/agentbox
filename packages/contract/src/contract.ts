@@ -307,7 +307,7 @@ export const contract = {
   /** Writing calls of connectors that ask the owner every time (Google). */
   writes: {
     list: get().output(z.array(WriteRequest)),
-    /** Counts for this one call. Only the owner may. */
+    /** Counts for this one call. Not for Ace. */
     answer: oc.input(z.object({ id: z.string(), allow: z.boolean() })).output(Ok),
   },
   skills: {
@@ -479,7 +479,11 @@ export const contract = {
     /** The open ones and those that ran out. */
     invites: get().output(z.array(Invite)),
     invite: oc.input(NewInvite).output(InviteLink),
-    /** Mails the link through the owner's mail server. The box keeps no link, so the caller sends it along. */
+    /**
+     * Mails the link through the owner's mail server. The box keeps no link, so the caller sends it along. It takes
+     * only code and key from it, checks both against the invitation and builds the address itself, so nobody
+     * can mail a foreign one. Link and key never go into logs or errors.
+     */
     inviteSend: oc.input(z.object({ id: z.string(), link: z.string().max(2000) })).output(Ok),
     /** A new link; the old one stops working. */
     inviteRenew: oc.input(z.object({ id: z.string() })).output(InviteLink),

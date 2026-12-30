@@ -92,6 +92,19 @@ test("nobody gives or changes more than they may", async ({ request }) => {
   )
 })
 
+test("calls that wait for the box are not for somebody with chosen projects", async ({
+  request,
+}) => {
+  await as(request, "person_diana")
+  expect((await get(request, "writes/list")).status).toBe(200)
+  await as(request, "person_ada")
+  await post(request, "members/update", { id: "person_diana", projects: ["default"] })
+  await as(request, "person_diana")
+  const refused = await get(request, "writes/list")
+  expect(refused.status).toBe(409)
+  expect(refused.json).toMatchObject({ code: "missing_right" })
+})
+
 test("a suspended person is out, their name stays", async ({ request, playwright }) => {
   const jonas = await playwright.request.newContext()
   await as(jonas, "person_jonas")
