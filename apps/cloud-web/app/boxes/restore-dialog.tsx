@@ -60,7 +60,11 @@ export function RestoreDialog({ box, onClose }: { box: Box; onClose: () => void 
             <p className="text-sm">
               {t(
                 "Files, chats and settings from after that time are lost. The box is back after a few minutes.",
-              )}
+              )}{" "}
+              {box.membersInBox &&
+                t(
+                  "People you removed on the box itself since then are back too. Check its team afterwards.",
+                )}
             </p>
           )}
         </>

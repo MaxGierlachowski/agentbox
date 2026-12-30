@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { MemberRole } from "./domain"
 
 /**
  * Between the control plane and the edge (apps/cloud-edge). The panel's "Open" sends the browser to
@@ -27,6 +28,9 @@ export const OpenTicket = z.object({
   member: z.string().min(1).optional(),
   /** Their name, so that the assistant on the box knows whom it answers. */
   memberName: z.string().optional(),
+  /** For a box that does not know them yet. Boxes of a team without `member`: the owner asks. */
+  memberRole: MemberRole.optional(),
+  memberEmail: z.string().optional(),
   boxId: z.string().min(1),
   /** The box's iroh endpoint id. */
   endpointId: EndpointId,

@@ -1,5 +1,6 @@
 import { createPrivateKey, createPublicKey, hkdfSync } from "node:crypto"
 import { SignJWT } from "jose"
+import type { Session } from "./session"
 
 /** Header, `typ` and lifetime the box expects (apps/agentbox/src/cloud/edge.ts). */
 export const IDENTITY_HEADER = "x-agentbox-edge-identity"
@@ -31,11 +32,11 @@ export function deriveKeys(secret: string) {
     irohEndpointId: (boxId: string) =>
       Buffer.from(ed25519(irohSeed(boxId)).publicKey, "base64url").toString("hex"),
     /** Tells the box that a request is from its owner, or from `member` of their team (ADR 0016). */
-    signIdentity: (boxId: string, userId: string, member?: string, memberName?: string) =>
-      new SignJWT({ member, memberName })
+    signIdentity: ({ boxId, sub, member, memberName, memberRole, memberEmail, iat }: Session) =>
+      new SignJWT({ member, memberName, memberRole, memberEmail, openedAt: iat })
         .setProtectedHeader({ alg: "EdDSA", typ: IDENTITY_TYP })
         .setAudience(boxId)
-        .setSubject(userId)
+        .setSubject(sub)
         .setIssuedAt()
         .setExpirationTime(`${IDENTITY_TTL_SECONDS}s`)
         .sign(identity.privateKey),

@@ -1,3 +1,5 @@
+import { CloudPerson } from "@workspace/contract"
+import { z } from "zod"
 import { log } from "../log"
 
 /**
@@ -18,9 +20,11 @@ export interface BoxCallback {
   members: string[]
   /** The setup is a chat in agentbox-ui (/hermes/setup), so the control plane opens it there. */
   setup_in_app: true
+  /** The box mirrors the team, so the answer holds `people`. */
+  members_in_box: boolean
 }
 
-export type BoxReport = Omit<BoxCallback, "box_id" | "version" | "setup_in_app">
+export type BoxReport = Omit<BoxCallback, "box_id" | "version" | "setup_in_app" | "members_in_box">
 
 /** Report at least this often, even without a change. */
 export const REPORT_EVERY_MS = 5 * 60_000
@@ -36,8 +40,11 @@ const ATTEMPTS = 3
 /** What the control plane says back. Older ones leave fields out. */
 interface Answer {
   gone?: string[]
+  people?: unknown
   google?: boolean
 }
+
+const People = z.array(CloudPerson)
 
 export interface CallbackDeps {
   boxId: string
@@ -47,6 +54,11 @@ export interface CallbackDeps {
   report: () => Promise<BoxReport>
   /** These members lost access to the box. */
   onGone?: (members: string[]) => Promise<void>
+  /**
+   * Everybody of the Cloud team who may use the box, as of `asOf`. Never called without a complete
+   * list: a control plane that does not answer takes nobody's access away.
+   */
+  onPeople?: (people: CloudPerson[], asOf: Date) => Promise<void>
   /** Whether the control plane can connect Google. */
   onGoogle?: (offered: boolean) => void
   fetch?: typeof fetch
@@ -59,7 +71,7 @@ export interface CallbackDeps {
 export class CloudCallback {
   private last: { body: string; open: boolean; at: number } | null = null
   private startedAt: number
-  private busy = false
+  private running: Promise<boolean> | null = null
   private stopped = false
   private timer: ReturnType<typeof setTimeout> | null = null
 
@@ -97,30 +109,50 @@ export class CloudCallback {
 
   /** Samples the state and sends it when it changed or is due. True when a report was accepted. */
   async tick(): Promise<boolean> {
-    if (this.busy) return false
-    this.busy = true
+    if (this.running) return false
+    return this.run(false)
+  }
+
+  /** Asks for the people right now. False when the control plane did not answer. */
+  async syncNow(): Promise<boolean> {
+    // One that is under way may have been answered before the change somebody waits for.
+    await this.running
+    return this.running ?? this.run(true)
+  }
+
+  private run(always: boolean) {
+    this.running = this.report(always).finally(() => {
+      this.running = null
+    })
+    return this.running
+  }
+
+  private async report(always: boolean): Promise<boolean> {
     try {
       const body: BoxCallback = {
         box_id: this.deps.boxId,
         version: this.deps.version,
         ...(await this.deps.report()),
         setup_in_app: true,
+        members_in_box: this.deps.onPeople !== undefined,
       }
       const json = JSON.stringify(body)
-      if (this.last?.body === json && this.now() - this.last.at < REPORT_EVERY_MS) return false
+      const due = this.last?.body !== json || this.now() - this.last.at >= REPORT_EVERY_MS
+      if (!due && !always) return false
+      const asOf = new Date(this.now())
       const answer = await this.send(json)
       const sent = answer !== null
       // Healthy comes before the claim, which lets the edge in.
       if (sent) this.last = { body: json, open: body.healthy && body.edge_trusted, at: this.now() }
-      const gone = answer?.gone?.filter((id) => body.members.includes(id)) ?? []
       if (answer) this.deps.onGoogle?.(answer.google === true)
-      if (gone.length > 0) await this.deps.onGone?.(gone)
+      const people = this.deps.onPeople && People.safeParse(answer?.people)
+      if (people?.success) await this.deps.onPeople?.(people.data, asOf)
+      const gone = answer?.gone?.filter((id) => body.members.includes(id)) ?? []
+      if (!people?.success && gone.length > 0) await this.deps.onGone?.(gone)
       return sent
     } catch (err) {
       log.warn({ err: (err as Error).message }, "cloud callback skipped")
       return false
-    } finally {
-      this.busy = false
     }
   }
 

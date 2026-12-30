@@ -580,6 +580,14 @@ export const de = {
   "Who can use {name}?": "Wer darf {name} nutzen?",
   "Whoever uses a box sees its files, its browser and every account connected on it. Admins can use every box.":
     "Wer eine Box nutzt, sieht ihre Dateien, ihren Browser und jedes dort verbundene Konto. Admins können jede Box nutzen.",
+  "What each person may do, you set in the box. Whoever may give Ace tasks can reach almost everything on it. Admins can use every box.":
+    "Was jemand darf, stellst du in der Box ein. Wer Ace Aufgaben geben darf, kann fast alles auf ihr erreichen. Admins können jede Box nutzen.",
+  "Set rights in the box": "Rechte in der Box einstellen",
+  "People and their rights": "Personen und ihre Rechte",
+  "What each person may do, you set in the box. Whoever may give Ace tasks can reach almost everything on it. For things not everybody should see, use a separate box.":
+    "Was jemand darf, stellst du in der Box ein. Wer Ace Aufgaben geben darf, kann fast alles auf ihr erreichen. Nimm eine eigene Box für alles, was nicht alle sehen sollen.",
+  "People you removed on the box itself since then are back too. Check its team afterwards.":
+    "Auch Personen, die du seitdem auf der Box selbst entfernt hast, sind wieder da. Sieh danach in ihrem Team nach.",
   "You can choose people here once they joined your team as members.":
     "Personen kannst du hier auswählen, sobald sie deinem Team als Mitglied beigetreten sind.",
   "See your team": "Team ansehen",
