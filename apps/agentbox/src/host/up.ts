@@ -569,7 +569,7 @@ async function configure(ctx: Ctx, listen: "auto" | "lan" | "local"): Promise<Ne
 }
 
 function existingTomlExtras() {
-  // Keep user-set keys (pwa_url, [iroh], [e2e]) across re-renders.
+  // Keep user-set keys (pwa_url, [iroh], [e2e], [features]) across re-renders.
   const file = `${ETC}/config.toml`
   if (!existsSync(file)) return []
   const text = readFileSync(file, "utf8")
@@ -906,7 +906,7 @@ async function configurePaseoMcp(ctx: Ctx, a: Artifact) {
   const proxySecret = readFileSync(`${ETC}/proxy-secret`, "utf8").trim()
   const notifyToken = await agentboxUiNotifyToken()
   // agentbox-ui ≥ 0.9.0 reads AGENTBOX_UI_* (and still HERMES_UI_* as a fallback).
-  const uiEnv = `AGENTBOX_UI_PROXY_SECRET=${proxySecret}\nAGENTBOX_UI_NOTIFY_TOKEN=${notifyToken}\nPASEO_MCP_TOKEN=${token}\n`
+  const uiEnv = `AGENTBOX_UI_PROXY_SECRET=${proxySecret}\nAGENTBOX_UI_NOTIFY_TOKEN=${notifyToken}\nPASEO_MCP_TOKEN=${token}\n${loadConfig("production").boxes ? "AGENTBOX_UI_BOXES=1\n" : ""}`
   if (await writeIfChanged(`${ETC}/env/hermes-ui.env`, uiEnv, { mode: 0o600 })) {
     // systemd reads the env file only on start.
     ctx.state["unit.agentbox-hermes-ui.service"] = "restart"

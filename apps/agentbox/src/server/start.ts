@@ -540,7 +540,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     writes,
   }
 
-  const router = createRouter(services)
+  const router = createRouter(services, config)
   const archive = {
     download: (signal: AbortSignal) => downloadStream(config, profiles.list(), signal),
     restore: (stream: ReadableStream, signal: AbortSignal) =>
