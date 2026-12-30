@@ -45,6 +45,8 @@ async function pair(name, member) {
   sql(`update devices set name = '${name}'${member ? `, member = 'usr_${member}', member_name = '${member}'` : ""} where id = '${id}'`)
   return phone
 }
+/** Devices of everybody: the list alone holds only one's own. */
+const allDevices = async () => (await Promise.all((await owner.call("members/list")).map((p) => owner.call("devices/list", { person: p.id })))).flat()
 const phones = {}
 await step("the release before: three phones with app 0.35.0", async () => {
   for (const [name, member] of [["Handy Max"], ["Handy Dora"], ["Handy Cleo", "Cleo"]]) phones[name] = await pair(name, member)
@@ -73,7 +75,7 @@ await step("K23 the owner stays signed in, with mail address and all cards", asy
 })
 await step("K23 Cloud people are members, the owner's devices are the owner's", async () => {
   const people = await owner.call("members/list")
-  const devices = await owner.call("devices/list")
+  const devices = await allDevices()
   log("   ", people.map((p) => `${p.name}: ${p.role} ${p.source}`).join(", "))
   log("   ", devices.map((d) => `${d.name}: ${d.person?.name} confirmed=${d.confirmed}`).join(", "))
   check(people.find((p) => p.name === "Cleo")?.role === "member", "Cleo")
@@ -145,7 +147,7 @@ await step('A18 "no" leads to the right person, and new cards are theirs', async
   const card = await post(phone, "SAY von Dora")
   const people = await owner.call("members/list")
   check(people.find((p) => p.id === card.createdBy)?.name === "Dora", JSON.stringify(card))
-  const devices = await owner.call("devices/list")
+  const devices = await allDevices()
   log("   ", devices.map((d) => `${d.name}: ${d.person?.name} confirmed=${d.confirmed}`).join(", "))
   check(devices.length === 3 && !(await asks(phone, 6000)), "devices or asks again")
 })
