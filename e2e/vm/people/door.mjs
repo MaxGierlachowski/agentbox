@@ -45,9 +45,10 @@ const outside = async (host) => {
   }
   return seen
 }
-/** What somebody gets who sends another name than the domain (A14): the status of the box's own pages. */
-const otherName = (url) => Object.fromEntries(["/login/", "/hermes/", "/api/auth/me", "/setup/"].map((path) => [path, sh(`curl -sk -m 15 -o /dev/null -w '%{http_code}' -H 'Host: other.example' ${url}${path} || true`)]))
-const shut = (seen) => Object.values(seen).every((code) => !/^(2|3|401)/.test(code))
+/** What somebody gets who sends another name than the domain (A14): the status and size of the box's own pages.
+ *  Caddy answers a name it does not know with an empty 200. */
+const otherName = (url) => Object.fromEntries(["/login/", "/hermes/", "/api/auth/me", "/setup/"].map((path) => [path, sh(`curl -sk -m 15 -o /dev/null -w '%{http_code}:%{size_download}' -H 'Host: other.example' ${url}${path} || true`)]))
+const shut = (seen) => Object.values(seen).every((said) => said.endsWith(":0") && !said.startsWith("3") || /^[45](?!01)/.test(said))
 const box = await tunnel(targets.local)
 await known(box.host)
 await step("A3 A8 Cloudflare Tunnel, as the guide says", async () => {
@@ -117,7 +118,10 @@ await step("A8 Caddy, as the guide in the app says", async () => {
     const setup = `http://${front.host}:9080 {\n  reverse_proxy ${targets.lan} {\n    transport http {\n      tls_insecure_skip_verify\n    }\n  }\n}\n`
     const nginxConf = `events {}\nhttp {\n${nginx.replace("listen 443 ssl;", "listen 9080;").replace(/\s*ssl_certificate.*;/g, "")}\n}\n`
     const setupNginx = `events {}\nhttp { server { listen 9080; location / {\nproxy_pass ${targets.lan};\nproxy_set_header Host $host;\n} } }\n`
-    for (const [name, text, start] of [["caddy of the app", caddy, "caddy"], ["caddy of the setup", setup, "caddy"], ["nginx of the app", nginxConf, "nginx"], ["nginx of the setup", setupNginx, "nginx"]]) {
+    // The guides of agentbox 155 and agentbox-ui 268 write the name out. The setup page's Caddy needs the header, too.
+    const named = (text) => text.replace("$host", front.host)
+    const setupHeader = setup.replace(" {\n    transport", " {\n    header_up Host {hostport}\n    transport")
+    for (const [name, text, start] of [["caddy of the setup with the header", setupHeader, "caddy"], ["nginx of the app with the name", named(nginxConf), "nginx"], ["nginx of the setup with the name", named(setupNginx), "nginx"], ["caddy of the app", caddy, "caddy"], ["caddy of the setup", setup, "caddy"], ["nginx of the app", nginxConf, "nginx"], ["nginx of the setup", setupNginx, "nginx"]]) {
       writeFileSync(`/root/front.${start}`, start === "caddy" ? `{\n  admin off\n}\n${text}` : text)
       const run = start === "caddy" ? spawn(sh("command -v caddy || ls /opt/agentbox/vendor/caddy*/caddy | head -1"), ["run", "--adapter", "caddyfile", "--config", "/root/front.caddy"], { stdio: "ignore", env: { ...process.env, HOME: "/tmp/front", XDG_CONFIG_HOME: "/tmp/front" } }) : spawn("nginx", ["-c", "/root/front.nginx", "-g", "daemon off;"], { stdio: "ignore" })
       await sleep(2500)
@@ -130,7 +134,7 @@ await step("A8 Caddy, as the guide in the app says", async () => {
       await sleep(1000)
       seen[name] = !shut(other) ? "all of the box is open for another name" : is
     }
-    for (const name of ["caddy of the app", "caddy of the setup", "nginx of the app", "nginx of the setup"]) check(seen[name] === "ok", `${name}: ${seen[name]}`)
+    for (const name of Object.keys(seen).filter((k) => k !== "app")) check(seen[name] === "ok", `${name}: ${seen[name]}`)
   } finally { front.stop() }
 })
 await done()
