@@ -1,0 +1,23 @@
+import { device, done, log, Session, sleep, step, toBoard } from "./lib.mjs"
+const AT = "https://people-app.test/"
+const owner = await Session.signIn("max@example.test")
+await step("probe", async () => {
+  const phone = await device("probe", { phone: true, site: process.env.OLD ?? "/root/web35", at: AT })
+  phone.on("console", (m) => /error|warn/.test(m.type()) && log("  console", m.text().slice(0, 300)))
+  phone.on("response", (r) => r.status() >= 400 && log("  http", r.status(), r.url().slice(0, 120)))
+  const { pwaLink } = await owner.call("devices/pairStart", {})
+  await phone.goto(AT + pwaLink.slice(pwaLink.indexOf("#")))
+  await toBoard(phone, 60_000)
+  await phone.goto(`${AT}new`)
+  await sleep(4000)
+  const field = phone.locator("textarea").filter({ visible: true }).first()
+  await field.fill("SAY Probe")
+  await sleep(1000)
+  log("  buttons", JSON.stringify(await phone.locator('[role=button],button').filter({ visible: true }).evaluateAll((l) => l.map((b) => [b.getAttribute("aria-label"), b.getAttribute("data-testid"), b.getAttribute("aria-disabled")]))))
+  await phone.getByRole("button", { name: /Senden|Starten|Absenden/ }).filter({ visible: true }).last().click()
+  await sleep(6000)
+  log("  field", await field.inputValue().catch(() => "gone"), phone.url())
+  await phone.shot("49-probe")
+  log("  text", (await phone.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 600))
+})
+await done()
