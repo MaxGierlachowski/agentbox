@@ -916,4 +916,19 @@ export const de = {
   "Team not found": "Team nicht gefunden",
   "This invitation is no longer valid.": "Diese Einladung gilt nicht mehr.",
   "This template does not exist anymore.": "Diese Vorlage gibt es nicht mehr.",
+  "Sign in to the app": "In der App anmelden",
+  "You are signed in": "Du bist angemeldet",
+  "Go back to the app. You can close this page.":
+    "Geh zurück zur App. Diese Seite kannst du schließen.",
+  "Start again in the app": "Starte in der App noch einmal",
+  "New device: {name}": "Neues Gerät: {name}",
+  "Code from the app": "Code aus der App",
+  "4 digits": "4 Ziffern",
+  "Confirm only if you are signing in to the app yourself right now.":
+    "Bestätige nur, wenn du dich gerade selbst in der App anmeldest.",
+  Confirm: "Bestätigen",
+  "This is not my account. Sign out": "Das ist nicht mein Konto. Abmelden",
+  "This request is no longer valid. Start again in the app.":
+    "Diese Anfrage gilt nicht mehr. Starte in der App noch einmal.",
+  "This is not the code the app shows.": "Das ist nicht der Code aus der App.",
 }

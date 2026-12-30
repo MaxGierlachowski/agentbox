@@ -277,7 +277,7 @@ async function managementToken(ctx: Ctx, logto: LogtoConfig) {
 async function management(
   ctx: Ctx,
   logto: LogtoConfig,
-  method: "DELETE" | "PATCH",
+  method: "GET" | "POST" | "DELETE" | "PATCH",
   path: string,
   json?: unknown,
 ) {
@@ -308,4 +308,45 @@ export async function deleteLogtoUser(ctx: Ctx, logto: LogtoConfig, sub: string)
 export async function updateLogtoName(ctx: Ctx, logto: LogtoConfig, sub: string, name: string) {
   const res = await management(ctx, logto, "PATCH", `/users/${encodeURIComponent(sub)}`, { name })
   if (!res.ok) throw new OidcError(`management patch answered ${res.status}`)
+}
+
+export interface LogtoUser {
+  id: string
+  name: string | null
+  isSuspended: boolean
+}
+
+/** The user with this verified address, or null. */
+export async function findLogtoUser(ctx: Ctx, logto: LogtoConfig, email: string) {
+  const query = new URLSearchParams({
+    "search.primaryEmail": email,
+    "mode.primaryEmail": "exact",
+    page_size: "2",
+  })
+  const res = await management(ctx, logto, "GET", `/users?${query}`)
+  if (!res.ok) throw new OidcError(`management search answered ${res.status}`)
+  const found = (await res.json()) as (LogtoUser & { primaryEmail: string | null })[]
+  return found.find((user) => user.primaryEmail?.toLowerCase() === email) ?? null
+}
+
+/** False also for a user without a password. Logto does not limit the tries: callers must. */
+export async function isLogtoPassword(
+  ctx: Ctx,
+  logto: LogtoConfig,
+  sub: string,
+  password: string,
+): Promise<boolean> {
+  const path = `/users/${encodeURIComponent(sub)}/password/verify`
+  const res = await management(ctx, logto, "POST", path, { password })
+  if (res.ok) return true
+  if (res.status >= 400 && res.status < 500 && ![401, 403, 429].includes(res.status)) return false
+  throw new OidcError(`management password check answered ${res.status}`)
+}
+
+/** Whether signing in at Logto asks for more than the password (a code or a passkey). */
+export async function hasSecondFactor(ctx: Ctx, logto: LogtoConfig, sub: string) {
+  const path = `/users/${encodeURIComponent(sub)}/mfa-verifications`
+  const res = await management(ctx, logto, "GET", path)
+  if (!res.ok) throw new OidcError(`management mfa answered ${res.status}`)
+  return ((await res.json()) as unknown[]).length > 0
 }

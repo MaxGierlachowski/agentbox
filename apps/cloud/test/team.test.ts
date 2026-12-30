@@ -209,6 +209,9 @@ describe("roles", () => {
 
     // A box with a team of its own gets everybody who may use it, others no names at all.
     expect(await report()).not.toHaveProperty("people")
+    expect(await report()).not.toHaveProperty("host")
+    t.env.EDGE_PUBLIC_KEY = EDGE_KEY
+    expect(await report()).toMatchObject({ host: "alice-box.box.test.example" })
     const people = async () => (await report({ members_in_box: true })).people
     const owner = { name: "Test User", email: "alice@example.com", role: "owner" }
     expect(await people()).toMatchObject([owner])

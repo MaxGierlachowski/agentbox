@@ -2,6 +2,7 @@ import type { BackendId, BoxCallback, BoxSize, BoxState, Location } from "@works
 import {
   boxEvents,
   boxes,
+  browserSignIns,
   claimTokens,
   customers,
   googleRequests,
@@ -570,6 +571,7 @@ async function releaseEndedBoxes(ctx: Ctx) {
 async function pruneOldRows(ctx: Ctx) {
   const now = ctx.now()
   await ctx.db.delete(oidcFlows).where(lt(oidcFlows.expiresAt, now - 60 * 60_000))
+  await ctx.db.delete(browserSignIns).where(lt(browserSignIns.expiresAt, now))
   await ctx.db.delete(googleRequests).where(lt(googleRequests.expiresAt, now))
   await ctx.db.delete(sessions).where(lt(sessions.expiresAt, now))
   await ctx.db

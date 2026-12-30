@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { MemberRole } from "./domain"
 
 /**
  * Signing in to the apps with an Agentbox account (ADR 0026). The app speaks the same two routes with Agentbox Cloud
@@ -106,6 +107,8 @@ export const DeviceTicket = z.object({
   sub: z.string().min(1),
   member: z.string().min(1).optional(),
   memberName: z.string().optional(),
+  memberRole: MemberRole.optional(),
+  memberEmail: z.string().optional(),
   boxId: z.string().min(1),
   /** The box's iroh endpoint id. */
   endpointId: NewDevice.shape.irohId,

@@ -22,6 +22,7 @@ import {
   Voucher,
   VoucherCode,
 } from "./domain"
+import { ConnectConfirm, ConnectRequest } from "./signin"
 import { Template, TemplateInput } from "./templates"
 
 const Ok = z.object({ ok: z.boolean() })
@@ -43,6 +44,9 @@ const get = () => oc.route({ method: "GET" })
  * - `GET  /from-box?box=&to=`                       from a box to its team's boxes, access, billing, a new box or the account
  * - `POST /api/box/callback`                          per box bearer token
  * - `GET  /api/edge/access?box=&user=`               asked by the edge: may this user still open the box
+ * - `GET  /api/edge/box?host=`                       asked by the edge: the box at this host, for people only it knows
+ * - `GET  /.well-known/agentbox`, `POST /api/signin`, `/api/signin/start`, `/api/signin/finish`
+ *                                                     sign in of the apps, see `./signin.ts`
  * - `GET  /api/healthz`
  * - `GET  /api/config`                                public settings (PublicConfig)
  *
@@ -60,6 +64,13 @@ export const cloudContract = {
      * Needs the typed email.
      */
     delete: oc.input(z.object({ confirmEmail: z.string() })).output(Ok),
+  },
+  /** An app that signs in in the browser, on the page `/connect`. */
+  connect: {
+    get: get()
+      .input(z.object({ id: z.string().max(100) }))
+      .output(ConnectRequest),
+    confirm: oc.input(ConnectConfirm).output(Ok),
   },
   team: {
     people: get().output(TeamPeople),
