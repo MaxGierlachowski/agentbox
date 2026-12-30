@@ -45,6 +45,8 @@ function forwardHeaders(headers: Headers) {
   // Already checked against this proxy's own origin; the box sees a different Host.
   out.delete("origin")
   out.delete("referer")
+  // The browser unpacks what comes back, so the box may compress it.
+  out.set("x-agentbox-compress", "1")
   return out
 }
 
