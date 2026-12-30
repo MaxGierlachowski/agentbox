@@ -340,7 +340,7 @@ export function membersOf(state: MockState, who: MockPerson, session: string | n
       const p = managed(wanted)
       p.status = suspended ? "suspended" : "active"
       if (suspended) state.endSessions(p.id)
-      log("members/suspend", p.name)
+      log(suspended ? "members/suspend" : "members/unsuspend", p.name)
       return show(p)
     },
     remove: (wanted: string) => {
