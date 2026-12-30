@@ -23,12 +23,14 @@ import {
   MISSING_RIGHT_TEXT,
   PROCEDURE_ACCESS,
   type Procedure,
+  SIGN_IN_REFUSALS,
   stepsOf,
 } from "@workspace/contract"
 import { bundleIds, catalogIn } from "./catalog"
 import { COMMUNITY, INSTALLS } from "./community"
 import { guideApprove, guideRetry, guideSend, guideView } from "./guide"
 import { type MockPerson, membersOf, OWNER_ID, ownerOf } from "./members"
+import { boxConnection, checkDoor, enter, makeKey } from "./sign-in"
 import { DEFAULT_MODELS, type MockState, type RunEntry } from "./state"
 
 export interface MockContext {
@@ -97,7 +99,8 @@ export function createRouter(getState: () => MockState) {
   const allProjects = (context: { who: MockPerson }) => {
     if (context.who.projects !== null) throw missingRight()
   }
-  const members = (context: { who: MockPerson }) => membersOf(s(), context.who)
+  const members = (context: { who: MockPerson; session: string | null }) =>
+    membersOf(s(), context.who, context.session)
   const devicesOf = (person: string) =>
     s().devices.filter((d) => (d.person?.id ?? OWNER_ID) === person)
 
@@ -1401,7 +1404,7 @@ export function createRouter(getState: () => MockState) {
         return of === context.who.id ? devicesOf(of) : members(context).devicesOf(of)
       }),
       pairStart: a.devices.pairStart.handler(({ context }) => {
-        const endpointId = "8f3c1a9e27b44d0f9e6a5b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e"
+        const { endpointId } = boxConnection(s())
         const code = Array.from(
           { length: 8 },
           () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 31)],
@@ -1430,6 +1433,29 @@ export function createRouter(getState: () => MockState) {
         s().devices = s().devices.filter((d) => d !== device)
         return { ok: true }
       }),
+      add: a.devices.add.handler(({ input, context }) => {
+        const answer = enter(s(), context.who, input)
+        if ("box" in answer) return answer
+        const status = SIGN_IN_REFUSALS[answer.reason]
+        throw new ORPCError(answer.reason, { status, message: answer.error })
+      }),
+      confirm: a.devices.confirm.handler(({ context }) => {
+        const id = s().sessionDevices.get(context.session ?? "")
+        const device = s().devices.find((d) => d.id === id)
+        if (!device) throw new ORPCError("BAD_REQUEST", { message: "This is no paired device." })
+        const { id: person, name } = context.who
+        Object.assign(device, { confirmed: true, person: { id: person, name } })
+        return { ok: true }
+      }),
+    },
+    signin: {
+      door: a.signin.door.handler(() => s().signIn.door),
+      saveDoor: a.signin.saveDoor.handler(({ input }) =>
+        Object.assign(s().signIn.door, { domain: input.domain }),
+      ),
+      checkDoor: a.signin.checkDoor.handler(() => checkDoor(s())),
+      makeKey: a.signin.makeKey.handler(() => makeKey(s())),
+      removeKey: a.signin.removeKey.handler(() => Object.assign(s().signIn.door, { key: null })),
     },
     members: {
       me: a.members.me.handler(({ context }) => members(context).me()),
@@ -1438,13 +1464,9 @@ export function createRouter(getState: () => MockState) {
         return members(context).me()
       }),
       setPassword: a.members.setPassword.handler(({ input, context }) => {
-        members(context).setPassword(input.next, input.current)
+        members(context).setPassword(input.next, input.current, input.signOutDevices)
         return members(context).me()
       }),
-      signInLink: a.members.signInLink.handler(({ context }) => members(context).signInLink()),
-      signInLinkRenew: a.members.signInLinkRenew.handler(({ context }) =>
-        members(context).signInLinkRenew(),
-      ),
       directory: a.members.directory.handler(({ context }) => members(context).directory()),
       list: a.members.list.handler(({ context }) => members(context).list()),
       sync: a.members.sync.handler(({ context }) => members(context).list()),

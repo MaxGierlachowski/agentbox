@@ -38,7 +38,7 @@ async function guard<T>(fn: () => T | Promise<T>): Promise<T> {
   }
 }
 
-/** The app takes a 404 for a box without a team and shows none. */
+/** The app takes a 404 for a box without a team and shows none; the edge then asks for an update of the box. */
 const noTeamYet = (): never => {
   throw new ORPCError("NOT_FOUND")
 }
@@ -364,14 +364,21 @@ export function createRouter(s: Services) {
       revoke: a.devices.revoke.handler(({ input }) =>
         guard(async () => ({ ok: await s.devices.revoke(input.id) })),
       ),
+      add: a.devices.add.handler(noTeamYet),
+      confirm: a.devices.confirm.handler(noTeamYet),
+    },
+    signin: {
+      door: a.signin.door.handler(noTeamYet),
+      saveDoor: a.signin.saveDoor.handler(noTeamYet),
+      checkDoor: a.signin.checkDoor.handler(noTeamYet),
+      makeKey: a.signin.makeKey.handler(noTeamYet),
+      removeKey: a.signin.removeKey.handler(noTeamYet),
     },
     // The contract is there, the team is not yet (docs/adr/0025).
     members: {
       me: a.members.me.handler(noTeamYet),
       updateMe: a.members.updateMe.handler(noTeamYet),
       setPassword: a.members.setPassword.handler(noTeamYet),
-      signInLink: a.members.signInLink.handler(noTeamYet),
-      signInLinkRenew: a.members.signInLinkRenew.handler(noTeamYet),
       directory: a.members.directory.handler(noTeamYet),
       list: a.members.list.handler(noTeamYet),
       sync: a.members.sync.handler(noTeamYet),
