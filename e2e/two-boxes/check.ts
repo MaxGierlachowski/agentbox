@@ -1,7 +1,6 @@
 // Does the stand itself work? Both boxes, their people and their rights, Ace over the AI service, and a box that
 // is off. Run it after `up`; it is also the shortest example of a test with these boxes. About a minute.
 import { deepStrictEqual as equal, match } from "node:assert"
-import { setTimeout as sleep } from "node:timers/promises"
 import { BOX_IDS, type Session, TEAMS } from "./box"
 import { boxOf, ownerOf, turnOff, turnOn } from "./stand"
 
@@ -21,19 +20,20 @@ async function ask(session: Session, text: string) {
     const chat = await (await session.fetch(`/hermes/api/sessions/${card}`)).json()
     const last = chat.messages.at(-1)
     if (last?.role === "assistant" && !chat.session.running) return last.text as string
-    await sleep(500)
+    await Bun.sleep(500)
   }
   throw new Error(`Ace did not answer "${text}"`)
 }
 
 for (const id of BOX_IDS) {
   const { name, people } = TEAMS[id]
-  await step(`${name}: everyone signs in and is who they should be`, async () => {
-    const members = await (await ownerOf(id)).call<{ name: string; role: string }[]>("members/list")
+  const owner = await ownerOf(id)
+  await step(`${name}: everyone is who they should be`, async () => {
+    const members = await owner.call<{ name: string; role: string }[]>("members/list")
     equal(members.map((m) => [m.name, m.role]).sort(), people.map((p) => [p.name, p.role]).sort())
   })
   await step(`${name}: Ace answers what he is told`, async () => {
-    match(await ask(await ownerOf(id), `SAY hello from ${id}`), new RegExp(`hello from ${id}`))
+    match(await ask(owner, `SAY hello from ${id}`), new RegExp(`hello from ${id}`))
   })
   await step(`${name}: who only looks starts nothing`, async () => {
     const viewer = await boxOf(id).signIn(people[3].login)

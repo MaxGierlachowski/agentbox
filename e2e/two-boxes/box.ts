@@ -53,8 +53,13 @@ export class Box {
     return fetch(`${this.url}${path}`, { redirect: "manual", ...init, headers, tls })
   }
 
-  private async post(path: string, body: object) {
+  /** The box takes five of these a minute from one address: a sixth waits for its turn. */
+  private async post(path: string, body: object): Promise<Response> {
     const res = await this.fetch(path, { method: "POST", body: JSON.stringify(body) })
+    if (res.status === 429) {
+      await Bun.sleep(10_000)
+      return this.post(path, body)
+    }
     if (!res.ok) throw new Error(`${this.url}${path}: ${res.status} ${await res.text()}`)
     return res
   }

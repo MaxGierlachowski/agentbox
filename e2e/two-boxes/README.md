@@ -69,8 +69,9 @@ await vera.fetch("/hermes/api/sessions")            // agentbox-ui
 await inBox("cfo", "systemctl stop agentbox-iroh")  // root in the box
 ```
 
-`turnOff`, `turnOn` and `setCut` are the switches. `check.ts` is a complete example. A box lets one address sign in five times a minute, so sign in once
-and keep the session.
+`turnOff`, `turnOn` and `setCut` are the switches, `check.ts` is a complete example. A box lets one
+address sign in five times a minute and `signIn` waits for its turn, so sign in once and keep the
+session.
 
 ## What it does not show
 
