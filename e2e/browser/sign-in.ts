@@ -10,8 +10,13 @@ export async function reset(page: Page, preset: Preset, options: { cloudOwner?: 
 }
 
 /** Fills in the login that is on the screen. */
-export async function enterPassword(page: Page) {
-  await page.getByLabel("Password", { exact: true }).fill("correct-horse-battery-staple")
+export async function enterPassword(
+  page: Page,
+  login = "ada@example.org",
+  password = "correct-horse-battery-staple",
+) {
+  await page.getByLabel("Mail address or username").fill(login)
+  await page.getByLabel("Password", { exact: true }).fill(password)
   await page.getByRole("button", { name: "Sign in" }).click()
 }
 

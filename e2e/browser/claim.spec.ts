@@ -14,14 +14,46 @@ test("a new box is claimed and goes on to the chat with Ace", async ({ page }) =
   await expect(page).toHaveURL(/\/setup\/$/) // fragment removed from the address bar
   await expect(page.locator("canvas[data-slot=ace-sphere]")).toBeVisible()
   await page.getByLabel("Your name").fill("Ada Example")
-  await page.getByLabel("Email").fill("ada@example.org")
-  const claim = page.getByRole("button", { name: "Claim and meet Ace" })
+  const login = page.getByLabel("Mail address or username")
+  await login.fill("ada example")
+  await login.blur()
+  await expect(page.getByText(/a username of 2 or more/)).toBeVisible()
+  await login.fill("ada@example.org")
+  const claim = page.getByRole("button", { name: "Claim and go on" })
   await page.getByLabel("Password", { exact: true }).fill("short")
   await expect(page.getByText("Use 12 or more characters.")).toBeVisible()
   await expect(claim).toBeDisabled()
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD)
   await expect(page.getByText(/^Strong|^Very strong/)).toBeVisible()
   await claim.click()
+
+  // Optional: a domain to sign in from anywhere. It says what is still missing.
+  await expect(page).toHaveURL(/\/away\/$/)
+  const domain = page.getByLabel(/^Your domain/)
+  const check = page.getByRole("button", { name: "Save and check" })
+  await expect(check).toBeDisabled()
+  await domain.fill("not a domain")
+  await check.click()
+  await expect(page.getByText("Enter a domain such as box.example.org.")).toBeVisible()
+  const missing = {
+    name: /no address for this name/,
+    unreachable: /Nothing answers/,
+    certificate: /certificate is not valid/,
+    other: /Something else answers/,
+  }
+  for (const [host, text] of Object.entries(missing)) {
+    await domain.fill(`${host}.example.org`)
+    await check.click()
+    await expect(page.getByText(text)).toBeVisible()
+  }
+  await domain.fill("https://box.example.org/")
+  await check.click()
+  await expect(page.getByText(/enter box.example.org as server/)).toBeVisible()
+  await page.reload()
+  await expect(domain).toHaveValue("box.example.org")
+  await page.getByRole("button", { name: "How to lead the domain" }).click()
+  await expect(page.getByText(/^service: http/)).toBeVisible()
+  await page.getByRole("link", { name: "Go on to Ace" }).click()
   await expect(page).toHaveURL(/\/hermes\/setup$/)
 
   // Who opens the claim link again is told to sign in.
@@ -35,9 +67,11 @@ test("a wrong password says so, the right one opens Agentbox", async ({ page }) 
   await reset(page, "onboarded")
   await page.goto("/")
   await expect(page).toHaveURL(/\/login\/\?next=%2F$/)
-  await page.getByLabel("Password", { exact: true }).fill("wrong")
-  await page.getByRole("button", { name: "Sign in" }).click()
-  await expect(page.getByText("Wrong password")).toBeVisible()
+  const wrong = page.getByText("Mail address, username or password is wrong.")
+  await enterPassword(page, "ada@example.org", "wrong")
+  await expect(wrong).toBeVisible()
+  await enterPassword(page, "nobody@example.org")
+  await expect(wrong).toBeVisible()
   await enterPassword(page)
   await expect(page).toHaveURL(/\/hermes\/$/)
 })
