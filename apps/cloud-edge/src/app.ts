@@ -76,9 +76,9 @@ export function createEdge(
     return Response.json({ error: "Open the box from the panel." }, { status: 401 })
   }
 
-  async function headersFor(req: Request, { boxId, sub, member, memberName }: Session) {
+  async function headersFor(req: Request, user: Session) {
     const headers = requestHeaders(req.headers)
-    headers.set(IDENTITY_HEADER, await keys.signIdentity(boxId, sub, member, memberName))
+    headers.set(IDENTITY_HEADER, await keys.signIdentity(user))
     return headers
   }
 

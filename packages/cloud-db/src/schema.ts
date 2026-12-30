@@ -187,6 +187,8 @@ export const boxes = sqliteTable(
     healthy: bool("healthy"),
     /** The box reported that its setup runs in its app. */
     setupInApp: bool("setup_in_app"),
+    /** The box reported that it mirrors the team and has rights per person. */
+    membersInBox: bool("members_in_box"),
     callbackTokenHash: text("callback_token_hash"),
     /** The open Stripe Checkout, if any. */
     checkoutSessionId: text("checkout_session_id"),
