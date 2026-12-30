@@ -128,7 +128,8 @@ export class People {
   /** Somebody else in the team, or Ace, is called that already. */
   isNameTaken(name: string, self?: string) {
     const others = this.present().filter((p) => p.id !== self)
-    return ["Ace", ...others.map((p) => this.nameOf(p))].some((n) => looks(n) === looks(name))
+    // A name of which nothing shows is nobody's to have.
+    return ["", "Ace", ...others.map((p) => this.nameOf(p))].some((n) => looks(n) === looks(name))
   }
 
   /** "Max", or "Max 2" when there is one: cards and chats name people, so two never look the same. */
@@ -254,7 +255,7 @@ export class People {
 const looks = (name: string) =>
   name
     .normalize("NFKC")
-    .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
+    .replace(/(?!\s)[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/gu, "")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase()

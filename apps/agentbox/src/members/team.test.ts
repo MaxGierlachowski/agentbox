@@ -467,7 +467,16 @@ test("people change their own name, but take nobody's address", async () => {
 test("nobody takes the name of somebody else, or Ace's", async () => {
   const { add, ada, rpc, members, who, people } = team()
   const ben = add("Ben", "member")
-  for (const name of ["Ada", "  aDA ", "Ａda", "A\u200bda", "Ace"])
+  for (const name of [
+    "Ada",
+    "  aDA ",
+    "Ａda",
+    "A\u200bda",
+    "A\u2800da",
+    "Ad\u0007a",
+    "\u200b",
+    "Ace",
+  ])
     expect((await rpc(ben, "members/updateMe", { name })).status).not.toBe(200)
   expect(people.get(ben)?.name).toBe("Ben")
   expect((await rpc(ben, "members/updateMe", { name: "BEN" })).status).toBe(200)
