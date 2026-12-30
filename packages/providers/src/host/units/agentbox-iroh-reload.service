@@ -1,5 +1,7 @@
 [Unit]
 Description=agentbox: reload the iroh gateway allow list
+# Several people may join at once. At the default limit systemd gives up, and nobody new gets in.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot

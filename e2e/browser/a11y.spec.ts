@@ -1,6 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright"
 import { expect, type Page, test } from "@playwright/test"
-import { reset, signIn } from "./sign-in"
+import { enterPassword, reset, signIn } from "./sign-in"
 
 async function violations(page: Page, path: string) {
   await page.goto(path)
@@ -38,3 +38,14 @@ for (const [preset, paths] of Object.entries(PAGES)) {
     })
   }
 }
+
+test("a11y: why a sign-in failed has enough contrast", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" })
+  await reset(page, "onboarded")
+  await page.goto("/login/")
+  await enterPassword(page, "ada@example.org", "not the password")
+  await expect(page.getByRole("alert").filter({ hasText: /\w/ })).toBeVisible()
+  await page.waitForTimeout(400)
+  const { violations } = await new AxeBuilder({ page }).withRules("color-contrast").analyze()
+  expect(violations.flatMap((v) => v.nodes.map((n) => n.failureSummary))).toEqual([])
+})

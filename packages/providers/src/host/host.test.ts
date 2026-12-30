@@ -14,6 +14,13 @@ test("every service unit belongs to agentbox.target and runs as a dedicated user
   }
 })
 
+test("many changes of the allow list in a row never stop its reload", () => {
+  for (const name of ["agentbox-iroh-reload.path", "agentbox-iroh-reload.service"])
+    expect(UNITS[name as keyof typeof UNITS], name).toMatch(
+      /^\[Unit\][^[]*^StartLimitIntervalSec=0$/m,
+    )
+})
+
 test("the edge config binds loopback except the LAN block and strips spoofable headers", () => {
   expect(CADDYFILE).toContain("# @LAN_BEGIN@")
   expect(CADDYFILE).toContain("# @LAN_END@")
