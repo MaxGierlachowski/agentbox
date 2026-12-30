@@ -1,6 +1,7 @@
 #!/bin/bash
 # The name and the certificate for door.mjs. Only on a test box: it then trusts this certificate.
 set -e
+here=$(dirname "$(readlink -f "$0")")
 HOST=box.people-test.example.org IP=$(ip -o route get 1.1.1.1 | grep -o 'src [0-9.]*' | cut -d' ' -f2)
 mkdir -p /root/ca && cd /root/ca
 [ -f door.crt ] || {
@@ -15,5 +16,5 @@ cp ca.crt /etc/agentbox/people-test.crt && chmod 644 /etc/agentbox/people-test.c
 mkdir -p /etc/systemd/system/agentbox-config.service.d
 printf '[Service]\nEnvironment=NODE_EXTRA_CA_CERTS=/etc/agentbox/people-test.crt\n' > /etc/systemd/system/agentbox-config.service.d/people-test.conf
 systemctl daemon-reload && systemctl restart agentbox-config && sleep 4
-cd "$(dirname "$(readlink -f "$0")")"
+cd "$here"
 NODE_EXTRA_CA_CERTS=/root/ca/ca.crt node door.mjs
