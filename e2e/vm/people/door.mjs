@@ -48,7 +48,7 @@ const outside = async (host) => {
 /** What somebody gets who sends another name than the domain (A14): the status and size of the box's own pages.
  *  Caddy answers a name it does not know with an empty 200. */
 const otherName = (url) => Object.fromEntries(["/login/", "/hermes/", "/api/auth/me", "/setup/"].map((path) => [path, sh(`curl -sk -m 15 -o /dev/null -w '%{http_code}:%{size_download}' -H 'Host: other.example' ${url}${path} || true`)]))
-const shut = (seen) => Object.values(seen).every((said) => said.endsWith(":0") && !said.startsWith("3") || /^[45](?!01)/.test(said))
+const shut = (seen) => Object.values(seen).every((said) => /^200:0$/.test(said) || /^[45](?!01)/.test(said))
 const box = await tunnel(targets.local)
 await known(box.host)
 await step("A3 A8 Cloudflare Tunnel, as the guide says", async () => {
