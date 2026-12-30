@@ -7,6 +7,8 @@ For everything one box alone cannot show: connected boxes, members on several bo
 ```sh
 bun e2e/two-boxes/stand.ts up          # about 6 minutes the first time, 2 after a change
 bun e2e/two-boxes/check.ts             # does the stand work? 10 seconds
+bun e2e/two-boxes/stand.ts connect     # connect the two
+bun e2e/two-boxes/check-connected.ts   # a question and its answer, also with a box off or cut off
 bun e2e/two-boxes/stand.ts down        # remove everything but the prepared image
 ```
 
@@ -33,7 +35,6 @@ browser warns. Connected boxes are switched on (`[features] boxes = true` in `/e
 ## Switches
 
 ```sh
-bun e2e/two-boxes/stand.ts connect        # connect the two, once both know how
 bun e2e/two-boxes/stand.ts off cfo        # switched off like a machine; `on cfo` starts it again
 bun e2e/two-boxes/stand.ts cut cfo        # cannot reach the other box or the relay, people still get in;
 bun e2e/two-boxes/stand.ts mend cfo       # and back. `on` after `off` mends it, too
@@ -76,5 +77,6 @@ session.
 ## What it does not show
 
 - Both boxes have the clock of this machine. Wrong clocks need two VMs.
-- The network is one bridge: no NAT, no bad line.
+- The network is one bridge: no NAT, no bad line. The relay has no certificate, which a box only takes with
+  `AGENTBOX_PLAIN_RELAY=1`; the stand sets that.
 - Chrome comes from Chrome for Testing, and there is no real account of an AI service.

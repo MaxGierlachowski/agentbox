@@ -149,9 +149,9 @@ export async function connectBoxes(from: Session, to: Session) {
   if (!mine?.details?.code || mine.details.code !== taken.details?.code)
     throw new Error(`The codes differ: ${mine?.details?.code} and ${taken.details?.code}`)
   await from.call("boxes/confirm", { id: invited.id })
-  for (let left = 30; left > 0; left--) {
-    if ((await connections(to)).find((c) => c.id === taken.id)?.state === "active") return
-    await new Promise((done) => setTimeout(done, 1000))
-  }
+  const heard = async () =>
+    (await connections(to)).find((c) => c.id === taken.id)?.state === "active"
+  for (const end = Date.now() + 30_000; Date.now() < end; await Bun.sleep(500))
+    if (await heard()) return
   throw new Error("The other box did not hear that the code was confirmed")
 }

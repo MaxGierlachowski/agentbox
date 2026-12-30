@@ -3,12 +3,7 @@
 import { deepStrictEqual as equal, match } from "node:assert"
 import { BOX_IDS, type Session, TEAMS } from "./box"
 import { boxOf, ownerOf, turnOff, turnOn } from "./stand"
-
-const step = async (name: string, run: () => Promise<unknown>) => {
-  const start = performance.now()
-  await run()
-  console.log(`ok   ${name} (${Math.round(performance.now() - start)} ms)`)
-}
+import { step, until } from "./steps"
 
 const newCard = (session: Session, text: string) =>
   session.fetch("/hermes/api/sessions", { method: "POST", body: JSON.stringify({ text }) })
@@ -16,13 +11,11 @@ const newCard = (session: Session, text: string) =>
 /** Starts a card and waits for the last thing Ace says in it. */
 async function ask(session: Session, text: string) {
   const card = (await (await newCard(session, text)).json()).session.id
-  for (let i = 0; i < 40; i++) {
+  return until(`an answer to "${text}"`, async () => {
     const chat = await (await session.fetch(`/hermes/api/sessions/${card}`)).json()
     const last = chat.messages.at(-1)
-    if (last?.role === "assistant" && !chat.session.running) return last.text as string
-    await Bun.sleep(500)
-  }
-  throw new Error(`Ace did not answer "${text}"`)
+    return last?.role === "assistant" && !chat.session.running && (last.text as string)
+  })
 }
 
 for (const id of BOX_IDS) {
