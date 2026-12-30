@@ -117,16 +117,12 @@ export const raw = (path, body, headers = {}, method = body === undefined ? "GET
 export const onBoard = (page, timeout = 45_000) =>
   page.locator('[data-testid="board-columns"], [data-testid="board-pager"]').filter({ visible: true }).first().waitFor({ timeout })
 
-/** The board, past the introduction of a new device. Says how many of its pages were in the way. */
+/** The board, past the introduction of a new device. */
 export async function toBoard(page, timeout = 60_000) {
   const intro = page.locator('[data-testid^="onboarding-"]').filter({ visible: true }).first()
   await Promise.race([onBoard(page, timeout), intro.waitFor({ timeout })]).catch(() => {})
   if (!(await intro.isVisible())) return onBoard(page, 1000)
-  await sleep(2500)
-  for (const frame of page.frames()) {
-    const skip = frame.getByText("Überspringen").filter({ visible: true }).first()
-    if (await skip.isVisible().catch(() => false)) { await skip.click(); break }
-  }
+  await page.id("onb-close").click()
   return onBoard(page)
 }
 
