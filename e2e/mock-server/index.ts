@@ -7,11 +7,16 @@
  *
  * Implements the full oRPC contract, also below `/hermes/api/box/` as on the box, plus the plain
  * cookie routes. Test helpers live under `/__mock/*`: reset, simulate a device redeeming a code, and
- * `POST /__mock/as {"person":"person_mia"}`, which signs in as somebody of `MOCK_PRESET=team`.
+ * `POST /__mock/as {"person":"person_mia"}`, which signs in as somebody of `MOCK_PRESET=team`; with
+ * `{"device":"dev_laptop"}` as the person of this paired device, like the app over iroh.
+ *
+ * `MOCK_SERVER=cloud` answers `/api/signin` like Agentbox Cloud (see sign-in.ts). There
+ * `POST /__mock/connect {"code","person"}` confirms a sign in in the browser.
  */
 import { RPCHandler } from "@orpc/server/fetch"
 import { type AiStatus, BOX_ROUTES, ClaimRequest } from "@workspace/contract"
 import {
+  type Answer,
   addDevice,
   createTeam,
   DEMO_INVITE,
@@ -20,9 +25,16 @@ import {
   OWNER_ID,
   ownerOf,
   personFor,
-  signIn,
 } from "./members"
 import { createRouter } from "./router"
+import {
+  addThroughEdge,
+  confirmInBrowser,
+  finishInBrowser,
+  signIn,
+  signInServer,
+  startInBrowser,
+} from "./sign-in"
 import {
   CLAIM_OTP,
   createState,
@@ -36,6 +48,7 @@ const PORT = Number(process.env.MOCK_PORT ?? 7799)
 const COOKIE = "agentbox_session"
 
 let state: MockState = createState((process.env.MOCK_PRESET as Preset) ?? "fresh")
+if (process.env.MOCK_SERVER === "cloud") state.signIn.server = "cloud"
 const rpc = new RPCHandler(createRouter(() => state))
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -48,9 +61,27 @@ const readCookie = (req: Request) =>
     .find((c) => c.startsWith(`${COOKIE}=`))
     ?.slice(COOKIE.length + 1) ?? null
 
-function newSession(remember?: boolean, person = OWNER_ID) {
+/** Signing in is open for every origin and never uses a cookie. */
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "content-type",
+  "access-control-expose-headers": "retry-after",
+}
+
+/** `POST` routes to sign in on a new device; those of the Cloud only while the mock plays it. */
+function signInAnswer(req: Request, path: string, input: unknown): Answer | null {
+  const { host, origin } = new URL(req.url)
+  if (path === "/api/signin") return signIn(state, input, host, readCookie(req))
+  if (state.signIn.server !== "cloud") return null
+  if (path === "/api/signin/start") return startInBrowser(state, input, origin)
+  if (path === "/api/signin/finish") return finishInBrowser(state, input, host)
+  return path === "/.edge/device" ? addThroughEdge(state, input) : null
+}
+
+function newSession(remember?: boolean, person = OWNER_ID, device?: string) {
   const token = crypto.randomUUID()
   state.sessions.set(token, person)
+  if (device) state.sessionDevices.set(token, device)
   const maxAge = remember ? 30 * 86400 : 12 * 3600
   return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}`
 }
@@ -94,7 +125,7 @@ const server = Bun.serve({
       req = new Request(url, req)
     }
 
-    if (/^\/hermes\/api\/(join|signin)\//.test(path)) path = path.slice("/hermes".length)
+    if (/^\/hermes\/api\/(join\/|signin$)/.test(path)) path = path.slice("/hermes".length)
 
     // ---- test helpers ----
     if (path === "/__mock/reset" && req.method === "POST") {
@@ -108,15 +139,18 @@ const server = Bun.serve({
         state.cloudOwner = true
         Object.assign(owner, { source: "cloud", password: null })
       }
+      Object.assign(state.signIn, b.signIn)
       if (b.probeError) state.probeError = str(b.probeError)
       return json({ ok: true })
     }
     if (path === "/__mock/state") return json({ ...state, sessions: state.sessions.size })
     if (path === "/__mock/as" && req.method === "POST") {
-      const person = str((await body(req)).person)
+      const b = await body(req)
+      const device = state.devices.find((d) => d.id === b.device)
+      const person = device ? (device.person?.id ?? OWNER_ID) : str(b.person)
       if (!state.team.people.some((p) => p.id === person && p.status === "active"))
         return json({ error: "no such person" }, 404)
-      return json({ ok: true }, 200, { "set-cookie": newSession(false, person) })
+      return json({ ok: true }, 200, { "set-cookie": newSession(false, person, device?.id) })
     }
     if (path === "/__mock/pair" && req.method === "POST") {
       if (!state.pairing) return json({ error: "no pairing window" }, 409)
@@ -129,12 +163,22 @@ const server = Bun.serve({
       return json({ ok: true, person: { id: who.id, name: who.name } })
     }
 
+    if (path === "/__mock/connect" && req.method === "POST") {
+      const b = await body(req)
+      const found = confirmInBrowser(state, str(b.code), str(b.person) || OWNER_ID)
+      return json({ ok: found }, found ? 200 : 404)
+    }
+
+    // ---- signing in on a new device ----
+    if (path === "/.well-known/agentbox") return json(signInServer(state), 200, CORS)
+    if (/^\/(api\/signin(\/\w+)?|\.edge\/device)$/.test(path)) {
+      if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS })
+      const answer = req.method === "POST" && signInAnswer(req, path, await body(req))
+      if (answer) return json(answer.body, answer.status, { ...CORS, ...answer.headers })
+    }
+
     // ---- plain cookie routes ----
     if (path === "/api/setup/status") return json({ claimed: state.claimed })
-    if (path === "/api/signin/redeem" && req.method === "POST") {
-      const answer = signIn(state, await body(req))
-      return json(answer.body, answer.status)
-    }
     if (/^\/api\/join\/(look|redeem|password)$/.test(path) && req.method === "POST") {
       const answer = join(state, path.slice("/api/join/".length), await body(req))
       const cookie = answer.session && newSession(false, answer.session)
