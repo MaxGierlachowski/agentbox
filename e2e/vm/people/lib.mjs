@@ -60,13 +60,15 @@ async function context(name, options) {
 /** A browser in the box's network. */
 export const lan = (name, options) => context(name, options)
 
-/** A device outside: the public web app, which reaches the box only over iroh. */
-export async function device(name, { phone = false, site = SITE, ...options } = {}) {
+/** A device outside: the public web app, which reaches the box only over iroh. `at`: a build for the root of an address. */
+export async function device(name, { phone = false, site = SITE, at, ...options } = {}) {
   const page = await context(name, { serviceWorkers: "block", ...(phone && { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), ...options })
-  await page.route("https://maxgierlachowski.github.io/agentbox-ui/**", (route) => {
-    const path = new URL(route.request().url()).pathname.replace("/agentbox-ui/", "")
-    let file = join(site, path)
-    if (!extname(path) || !existsSync(file)) file = join(site, "app/index.html")
+  page.site = site // Another version of the app later on: same address, same storage.
+  const root = at ?? "https://maxgierlachowski.github.io/agentbox-ui/"
+  await page.route(`${root}**`, (route) => {
+    const path = route.request().url().slice(root.length).replace(/[?#].*/, "")
+    let file = join(page.site, path)
+    if (!extname(path) || !existsSync(file)) file = join(page.site, at ? "index.html" : "app/index.html")
     return route.fulfill({ contentType: TYPES[extname(file)] ?? "application/octet-stream", body: readFileSync(file) })
   })
   return page
