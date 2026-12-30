@@ -51,7 +51,7 @@ await step("R14 redeemed: the one-time key is shut out", async () => {
   const inside = await device.fetch(`${BOX}/hermes/api/box/members/me`).then((r) => r.json())
   await device.close()
   check(JSON.stringify(inside).includes("Gate"), JSON.stringify(inside).slice(0, 200))
-  const { people } = await owner.call("members/list")
+  const people = await owner.call("members/list")
   await owner.call("members/remove", { id: people.find((p: { name: string }) => p.name === "Gate").id })
 })
 await step("R14 withdrawn: the one-time key is shut out", async () => {

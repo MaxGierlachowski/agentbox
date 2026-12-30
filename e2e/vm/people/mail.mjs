@@ -19,7 +19,7 @@ const max = await page("max")
 const invite = async (name, mail) => {
   await max.id("invite-open").click()
   await max.id("invite-name").fill(name)
-  await max.id("invite-dialog").or(max.locator("body")).first().getByRole("textbox", { name: /Mail/ }).filter({ visible: true }).first().fill(mail)
+  await max.id("invite-email").fill(mail)
   await max.id("role-choice-viewer").click()
   await max.id("invite-create").click()
   await max.id("invite-mail").waitFor()
