@@ -2,7 +2,7 @@
 // tunnel (a real name, a real certificate), which ends at the box or at a proxy in front of it. Needs /root/cloudflared.
 import { spawn } from "node:child_process"
 import { writeFileSync } from "node:fs"
-import { APP, BOX, check, device, done, lan, log, onBoard, toBoard, PASSWORD, Session, settings, sh, sleep, step } from "./lib.mjs"
+import { askDomain, BOX, check, device, done, lan, log, onBoard, Session, settings, sh, signInFrom, sleep, step } from "./lib.mjs"
 
 const owner = await Session.signIn("max@example.test")
 const { targets } = await owner.call("signin/door")
@@ -13,15 +13,7 @@ await max.goto(`${BOX}/hermes/`)
 await onBoard(max)
 await settings(max, "signin")
 
-/** What the page says about a domain, as the owner sees it. */
-const ask = async (domain) => {
-  await max.id("door-domain").fill(domain)
-  await max.id("door-check").click()
-  const result = max.locator('[data-testid^="door-"]:is([data-testid="door-ok"],[data-testid="door-name"],[data-testid="door-unreachable"],[data-testid="door-certificate"],[data-testid="door-other"])')
-  await sleep(300)
-  await result.waitFor({ timeout: 40_000 })
-  return [(await result.getAttribute("data-testid")).slice(5), (await result.innerText()).replace(/\s+/g, " ")]
-}
+const ask = askDomain(max)
 for (const [want, domain] of [["name", "box.does-not-exist-people-test.example.org"], ["unreachable", "portquiz.net"], ["certificate", "wrong.host.badssl.com"], ["certificate", "self-signed.badssl.com"], ["other", "example.com"]])
   await step(`A8 the check says "${want}" for ${domain}`, async () => {
     const [is, text] = await ask(domain)
@@ -56,22 +48,6 @@ const outside = async (host) => {
 /** What somebody gets who sends another name than the domain (A14): the status of the box's own pages. */
 const otherName = (url) => Object.fromEntries(["/login/", "/hermes/", "/api/auth/me", "/setup/"].map((path) => [path, sh(`curl -sk -m 15 -o /dev/null -w '%{http_code}' -H 'Host: other.example' ${url}${path} || true`)]))
 const shut = (seen) => Object.values(seen).every((code) => !/^(2|3|401)/.test(code))
-const signInFrom = async (host, name, options, known) => {
-  const page = known ?? (await device(name, options))
-  await page.goto(`${APP}signin`)
-  await page.id("signin-login").waitFor()
-  if (await page.getByTestId("signin-server-change").isVisible()) await page.id("signin-server-change").click()
-  await page.id("signin-server-address").fill(host)
-  await page.id("signin-server-check").click()
-  await page.id("signin-server").getByText("Werkstatt").waitFor()
-  const from = Date.now()
-  await page.id("signin-login").fill("max@example.test")
-  await page.id("signin-password").fill(PASSWORD)
-  await page.id("signin-submit").click()
-  await toBoard(page, 60_000).catch(async (e) => { await page.shot("22-fail"); throw e })
-  return [page, Date.now() - from]
-}
-
 const box = await tunnel(targets.local)
 await known(box.host)
 await step("A3 A8 Cloudflare Tunnel, as the guide says", async () => {
