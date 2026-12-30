@@ -9,7 +9,10 @@ import type { Services } from "../services"
 import { createRouter } from "./router"
 
 const names = Object.keys(contract.boxes)
-const services = { gate: { procedure: async () => null } } as unknown as Services
+const services = {
+  gate: { procedure: async () => null },
+  peers: { list: () => [] },
+} as unknown as Services
 
 async function status(name: string, boxes: boolean) {
   const reads = name === "list"
@@ -19,7 +22,7 @@ async function status(name: string, boxes: boolean) {
       ...(!reads && { body: '{"json":{"id":"x","link":"x"}}' }),
       headers: { "content-type": "application/json" },
     }),
-    { prefix: "/api/rpc", context: { identity: { login: "ada" }, via: "lan" } as never },
+    { prefix: "/api/rpc", context: { identity: { login: "ada", who: null }, via: "lan" } as never },
   )
   return response?.status
 }

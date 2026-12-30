@@ -1,3 +1,4 @@
+import type { BoxNews } from "@workspace/contract"
 import { log } from "../log"
 import type { TeamNews } from "./service"
 
@@ -72,6 +73,16 @@ export class UiServer {
     await this.call("signin", { person, device, at }).catch(() =>
       log.warn("could not tell the app about a new device"),
     )
+  }
+
+  /** About other boxes. Null when it did not take it. */
+  async boxes(news: BoxNews): Promise<unknown> {
+    try {
+      const res = await this.call("boxes", news)
+      return res.ok ? await res.json().catch(() => ({})) : null
+    } catch {
+      return null
+    }
   }
 
   /** A notice in the inbox of `people`. */
