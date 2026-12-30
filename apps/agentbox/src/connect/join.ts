@@ -77,8 +77,10 @@ export async function join(
       password: await ask.password(),
       device: { irohId, name, kind: "laptop" },
     })
-    // 409 without a reason: somebody signs in with that already.
     if (res.status !== 409) return read<{ person: { name: string } }>(res)
-    console.log(((await res.json()) as { error: string }).error)
+    // Without a reason somebody signs in with that already: ask again.
+    const refusal = (await res.json()) as { error: string; reason?: string }
+    if (refusal.reason) throw new Error(refusal.error)
+    console.log(refusal.error)
   }
 }
