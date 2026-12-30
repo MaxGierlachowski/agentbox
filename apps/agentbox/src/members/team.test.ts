@@ -9,6 +9,7 @@ import {
   FIXED_ROLES,
   type FixedRole,
   NOT_FOR_ACE,
+  PLAIN_ACCESS,
   PROCEDURE_ACCESS,
   type Procedure,
   RIGHTS,
@@ -100,6 +101,21 @@ test("a procedure without an entry is refused, to people and to Ace", async () =
   const { gate, who, ada } = team()
   expect(await gate.procedure(caller(who(ada)), "new/thing", "POST")).not.toBeNull()
   expect(await gate.procedure(caller(null), "new/thing", "POST")).not.toBeNull()
+})
+
+test("every plain route is in PLAIN_ACCESS or named here: the way in, and what checks for itself", () => {
+  const open = [
+    ...["/healthz", "/api/setup/status", "/api/setup/claim", "/api/cloud/claim", "/api/auth/login"],
+    ...["/api/auth/reset", "/auth/logout", "/auth/link", "/api/auth/check"],
+    ...["/api/devices/pair/redeem", "/.well-known/agentbox", "/api/signin"],
+    ...["/api/join/look", "/api/join/redeem", "/api/join/password"],
+    ...["/api/connect/callback", "/mcp/:name"],
+    // The gate of the procedures, "not found" and the console's pages.
+    ...["/api/rpc/*", "/api/*", "/*"],
+  ]
+  const known = [...open, ...Object.keys(PLAIN_ACCESS)]
+  const unknown = team().app.routes.filter(({ path }) => !known.includes(path))
+  expect(unknown.map(({ method, path }) => `${method} ${path}`)).toEqual([])
 })
 
 test("a missing right is a 409 with its code, never a 401 or 403", async () => {
@@ -379,6 +395,51 @@ test("a reset link sets a new password once and ends the sessions", async () => 
   expect(members.newPassword(code, PASSWORD)).rejects.toMatchObject({ reason: "used" })
 })
 
+test("a link ends once whoever made it could not make it any more", async () => {
+  const { add, ada, members, who, people, gateway, rpc } = team()
+  const admin = add("Admin", "admin")
+  const ben = add("Ben", "member")
+  const invited = { name: "Cleo", role: "admin", projects: null }
+  const invite = await members.invite(who(admin), invited)
+  const reset = (await members.resetLink(who(admin), ben)) as { link: string }
+  const codeOf = (link: string) => linkParams(link).get("invite") ?? ""
+  const keyOf = (link: string) => irohIdOf(linkParams(link).get("key") ?? "") ?? ""
+  await rpc(ada, "members/update", { id: admin, role: "viewer" })
+  expect(members.join({ code: codeOf(invite.link), ...cleo })).rejects.toMatchObject({
+    reason: "revoked",
+  })
+  expect(members.newPassword(codeOf(reset.link), PASSWORD)).rejects.toMatchObject({
+    reason: "revoked",
+  })
+  expect(await gateway()).not.toContain(keyOf(invite.link))
+  // Somebody else may still renew the invitation.
+  await members.inviteRenew(who(ada), invite.invite.id)
+
+  // The other way round: the person of the link may more by now.
+  people.set(admin, { role: "member", rights: ["board.view", "members.manage"] })
+  people.set(ben, { role: "viewer", rights: ["board.view"] })
+  const early = (await members.resetLink(who(admin), ben)) as { link: string }
+  await rpc(ada, "members/update", { id: ben, role: "admin" })
+  expect(members.newPassword(codeOf(early.link), PASSWORD)).rejects.toMatchObject({
+    reason: "revoked",
+  })
+  // Changes that touch nobody's rights leave links alone.
+  const kept = await members.invite(who(ada), { ...invited, name: "Dora" })
+  await rpc(ben, "members/updateMe", { color: "teal" })
+  expect(members.look(codeOf(kept.link)).name).toBe("Dora")
+})
+
+test("a role in an open invitation is changed only by whoever may give its projects", async () => {
+  const { add, ada, members, who, people, rpc } = team()
+  const role = await members.saveRole(who(ada), { name: "Watcher", rights: ["board.view"] })
+  await members.invite(who(ada), { name: "Cleo", role: role.id, projects: null })
+  const lead = add("Lead", "admin", { projects: ["p1"] })
+  const more = { id: role.id, name: "Watcher", rights: ["board.view", "cards.create"] }
+  expect((await rpc(lead, "members/saveRole", more)).status).not.toBe(200)
+  people.set(lead, { projects: null })
+  expect((await rpc(lead, "members/saveRole", more)).status).toBe(200)
+})
+
 // ---- oneself -------------------------------------------------------------------------------
 
 test("a new password needs the current one and keeps only this session", async () => {
@@ -401,6 +462,27 @@ test("people change their own name, but take nobody's address", async () => {
   expect(people.get(ben)?.name).toBe("Benno")
   for (const change of [{ email: "Ada@example.com" }, { username: "ada" }, { username: null }])
     expect((await rpc(ben, "members/updateMe", change)).status).not.toBe(200)
+})
+
+test("nobody takes the name of somebody else, or Ace's", async () => {
+  const { add, ada, rpc, members, who, people } = team()
+  const ben = add("Ben", "member")
+  for (const name of [
+    "Ada",
+    "  aDA ",
+    "Ａda",
+    "A\u200bda",
+    "A\u2800da",
+    "Ad\u0007a",
+    "\u200b",
+    "Ace",
+  ])
+    expect((await rpc(ben, "members/updateMe", { name })).status).not.toBe(200)
+  expect(people.get(ben)?.name).toBe("Ben")
+  expect((await rpc(ben, "members/updateMe", { name: "BEN" })).status).toBe(200)
+  const { link } = await members.invite(who(ada), { name: "C", role: "viewer", projects: null })
+  const code = linkParams(link).get("invite") ?? ""
+  expect((await members.join({ code, ...cleo, name: "ada" })).name).toBe("ada 2")
 })
 
 test("devices: everybody sees their own, managers those of people below them", async () => {
@@ -478,6 +560,13 @@ test("the Cloud team is mirrored, but what was set on the box stays", async () =
   await members.syncCloud(moved, new Date())
   expect(who(ben).role).toBe("admin")
   expect(members.remove(who(ada), ben)).rejects.toThrow("Agentbox Cloud")
+})
+
+test("a name from the Cloud does not cover up somebody here", async () => {
+  const { members, names } = cloudTeam()
+  const eve = cloud("eve", "member", { name: "Ada" })
+  for (let i = 0; i < 2; i++) await members.syncCloud([cloud("ada", "owner"), eve], new Date())
+  expect(names()).toEqual(["ADA:owner", "Ada 2:member"])
 })
 
 test("whoever leaves the Cloud team is out, people of the box stay", async () => {

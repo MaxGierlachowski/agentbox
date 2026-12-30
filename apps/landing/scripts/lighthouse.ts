@@ -11,7 +11,15 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { extname, join, resolve } from "node:path"
 
-const ALL_PAGES = ["/", "/pricing/", "/compare/", "/use-cases/", "/self-host/", "/legal/"]
+const ALL_PAGES = [
+  "/",
+  "/pricing/",
+  "/compare/",
+  "/use-cases/",
+  "/self-host/",
+  "/changelog/",
+  "/legal/",
+]
 const ALL_FORM_FACTORS = ["mobile", "desktop"] as const
 const CATEGORIES = ["performance", "accessibility", "best-practices", "seo"] as const
 
