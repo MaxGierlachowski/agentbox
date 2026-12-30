@@ -1,8 +1,11 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { DoorDomain } from "@workspace/contract"
+import { writeFileAtomic } from "@workspace/infra/fs"
 import { COMPONENTS, SCRIPTS } from "@workspace/providers"
 import { exec } from "../exec"
+import { doorLine } from "../signin/door"
 import { clearUpdateStage, UPDATE_UNIT, updateCommand } from "../system/update"
 import { restartWhenIdle } from "./idle-restart"
 import { restartOutdated } from "./outdated"
@@ -18,6 +21,9 @@ const RESTARTABLE: Record<string, string> = {
   caddy: "agentbox-caddy.service",
   iroh: "agentbox-iroh.service",
 }
+
+/** Caddy imports it into its listeners, see `(door)` in the Caddyfile. */
+const DOOR_FILE = "/etc/agentbox/door.caddy"
 
 async function runScript(name: keyof typeof SCRIPTS, args: string[]) {
   const dir = await mkdtemp(join(tmpdir(), "agentbox-apply-"))
@@ -48,6 +54,22 @@ export async function hostApplyAction(action: string, target: string) {
     const r = await exec(["systemctl", "restart", unit], { timeoutMs: 120_000 })
     if (r.code !== 0) throw new Error(`restart ${unit} failed: ${r.stderr.trim()}`)
     console.log(`restarted ${unit}`)
+    return
+  }
+  if (action === "reload") {
+    // Ends the open websockets (the box's browser), so that everybody has to ask for it again.
+    if (target !== "caddy") throw new Error(`Unknown unit "${target}"`)
+    const r = await exec(["systemctl", "reload", "agentbox-caddy.service"], { timeoutMs: 30_000 })
+    if (r.code !== 0) throw new Error(`reload caddy failed: ${r.stderr.trim()}`)
+    console.log("reloaded agentbox-caddy.service")
+    return
+  }
+  if (action === "door") {
+    // Becomes a line of Caddy's config, so nothing but a host name may pass.
+    const domain = target === "off" ? null : DoorDomain.parse(target)
+    if (domain) await writeFileAtomic(DOOR_FILE, doorLine(domain), 0o644)
+    else await rm(DOOR_FILE, { force: true })
+    await hostApplyAction("reload", "caddy")
     return
   }
   if (action === "restart-idle") {
@@ -86,6 +108,6 @@ export async function hostApplyAction(action: string, target: string) {
     return
   }
   throw new Error(
-    `Unknown action "${action}" (restart | restart-idle | restart-outdated | cli | update)`,
+    `Unknown action "${action}" (restart | reload | door | restart-idle | restart-outdated | cli | update)`,
   )
 }

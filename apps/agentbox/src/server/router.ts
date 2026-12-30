@@ -1,11 +1,22 @@
 import { implement, ORPCError, withEventMeta } from "@orpc/server"
-import { contract, type Identity, type Target } from "@workspace/contract"
-import type { Via } from "../auth/auth"
+import {
+  type Access,
+  contract,
+  MISSING_RIGHT,
+  MISSING_RIGHT_STATUS,
+  type Procedure,
+  type Target,
+} from "@workspace/contract"
+import type { Caller, Via } from "../auth/auth"
+import { type Actor, RECORDED } from "../members/activity"
+import type { Demand } from "../members/gate"
+import type { Person } from "../members/people"
 import { setupOverview } from "../onboarding/overview"
 import type { Services } from "../services"
+import { SignInRefused } from "../signin/service"
 
 export interface RpcContext {
-  identity: Identity | null
+  identity: Caller | null
   via: Via
 }
 
@@ -16,17 +27,11 @@ const authed = os.middleware(({ context, next }) => {
   return next({ context: { identity: context.identity } })
 })
 
-/** Not Ace: only the owner decides who may use what, and what comes from outside. */
-const ownerOnly = os.middleware(({ context, next }) => {
-  if (context.identity?.via === "cli")
-    throw new ORPCError("FORBIDDEN", { message: "Only the owner can do this, in the app." })
-  return next()
-})
+export const missingRight = (message: string) =>
+  new ORPCError(MISSING_RIGHT, { status: MISSING_RIGHT_STATUS, message })
 
-const cliOnly = os.middleware(({ context, next }) => {
-  if (context.identity?.via !== "cli") throw new ORPCError("FORBIDDEN")
-  return next()
-})
+export const actorOf = ({ who }: Pick<Caller, "who">): Actor =>
+  who ? { kind: "person", id: who.id } : { kind: "ace" }
 
 /** Maps service errors to 400s with their message; ORPCErrors pass through. */
 async function guard<T>(fn: () => T | Promise<T>): Promise<T> {
@@ -34,13 +39,10 @@ async function guard<T>(fn: () => T | Promise<T>): Promise<T> {
     return await fn()
   } catch (err) {
     if (err instanceof ORPCError) throw err
+    if (err instanceof SignInRefused)
+      throw new ORPCError(err.reason, { status: err.status, message: err.message })
     throw new ORPCError("BAD_REQUEST", { message: (err as Error).message })
   }
-}
-
-/** The app takes a 404 for a box without a team and shows none; the edge then asks for an update of the box. */
-const noTeamYet = (): never => {
-  throw new ORPCError("NOT_FOUND")
 }
 
 interface ToolkitChange {
@@ -52,7 +54,38 @@ interface ToolkitChange {
 }
 
 export function createRouter(s: Services) {
-  const a = os.use(authed)
+  /** What each procedure asks for is in access.ts; changes worth knowing about go into the activity. */
+  const allowed = os.middleware(async ({ context, path, procedure, next }, input) => {
+    const name = path.join("/")
+    const identity = context.identity as Caller
+    const refused = await s.gate.procedure(identity, name, procedure["~orpc"].route.method)
+    if (refused) throw missingRight(refused)
+    const result = await next()
+    const target = RECORDED[name as Procedure]
+    // Some first only say what would be lost.
+    const isDone = (result.output as { done?: boolean } | undefined)?.done !== false
+    if (target && isDone) {
+      const nameOf = (id: string) => s.catalog.item(id)?.name ?? id
+      s.activity.record(actorOf(identity), name, target((input ?? {}) as never, nameOf))
+    }
+    return result
+  })
+  const a = os.use(authed).use(allowed)
+  const demand = async (identity: Caller, access: Access, how: Demand = {}) => {
+    const refused = await s.gate.refusal(identity, access, how)
+    if (refused) throw missingRight(refused)
+  }
+  /** `members/*` is about people: Ace has no place in it, only the lists of names. */
+  const person = ({ who }: Caller): Person => {
+    if (!who) throw new Error("Only people can do this, in the app.")
+    return who
+  }
+  /** Somebody's own device, or that of a person they manage. */
+  const mayTouchDevice = ({ who }: Caller, id: string) => {
+    const device = s.devices.get(id)
+    if (device && who && device.userId !== who.id) s.members.managed(who, device.userId)
+    return device !== null
+  }
   /** Installs what is given, or everything in the saved selection. */
   const install = async (actor: string, input: Partial<ToolkitChange> = {}) => {
     // Ace himself: not while he should only answer in the setup chat.
@@ -61,6 +94,16 @@ export function createRouter(s: Services) {
     const run = await s.toolkit.apply(add, input.remove ?? [], actor, input)
     s.onboarding.installing(run.id)
     return run
+  }
+  const m = a.members
+  const done = (work: () => Promise<unknown>) =>
+    guard(async () => {
+      await work()
+      return { ok: true }
+    })
+  const door = () => {
+    const key = s.devices.serviceKey()
+    return { ...s.door.show(), key: key && { createdAt: key.createdAt } }
   }
   return os.router({
     system: {
@@ -90,19 +133,22 @@ export function createRouter(s: Services) {
     auth: {
       me: a.auth.me.handler(({ context }) => ({
         ...context.identity,
-        hasPassword: s.auth.hasPassword(),
+        hasPassword: Boolean(
+          (context.identity.who ? s.auth.people.get(context.identity.who.id) : s.auth.owner())
+            ?.passwordHash,
+        ),
       })),
-      changePassword: a.auth.changePassword.handler(({ input }) =>
+      changePassword: a.auth.changePassword.handler(({ input, context }) =>
         guard(async () => {
-          if (!(await s.auth.verifyPassword(input.current)))
-            throw new Error("The current password is wrong")
-          await s.auth.setPassword(input.next)
+          await s.members.setPassword(person(context.identity), input, {
+            ...{ session: null, device: null },
+          })
           return { ok: true }
         }),
       ),
     },
     admin: {
-      issueOtp: a.admin.issueOtp.use(cliOnly).handler(({ input }) => {
+      issueOtp: a.admin.issueOtp.handler(({ input }) => {
         if (input.purpose === "claim" && s.auth.hasOwner())
           throw new ORPCError("CONFLICT", {
             message: "The box is already claimed; use `agentbox reset-owner`.",
@@ -117,13 +163,15 @@ export function createRouter(s: Services) {
     },
     onboarding: {
       get: a.onboarding.get.handler(() => s.onboarding.get()),
-      save: a.onboarding.save.handler(({ input }) =>
+      save: a.onboarding.save.handler(({ input, context }) =>
         guard(async () => {
+          const about = [input.name, input.about, input.roles, input.language, input.timezone]
+          if (about.some((fact) => fact !== undefined))
+            await demand(context.identity, "ace.manage", { changes: true })
           const state = s.onboarding.save(input)
           if (input.timezone) await s.applyTimezone()
           // Answers changed after the setup reach the instructions right away.
-          const facts = [input.name, input.about, input.roles, input.language, input.timezone]
-          if (state.finishedAt && facts.some((f) => f !== undefined))
+          if (state.finishedAt && about.some((fact) => fact !== undefined))
             await s.soul.refreshAll(s.profiles.slugs())
           return state
         }),
@@ -227,34 +275,35 @@ export function createRouter(s: Services) {
       connect: a.toolkit.connect.handler(({ input }) =>
         guard(() => s.toolkit.connect(input.id, input.origin)),
       ),
-      signOut: a.toolkit.signOut
-        .use(ownerOnly)
-        .handler(({ input }) => guard(() => s.toolkit.signOut(input.id))),
+      signOut: a.toolkit.signOut.handler(({ input }) => guard(() => s.toolkit.signOut(input.id))),
       connections: a.toolkit.connections.handler(() => guard(() => s.toolkit.connections())),
       check: a.toolkit.check.handler(({ input }) => guard(() => s.toolkit.check(input.id))),
       targets: a.toolkit.targets.handler(() => guard(() => s.toolkit.targets())),
-      setTargets: a.toolkit.setTargets
-        .use(ownerOnly)
-        .handler(({ input }) => guard(() => s.toolkit.setTargets({ [input.id]: input.targets }))),
-      addServer: a.toolkit.addServer
-        .use(ownerOnly)
-        .handler(({ input, context }) =>
-          guard(() => s.toolkit.addServer(input, context.identity.login)),
-        ),
+      setTargets: a.toolkit.setTargets.handler(({ input }) =>
+        guard(() => s.toolkit.setTargets({ [input.id]: input.targets })),
+      ),
+      addServer: a.toolkit.addServer.handler(({ input, context }) =>
+        guard(() => s.toolkit.addServer(input, context.identity.login)),
+      ),
     },
     writes: {
-      list: a.writes.list.handler(() => s.writes.list()),
-      answer: a.writes.answer
-        .use(ownerOnly)
-        .handler(({ input }) => guard(() => s.writes.answer(input.id, input.allow))),
+      // They belong to no project.
+      list: a.writes.list.handler(async ({ context }) => {
+        await demand(context.identity, "approvals.answer", { allProjects: true })
+        return s.writes.list()
+      }),
+      answer: a.writes.answer.handler(({ input, context }) =>
+        guard(async () => {
+          await demand(context.identity, "approvals.answer", { allProjects: true })
+          return s.writes.answer(input.id, input.allow)
+        }),
+      ),
     },
     skills: {
       table: a.skills.table.handler(() => guard(() => s.skillTable.get())),
-      saveTable: a.skills.saveTable
-        .use(ownerOnly)
-        .handler(({ input, context }) =>
-          guard(() => s.skillTable.save(input.targets, context.identity.login, input.accept)),
-        ),
+      saveTable: a.skills.saveTable.handler(({ input, context }) =>
+        guard(() => s.skillTable.save(input.targets, context.identity.login, input.accept)),
+      ),
     },
     soul: {
       get: a.soul.get.handler(() => guard(() => s.soul.get())),
@@ -293,15 +342,13 @@ export function createRouter(s: Services) {
     },
     programs: {
       list: a.programs.list.handler(() => guard(() => s.programs.list())),
-      look: a.programs.look
-        .use(ownerOnly)
-        .handler(({ input }) => guard(() => s.programs.look(input.text))),
+      look: a.programs.look.handler(({ input }) => guard(() => s.programs.look(input.text))),
       signIn: a.programs.signIn.handler(({ input }) =>
         guard(() => s.programs.signIn(input.id, input.command)),
       ),
-      answer: a.programs.answer
-        .use(ownerOnly)
-        .handler(({ input }) => guard(() => s.flows.answer(input.flowId, input))),
+      answer: a.programs.answer.handler(({ input }) =>
+        guard(() => s.flows.answer(input.flowId, input)),
+      ),
       signOut: a.programs.signOut.handler(({ input }) => guard(() => s.programs.signOut(input.id))),
     },
     git: {
@@ -354,53 +401,137 @@ export function createRouter(s: Services) {
       ),
     },
     devices: {
-      list: a.devices.list.handler(() => s.devices.list()),
+      list: a.devices.list.handler(({ input, context }) =>
+        guard(() => {
+          const { who } = context.identity
+          if (!who) return s.devices.list()
+          const of = input?.person ?? who.id
+          if (of !== who.id) s.members.managed(who, of)
+          return s.devices.list(of)
+        }),
+      ),
       pairStart: a.devices.pairStart.handler(({ input, context }) =>
-        guard(() => s.devices.pairStart(input.kind, context.identity)),
+        guard(() => {
+          const { who } = context.identity
+          const owner = s.auth.people.owner()
+          if (!who && !owner) throw new Error("Nobody has claimed this box yet.")
+          return s.devices.pairStart(input.kind, who ?? s.auth.people.person(owner as never))
+        }),
       ),
-      rename: a.devices.rename.handler(({ input }) => ({
-        ok: s.devices.rename(input.id, input.name),
-      })),
-      revoke: a.devices.revoke.handler(({ input }) =>
-        guard(async () => ({ ok: await s.devices.revoke(input.id) })),
+      rename: a.devices.rename.handler(({ input, context }) =>
+        guard(() => ({
+          ok: mayTouchDevice(context.identity, input.id) && s.devices.rename(input.id, input.name),
+        })),
       ),
-      add: a.devices.add.handler(noTeamYet),
-      confirm: a.devices.confirm.handler(noTeamYet),
+      revoke: a.devices.revoke.handler(({ input, context }) =>
+        guard(async () => {
+          const device = s.devices.get(input.id)
+          if (!mayTouchDevice(context.identity, input.id)) return { ok: false }
+          const ok = await s.devices.revoke(input.id)
+          s.activity.record(actorOf(context.identity), "devices/revoke", device?.name)
+          return { ok }
+        }),
+      ),
+      add: a.devices.add.handler(({ input, context }) =>
+        guard(() => s.signIn.addDevice(person(context.identity).id, input)),
+      ),
+      confirm: a.devices.confirm.handler(({ context }) => {
+        const { device } = context.identity
+        if (device) s.devices.confirm(device)
+        return { ok: device !== null }
+      }),
     },
     signin: {
-      door: a.signin.door.handler(noTeamYet),
-      saveDoor: a.signin.saveDoor.handler(noTeamYet),
-      checkDoor: a.signin.checkDoor.handler(noTeamYet),
-      makeKey: a.signin.makeKey.handler(noTeamYet),
-      removeKey: a.signin.removeKey.handler(noTeamYet),
+      door: a.signin.door.handler(door),
+      saveDoor: a.signin.saveDoor.handler(({ input }) =>
+        guard(async () => {
+          await s.door.save(input.domain)
+          return door()
+        }),
+      ),
+      checkDoor: a.signin.checkDoor.handler(() => guard(() => s.door.check())),
+      makeKey: a.signin.makeKey.handler(() =>
+        guard(async () => {
+          const { endpointId, relay } = await s.devices.connection()
+          return { key: await s.devices.makeServiceKey(), endpointId, relay }
+        }),
+      ),
+      removeKey: a.signin.removeKey.handler(async () => {
+        await s.devices.removeServiceKey()
+        return door()
+      }),
     },
-    // The contract is there, the team is not yet (docs/adr/0025).
     members: {
-      me: a.members.me.handler(noTeamYet),
-      updateMe: a.members.updateMe.handler(noTeamYet),
-      setPassword: a.members.setPassword.handler(noTeamYet),
-      directory: a.members.directory.handler(noTeamYet),
-      list: a.members.list.handler(noTeamYet),
-      sync: a.members.sync.handler(noTeamYet),
-      update: a.members.update.handler(noTeamYet),
-      suspend: a.members.suspend.handler(noTeamYet),
-      remove: a.members.remove.handler(noTeamYet),
-      resetLink: a.members.resetLink.handler(noTeamYet),
-      transfer: a.members.transfer.handler(noTeamYet),
-      invites: a.members.invites.handler(noTeamYet),
-      invite: a.members.invite.handler(noTeamYet),
-      inviteSend: a.members.inviteSend.handler(noTeamYet),
-      inviteRenew: a.members.inviteRenew.handler(noTeamYet),
-      inviteRevoke: a.members.inviteRevoke.handler(noTeamYet),
-      roles: a.members.roles.handler(noTeamYet),
-      saveRole: a.members.saveRole.handler(noTeamYet),
-      removeRole: a.members.removeRole.handler(noTeamYet),
-      team: a.members.team.handler(noTeamYet),
-      saveTeam: a.members.saveTeam.handler(noTeamYet),
-      activity: a.members.activity.handler(noTeamYet),
-      mail: a.members.mail.handler(noTeamYet),
-      saveMail: a.members.saveMail.handler(noTeamYet),
-      testMail: a.members.testMail.handler(noTeamYet),
+      me: m.me.handler(({ context }) =>
+        guard(() => s.members.me(person(context.identity), context.identity.device)),
+      ),
+      updateMe: m.updateMe.handler(({ input, context }) =>
+        guard(() => s.members.updateMe(person(context.identity), input, context.identity.device)),
+      ),
+      setPassword: m.setPassword.handler(({ input, context }) =>
+        guard(() => s.members.setPassword(person(context.identity), input, context.identity)),
+      ),
+      directory: m.directory.handler(() => s.members.directory()),
+      list: m.list.handler(() => s.members.list()),
+      sync: m.sync.handler(() => guard(() => s.members.sync())),
+      update: m.update.handler(({ input, context }) =>
+        guard(() => s.members.update(person(context.identity), input)),
+      ),
+      suspend: m.suspend.handler(({ input, context }) =>
+        guard(() => s.members.suspend(person(context.identity), input.id, input.suspended)),
+      ),
+      remove: m.remove.handler(({ input, context }) =>
+        done(() => s.members.remove(person(context.identity), input.id)),
+      ),
+      resetLink: m.resetLink.handler(({ input, context }) =>
+        guard(() => s.members.resetLink(person(context.identity), input.id)),
+      ),
+      transfer: m.transfer.handler(({ input, context }) =>
+        done(() => s.members.transfer(person(context.identity), input.id)),
+      ),
+      invites: m.invites.handler(() => s.members.invites()),
+      invite: m.invite.handler(({ input, context }) =>
+        guard(() => s.members.invite(person(context.identity), input)),
+      ),
+      inviteSend: m.inviteSend.handler(({ input, context }) =>
+        done(() => s.members.inviteSend(person(context.identity), input.id, input.link)),
+      ),
+      inviteRenew: m.inviteRenew.handler(({ input, context }) =>
+        guard(() => s.members.inviteRenew(person(context.identity), input.id)),
+      ),
+      inviteRevoke: m.inviteRevoke.handler(({ input, context }) =>
+        done(() => s.members.inviteRevoke(person(context.identity), input.id)),
+      ),
+      roles: m.roles.handler(() => s.members.roles()),
+      saveRole: m.saveRole.handler(({ input, context }) =>
+        guard(() => s.members.saveRole(person(context.identity), input)),
+      ),
+      removeRole: m.removeRole.handler(({ input, context }) =>
+        done(() => s.members.removeRole(person(context.identity), input.id, input.instead)),
+      ),
+      team: m.team.handler(() => s.members.team()),
+      saveTeam: m.saveTeam.handler(({ input, context }) =>
+        guard(() => s.members.saveTeam(person(context.identity), input.name)),
+      ),
+      activity: m.activity.handler(({ input }) => s.activity.list(input)),
+      mail: m.mail.handler(() => s.teamMail.state()),
+      saveMail: m.saveMail.handler(({ input, context }) =>
+        guard(async () => {
+          const saved = await s.teamMail.save(input.server)
+          const host = input.server?.host ?? null
+          s.activity.record(actorOf(context.identity), "members/saveMail", host)
+          return saved
+        }),
+      ),
+      testMail: m.testMail.handler(({ input }) =>
+        done(() =>
+          s.teamMail.send({
+            to: input.to,
+            subject: "Agentbox",
+            text: "This is a test. Your Agentbox can send invitations by mail.\n",
+          }),
+        ),
+      ),
     },
     runs: {
       list: a.runs.list.handler(({ input }) => s.runs.list(input.limit)),
@@ -412,9 +543,12 @@ export function createRouter(s: Services) {
         }
       }),
       cancel: a.runs.cancel.handler(({ input }) => ({ ok: s.runs.cancel(input.id) })),
-      events: a.runs.events.handler(async function* ({ input, lastEventId, signal }) {
+      events: a.runs.events.handler(async function* ({ input, context, lastEventId, signal }) {
         const from = lastEventId === undefined ? 0 : Number(lastEventId) + 1
+        const { who } = context.identity
         for await (const event of s.runs.stream(input.id, from, signal)) {
+          // Rights can end while somebody watches.
+          if (who && !s.auth.people.inside(who.id)) return
           yield withEventMeta(event, { id: String(event.seq) })
         }
       }),

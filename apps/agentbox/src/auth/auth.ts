@@ -2,13 +2,15 @@ import { timingSafeEqual } from "node:crypto"
 import { sha256 } from "@oslojs/crypto/sha2"
 import { encodeBase32LowerCaseNoPadding, encodeHexLowerCase } from "@oslojs/encoding"
 import type { Identity } from "@workspace/contract"
+import { RIGHTS } from "@workspace/contract"
 import type { Db } from "@workspace/infra/db"
 import { schema } from "@workspace/infra/db"
-import { and, eq, gt, isNull, lt } from "drizzle-orm"
+import { and, eq, gt, isNull, lt, ne } from "drizzle-orm"
 import { ClaimError, type CloudClaim } from "../cloud/claim"
 import { cloudMode } from "../cloud/config"
 import { EDGE_IDENTITY_HEADER, verifyEdgeIdentity } from "../cloud/edge"
 import type { Config } from "../config"
+import { People, type Person, type PersonRow } from "../members/people"
 import { generateOtp, hashOtp } from "./otp"
 
 /**
@@ -54,15 +56,32 @@ export function edgeVia(headers: Headers, proxySecret: string | null): Via {
   return via === "lan" || via === "iroh" ? via : "local"
 }
 
+/** Who is asking, with everything the checks need. */
+export interface Caller extends Identity {
+  /** Null for Ace and other commands on the box. */
+  who: Person | null
+  /** The paired device it came from. */
+  device: string | null
+  /** Hash of the browser session. */
+  session: string | null
+}
+
+/** Checked when nobody has the name, so that the answer takes as long as for a wrong password. */
+let nobody: Promise<string> | null = null
+
 export class Auth {
+  readonly people: People
+
   constructor(
     private readonly db: Db,
     private readonly config: Config,
     private readonly cliToken: string,
-  ) {}
+  ) {
+    this.people = new People(db)
+  }
 
   owner() {
-    const row = this.db.select().from(schema.users).where(eq(schema.users.role, "owner")).get()
+    const row = this.people.owner()
     if (!row) return null
     // Older versions took the start of the address for a name when the account had none.
     const guessed = row.authProvider === "cloud" && row.name === row.email.split("@")[0]
@@ -73,33 +92,37 @@ export class Auth {
     return this.owner() !== null
   }
 
-  async resolve({ via, headers, sessionToken }: RequestFacts): Promise<Identity | null> {
+  private caller(
+    row: PersonRow,
+    from: Pick<Identity, "via"> & Partial<Pick<Caller, "device" | "session">>,
+  ): Caller {
+    this.people.seen(row)
+    const who = this.people.person(row)
+    const isOwner = row.role === "owner"
+    return {
+      login: row.email || row.username || row.id,
+      name: row.name || null,
+      ...{ device: null, session: null, ...from },
+      // Older parts tell the owner from everybody else by these.
+      member: isOwner ? null : (row.externalId ?? row.id),
+      memberName: isOwner ? null : who.name,
+      ...{ person: row.id, who },
+    }
+  }
+
+  async resolve({ via, headers, sessionToken }: RequestFacts): Promise<Caller | null> {
     if (via === "direct") {
       const bearer = headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1]
       if (bearer && safeEqual(bearer, this.cliToken))
-        return { login: "cli", name: null, via: "cli" }
+        return { login: "cli", name: null, via: "cli", who: null, device: null, session: null }
     }
     if (via === "iroh") {
       // Over iroh only the paired device counts, never a cookie.
       const device = this.deviceFor(headers.get("x-iroh-remote-id"))
       if (!device) return null
-      const owner = this.owner()
-      if (!owner) return null
-      const { member, memberName } = device
-      if (device.kind !== "edge")
-        return { login: owner.email, name: owner.name || null, via: "device", member, memberName }
-      // The edge serves many users: it counts only with a token that names this box's owner.
-      const { cloud } = this.config
-      if (!cloudMode(cloud)) return null
-      const user = await verifyEdgeIdentity(headers.get(EDGE_IDENTITY_HEADER), cloud)
-      if (owner.authProvider !== "cloud" || !user || owner.externalId !== user.sub) return null
-      return {
-        login: owner.email,
-        name: owner.name || null,
-        via: "session",
-        member: user.member,
-        memberName: user.memberName,
-      }
+      if (device.kind === "edge") return this.fromEdge(headers)
+      const row = this.people.inside(device.userId)
+      return row && this.caller(row, { via: "device", device: device.id })
     }
     if (sessionToken) {
       const session = this.db
@@ -112,15 +135,51 @@ export class Auth {
           ),
         )
         .get()
-      if (session) {
+      const row = session && this.people.inside(session.userId)
+      if (row) {
         this.touch(session.id, session.expiresAt.getTime() - session.createdAt.getTime())
-        const owner = this.owner()
-        return { login: session.login, name: owner?.name || null, via: "session" }
+        return this.caller(row, { via: "session", session: session.id })
       }
     }
-    if (this.config.devIdentity)
-      return { login: this.config.devIdentity, name: "Developer", via: "session" }
-    return null
+    return this.developer()
+  }
+
+  /** The edge serves many users: it counts only with a token for this box's owner that names who is asking. */
+  private async fromEdge(headers: Headers): Promise<Caller | null> {
+    const row = await this.edgePerson(headers)
+    return row && !row.suspendedAt ? this.caller(row, { via: "session" }) : null
+  }
+
+  /** Whoever the edge brings, also when they are suspended here. */
+  private async edgePerson(headers: Headers) {
+    const { cloud } = this.config
+    const owner = this.owner()
+    if (!cloudMode(cloud) || owner?.authProvider !== "cloud") return null
+    const user = await verifyEdgeIdentity(headers.get(EDGE_IDENTITY_HEADER), cloud)
+    if (!user || owner.externalId !== user.sub) return null
+    if (!user.member) return owner
+    const { member: id, memberName: name, memberEmail: email, memberRole, openedAt } = user
+    return this.people.fromEdge({ id, name, email, role: memberRole ?? "member" }, openedAt)
+  }
+
+  /** The edge asks for somebody who is suspended on the box. */
+  async isSuspendedAtEdge(via: Via, headers: Headers) {
+    if (via !== "iroh" || this.deviceFor(headers.get("x-iroh-remote-id"))?.kind !== "edge")
+      return false
+    return Boolean((await this.edgePerson(headers))?.suspendedAt)
+  }
+
+  private developer(): Caller | null {
+    const login = this.config.devIdentity
+    if (!login) return null
+    const owner = this.owner()
+    if (owner) return this.caller(owner, { via: "session" })
+    const name = "Developer"
+    const who = { id: "developer", name, role: "owner", rights: [...RIGHTS], projects: null }
+    return {
+      ...{ login, name, via: "session", device: null, session: null },
+      who: { ...who, color: "gray" },
+    }
   }
 
   deviceFor(irohId: string | null) {
@@ -206,22 +265,13 @@ export class Auth {
 
   // ---- owner --------------------------------------------------------------------------------
 
-  async createOwner(input: { name: string; email: string; password: string }) {
+  /** `login`: a mail address or a username. */
+  async createOwner(input: { name: string; login: string; password: string }) {
     if (this.hasOwner()) throw new Error("This box already has an owner")
-    const passwordHash = await Bun.password.hash(input.password, { algorithm: "argon2id" })
-    const id = crypto.randomUUID()
-    this.db
-      .insert(schema.users)
-      .values({
-        id,
-        name: input.name,
-        email: input.email.toLowerCase(),
-        passwordHash,
-        role: "owner",
-        createdAt: new Date(),
-      })
-      .run()
-    return id
+    const login = input.login.toLowerCase()
+    const names = login.includes("@") ? { email: login } : { username: login }
+    const passwordHash = await this.hashPassword(input.password)
+    return this.people.add({ ...names, name: input.name, passwordHash, role: "owner" }).id
   }
 
   /**
@@ -247,19 +297,11 @@ export class Auth {
       if (used) throw new ClaimError("This claim token was already used")
       const now = new Date()
       tx.insert(schema.claimTokens).values({ jti: claim.jti, sub: claim.sub, usedAt: now }).run()
-      tx.insert(schema.users)
-        .values({
-          id: crypto.randomUUID(),
-          name: claim.name,
-          email: claim.email,
-          // No password: the owner signs in through the control plane (they may set one later).
-          passwordHash: "",
-          role: "owner",
-          authProvider: "cloud",
-          externalId: claim.sub,
-          createdAt: now,
-        })
-        .run()
+      // No password: the owner signs in through the control plane (they may set one later).
+      this.people.add({
+        ...{ name: claim.name, email: claim.email.toLowerCase(), role: "owner" },
+        ...{ authProvider: "cloud", externalId: claim.sub, createdAt: now },
+      })
       return "claimed"
     })
   }
@@ -280,29 +322,37 @@ export class Auth {
     return Boolean(row)
   }
 
-  hasPassword() {
-    return Boolean(this.owner()?.passwordHash)
+  hashPassword(password: string) {
+    return Bun.password.hash(password, { algorithm: "argon2id" })
   }
 
-  async verifyPassword(password: string) {
-    const owner = this.owner()
-    // A cloud owner without a password cannot sign in with one.
-    if (!owner?.passwordHash) return false
-    return Bun.password.verify(password, owner.passwordHash)
+  /** Takes as long for people who are not there or have no password. */
+  async checkPassword(row: PersonRow | null, password: string) {
+    nobody ??= this.hashPassword(randomToken())
+    const isRight = await Bun.password.verify(password, row?.passwordHash || (await nobody))
+    return isRight && Boolean(row?.passwordHash)
   }
 
-  async setPassword(password: string) {
-    const owner = this.owner()
-    if (!owner) throw new Error("No owner yet")
-    const passwordHash = await Bun.password.hash(password, { algorithm: "argon2id" })
-    this.db.update(schema.users).set({ passwordHash }).where(eq(schema.users.id, owner.id)).run()
-    // A new password signs out every other session.
-    this.db.delete(schema.sessions).run()
+  /** Who this is, or null. Without `login` (older pages) it is the owner. */
+  async verifyLogin(login: string | undefined, password: string) {
+    const row = login === undefined ? this.people.owner() : this.people.byLogin(login)
+    const isRight = await this.checkPassword(row, password)
+    return isRight && row ? this.people.inside(row.id) : null
+  }
+
+  /** Signs the person out everywhere but in the session `keep`. */
+  async setPassword(id: string, password: string, keep: string | null = null) {
+    this.people.set(id, { passwordHash: await this.hashPassword(password) })
+    const { sessions } = schema
+    this.db
+      .delete(sessions)
+      .where(and(eq(sessions.userId, id), keep ? ne(sessions.id, keep) : undefined))
+      .run()
   }
 
   // ---- sessions -----------------------------------------------------------------------------
 
-  createSession(login: string, remember = false) {
+  createSession(userId: string, remember = false) {
     const token = randomToken()
     const now = new Date()
     const ttl = remember ? REMEMBER_TTL_MS : SESSION_TTL_MS
@@ -310,7 +360,7 @@ export class Auth {
       .insert(schema.sessions)
       .values({
         id: hashToken(token),
-        login,
+        ...{ login: "", userId },
         createdAt: now,
         expiresAt: new Date(now.getTime() + ttl),
       })
@@ -335,11 +385,14 @@ export class Auth {
   }
 
   /** One-time login link for the SSH-tunnel path (`agentbox login-link`). */
-  createLoginLink(login: string) {
+  createLoginLink(userId: string) {
     const token = randomToken()
     this.db
       .insert(schema.loginLinks)
-      .values({ id: hashToken(token), login, expiresAt: new Date(Date.now() + LINK_TTL_MS) })
+      .values({
+        ...{ id: hashToken(token), login: "", userId },
+        expiresAt: new Date(Date.now() + LINK_TTL_MS),
+      })
       .run()
     return token
   }
@@ -358,7 +411,8 @@ export class Auth {
       )
       .returning()
       .get()
-    return link ? this.createSession(link.login) : null
+    const person = link && this.people.inside(link.userId)
+    return person ? this.createSession(person.id) : null
   }
 }
 
@@ -386,6 +440,17 @@ export class RateLimiter {
     }
     h.count++
     return h.count <= this.max
+  }
+
+  /** The last attempt was fine and does not count. */
+  giveBack(key: string) {
+    const h = this.hits.get(key)
+    if (h) h.count--
+  }
+
+  waitSeconds(key: string) {
+    const since = this.hits.get(key)?.since ?? this.now()
+    return Math.max(1, Math.ceil((since + this.windowMs - this.now()) / 1000))
   }
 
   /** Keys currently tracked. */

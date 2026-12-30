@@ -26,6 +26,7 @@ const services = {
   },
   profiles: { list: () => [] },
   devices: { list: () => [] },
+  gate: { procedure: async () => null },
 } as unknown as Services
 
 /** The answer an app gets that asks for the setup with this query. */

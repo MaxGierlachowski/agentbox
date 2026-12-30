@@ -11,11 +11,17 @@ import type { CliService } from "./git/clis"
 import type { GitService } from "./git/git"
 import type { GuideService } from "./guide/service"
 import type { WriteGate } from "./mcp/writes"
+import type { ActivityLog } from "./members/activity"
+import type { Gate } from "./members/gate"
+import type { TeamMail } from "./members/mail"
+import type { MembersService } from "./members/service"
 import type { OnboardingService } from "./onboarding/service"
 import type { AgentHomes } from "./paseo/homes"
 import type { ProfileService } from "./profiles/service"
 import type { ProgramService } from "./programs/service"
 import type { RunService } from "./runs/service"
+import type { Door } from "./signin/door"
+import type { SignIn } from "./signin/service"
 import type { SkillTableService } from "./skills/table"
 import type { SoulService } from "./soul/service"
 import type { AutoUpdate } from "./system/auto-update"
@@ -60,6 +66,13 @@ export interface Services {
   profiles: ProfileService
   browser: BrowserService
   devices: DeviceService
+  /** Who may do what: every procedure and file route asks it first. */
+  gate: Gate
+  members: MembersService
+  signIn: SignIn
+  door: Door
+  teamMail: TeamMail
+  activity: ActivityLog
   runs: RunService
   secrets: SecretStore
 }
