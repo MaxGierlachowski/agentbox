@@ -1,6 +1,8 @@
 import { implement, ORPCError, withEventMeta } from "@orpc/server"
 import {
   type Access,
+  allows,
+  BOX_REFUSAL_STATUS,
   contract,
   MISSING_RIGHT,
   MISSING_RIGHT_STATUS,
@@ -13,6 +15,7 @@ import { type Actor, RECORDED } from "../members/activity"
 import type { Demand } from "../members/gate"
 import type { Person } from "../members/people"
 import { setupOverview } from "../onboarding/overview"
+import { BoxRefused } from "../peers/refusal"
 import type { Services } from "../services"
 import { SignInRefused } from "../signin/service"
 
@@ -40,14 +43,12 @@ async function guard<T>(fn: () => T | Promise<T>): Promise<T> {
     return await fn()
   } catch (err) {
     if (err instanceof ORPCError) throw err
+    if (err instanceof BoxRefused)
+      throw new ORPCError(err.reason, { status: BOX_REFUSAL_STATUS, message: err.message })
     if (err instanceof SignInRefused)
       throw new ORPCError(err.reason, { status: err.status, message: err.message })
     throw new ORPCError("BAD_REQUEST", { message: (err as Error).message })
   }
-}
-
-const notYet = (): never => {
-  throw new ORPCError("NOT_IMPLEMENTED", { message: "This Agentbox cannot do that yet." })
 }
 
 interface ToolkitChange {
@@ -550,18 +551,35 @@ export function createRouter(s: Services, { boxes }: Pick<Config, "boxes"> = { b
         ),
       ),
     },
-    // Connecting with other boxes: the contract is there, what it does is still to come.
     boxes: {
-      list: a.boxes.list.handler(() => []),
-      invite: a.boxes.invite.handler(notYet),
-      inviteRevoke: a.boxes.inviteRevoke.handler(notYet),
-      inviteRestore: a.boxes.inviteRestore.handler(notYet),
-      look: a.boxes.look.handler(notYet),
-      accept: a.boxes.accept.handler(notYet),
-      confirm: a.boxes.confirm.handler(notYet),
-      reject: a.boxes.reject.handler(notYet),
-      update: a.boxes.update.handler(notYet),
-      end: a.boxes.end.handler(notYet),
+      list: a.boxes.list.handler(({ context }) =>
+        s.peers.list(
+          context.identity.who !== null && allows(context.identity.who, "boxes.connect"),
+        ),
+      ),
+      invite: a.boxes.invite.handler(({ context }) =>
+        guard(() => s.peers.invite(person(context.identity))),
+      ),
+      inviteRevoke: a.boxes.inviteRevoke.handler(({ input, context }) =>
+        done(() => s.peers.inviteRevoke(person(context.identity), input.id)),
+      ),
+      inviteRestore: a.boxes.inviteRestore.handler(({ input, context }) =>
+        guard(() => s.peers.inviteRestore(person(context.identity), input.id)),
+      ),
+      look: a.boxes.look.handler(({ input }) => guard(() => s.peers.look(input.link))),
+      accept: a.boxes.accept.handler(({ input, context }) =>
+        guard(() => s.peers.accept(person(context.identity), input)),
+      ),
+      confirm: a.boxes.confirm.handler(({ input, context }) =>
+        guard(() => s.peers.confirm(person(context.identity), input.id)),
+      ),
+      reject: a.boxes.reject.handler(({ input, context }) =>
+        done(() => s.peers.reject(person(context.identity), input.id)),
+      ),
+      update: a.boxes.update.handler(({ input }) => guard(() => s.peers.update(input))),
+      end: a.boxes.end.handler(({ input, context }) =>
+        guard(() => s.peers.end(person(context.identity), input.id)),
+      ),
     },
     runs: {
       list: a.runs.list.handler(({ input }) => s.runs.list(input.limit)),

@@ -532,7 +532,8 @@ export class MembersService {
 
   /** What a link is for. Throws `LinkRefused` for one that does not work. */
   look(code: string): JoinOffer {
-    const { kind, target, createdBy, expiresAt } = this.links.find(code)
+    const { target, createdBy, expiresAt, ...link } = this.links.find(code)
+    const kind = link.kind === "invite" ? "invite" : "password"
     const meant = kind === "invite" ? this.findInvite(target) : this.find(target)
     const by = this.people.get(createdBy)
     return {

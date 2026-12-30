@@ -61,6 +61,8 @@ import { PaseoConfig } from "../paseo/accounts"
 import { AgentLogins } from "../paseo/agent-logins"
 import { listWorkingAgents } from "../paseo/agents"
 import { AgentHomes } from "../paseo/homes"
+import { dialIroh } from "../peers/line"
+import { PeerService } from "../peers/service"
 import { ProfileService } from "../profiles/service"
 import { ProgramFiles } from "../programs/files"
 import { ProgramService } from "../programs/service"
@@ -479,8 +481,15 @@ export async function startServer(config: Config, webRoot: string | null) {
     ...{ auth, devices, members, activity },
     announce: (person, device) => void uiServer.signedIn(person, device),
   })
+  const peers = new PeerService({
+    ...{ db, secrets, people: auth.people, devices, activity, isGerman, isConnected },
+    ...{ dial: dialIroh, appUrl: config.pwaUrl },
+    boxName: () => members.team().name,
+    ui: (news) => uiServer.boxes(news),
+    tell: (person, notice) => void uiServer.notify({ ...notice, people: [person] }),
+  })
   const services: Services = {
-    ...{ gate, members, teamMail, activity, door, signIn },
+    ...{ gate, members, peers, teamMail, activity, door, signIn },
     auth,
     secrets,
     runs,
@@ -573,7 +582,7 @@ export async function startServer(config: Config, webRoot: string | null) {
       }),
   }
   const app = createApp({
-    ...{ config, auth, router, devices, gate, activity, members, signIn, door, archive },
+    ...{ config, auth, router, devices, gate, activity, members, peers, signIn, door, archive },
     ...{ proxySecret, webRoot },
     tools: { connectors, logins, toolkit },
   })
@@ -618,6 +627,7 @@ export async function startServer(config: Config, webRoot: string | null) {
       : null
   callback?.start()
   void relay.start()
+  if (config.boxes) peers.start()
   void uiServer.start(() => members.news())
   autoUpdate.start()
   services.browser.watchTabs()
@@ -650,6 +660,7 @@ export async function startServer(config: Config, webRoot: string | null) {
   const stop = async () => {
     callback?.stop()
     relay.stop()
+    peers.stop()
     autoUpdate.stop()
     uiServer.stop()
     flows.stop()

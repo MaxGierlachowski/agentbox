@@ -1,9 +1,12 @@
 import { rm } from "node:fs/promises"
+import type { BoxNews } from "@workspace/contract"
 import type { Db } from "@workspace/infra/db"
 import { Auth } from "../auth/auth"
 import { type Config, paths } from "../config"
 import { DeviceService } from "../devices/service"
 import { Kv } from "../kv"
+import type { Dial } from "../peers/line"
+import { PeerService } from "../peers/service"
 import { createApp } from "../server/app"
 import { createRouter } from "../server/router"
 import type { Services } from "../services"
@@ -42,6 +45,8 @@ export function testBox(
     browserEnded: 0,
     told: [] as { person: string; title: string }[],
     asking: null as string[] | null,
+    /** What agentbox-ui heard about other boxes. */
+    boxes: [] as BoxNews[],
   }
   const members = new MembersService({
     ...{ db, kv: new Kv(db), auth, devices, activity, mail: teamMail },
@@ -57,7 +62,14 @@ export function testBox(
     if (domain) await Bun.write(paths(config).door, doorLine(domain))
     else await rm(paths(config).door, { force: true })
   }
-  const outside = { fetch: fetch as unknown, lookup: async () => ({}) as unknown }
+  const outside = {
+    ...{ fetch: fetch as unknown, lookup: async () => ({}) as unknown },
+    dial: (async () => {
+      throw new Error("nobody there")
+    }) as Dial,
+    /** What agentbox-ui answers; null: it is not there. */
+    ui: (_news: BoxNews): unknown => ({}),
+  }
   const door = new Door({
     ...{ file: paths(config).door, lanUrl: config.lanUrl, isHosted: false, apply: applyDoor },
     fetch: ((url: string) => (outside.fetch as typeof fetch)(url)) as typeof fetch,
@@ -67,10 +79,32 @@ export function testBox(
     ...{ auth, devices, members, activity },
     announce: (person, { name }) => void seen.told.push({ person, title: name }),
   })
+  const peers = new PeerService({
+    ...{ db, devices, activity, people: auth.people, secrets, appUrl: config.pwaUrl },
+    ...{ isGerman: () => false, isConnected: async () => true, againMs: 5 },
+    boxName: () => members.team().name,
+    dial: (target) => outside.dial(target),
+    ui: async (news) => {
+      seen.boxes.push(news)
+      return outside.ui(news)
+    },
+    tell: (person, { title }) => void seen.told.push({ person, title }),
+  })
   const gate = new Gate(auth.people, async () => seen.asking)
   const catalog = { item: () => undefined }
-  const services = { auth, devices, activity, members, teamMail, gate, catalog, door, signIn }
-  const router = createRouter(services as unknown as Services)
+  const services = {
+    auth,
+    devices,
+    activity,
+    members,
+    teamMail,
+    gate,
+    catalog,
+    door,
+    signIn,
+    peers,
+  }
+  const router = createRouter(services as unknown as Services, config)
   const archive = {
     download: async () => new Blob(["archive"]).stream(),
     restore: async (stream: ReadableStream) => {
@@ -80,8 +114,9 @@ export function testBox(
   }
   const app = createApp({
     ...{ config, auth, router, devices, gate, activity, archive, webRoot, members, door, signIn },
+    peers,
     tools: {} as never,
     proxySecret: () => PROXY,
   })
-  return { ...services, db, app, seen, outside }
+  return { ...services, db, app, seen, outside, secrets: kept }
 }
