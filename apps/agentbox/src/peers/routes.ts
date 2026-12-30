@@ -6,6 +6,7 @@ import {
   PeerHello,
   PeerJoin,
   PeerLook,
+  PeerReveal,
   readPeerMessage,
 } from "@workspace/contract"
 import type { Context, Hono } from "hono"
@@ -70,6 +71,7 @@ export function peerRoutes(app: Hono<Env>, peers: PeerService) {
 
   withLink("look", PeerLook, ({ code }) => peers.lookedAt(code))
   withLink("join", PeerJoin, (given) => peers.joined(given))
+  withLink("reveal", PeerReveal, (given) => peers.revealed(given))
 
   /** For a connected box. The state counts at every request, whatever the gateway still lets through. */
   const connected = <T extends { v: number }>(
