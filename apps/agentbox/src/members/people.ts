@@ -125,6 +125,19 @@ export class People {
     return row.name || told || row.username || row.email.split("@")[0] || "?"
   }
 
+  /** Somebody else in the team, or Ace, is called that already. */
+  isNameTaken(name: string, self?: string) {
+    const others = this.present().filter((p) => p.id !== self)
+    return ["Ace", ...others.map((p) => this.nameOf(p))].some((n) => looks(n) === looks(name))
+  }
+
+  /** "Max", or "Max 2" when there is one: cards and chats name people, so two never look the same. */
+  freeName(name: string, self?: string) {
+    let free = name
+    for (let n = 2; name && this.isNameTaken(free, self); n++) free = `${name} ${n}`
+    return free
+  }
+
   // ---- changing -----------------------------------------------------------------------------
 
   add(given: NewPerson) {
@@ -184,7 +197,7 @@ export class People {
       const from = { authProvider: "cloud" as const, externalId: cloud.id, openedAt }
       return this.add({
         ...from,
-        name: cloud.name ?? "",
+        name: this.freeName(cloud.name ?? ""),
         email: this.freeEmail(cloud.email),
         role,
       })
@@ -193,7 +206,7 @@ export class People {
     const changes = {
       ...{ role, rights: null, projects: null, roleSetHere: false, removedAt: null, openedAt },
       email: this.freeEmail(cloud.email, known.id),
-      name: known.nameSetHere ? known.name : (cloud.name ?? known.name),
+      name: this.freeName((!known.nameSetHere && cloud.name) || known.name, known.id),
     }
     this.set(known.id, changes)
     return { ...known, ...changes }
@@ -219,7 +232,8 @@ export class People {
       const isOwner = known.id === owner.id
       const changes: Partial<PersonRow> = { email: this.freeEmail(cloud.email, known.id) }
       if (isOwner && !changes.email) delete changes.email
-      if (cloud.name && !known.nameSetHere) changes.name = cloud.name
+      if (cloud.name && !known.nameSetHere)
+        changes.name = isOwner ? cloud.name : this.freeName(cloud.name, known.id)
       if (!isOwner && !known.roleSetHere) {
         changes.role = cloud.role === "admin" ? "admin" : "member"
         changes.rights = null
@@ -235,6 +249,15 @@ export class People {
     }
   }
 }
+
+/** A name as people read it: without case, extra spaces and characters nobody sees. */
+const looks = (name: string) =>
+  name
+    .normalize("NFKC")
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
 
 const colorOf = ({ color }: PersonRow): PersonColor =>
   PERSON_COLORS.find((known) => known === color) ?? "gray"

@@ -77,6 +77,11 @@ export class JoinLinks {
     return link
   }
 
+  /** Links that still work, unless they are too old. */
+  open() {
+    return this.db.select().from(joinLinks).where(isNull(joinLinks.ended)).all()
+  }
+
   /** Who made the link, also after it was used. */
   creator(code: string) {
     const link = this.db
