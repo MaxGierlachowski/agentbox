@@ -187,16 +187,16 @@ host
 
 program
   .command("connect")
-  .description("Reach your box from this laptop over iroh: pairs once, then serves it on localhost")
-  .argument("[endpoint]", "the box's iroh endpoint id (from Devices → Pair)")
+  .description(
+    "Reach your box from this laptop over iroh: signs in once, then serves it on localhost",
+  )
+  .argument("[box]", "a link from the box (Devices → Pair, or your invitation), or its endpoint id")
   .option("--code <code>", "pairing code (first time only)")
   .option("--port <port>", "local port", "8080")
   .option("--name <name>", "device name shown on the box")
-  .action(async (endpoint, opts) => {
+  .action(async (box, opts) => {
     const { connect } = await import("./connect/connect")
-    await connect({ endpoint, code: opts.code, port: Number(opts.port), name: opts.name }).catch(
-      fail,
-    )
+    await connect({ box, code: opts.code, port: Number(opts.port), name: opts.name }).catch(fail)
   })
 
 await program.parseAsync()
