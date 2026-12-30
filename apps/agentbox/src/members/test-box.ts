@@ -16,13 +16,18 @@ import { NotAnArchive } from "../system/restore"
 import { ActivityLog } from "./activity"
 import { Gate } from "./gate"
 import { TeamMail } from "./mail"
-import { MembersService, type TeamNews } from "./service"
+import { MembersService, type TeamDeps, type TeamNews } from "./service"
 
 export const PROXY = "proxy-secret-for-tests"
 export const CLI = "cli-secret-token"
 
 /** The parts of a box that decide who gets in, for tests. The rest of the services is missing. */
-export function testBox(db: Db, config: Config, webRoot: string | null = null) {
+export function testBox(
+  db: Db,
+  config: Config,
+  webRoot: string | null = null,
+  cloud: TeamDeps["cloud"] = null,
+) {
   const auth = new Auth(db, config, CLI)
   const devices = new DeviceService(db, config, auth.people)
   const activity = new ActivityLog(db, auth.people)
@@ -45,7 +50,7 @@ export function testBox(db: Db, config: Config, webRoot: string | null = null) {
   }
   const members = new MembersService({
     ...{ db, kv: new Kv(db), auth, devices, activity, mail: teamMail },
-    ...{ lanUrl: config.lanUrl, isGerman: () => false, cloud: null },
+    ...{ lanUrl: config.lanUrl, isGerman: () => false, cloud },
     live: {
       people: async (changed) => void seen.news.push(...changed),
       browser: async () => void seen.browserEnded++,

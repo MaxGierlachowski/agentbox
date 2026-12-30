@@ -399,6 +399,16 @@ describe("leaving", () => {
     expect(mail?.body).not.toContain("https://evil")
   })
 
+  test("a new browser starts in the team with the box, not at the order of one", async () => {
+    const { t, box } = await withMember("member")
+    const again = await t.signUp("bob@example.com", "Bob")
+    expect(await again.rpc<Me>("me")).toMatchObject({ next: "boxes", team: { role: "member" } })
+    expect(await again.rpc<Box[]>("boxes/list")).toMatchObject([{ id: box.id }])
+    // Who has an own box starts at that one, member elsewhere or not.
+    const owner = await t.signUp("alice@example.com")
+    expect(await owner.rpc<Me>("me")).toMatchObject({ team: { role: "owner" } })
+  })
+
   test("switching goes only to teams of the user, and a member can leave", async () => {
     const { bob, bobId, alice, t } = await withMember("member")
     const { teams } = await bob.rpc<Me>("me")

@@ -65,7 +65,8 @@ jobs:
         run: bunx wrangler d1 migrations apply "$DATABASE" --remote
       - name: Deploy worker
         working-directory: apps/cloud
-        run: bunx wrangler deploy
+        # Staging keeps the variables typed into the Cloudflare dashboard, a deploy would delete them.
+        run: bunx wrangler deploy ${{ inputs.target == 'staging' && '--keep-vars' || '' }}
       - name: Smoke test
         run: |
           curl -fsS --retry 9 --retry-delay 10 --retry-all-errors "$APP_URL/api/healthz"

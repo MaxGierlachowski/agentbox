@@ -451,6 +451,15 @@ function cloudTeam() {
   return { ...box, names }
 }
 
+test("a box of the Cloud goes by its own name until its team gets one", () => {
+  const cloud = { name: "ada-box", access: "https://cloud.test/access", sync: async () => true }
+  const { members, auth } = testBox(openDb(":memory:"), config, null, cloud)
+  expect(members.team().name).toBe("ada-box")
+  const ada = auth.people.add({ name: "Ada", role: "owner", username: "ada", passwordHash: "x" })
+  members.saveTeam(auth.people.person(ada), "Lovelace")
+  expect(members.team().name).toBe("Lovelace")
+})
+
 test("the Cloud team is mirrored, but what was set on the box stays", async () => {
   const { members, names, people, ada, who } = cloudTeam()
   const list = [cloud("ada", "owner"), cloud("ben", "member"), cloud("cleo", "admin")]

@@ -1,6 +1,6 @@
 import type { TeamRole } from "@workspace/cloud-contract"
-import { customers, sessions, teamMembers, users } from "@workspace/cloud-db"
-import { and, eq, gt } from "drizzle-orm"
+import { boxes, customers, sessions, teamMembers, users } from "@workspace/cloud-db"
+import { and, eq, gt, isNull } from "drizzle-orm"
 import type { Context } from "hono"
 import { deleteCookie, getCookie, setCookie } from "hono/cookie"
 import type { Ctx } from "../ctx"
@@ -36,12 +36,34 @@ export async function createSession(ctx: Ctx, userId: string, userAgent: string)
     id: newId("ses"),
     tokenHash: await sha256Hex(token),
     userId,
+    teamId: await firstTeam(ctx, userId),
     userAgent: userAgent.slice(0, 300),
     createdAt: now,
     lastSeenAt: now,
     expiresAt: now + SESSION_TTL_MS,
   })
   return token
+}
+
+/**
+ * Where a new browser starts: null for the user's own team. Who has no box but was invited to a team starts
+ * there, not at the order of a box.
+ */
+async function firstTeam(ctx: Ctx, userId: string) {
+  const [box] = await ctx.db
+    .select({ id: boxes.id })
+    .from(boxes)
+    .innerJoin(customers, eq(customers.id, boxes.customerId))
+    .where(and(eq(customers.userId, userId), isNull(boxes.deletedAt)))
+    .limit(1)
+  if (box) return null
+  const [team] = await ctx.db
+    .select({ id: teamMembers.customerId })
+    .from(teamMembers)
+    .where(eq(teamMembers.userId, userId))
+    .orderBy(teamMembers.createdAt)
+    .limit(1)
+  return team?.id ?? null
 }
 
 /** Resolves a session token; refreshes the sliding expiry. Null for unknown or expired tokens. */
