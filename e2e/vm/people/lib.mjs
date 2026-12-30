@@ -45,7 +45,8 @@ let browser
 const open = async () =>
   (browser ??= await chromium.launch({
     executablePath: "/usr/bin/google-chrome",
-    args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    // The web app comes from the internet, the domain of door.mjs lies in the home network.
+    args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-features=LocalNetworkAccessChecks"],
   }))
 
 const COMMON = { locale: "de-DE", ignoreHTTPSErrors: true, viewport: { width: 1280, height: 860 } }
