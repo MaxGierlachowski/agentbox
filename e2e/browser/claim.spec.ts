@@ -53,8 +53,8 @@ test("a new box is claimed and goes on to the chat with Ace", async ({ page }) =
   await expect(domain).toHaveValue("box.example.org")
   await page.getByRole("button", { name: "How to lead the domain" }).click()
   await expect(page.getByText(/^service: http/)).toBeVisible()
-  // Without it the box would see its own address, not the domain, and open all of itself there.
-  await expect(page.getByText(/header_up Host \{hostport\}/)).toBeVisible()
+  // Written out, so that nobody reaches the rest of the box with another name.
+  await expect(page.getByText(/header_up Host box\.example\.org/)).toBeVisible()
 
   // An own relay is saved only when it lets the box in.
   await page.getByRole("button", { name: "Use a relay of your own" }).click()

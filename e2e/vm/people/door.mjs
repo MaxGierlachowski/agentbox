@@ -81,7 +81,8 @@ async function front(kind, text) {
   }
 }
 const caddyfile = (sites) => `{\n  admin off\n  auto_https disable_redirects\n}\n${sites}\n`
-const site = (inner) => `${HOST} {\n  tls /root/ca/door.crt /root/ca/door.key\n${inner}\n}`
+const site = (inner, name = HOST) =>
+  `${name} {\n  tls /root/ca/door.crt /root/ca/door.key\n${inner}\n}`
 const outside = async (host) => {
   const seen = {}
   for (const path of [
@@ -150,7 +151,9 @@ await step("A3 the same on a phone", async () => {
 })
 await step("A3 the domain itself leads to the app with the server entered", async () => {
   const fresh = await device("domain")
-  await fresh.goto(`https://${HOST}/`)
+  // Followed by hand: the web app of this run is only served for an address that is opened directly.
+  const { headers } = await fetch(`https://${HOST}/`, { redirect: "manual" })
+  await fresh.goto(headers.get("location"))
   await fresh
     .id("signin-server")
     .getByText("Werkstatt")
@@ -201,7 +204,7 @@ await step("A8 the guides of the app name the domain", async () => {
 const nginx = (servers) => `events {}\nhttp {\n${servers}\n}\n`
 const cert = "ssl_certificate /root/ca/door.crt;\n ssl_certificate_key /root/ca/door.key;"
 const setup = {
-  caddy: `  reverse_proxy ${targets.lan} {\n    header_up Host {hostport}\n    transport http {\n      tls_insecure_skip_verify\n    }\n  }`,
+  caddy: `  reverse_proxy ${targets.lan} {\n    header_up Host ${HOST}\n    transport http {\n      tls_insecure_skip_verify\n    }\n  }`,
   nginx: (name) =>
     nginx(
       `server { listen 443 ssl default_server;\n${cert}\nlocation / {\nproxy_pass ${targets.lan};\nproxy_set_header Host ${name};\n} }`,
@@ -224,13 +227,14 @@ const ways = [
       ),
   ],
   ["Caddy as the setup says", "caddy", () => caddyfile(site(setup.caddy))],
+  ["the same in a site for every name", "caddy", () => caddyfile(site(setup.caddy, ":443"))],
   ["nginx as the setup says", "nginx", () => setup.nginx(HOST)],
 ]
 for (const [name, kind, text] of ways)
   await step(`A8 A14 ${name}`, async () => {
     const run = await front(kind, text())
     try {
-      const [is, said] = await ask(HOST)
+      const { result: is, message: said } = await owner.call("signin/checkDoor")
       check(is === "ok", `${is}: ${said}`)
       const open = await outside(HOST)
       for (const [path, status] of Object.entries(open))
@@ -243,20 +247,20 @@ for (const [name, kind, text] of ways)
       await run.stop()
     }
   })
-// What the guides were before: the check has to say so, or somebody's box stands open.
+// What the guides must not be: here another name does reach the box.
 for (const [name, kind, text] of [
   [
-    "Caddy without the header",
+    "Caddy with the visitor's name in a site for every name",
     "caddy",
-    caddyfile(site(setup.caddy.replace(/ *header_up.*\n/, ""))),
+    caddyfile(site(setup.caddy.replace(/header_up.*/, "header_up Host {hostport}"), ":443")),
   ],
   ["nginx with $host", "nginx", setup.nginx("$host")],
 ])
   await step(`A14 ${name}: what the box says and what is open`, async () => {
     const run = await front(kind, text)
     try {
-      const [is, said] = await ask(HOST)
-      return `${is}: ${said} / another name ${JSON.stringify(otherName())}`
+      const { result: is, message: said } = await owner.call("signin/checkDoor")
+      return `${is}: ${said} / from outside ${JSON.stringify(await outside(HOST))} / another name ${JSON.stringify(otherName())}`
     } finally {
       await run.stop()
     }
