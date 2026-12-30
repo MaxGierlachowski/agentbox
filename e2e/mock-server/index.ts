@@ -10,11 +10,15 @@
  * `POST /__mock/as {"person":"person_mia"}`, which signs in as somebody of `MOCK_PRESET=team`; with
  * `{"device":"dev_laptop"}` as the person of this paired device, like the app over iroh.
  *
+ * `MOCK_BOXES=1` or `POST /__mock/reset {"preset":"team","boxes":true}` turns connected boxes on (see boxes.ts).
+ * `POST /__mock/boxes {"id","does"}` plays the other box: `join`, `confirm`, `reject`, `end`, `off`, `on`.
+ *
  * `MOCK_SERVER=cloud` answers `/api/signin` like Agentbox Cloud (see sign-in.ts). There
  * `POST /__mock/connect {"code","person"}` confirms a sign in in the browser.
  */
 import { RPCHandler } from "@orpc/server/fetch"
 import { type AiStatus, BOX_ROUTES, ClaimRequest } from "@workspace/contract"
+import { otherBox } from "./boxes"
 import {
   type Answer,
   addDevice,
@@ -130,7 +134,7 @@ const server = Bun.serve({
     // ---- test helpers ----
     if (path === "/__mock/reset" && req.method === "POST") {
       const b = await body(req)
-      state = createState((str(b.preset) as Preset) || "fresh")
+      state = createState((str(b.preset) as Preset) || "fresh", b.boxes === true || undefined)
       if (typeof b.runLineDelayMs === "number") state.runLineDelayMs = b.runLineDelayMs
       if (Array.isArray(b.failItems)) state.failItems = b.failItems.map(String)
       if (b.planForAce) state.ai.planForAce = b.planForAce as AiStatus["planForAce"]
@@ -167,6 +171,12 @@ const server = Bun.serve({
       const b = await body(req)
       const found = confirmInBrowser(state, str(b.code), str(b.person) || OWNER_ID)
       return json({ ok: found }, found ? 200 : 404)
+    }
+
+    // ---- what the other box does ----
+    if (path === "/__mock/boxes" && req.method === "POST") {
+      const box = otherBox(state, await body(req))
+      return box ? json(box) : json({ error: "no such box" }, 404)
     }
 
     // ---- signing in on a new device ----

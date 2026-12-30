@@ -53,6 +53,19 @@ test("a new box is claimed and goes on to the chat with Ace", async ({ page }) =
   await expect(domain).toHaveValue("box.example.org")
   await page.getByRole("button", { name: "How to lead the domain" }).click()
   await expect(page.getByText(/^service: http/)).toBeVisible()
+
+  // An own relay is saved only when it lets the box in.
+  await page.getByRole("button", { name: "Use a relay of your own" }).click()
+  await page.getByLabel("Address of the relay").fill("https://refused.example.com")
+  await check.last().click()
+  await expect(page.getByText(/does not let your box in/)).toBeVisible()
+  await page.getByLabel("Address of the relay").fill("https://relay.example.com")
+  await page.getByLabel("Access key").fill("s3cret")
+  await check.last().click()
+  await expect(page.getByText("Saved. This box now uses your relay.")).toBeVisible()
+  await page.getByRole("button", { name: "Use the public relay" }).click()
+  await expect(page.getByText("Saved. This box now uses the public relay.")).toBeVisible()
+
   await page.getByRole("link", { name: "Go on to Ace" }).click()
   await expect(page).toHaveURL(/\/hermes\/setup$/)
 

@@ -61,13 +61,20 @@
 }
 
 (apps) {
-	# Scripts and styles only: streams must never be held back. Over iroh only the cloud edge gets
-	# them compressed, because older `agentbox connect` clients drop the Content-Encoding header.
-	@assets {
-		path *.js *.css *.svg
-		expression `{http.request.header.X-Agentbox-Via} != "iroh" || {http.request.header.X-Agentbox-Edge-Identity} != ""`
+	# Scripts, styles and the answers of the API: streams must never be held back. Over iroh only for
+	# the cloud edge and for clients that say they can unpack it: older ones drop the Content-Encoding
+	# header.
+	@unpacks expression `{http.request.header.X-Agentbox-Via} != "iroh" || {http.request.header.X-Agentbox-Edge-Identity} != "" || {http.request.header.X-Agentbox-Compress} != ""`
+	encode @unpacks zstd gzip {
+		match {
+			header Content-Type application/json
+			header Content-Type application/json;*
+			header Content-Type text/javascript*
+			header Content-Type application/javascript*
+			header Content-Type text/css*
+			header Content-Type image/svg+xml*
+		}
 	}
-	encode @assets zstd gzip
 	handle /healthz {
 		respond "ok" 200
 	}
@@ -166,6 +173,8 @@
 		path /hermes/api/box/repos/remove
 		path /hermes/api/box/browser/status /hermes/api/box/browser/setLock /hermes/api/box/browser/open
 		path /hermes/api/box/devices/list /hermes/api/box/devices/pairStart /hermes/api/box/devices/rename
+		path /hermes/api/box/relay/get /hermes/api/box/relay/settings /hermes/api/box/relay/check
+		path /hermes/api/box/relay/save
 		path /hermes/api/box/devices/revoke /hermes/api/box/devices/confirm
 		path /hermes/api/box/signin/door /hermes/api/box/signin/saveDoor /hermes/api/box/signin/checkDoor
 		path /hermes/api/box/signin/makeKey /hermes/api/box/signin/removeKey
@@ -178,6 +187,10 @@
 		path /hermes/api/box/members/roles /hermes/api/box/members/saveRole /hermes/api/box/members/removeRole
 		path /hermes/api/box/members/team /hermes/api/box/members/saveTeam /hermes/api/box/members/activity
 		path /hermes/api/box/members/mail /hermes/api/box/members/saveMail /hermes/api/box/members/testMail
+		path /hermes/api/box/boxes/list /hermes/api/box/boxes/invite /hermes/api/box/boxes/inviteRevoke
+		path /hermes/api/box/boxes/inviteRestore /hermes/api/box/boxes/look /hermes/api/box/boxes/accept
+		path /hermes/api/box/boxes/confirm /hermes/api/box/boxes/reject /hermes/api/box/boxes/update
+		path /hermes/api/box/boxes/end
 		path /hermes/api/box/runs/list /hermes/api/box/runs/get /hermes/api/box/runs/cancel
 		path /hermes/api/box/runs/events
 	}
@@ -197,7 +210,16 @@
 		respond "not found" 404
 	}
 	# Between agentbox and agentbox-ui on the box itself.
-	handle /hermes/api/internal/* {
+	@internal path /hermes/api/internal/* /api/internal/*
+	handle @internal {
+		respond "not found" 404
+	}
+	# Connected boxes come over iroh only; agentbox checks which one it is.
+	@peer_elsewhere {
+		path /api/peer /api/peer/*
+		not header X-Agentbox-Via iroh
+	}
+	handle @peer_elsewhere {
 		respond "not found" 404
 	}
 	# Only agentbox itself has a use for the edge's identity.

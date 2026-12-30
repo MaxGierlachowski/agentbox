@@ -1,5 +1,6 @@
 import { eventIterator, oc } from "@orpc/contract"
 import { z } from "zod"
+import { BoxAccept, BoxChanges, BoxInvite, BoxLink, BoxOffer, Connected } from "./boxes"
 import {
   AgentConnections,
   AiStatus,
@@ -31,6 +32,10 @@ import {
   Profile,
   ProfileDraft,
   Program,
+  RelayCheck,
+  RelayInput,
+  RelayInUse,
+  RelaySettings,
   RemoteRepo,
   RepoRemoval,
   RoleId,
@@ -463,6 +468,16 @@ export const contract = {
     makeKey: oc.output(ServiceKey),
     removeKey: oc.output(SignInDoor),
   },
+  /** The way in from outside (ADR 0026). */
+  relay: {
+    get: get().output(RelayInUse),
+    settings: get().output(RelaySettings),
+    check: oc.input(RelayInput).output(z.object({ result: RelayCheck })),
+    /** Checks first and keeps the old one unless the new one works. null: the public relays. */
+    save: oc
+      .input(z.object({ relay: RelayInput.nullable() }))
+      .output(z.object({ result: RelayCheck })),
+  },
   /**
    * The team of the box (ADR 0025). Ace may change nothing here. A box from before it answers 404, then the app
    * shows no team and lets its one owner do everything.
@@ -543,6 +558,30 @@ export const contract = {
       )
       .output(MailState.nullable()),
     testMail: oc.input(z.object({ to: z.email().max(200) })).output(Ok),
+  },
+  /**
+   * Connecting with other boxes (ADR 0028). Everything but `list` is for people only. 404 while the switch
+   * `BOXES_ON` is off; refusals have a code of `BOX_REFUSALS`.
+   */
+  boxes: {
+    /** Open links first, then by name; the ended ones last. */
+    list: get().output(z.array(Connected)),
+    /** A link for one box, once, for 7 days. The caller is in charge until somebody else is chosen. */
+    invite: oc.output(BoxInvite),
+    inviteRevoke: oc.input(z.object({ id: z.string() })).output(Ok),
+    /** Takes `inviteRevoke` back: the link works again until it runs out. */
+    inviteRestore: oc.input(z.object({ id: z.string() })).output(Connected),
+    /** Asks the other box who is behind a link. Changes nothing. No GET: the link holds a key. */
+    look: oc.input(BoxLink).output(BoxOffer),
+    /** Takes the link. Then somebody over there compares the code in `details`. */
+    accept: oc.input(BoxAccept).output(Connected),
+    /** The code is the same on both sides. */
+    confirm: oc.input(z.object({ id: z.string() })).output(Connected),
+    /** It is not, or it is the wrong box: nothing stays. */
+    reject: oc.input(z.object({ id: z.string() })).output(Ok),
+    update: oc.input(BoxChanges).output(Connected),
+    /** Counts at once here, also when the other box is off. */
+    end: oc.input(z.object({ id: z.string() })).output(Connected),
   },
   runs: {
     list: get()

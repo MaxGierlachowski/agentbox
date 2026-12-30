@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import { dirname } from "node:path"
-import type { BoxConnection, Device, PairingWindow, PersonRef } from "@workspace/contract"
+import type { BoxConnection, Device, PairingWindow, PersonRef, Relay } from "@workspace/contract"
 import type { Db } from "@workspace/infra/db"
 import { schema } from "@workspace/infra/db"
 import { writeFileAtomic } from "@workspace/infra/fs"
@@ -63,12 +63,18 @@ type SavedKey = { irohId: string; createdAt: string }
 
 export class DeviceService {
   private timer: ReturnType<typeof setTimeout> | null = null
+  /** Who may connect, as last rendered for the gateway. */
+  access: { devices: string[]; pairingUntil: Date | null } = { devices: [], pairingUntil: null }
   private readonly kv: Kv
 
   constructor(
     private readonly db: Db,
     private readonly config: Config,
     private readonly people: People,
+    /** The relay for new links; null: the public ones. */
+    private readonly relay: () => Relay | null = () => null,
+    /** `access` changed. */
+    private readonly onAccess: () => void = () => {},
   ) {
     this.kv = new Kv(db)
   }
@@ -141,8 +147,7 @@ export class DeviceService {
     const endpointId = await this.endpointId()
     if (!endpointId)
       throw new Error("The iroh gateway is not online yet. Check `systemctl status agentbox-iroh`.")
-    const { relayUrl } = this.config.iroh
-    return { endpointId, base: "/hermes", relay: relayUrl ? { url: relayUrl } : null }
+    return { endpointId, base: "/hermes", relay: this.relay() }
   }
 
   /** A link that opens the app and connects it with this box. The part behind # never reaches a web server. */
@@ -150,9 +155,10 @@ export class DeviceService {
     const { endpointId, base, relay } = await this.connection()
     const fragment = new URLSearchParams({
       ...{ iroh: endpointId, ...what, base },
-      ...(relay ? { relay: relay.url } : {}),
+      ...(relay && { relay: relay.url }),
+      ...(relay?.token && { rt: relay.token }),
     })
-    return { endpointId, link: `${this.config.pwaUrl.replace(/\/$/, "")}/#${fragment}` }
+    return { endpointId, relay, link: `${this.config.pwaUrl.replace(/\/$/, "")}/#${fragment}` }
   }
 
   /** The device will belong to `person`, who shows the code. */
@@ -161,7 +167,7 @@ export class DeviceService {
     { id, name }: PersonRef,
   ): Promise<PairingWindow> {
     const code = pairingCode()
-    const { endpointId, link } = await this.appLink({ pair: code })
+    const { endpointId, relay, link } = await this.appLink({ pair: code })
     const expiresAt = new Date(Date.now() + PAIR_TTL_MS)
     this.db
       .insert(schema.pairings)
@@ -179,7 +185,13 @@ export class DeviceService {
       code,
       expiresAt: expiresAt.toISOString(),
       pwaLink: link,
-      connectCommand: `agentbox connect ${endpointId} --code ${code}`,
+      connectCommand: [
+        relay?.token && `AGENTBOX_RELAY_TOKEN=${relay.token}`,
+        `agentbox connect ${endpointId} --code ${code}`,
+        relay && `--relay ${relay.url}`,
+      ]
+        .filter(Boolean)
+        .join(" "),
       person: { id, name },
     }
   }
@@ -401,9 +413,16 @@ export class DeviceService {
     }
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
-    const ends = [...windows.map((w) => w.expiresAt.getTime()), ...until]
+    const closing = windows.map((w) => w.expiresAt.getTime())
+    const ends = [...closing, ...until]
     if (ends.length > 0)
       this.timer = setTimeout(() => void this.sync(), Math.min(...ends) - now.getTime() + 500)
+    const before = JSON.stringify(this.access)
+    this.access = {
+      devices: ids.sort(),
+      pairingUntil: closing.length > 0 ? new Date(Math.max(...closing)) : null,
+    }
+    if (JSON.stringify(this.access) !== before) this.onAccess()
   }
 
   stop() {

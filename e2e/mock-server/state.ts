@@ -1,19 +1,22 @@
-import type {
-  AiStatus,
-  CatalogItem,
-  CliStatus,
-  Device,
-  GuideState,
-  LoginFlow,
-  OnboardingState,
-  PairingWindow,
-  Profile,
-  RunEvent,
-  RunSummary,
-  Selection,
-  Target,
-  Workflow,
+import {
+  type AiStatus,
+  BOXES_ON,
+  type CatalogItem,
+  type CliStatus,
+  type Device,
+  type GuideState,
+  type LoginFlow,
+  type OnboardingState,
+  type PairingWindow,
+  type Profile,
+  type Relay,
+  type RunEvent,
+  type RunSummary,
+  type Selection,
+  type Target,
+  type Workflow,
 } from "@workspace/contract"
+import { type BoxesState, createBoxes } from "./boxes"
 import { createTeam, type TeamState } from "./members"
 import { createSignIn, type SignInState } from "./sign-in"
 
@@ -58,6 +61,8 @@ export interface MockState {
   /** Token → id of the device, where the session stands for one that is connected over iroh. */
   sessionDevices: Map<string, string>
   signIn: SignInState
+  /** Connected boxes; null while the switch is off (`/__mock/reset` with `boxes: true`, or `MOCK_BOXES=1`). */
+  boxes: BoxesState | null
   team: TeamState
   onboarding: OnboardingState
   ai: AiStatus
@@ -73,6 +78,8 @@ export interface MockState {
   browserLocked: boolean
   devices: Device[]
   pairing: PairingWindow | null
+  /** The own relay; null: the public ones. */
+  relay: Relay | null
   runs: Map<string, RunEntry>
   installed: Selection
   soulUser: string
@@ -117,7 +124,10 @@ export const DEFAULT_MODELS: Record<string, string> = {
   openrouter: "anthropic/claude-sonnet-5.6",
 }
 
-export function createState(preset: Preset = "fresh"): MockState {
+export function createState(
+  preset: Preset = "fresh",
+  boxes = BOXES_ON || process.env.MOCK_BOXES === "1",
+): MockState {
   const claimed = preset !== "fresh"
   const onboarded = preset === "onboarded" || preset === "team"
   const connected = onboarded || preset === "connected"
@@ -132,6 +142,7 @@ export function createState(preset: Preset = "fresh"): MockState {
     sessions,
     sessionDevices: new Map(),
     signIn: createSignIn(),
+    boxes: boxes ? createBoxes(preset === "team") : null,
     endSessions: (person) => {
       for (const [token, id] of sessions) if (id === person) sessions.delete(token)
     },
@@ -236,6 +247,7 @@ export function createState(preset: Preset = "fresh"): MockState {
         ]
       : [],
     pairing: null,
+    relay: null,
     runs: new Map(
       onboarded
         ? [

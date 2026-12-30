@@ -43,6 +43,8 @@
     "ENVIRONMENT": "production",
     // Verified in Resend. Emails go out once the secret RESEND_API_KEY is set as well.
     "MAIL_FROM": "Agentbox <no-reply@business.alias.mxgi.io>",
+    // Our relay (apps/cloud-relay): every Cloud box uses it. Empty: the public ones.
+    "RELAY_URL": "https://agentbox-relay.mxgi.io",
     // Logto tenant endpoint without /oidc, e.g. https://auth.mxgi.io or https://<tenant>.logto.app
     "LOGTO_ENDPOINT": "https://auth.agentbox.hosting.home.mxgi.io",
     // App ID of the Logto "Traditional web" application
@@ -83,6 +85,7 @@
         "PROXMOX_IMAGE": "9190",
         "ENVIRONMENT": "production",
         "MAIL_FROM": "Agentbox <no-reply@business.alias.mxgi.io>",
+        "RELAY_URL": "https://agentbox-relay.mxgi.io",
         // Google project "agentbox-staging": in test, only its test users can connect. Not a secret;
         // the secret is GOOGLE_CLIENT_SECRET. Production has neither, so its boxes do not offer it.
         "GOOGLE_CLIENT_ID": "676201767471-fittkos5s4v2njavspvsbkvgbbke17ga.apps.googleusercontent.com",
