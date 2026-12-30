@@ -74,6 +74,17 @@ await step("K2 joining on a computer with the link", async () => {
   const { link } = await invite("Tom", "viewer")
   await max.keyboard.press("Escape")
   await join(tom, link, "tom@example.test")
+  await tom.locator('[data-testid^="onboarding-"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 })
+  const pages = []
+  for (let i = 0; i < 7 && (await tom.locator('[data-testid^="onboarding-"]').count()); i++) {
+    await sleep(2500)
+    pages.push(await tom.locator('[data-testid^="onboarding-"]').first().getAttribute("data-testid"))
+    await tom.id("onb-next").click()
+  }
+  await sleep(3000)
+  await tom.shot("5-viewer-after-intro")
+  log("    introduction of somebody who only watches:", pages.join(", "))
+  await tom.goto(APP)
   await toBoard(tom, 60_000).catch(async (e) => { await tom.shot("5-fail"); throw e })
 })
 await step("K3 joining in the own network, then signing in there", async () => {
