@@ -48,9 +48,7 @@ bun run --cwd packages/infra db:generate   # after changing src/db/schema.ts
 - Every internal port binds 127.0.0.1 (v1 port map in `docs/plan/v1-interfaces.md`). Only Caddy's
   LAN listener (:8443) may face the network. CDP (9333) is never proxied.
 - Edge headers (`X-Agentbox-Via`, `X-Iroh-Remote-Id`) count only together with the Caddy proxy
-  secret; `X-Iroh-Remote-Id` only on the iroh listener. Remote access is iroh only (ADR 0009). The one
-  exception is Paseo's relay for the Paseo mobile app: off by default, turned on only by the owner in
-  Agentbox UI, never by agentbox or Ace (ADR 0029). Don't force it off or on in the unit or install script.
+  secret; `X-Iroh-Remote-Id` only on the iroh listener. Remote access is iroh only (ADR 0009).
 - Every procedure names the right it needs in `packages/contract/src/access.ts` (ADR 0025). A missing right is
   a 409 `missing_right`, never a 401 or 403: the apps sign the device out on those.
 - Pin every component in the host manifest; never install "latest" at runtime.

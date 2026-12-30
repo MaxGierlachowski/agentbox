@@ -6,8 +6,8 @@
 # Needs install-node.sh first (/usr/local/bin/node, npm).
 # Result: /opt/agentbox/vendor/paseo/<VERSION>/ (npm global prefix, root-owned),
 #         wrapper /usr/local/bin/paseo, and $PASEO_HOME/config.json with the agentbox daemon
-#         settings merged in (listen 127.0.0.1:6767, web UI off, MCP injection on, browser tools
-#         off, relay off unless the owner turned it on). Other keys in config.json are preserved.
+#         settings merged in (listen 127.0.0.1:6767, relay off, web UI off, MCP injection on,
+#         browser tools off). Other keys in config.json are preserved.
 # Idempotent.
 set -euo pipefail
 
@@ -54,21 +54,8 @@ chmod 0755 /usr/local/bin/paseo.new; mv -f /usr/local/bin/paseo.new /usr/local/b
 install -d -o "$SVC_USER" -g "$SVC_GROUP" -m 0700 "$PASEO_HOME"
 pcfg() { runuser -u "$SVC_USER" -- env HOME="$SVC_HOME" PASEO_HOME="$PASEO_HOME" \
            /usr/local/bin/paseo daemon config set "$1" "$2" --home "$PASEO_HOME" -q >/dev/null; }
-pget() { runuser -u "$SVC_USER" -- env HOME="$SVC_HOME" PASEO_HOME="$PASEO_HOME" \
-           /usr/local/bin/paseo daemon config get "$1" --home "$PASEO_HOME"; }
-# @RELAY_BEGIN@
-# The relay (pairing the Paseo app) is the owner's switch in Agentbox UI, off on a new box (ADR 0029).
-# Without a value Paseo turns it on, so it is set before the daemon can start; a value is kept.
-# A config that can't be read stops here: nothing is overwritten and the running daemon stays as it is.
-relay="$(pget daemon.relay.enabled | node -e '
-  const r = JSON.parse(require("fs").readFileSync(0, "utf8"))
-  if (!r.set) console.log("unset")
-  else if (typeof r.value === "boolean") console.log(r.value)
-  else process.exit(1)' 2>/dev/null)" || die "can't read daemon.relay.enabled in $PASEO_HOME/config.json"
-if [ "$relay" = unset ]; then pcfg daemon.relay.enabled false; log "relay: off (no value yet)"
-else log "relay: $relay (kept)"; fi
-# @RELAY_END@
 pcfg daemon.listen 127.0.0.1:6767
+pcfg daemon.relay.enabled false
 pcfg daemon.mcp.injectIntoAgents true
 pcfg daemon.browserTools.enabled false
 pcfg daemon.cors.allowedOrigins '[]'        # default allows https://app.paseo.sh (hosted web app)

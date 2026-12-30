@@ -1,8 +1,20 @@
 # 0029 – Paseo's relay, only when the owner turns it on
 
-- Status: accepted
+- Status: on hold (2026-12-30). The relay is locked off again, see below
 - Date: 2026-12-30
 - Amends: 0009 (remote access is iroh only)
+
+## On hold
+
+The check of the members' rights tried it on a box: without the lock every coding agent turns the relay on with
+`paseo daemon config set daemon.relay.enabled true` and prints a pairing link. Whoever has it is past all
+accounts and rights. So the unit sets `PASEO_RELAY_ENABLED=false` again and `install-paseo.sh` writes `false`.
+Agents run as the same user as Paseo: the lock keeps the switch from being used, it does not keep an agent from
+starting a program of its own.
+
+To take this up again: a way to turn it on that only the owner has, for example a unit drop-in written by root
+through `agentbox host apply`. While locked, an agent can still save `true` in `config.json`: write `false` once in
+the release that takes the lock away.
 
 ## Context
 
