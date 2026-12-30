@@ -53,6 +53,8 @@ test("a new box is claimed and goes on to the chat with Ace", async ({ page }) =
   await expect(domain).toHaveValue("box.example.org")
   await page.getByRole("button", { name: "How to lead the domain" }).click()
   await expect(page.getByText(/^service: http/)).toBeVisible()
+  // Without it the box would see its own address, not the domain, and open all of itself there.
+  await expect(page.getByText(/header_up Host \{hostport\}/)).toBeVisible()
   await page.getByRole("link", { name: "Go on to Ace" }).click()
   await expect(page).toHaveURL(/\/hermes\/setup$/)
 

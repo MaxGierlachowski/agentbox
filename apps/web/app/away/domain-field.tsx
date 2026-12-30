@@ -159,8 +159,9 @@ const Example = ({ name, text }: { name: string; text: string }) => (
 )
 
 // The box has a certificate of its own in the network, which the proxy cannot check.
+// Towards https Caddy sends the box's own address as Host, and the domain would open all of the box.
 const caddy = (target: string) =>
   target.startsWith("https:")
-    ? `reverse_proxy ${target} {\n  transport http {\n    tls_insecure_skip_verify\n  }\n}`
+    ? `reverse_proxy ${target} {\n  header_up Host {hostport}\n  transport http {\n    tls_insecure_skip_verify\n  }\n}`
     : `reverse_proxy ${target}`
 const nginx = (target: string) => `proxy_pass ${target};\nproxy_set_header Host $host;`

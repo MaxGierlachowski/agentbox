@@ -14,7 +14,7 @@ await onBoard(max)
 await settings(max, "signin")
 
 const ask = askDomain(max)
-for (const [want, domain] of [["name", "box.does-not-exist-people-test.example.org"], ["unreachable", "portquiz.net"], ["certificate", "wrong.host.badssl.com"], ["certificate", "self-signed.badssl.com"], ["other", "example.com"]])
+for (const [want, domain] of [["name", "box.does-not-exist-people-test.example.org"], ["unreachable", "192.0.2.1.sslip.io"], ["certificate", "wrong.host.badssl.com"], ["certificate", "self-signed.badssl.com"], ["other", "example.com"]])
   await step(`A8 the check says "${want}" for ${domain}`, async () => {
     const [is, text] = await ask(domain)
     await max.shot(`20-door-${domain}`)
