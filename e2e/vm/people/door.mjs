@@ -2,7 +2,7 @@
 // tunnel (a real name, a real certificate), which ends at the box or at a proxy in front of it. Needs /root/cloudflared.
 import { spawn } from "node:child_process"
 import { writeFileSync } from "node:fs"
-import { APP, BOX, check, device, done, lan, log, onBoard, PASSWORD, Session, settings, sh, sleep, step } from "./lib.mjs"
+import { APP, BOX, check, device, done, lan, log, onBoard, toBoard, PASSWORD, Session, settings, sh, sleep, step } from "./lib.mjs"
 
 const owner = await Session.signIn("max@example.test")
 const { targets } = await owner.call("signin/door")
@@ -68,7 +68,7 @@ const signInFrom = async (host, name, options, known) => {
   await page.id("signin-login").fill("max@example.test")
   await page.id("signin-password").fill(PASSWORD)
   await page.id("signin-submit").click()
-  await onBoard(page, 60_000).catch(async (e) => { await page.shot("22-fail"); throw e })
+  await toBoard(page, 60_000).catch(async (e) => { await page.shot("22-fail"); throw e })
   return [page, Date.now() - from]
 }
 

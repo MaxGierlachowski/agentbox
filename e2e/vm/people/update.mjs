@@ -1,7 +1,7 @@
 // A box of the release before people, updated while its people are using it. On a fresh box of that release:
 //   OLD=<web app 0.35.0> NEW=<web app of this version> ARTIFACTS=<release of this version> node update.mjs
 import { spawnSync } from "node:child_process"
-import { BOX, check, device, done, lan, log, onBoard, PASSWORD, raw, Session, settings, sh, sleep, step } from "./lib.mjs"
+import { BOX, check, device, done, lan, log, onBoard, toBoard, PASSWORD, raw, Session, settings, sh, sleep, step } from "./lib.mjs"
 
 const { OLD, NEW, ARTIFACTS } = process.env
 const AT = "https://people-app.test/"
@@ -40,7 +40,7 @@ async function pair(name, member) {
   const known = sql("select id from devices")
   const phone = await device(name, { phone: true, site: OLD, at: AT })
   await phone.goto(AT + pwaLink.slice(pwaLink.indexOf("#")))
-  await onBoard(phone, 60_000).catch(async (e) => { await phone.shot(`40-fail-${name}`); throw e })
+  await toBoard(phone, 60_000).catch(async (e) => { await phone.shot(`40-fail-${name}`); throw e })
   const [id] = JSON.parse(sql("select id from devices")).map(([d]) => d).filter((d) => !known.includes(d))
   sql(`update devices set name = '${name}'${member ? `, member = 'usr_${member}', member_name = '${member}'` : ""} where id = '${id}'`)
   return phone
@@ -86,13 +86,13 @@ const old = {}
 const post = async (phone, text) => {
   const known = (await cards()).map((c) => c.id)
   await phone.goto(AT)
-  await onBoard(phone, 60_000)
+  await toBoard(phone, 60_000)
   await phone.goto(`${AT}new`)
   await phone.locator("textarea").filter({ visible: true }).first().fill(text)
   await sleep(500)
   await phone.getByRole("button", { name: /Senden|Starten|Absenden/ }).filter({ visible: true }).last().click()
   for (let i = 0; i < 40; i++) {
-    const made = (await cards()).find((c) => !known.includes(c.id))
+    const made = (await cards()).find((c) => !known.includes(c.id) && (c.createdBy || i > 30))
     if (made) return made
     await sleep(500)
   }
@@ -122,19 +122,19 @@ const asks = (phone, timeout = 20_000) => phone.id("device-question").waitFor({ 
 await step("A18 the new app asks once whose the device is; yes keeps it", async () => {
   const phone = phones["Handy Max"]
   await phone.goto(AT)
-  await onBoard(phone, 60_000)
+  await toBoard(phone, 60_000)
   check(await asks(phone), "no question")
   await phone.shot("43-question")
   await phone.id("device-question-yes").click()
   await phone.id("device-question").waitFor({ state: "hidden" })
   await phone.reload()
-  await onBoard(phone, 60_000)
+  await toBoard(phone, 60_000)
   check(!(await asks(phone, 6000)), "asks again")
 })
 await step('A18 "no" leads to the right person, and new cards are theirs', async () => {
   const phone = phones["Handy Dora"]
   await phone.goto(AT)
-  await onBoard(phone, 60_000)
+  await toBoard(phone, 60_000)
   check(await asks(phone), "no question")
   await phone.id("device-question-no").click()
   await phone.shot("44-other")
@@ -154,7 +154,7 @@ await step('A18 "no" leads to the right person, and new cards are theirs', async
 await step("A18 the phone of Cloud people is not asked", async () => {
   const phone = phones["Handy Cleo"]
   await phone.goto(AT)
-  await onBoard(phone, 60_000)
+  await toBoard(phone, 60_000)
   await settings(phone, "profile")
   await phone.shot("46-cleo")
   check(!(await asks(phone, 5000)), "asks")

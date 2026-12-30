@@ -1,6 +1,6 @@
 // After new.mjs: the public relay without any input, then one of the owner's in the settings.
 //   RELAY=https://relay.example.com RELAY_KEY=... node relay.mjs
-import { APP, BOX, check, device, done, lan, log, onBoard, Session, settings, sleep, step } from "./lib.mjs"
+import { APP, BOX, check, device, done, lan, log, onBoard, toBoard, Session, settings, sleep, step } from "./lib.mjs"
 
 const { RELAY, RELAY_KEY } = process.env
 const owner = await Session.signIn("max@example.test")
@@ -28,7 +28,7 @@ const link = async () => {
 const newDevice = async (name) => {
   const page = await device(name)
   await page.goto(await link())
-  await onBoard(page, 60_000).catch(async (e) => { await page.shot(`50-fail-${name}`); throw e })
+  await toBoard(page, 60_000).catch(async (e) => { await page.shot(`50-fail-${name}`); throw e })
   return page
 }
 const connected = async (url) => {
@@ -76,7 +76,7 @@ await step("R8 an own relay with its key", async () => {
 })
 await step("R8 a device from before: what the page promises (pair it once more)", async () => {
   await first.goto(APP)
-  const inside = await onBoard(first, 40_000).then(() => true, () => false)
+  const inside = await toBoard(first, 40_000).then(() => true, () => false)
   await first.shot("53-before-device")
   return inside ? "still connects" : `does not connect: ${(await first.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 200)}`
 })
@@ -90,6 +90,6 @@ await step("R8 one click leads back to the public relay, devices need no new pai
   const info = await owner.call("relay/get")
   check(info.source === "public", JSON.stringify(info))
   await first.goto(APP)
-  await onBoard(first, 60_000)
+  await toBoard(first, 60_000)
 })
 await done()

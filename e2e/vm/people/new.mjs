@@ -1,5 +1,5 @@
 // A fresh box: its owner, inviting, joining (phone, computer, own network), links that no longer work, QR codes.
-import { APP, BOX, check, device, done, lan, log, onBoard, PASSWORD, Session, settings, sh, sleep, step } from "./lib.mjs"
+import { APP, BOX, check, device, done, lan, log, onBoard, toBoard, PASSWORD, Session, settings, sh, sleep, step } from "./lib.mjs"
 
 const max = await lan("max")
 let owner
@@ -66,7 +66,7 @@ const join = async (page, link, login) => {
 const phone = await device("dora phone", { phone: true })
 await step("K2 joining on a phone with the QR code, over the public relay", async () => {
   await join(phone, dora.link, "dora")
-  await onBoard(phone, 60_000).catch(async (e) => { await phone.shot("4-fail"); throw e })
+  await toBoard(phone, 60_000).catch(async (e) => { await phone.shot("4-fail"); throw e })
   await phone.shot("4-phone-board")
 })
 const tom = await device("tom")
@@ -74,7 +74,7 @@ await step("K2 joining on a computer with the link", async () => {
   const { link } = await invite("Tom", "viewer")
   await max.keyboard.press("Escape")
   await join(tom, link, "tom@example.test")
-  await onBoard(tom, 60_000).catch(async (e) => { await tom.shot("5-fail"); throw e })
+  await toBoard(tom, 60_000).catch(async (e) => { await tom.shot("5-fail"); throw e })
 })
 await step("K3 joining in the own network, then signing in there", async () => {
   const { lanLink } = await invite("Lena", "admin")
@@ -142,7 +142,7 @@ for (const [who, page] of [["Max", max], ["Dora", phone]])
     const fresh = await device(`${who} new`)
     await fresh.goto(link)
     await fresh.getByText(`Angemeldet als ${who}`).first().waitFor({ timeout: 45_000 }).catch(async (e) => { await fresh.shot(`7-fail-${who}`); throw e })
-    await onBoard(fresh)
+    await toBoard(fresh)
     await settings(fresh, "profile")
     const head = await fresh.id("profile-head").innerText()
     check(head.includes(who), head)

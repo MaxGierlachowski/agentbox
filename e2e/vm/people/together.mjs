@@ -1,5 +1,5 @@
 // After new.mjs and ai.sh: who did what, what a member may have Ace do, and how fast a change of rights counts.
-import { BOX, check, device, done, lan, log, onBoard, PASSWORD, raw, Session, settings, sh, sleep, step } from "./lib.mjs"
+import { BOX, check, device, done, lan, log, onBoard, toBoard, PASSWORD, raw, Session, settings, sh, sleep, step } from "./lib.mjs"
 
 const owner = await Session.signIn("max@example.test")
 await owner.call("ai/probe")
@@ -131,7 +131,7 @@ await step("K10 a lower role counts on an open device within 5 seconds", async (
   const phone = await device("dora phone 2", { phone: true })
   const { pwaLink } = await dora.call("devices/pairStart", {})
   await phone.goto(pwaLink)
-  await onBoard(phone, 60_000)
+  await toBoard(phone, 60_000)
   const write = phone.getByRole("button", { name: "Neuer Chat" }).filter({ visible: true }).first()
   await write.waitFor()
   const doraLan = await lan("dora lan")
