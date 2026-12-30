@@ -39,6 +39,7 @@ browser warns. Connected boxes are switched on (`[features] boxes = true` in `/e
 bun e2e/two-boxes/stand.ts off cfo        # switched off like a machine; `on cfo` starts it again
 bun e2e/two-boxes/stand.ts cut cfo        # cannot reach the other box or the relay, people still get in;
 bun e2e/two-boxes/stand.ts mend cfo       # and back. `on` after `off` mends it, too
+bun e2e/two-boxes/stand.ts forget         # forget all questions: a box may ask another 20 times a day
 docker exec -it two-boxes-dev bash        # root in a box: journalctl, systemctl, agentbox doctor
 ```
 

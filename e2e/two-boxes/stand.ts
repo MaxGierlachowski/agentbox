@@ -5,6 +5,7 @@
 //   bun e2e/two-boxes/stand.ts connect             connect the two
 //   bun e2e/two-boxes/stand.ts off|on dev|cfo      switch one off like a machine, and on again
 //   bun e2e/two-boxes/stand.ts cut|mend dev|cfo    take its way to the other box and the relay; people still get in
+//   bun e2e/two-boxes/stand.ts forget              forget all questions between them (20 a day are allowed)
 //   bun e2e/two-boxes/stand.ts status              where to open them, and who can sign in
 //   bun e2e/two-boxes/stand.ts down                remove everything but the prepared image
 import { createHash } from "node:crypto"
@@ -217,6 +218,18 @@ export async function setCut(id: BoxId, isCut: boolean) {
   }
 }
 
+/** Forgets all questions and released facts, and with them how many were asked today. */
+export async function forget(id: BoxId) {
+  const file = "/var/lib/agentbox/hermes-ui/boxes.json"
+  const empty = "d.questions = {}; d.facts = {}; d.outgoing = []"
+  const write = `const d = require("${file}"); ${empty}; require("fs").writeFileSync("${file}", JSON.stringify(d))`
+  await inBox(
+    id,
+    `systemctl stop agentbox-hermes-ui; runuser -u agentbox -- node -e '${write}'; systemctl start agentbox-hermes-ui`,
+  )
+  await inBox(id, "timeout 30 bash -c 'until curl -s localhost:8787 >/dev/null; do sleep 1; done'")
+}
+
 async function status() {
   for (const id of BOX_IDS) {
     const state = await $`docker inspect -f {{.State.Status}} ${containerOf(id)}`.quiet().nothrow()
@@ -269,6 +282,7 @@ const COMMANDS: Record<string, (arg?: string) => Promise<unknown>> = {
   connect: async () => connectBoxes(await ownerOf("dev"), await ownerOf("cfo")),
   off: (arg) => turnOff(boxArg(arg)),
   on: (arg) => turnOn(boxArg(arg)),
+  forget: () => Promise.all(BOX_IDS.map(forget)),
   cut: (arg) => setCut(boxArg(arg), true),
   mend: (arg) => setCut(boxArg(arg), false),
   status,
