@@ -1,10 +1,13 @@
 import {
+  DEVICE_TICKET_TTL_SECONDS,
+  DEVICE_TICKET_TYP,
+  DeviceTicket,
   MemberRole,
   OPEN_TICKET_TTL_SECONDS,
   OPEN_TICKET_TYP,
   OpenTicket,
 } from "@workspace/cloud-contract"
-import { errors, importJWK, jwtVerify, SignJWT } from "jose"
+import { errors, importJWK, type JWTPayload, jwtVerify, SignJWT } from "jose"
 import { z } from "zod"
 import type { Config } from "./config"
 
@@ -37,29 +40,44 @@ async function verified<T>(verify: () => Promise<T>) {
 }
 
 /** Accepts each of the control plane's tickets once, and only for the host it was made for. */
-export function ticketReader(cfg: Config) {
+function ticketReader<T extends { jti: string }>(
+  cfg: Config,
+  typ: string,
+  ttl: number,
+  claimsOf: (payload: JWTPayload) => T,
+) {
   const used = new Map<string, number>()
   const key = importJWK({ kty: "OKP", crv: "Ed25519", x: cfg.CONTROL_PLANE_PUBLIC_KEY }, "EdDSA")
   return async (ticket: string, host: string) => {
     const claims = await verified(async () => {
       const { payload } = await jwtVerify(ticket, await key, {
         algorithms: ["EdDSA"],
-        typ: OPEN_TICKET_TYP,
+        typ,
         issuer: cfg.APP_URL,
         audience: host,
         requiredClaims: ["exp", "iat"],
-        maxTokenAge: OPEN_TICKET_TTL_SECONDS,
+        maxTokenAge: ttl,
         clockTolerance: 5,
       })
-      return OpenTicket.parse(payload)
+      return claimsOf(payload)
     })
     const now = Date.now()
     for (const [jti, until] of used) if (until < now) used.delete(jti)
     if (!claims || used.has(claims.jti)) return null
-    used.set(claims.jti, now + 2 * OPEN_TICKET_TTL_SECONDS * 1000)
+    used.set(claims.jti, now + 2 * ttl * 1000)
     return claims
   }
 }
+
+export const openTicketReader = (cfg: Config) =>
+  ticketReader(cfg, OPEN_TICKET_TYP, OPEN_TICKET_TTL_SECONDS, (p) => OpenTicket.parse(p))
+
+/** `iat` stays in: the box takes it for when they signed in. */
+export const deviceTicketReader = (cfg: Config) =>
+  ticketReader(cfg, DEVICE_TICKET_TYP, DEVICE_TICKET_TTL_SECONDS, (p) => ({
+    ...DeviceTicket.parse(p),
+    iat: p.iat,
+  }))
 
 export function sessions(key: Uint8Array) {
   return {

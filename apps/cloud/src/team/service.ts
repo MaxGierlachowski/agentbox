@@ -20,7 +20,7 @@ import {
 import { and, asc, desc, eq, gt, isNull, or } from "drizzle-orm"
 import { alias } from "drizzle-orm/sqlite-core"
 import type { CustomerRow, SessionInfo, UserRow } from "../auth/session"
-import { mayUse, UserError } from "../boxes/service"
+import { listBoxes, mayUse, UserError } from "../boxes/service"
 import type { BoxRow } from "../boxes/state"
 import type { Ctx } from "../ctx"
 import { newId } from "../lib/crypto"
@@ -305,6 +305,31 @@ export async function mayOpen(ctx: Ctx, boxId: string, userId: string) {
     .limit(1)
   if (!row) return false
   return row.ownerId === userId || (row.role !== null && mayUse(row, row.role, userId))
+}
+
+/** Every box somebody may use, in all of their teams, their own first. */
+export async function boxesOf(ctx: Ctx, user: UserRow) {
+  const own = await ctx.db.query.customers.findFirst({ where: eq(customers.userId, user.id) })
+  const joined = await ctx.db
+    .select({ customer: customers, owner: users, role: teamMembers.role })
+    .from(teamMembers)
+    .innerJoin(customers, eq(customers.id, teamMembers.customerId))
+    .innerJoin(users, eq(users.id, customers.userId))
+    .where(eq(teamMembers.userId, user.id))
+    .orderBy(asc(teamMembers.createdAt))
+  const teams = [
+    ...(own ? [{ customer: own, owner: user, role: "owner" as const }] : []),
+    ...joined,
+  ]
+  const found = await Promise.all(
+    teams.map(async ({ customer, owner, role }) =>
+      (await listBoxes(ctx, customer.id))
+        .filter((box) => box.desiredState !== "deleted" && box.state !== "requested")
+        .filter((box) => mayUse(box, role, user.id))
+        .map((box) => ({ box, customer, role, team: teamName(customer, owner) })),
+    ),
+  )
+  return found.flat()
 }
 
 /** Everybody who may open a box, for the team on the box itself. Open invitations are not in it. */
