@@ -3,7 +3,9 @@ import type { Relay } from "@workspace/contract"
 export const RELAY_ENV = "/etc/agentbox/env/iroh.env"
 
 /** Both end up in an environment file that root writes: nothing but one plain word each. */
-const URL_SHAPE = /^https:\/\/[a-zA-Z0-9.-]+(:\d{1,5})?$/
+const URL_SHAPE = process.env.AGENTBOX_PLAIN_RELAY
+  ? /^https?:\/\/[a-zA-Z0-9.-]+(:\d{1,5})?$/ // only for e2e/two-boxes: iroh trusts no certificate of our own
+  : /^https:\/\/[a-zA-Z0-9.-]+(:\d{1,5})?$/
 const TOKEN_SHAPE = /^[\w.~+/=-]{1,512}$/
 
 /** `relay.example.com/` becomes `https://relay.example.com`; null when it is no address. */

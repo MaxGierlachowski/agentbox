@@ -88,6 +88,8 @@ const INSTALL_ENV = {
   AGENTBOX_BASE_URL: "file:///rel",
   AGENTBOX_ARTIFACTS: "/rel/artifacts.json",
   AGENTBOX_BROWSER_SOURCE: "cft",
+  // The relay here has no certificate, and a link for another box names it.
+  AGENTBOX_PLAIN_RELAY: "1",
 }
 
 /** Everything that is downloaded, once: an image with all components and no box in it yet. */
@@ -149,6 +151,12 @@ async function installBox(id: BoxId, image: string) {
       `mkdir -p /etc/agentbox/env && printf '%s' '${config}' > /etc/agentbox/config.toml`,
     )
     await inBox(id, `echo IROH_RELAY_URL=${relay} > /etc/agentbox/env/iroh.env`)
+    const units = "[Manager]\\nDefaultEnvironment=AGENTBOX_PLAIN_RELAY=1\\n"
+    const dir = "/etc/systemd/system.conf.d"
+    await inBox(
+      id,
+      `mkdir -p ${dir} && printf '${units}' > ${dir}/two-boxes.conf && systemctl daemon-reexec`,
+    )
   }
   await inBox(id, INSTALL, { ...INSTALL_ENV, AGENTBOX_UP: "1", AGENTBOX_LISTEN: "lan" })
   // The version stays the same after a change, so the installer sees no reason to restart it.
