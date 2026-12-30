@@ -46,8 +46,18 @@ const open = async () =>
     args: ["--no-sandbox", "--disable-dev-shm-usage"],
   }))
 
-async function context(name, options) {
-  const ctx = await (await open()).newContext({ locale: "de-DE", ignoreHTTPSErrors: true, viewport: { width: 1280, height: 860 }, permissions: ["clipboard-read", "clipboard-write"], ...options })
+const COMMON = { locale: "de-DE", ignoreHTTPSErrors: true, viewport: { width: 1280, height: 860 } }
+const context = async (name, options) =>
+  ready(name, await (await open()).newContext({ ...COMMON, permissions: ["clipboard-read", "clipboard-write"], ...options }))
+
+/** A browser that keeps everything in `dir`: push works only there. */
+export async function profile(name, dir, origin) {
+  const ctx = await chromium.launchPersistentContext(dir, { ...COMMON, executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox", "--disable-dev-shm-usage"], ignoreDefaultArgs: ["--disable-background-networking", "--disable-component-extensions-with-background-pages"] })
+  await ctx.grantPermissions(["notifications"], { origin })
+  return ready(name, ctx)
+}
+
+async function ready(name, ctx) {
   ctx.setDefaultTimeout(20_000)
   const page = await ctx.newPage()
   page.on("dialog", (d) => d.accept())

@@ -56,8 +56,8 @@ const outside = async (host) => {
 /** What somebody gets who sends another name than the domain (A14): the status of the box's own pages. */
 const otherName = (url) => Object.fromEntries(["/login/", "/hermes/", "/api/auth/me", "/setup/"].map((path) => [path, sh(`curl -sk -m 15 -o /dev/null -w '%{http_code}' -H 'Host: other.example' ${url}${path} || true`)]))
 const shut = (seen) => Object.values(seen).every((code) => !/^(2|3|401)/.test(code))
-const signInFrom = async (host, name, options) => {
-  const page = await device(name, options)
+const signInFrom = async (host, name, options, known) => {
+  const page = known ?? (await device(name, options))
   await page.goto(`${APP}signin`)
   await page.id("signin-login").waitFor()
   if (await page.getByTestId("signin-server-change").isVisible()) await page.id("signin-server-change").click()
@@ -107,12 +107,20 @@ await step("A3 the domain itself leads to the app with the server entered", asyn
   await fresh.context().close()
 })
 await step("A7 signed out and in again: the same person and no second device", async () => {
-  const devices = async () => (await owner.call("devices/list")).map((d) => `${d.name} ${d.irohId?.slice(0, 6) ?? ""}`)
+  const devices = async () => (await owner.call("devices/list")).map((d) => `${d.name} ${d.person?.name}`).sort()
   const before = await devices()
-  await settings(page, "accounts").catch(() => settings(page, "general"))
+  await settings(page, "accounts").catch(() => {})
   await page.shot("24-accounts")
-  log("   ", (await page.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 600))
-  log("   devices", before.join(" | "))
+  await page.id("account-remove").click()
+  await page.waitForURL(/signin/, { timeout: 30_000 })
+  await page.shot("25-signed-out")
+  const between = await devices()
+  const [again] = await signInFrom(box.host, "outside", {}, page)
+  await settings(again, "profile")
+  const head = await again.id("profile-head").innerText()
+  const after = await devices()
+  log("    before", before.join(" | "), "/ signed out", between.join(" | "), "/ again", after.join(" | "))
+  check(head.includes("Max") && after.length === before.length, head)
 })
 box.stop()
 
