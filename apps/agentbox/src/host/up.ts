@@ -649,11 +649,13 @@ async function restartIfChanged(ctx: Ctx, unit: string) {
   return false
 }
 
-/** Caddy reads its config, secret and certificate only at its start. */
-async function edgeConfigIsNewer() {
+const EDGE_FILES = ["Caddyfile", "env/caddy.env", "tls/cert.pem"]
+
+/** Caddy and agentbox read their config, secrets and certificate only at their start. */
+async function configIsNewer(unit: string, names: string[]) {
   const show = ["show", "-p", "ActiveEnterTimestamp", "--timestamp=unix", "--value"]
-  const started = (await systemctl(...show, "agentbox-caddy.service")).stdout.trim().slice(1)
-  const files = ["Caddyfile", "env/caddy.env", "tls/cert.pem"].map((name) => `${ETC}/${name}`)
+  const started = (await systemctl(...show, unit)).stdout.trim().slice(1)
+  const files = names.map((name) => `${ETC}/${name}`)
   const written = files.filter(existsSync).map((file) => statSync(file).mtimeMs / 1000)
   return Math.max(...written) > Number(started) + 1
 }
@@ -691,7 +693,8 @@ async function start(ctx: Ctx) {
 
   await step(ctx, "Firewall and edge", async () => {
     let changed = false
-    if (await edgeConfigIsNewer()) ctx.state["unit.agentbox-caddy.service"] = "restart"
+    if (await configIsNewer("agentbox-caddy.service", EDGE_FILES))
+      ctx.state["unit.agentbox-caddy.service"] = "restart"
     for (const u of ["agentbox-firewall.service", "agentbox-caddy.service"])
       changed = (await restartIfChanged(ctx, u)) || changed
     await waitFor("Caddy", httpOk("http://127.0.0.1:8080/healthz"))
@@ -773,8 +776,10 @@ async function start(ctx: Ctx) {
       "agentbox.target",
     ]
     if (hermesUi) units.splice(1, 0, "agentbox-hermes-ui.service")
-    if (await runsOldBinary("agentbox-config.service"))
-      ctx.state["unit.agentbox-config.service"] = "restart"
+    const isStale =
+      (await runsOldBinary("agentbox-config.service")) ||
+      (await configIsNewer("agentbox-config.service", ["config.toml"]))
+    if (isStale) ctx.state["unit.agentbox-config.service"] = "restart"
     for (const u of units) changed = (await restartIfChanged(ctx, u)) || changed
     await waitFor("agentbox API", httpOk("http://127.0.0.1:7777/healthz"))
     if (hermesUi) await waitFor("agentbox-ui", httpOk("http://127.0.0.1:8787/api/health"))
