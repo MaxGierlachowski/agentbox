@@ -9,6 +9,7 @@ import {
   FIXED_ROLES,
   type FixedRole,
   NOT_FOR_ACE,
+  PLAIN_ACCESS,
   PROCEDURE_ACCESS,
   type Procedure,
   RIGHTS,
@@ -100,6 +101,21 @@ test("a procedure without an entry is refused, to people and to Ace", async () =
   const { gate, who, ada } = team()
   expect(await gate.procedure(caller(who(ada)), "new/thing", "POST")).not.toBeNull()
   expect(await gate.procedure(caller(null), "new/thing", "POST")).not.toBeNull()
+})
+
+test("every plain route is in PLAIN_ACCESS or named here: the way in, and what checks for itself", () => {
+  const open = [
+    ...["/healthz", "/api/setup/status", "/api/setup/claim", "/api/cloud/claim", "/api/auth/login"],
+    ...["/api/auth/reset", "/auth/logout", "/auth/link", "/api/auth/check"],
+    ...["/api/devices/pair/redeem", "/.well-known/agentbox", "/api/signin"],
+    ...["/api/join/look", "/api/join/redeem", "/api/join/password"],
+    ...["/api/connect/callback", "/mcp/:name"],
+    // The gate of the procedures, "not found" and the console's pages.
+    ...["/api/rpc/*", "/api/*", "/*"],
+  ]
+  const known = [...open, ...Object.keys(PLAIN_ACCESS)]
+  const unknown = team().app.routes.filter(({ path }) => !known.includes(path))
+  expect(unknown.map(({ method, path }) => `${method} ${path}`)).toEqual([])
 })
 
 test("a missing right is a 409 with its code, never a 401 or 403", async () => {
