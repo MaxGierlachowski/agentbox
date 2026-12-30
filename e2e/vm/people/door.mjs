@@ -53,6 +53,9 @@ const outside = async (host) => {
   }
   return seen
 }
+/** What somebody gets who sends another name than the domain (A14): the status of the box's own pages. */
+const otherName = (url) => Object.fromEntries(["/login/", "/hermes/", "/api/auth/me", "/setup/"].map((path) => [path, sh(`curl -sk -m 15 -o /dev/null -w '%{http_code}' -H 'Host: other.example' ${url}${path} || true`)]))
+const shut = (seen) => Object.values(seen).every((code) => !/^(2|3|401)/.test(code))
 const signInFrom = async (host, name, options) => {
   const page = await device(name, options)
   await page.goto(`${APP}signin`)
@@ -79,6 +82,11 @@ await step("A3 A8 Cloudflare Tunnel, as the guide says", async () => {
   log("   ", JSON.stringify(seen))
   check(seen["/.well-known/agentbox"] === 200 && seen.leads?.includes(`#server=${box.host}`), "the two ways")
   for (const [path, status] of Object.entries(seen)) if (!["/", "/.well-known/agentbox", "leads"].includes(path)) check(status === 404, `${path}: ${status}`)
+})
+await step("A14 Cloudflare Tunnel: another name in the request reaches nothing", () => {
+  const seen = otherName(`https://${box.host}`)
+  check(shut(seen), JSON.stringify(seen))
+  return JSON.stringify(seen)
 })
 let page
 await step("A3 signing in from outside with address, mail and password (computer)", async () => {
@@ -121,8 +129,8 @@ await step("A8 Caddy, as the guide in the app says", async () => {
     writeFileSync("/root/guide-caddy", seen.app)
     writeFileSync("/root/guide-nginx", nginx)
     // Cloudflare ends the certificate here, so the proxies listen without one; everything else is as copied.
-    const caddy = seen.app.replace(front.host, "http://:9080")
-    const setup = `http://:9080 {\n  reverse_proxy ${targets.lan} {\n    transport http {\n      tls_insecure_skip_verify\n    }\n  }\n}\n`
+    const caddy = seen.app.replace(front.host, `http://${front.host}:9080`)
+    const setup = `http://${front.host}:9080 {\n  reverse_proxy ${targets.lan} {\n    transport http {\n      tls_insecure_skip_verify\n    }\n  }\n}\n`
     const nginxConf = `events {}\nhttp {\n${nginx.replace("listen 443 ssl;", "listen 9080;").replace(/\s*ssl_certificate.*;/g, "")}\n}\n`
     const setupNginx = `events {}\nhttp { server { listen 9080; location / {\nproxy_pass ${targets.lan};\nproxy_set_header Host $host;\n} } }\n`
     for (const [name, text, start] of [["caddy of the app", caddy, "caddy"], ["caddy of the setup", setup, "caddy"], ["nginx of the app", nginxConf, "nginx"], ["nginx of the setup", setupNginx, "nginx"]]) {
@@ -132,9 +140,11 @@ await step("A8 Caddy, as the guide in the app says", async () => {
       const [is, said] = await ask(front.host)
       const open = await outside(front.host)
       log(`   ${name}: ${is} (${said.slice(0, 90)}) ${JSON.stringify(open)}`)
+      const other = otherName("http://127.0.0.1:9080")
+      log(`      another name: ${JSON.stringify(other)}`)
       run.kill()
       await sleep(1000)
-      seen[name] = is
+      seen[name] = !shut(other) ? "all of the box is open for another name" : is
     }
     for (const name of ["caddy of the app", "caddy of the setup", "nginx of the app", "nginx of the setup"]) check(seen[name] === "ok", `${name}: ${seen[name]}`)
   } finally { front.stop() }
