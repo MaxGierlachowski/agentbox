@@ -8,9 +8,8 @@ import { importJWK, type JWTPayload, SignJWT } from "jose"
 import { Auth, hashToken } from "../auth/auth"
 import { type Config, loadConfig, paths } from "../config"
 import { DeviceService } from "../devices/service"
-import { createApp } from "../server/app"
-import { createRouter } from "../server/router"
-import type { Services } from "../services"
+import { People } from "../members/people"
+import { CLI, PROXY, testBox } from "../members/test-box"
 import {
   type BoxReport,
   CHECK_EVERY_MS,
@@ -39,7 +38,6 @@ const ISS = "https://app.agentbox.test"
 const BOX = "box_test_1"
 const NOW = new Date("2026-12-17T12:00:00Z")
 const NOW_S = Math.floor(NOW.getTime() / 1000)
-const CLI = "cli-secret-token"
 
 const cloud: CloudConfig = {
   enabled: true,
@@ -134,7 +132,6 @@ test("a claim creates a passwordless cloud owner once; a re-run is a no-op", asy
   const db = openDb(":memory:")
   const auth = new Auth(db, config, CLI)
   expect(auth.claimCloud(claim)).toBe("claimed")
-  expect(auth.hasPassword()).toBe(false)
   const owner = auth.owner()
   expect(owner).toMatchObject({
     email: "ada@example.com",
@@ -142,7 +139,7 @@ test("a claim creates a passwordless cloud owner once; a re-run is a no-op", asy
     externalId: "usr_1",
     passwordHash: "",
   })
-  expect(await auth.verifyPassword("")).toBe(false)
+  expect(await auth.verifyLogin(undefined, "")).toBeNull()
   expect(auth.claimCloud(claim)).toBe("unchanged")
   expect(() => auth.claimCloud({ ...claim, jti: "clm_2" })).toThrow(/already claimed/)
   expect(db.select().from(schema.users).all()).toHaveLength(1)
@@ -166,20 +163,7 @@ async function app(cloudConfig: CloudConfig | null) {
   await writeFile(join(webRoot, "404.html"), "missing")
   const db = openDb(":memory:")
   const cfg = { ...config, cloud: cloudConfig }
-  const auth = new Auth(db, cfg, CLI)
-  const devices = new DeviceService(db, cfg)
-  const router = createRouter({ auth, devices } as unknown as Services)
-  const archive = { download: async () => new ReadableStream(), restore: async () => [] }
-  const a = createApp({
-    config: cfg,
-    auth,
-    router,
-    devices,
-    archive,
-    tools: {} as never,
-    proxySecret: () => "p",
-    webRoot,
-  })
+  const { auth, devices, members, app: a } = testBox(db, cfg, webRoot)
   const call = (path: string, body?: unknown, headers: Record<string, string> = {}) =>
     a.fetch(
       new Request(`http://127.0.0.1:7777${path}`, {
@@ -188,7 +172,7 @@ async function app(cloudConfig: CloudConfig | null) {
         headers: { host: "127.0.0.1:7777", "content-type": "application/json", ...headers },
       }),
     )
-  return { auth, db, devices, call }
+  return { auth, db, devices, members, call }
 }
 
 const realSign = (claims: Claims = {}) => sign(claims, CONTROL, Math.floor(Date.now() / 1000))
@@ -244,7 +228,7 @@ const PHONE_ID = "a".repeat(64)
 const edgeCloud: CloudConfig = { ...cloud, edge: { publicKey: OTHER.x, endpointId: EDGE_ID } }
 
 const viaIroh = (irohId: string, identity?: string) => ({
-  "x-agentbox-proxy-secret": "p",
+  "x-agentbox-proxy-secret": PROXY,
   "x-agentbox-via": "iroh",
   "x-iroh-remote-id": irohId,
   ...(identity ? { "x-agentbox-edge-identity": identity } : {}),
@@ -316,7 +300,7 @@ test("the edge cannot pair itself into a device that needs no identity", async (
 })
 
 test("a device paired by a team member goes when the member does", async () => {
-  const { call, check, devices } = await claimedBox()
+  const { call, check, members } = await claimedBox()
   await Bun.write(paths(config).irohEndpointId, "endpoint123\n")
   const pair = async (irohId: string, member?: string) => {
     const memberName = member && "Zoë"
@@ -329,7 +313,7 @@ test("a device paired by a team member goes when the member does", async () => {
   const OWNER_PHONE = "b".repeat(64)
   await pair(PHONE_ID, "usr_2")
   await pair(OWNER_PHONE)
-  expect(devices.members()).toEqual(["usr_2"])
+  expect(members.cloudIds()).toEqual(["usr_2"])
   expect(await check(viaIroh(PHONE_ID))).toBe(200)
   // The app learns who writes, and gets no name for the owner.
   const name = async (irohId: string) =>
@@ -337,8 +321,8 @@ test("a device paired by a team member goes when the member does", async () => {
   expect(await name(PHONE_ID)).toBe("Zo%C3%AB")
   expect(await name(OWNER_PHONE)).toBeNull()
 
-  await devices.removeMembers(["usr_2"])
-  expect(devices.members()).toEqual([])
+  await members.removeCloud(["usr_2"])
+  expect(members.cloudIds()).toEqual([])
   expect(await check(viaIroh(PHONE_ID))).toBe(401)
   expect(await check(viaIroh(OWNER_PHONE))).toBe(200)
 })
@@ -352,9 +336,9 @@ test("a new edge replaces the old one; without an edge none is left", async () =
       .all()
       .map((d) => d.irohId)
   const next = { ...edgeCloud, edge: { publicKey: OTHER.x, endpointId: PHONE_ID } }
-  await new DeviceService(db, { ...config, cloud: next }).trustEdge()
+  await new DeviceService(db, { ...config, cloud: next }, new People(db)).trustEdge()
   expect(edges()).toEqual([PHONE_ID])
-  await new DeviceService(db, { ...config, cloud }).trustEdge()
+  await new DeviceService(db, { ...config, cloud }, new People(db)).trustEdge()
   expect(edges()).toEqual([])
 })
 

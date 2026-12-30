@@ -50,6 +50,14 @@ export async function hostApplyAction(action: string, target: string) {
     console.log(`restarted ${unit}`)
     return
   }
+  if (action === "reload") {
+    // Ends the open websockets (the box's browser), so that everybody has to ask for it again.
+    if (target !== "caddy") throw new Error(`Unknown unit "${target}"`)
+    const r = await exec(["systemctl", "reload", "agentbox-caddy.service"], { timeoutMs: 30_000 })
+    if (r.code !== 0) throw new Error(`reload caddy failed: ${r.stderr.trim()}`)
+    console.log("reloaded agentbox-caddy.service")
+    return
+  }
   if (action === "restart-idle") {
     // Only Hermes understands the signal.
     if (target !== "hermes") throw new Error(`Unknown unit "${target}"`)
@@ -86,6 +94,6 @@ export async function hostApplyAction(action: string, target: string) {
     return
   }
   throw new Error(
-    `Unknown action "${action}" (restart | restart-idle | restart-outdated | cli | update)`,
+    `Unknown action "${action}" (restart | reload | restart-idle | restart-outdated | cli | update)`,
   )
 }

@@ -67,9 +67,12 @@
 	}
 	redir /hermes /hermes/ 308
 	redir /browser /browser/ 308
-	# agentbox-ui and the streamed browser: agentbox decides (session cookie or paired device).
-	@protected path /hermes/* /browser/*
-	forward_auth @protected 127.0.0.1:7777 {
+	# agentbox-ui and the streamed browser: agentbox decides (session cookie or paired device). The browser needs a
+	# right of its own, and only the matcher here knows for sure what an address leads to.
+	forward_auth /browser/* 127.0.0.1:7777 {
+		uri /api/auth/check?for=browser
+	}
+	forward_auth /hermes/* 127.0.0.1:7777 {
 		uri /api/auth/check
 		copy_headers X-Agentbox-User X-Agentbox-Member X-Agentbox-Actor
 	}

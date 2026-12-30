@@ -1,4 +1,15 @@
 import { RPCHandler } from "@orpc/server/fetch"
+import {
+  ACTOR_HEADER,
+  type Access,
+  ClaimRequest,
+  encodeActor,
+  LoginRequest,
+  MISSING_RIGHT,
+  MISSING_RIGHT_STATUS,
+  MISSING_RIGHT_TEXT,
+  PLAIN_ACCESS,
+} from "@workspace/contract"
 import { type Context, Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { getConnInfo } from "hono/bun"
@@ -15,9 +26,11 @@ import { log } from "../log"
 import { type Connectors, RELAY_PATH } from "../mcp/connectors"
 import { CALLBACK_PATH, type McpLogins } from "../mcp/logins"
 import { connectPage } from "../mcp/page"
+import type { ActivityLog } from "../members/activity"
+import type { Gate } from "../members/gate"
 import { NotAnArchive } from "../system/restore"
 import type { ToolkitService } from "../toolkit/service"
-import type { AppRouter } from "./router"
+import { type AppRouter, actorOf } from "./router"
 import { createStaticHandler } from "./static"
 
 export type Env = { Variables: { via: Via } }
@@ -27,6 +40,8 @@ export interface AppDeps {
   auth: Auth
   router: AppRouter
   devices: DeviceService
+  gate: Gate
+  activity: ActivityLog
   /** The owner's work as one archive, out of the box and back in. */
   archive: {
     download: (signal: AbortSignal) => Promise<ReadableStream>
@@ -47,26 +62,22 @@ export interface AppDeps {
   webRoot: string | null
 }
 
-const Claim = z.object({
-  otp: z.string().min(3).max(200),
-  name: z.string().trim().min(1).max(100),
-  email: z.email().max(200),
-  password: z.string().min(12).max(1000),
-  remember: z.boolean().optional(),
-})
-const Login = z.object({ password: z.string().min(1).max(1000), remember: z.boolean().optional() })
 const Reset = z.object({ otp: z.string().min(3).max(200), password: z.string().min(12).max(1000) })
 const CloudClaim = z.object({ token: z.string().min(16).max(8192) })
 const Redeem = z.object({ code: z.string().min(4).max(64), name: z.string().max(100).optional() })
 
 /** Paths an unpaired iroh client may reach while a pairing window is open. */
 const PAIR_PATHS = ["/api/devices/pair/redeem", "/hermes/api/pair/redeem"]
+/** What an unknown iroh id reaches of the API: each asks for a code. Caddy asks about the rest at /api/auth/check. */
+const STRANGERS = [...PAIR_PATHS, "/api/auth/check"]
 
 export function createApp({
   config,
   auth,
   router,
   devices,
+  gate,
+  activity,
   archive,
   tools: { logins, connectors, toolkit },
   proxySecret,
@@ -118,6 +129,11 @@ export function createApp({
     const host = c.req.header("host") ?? ""
     // Direct requests must address the loopback listener. Through Caddy the Host is the LAN IP,
     // localhost:8080 or whatever the iroh client sends; Caddy already matched the site.
+    // Strangers over iroh: a device while a pairing window is open, or the one-time key of a link.
+    if (via === "iroh" && c.req.path.startsWith("/api/") && !STRANGERS.includes(c.req.path)) {
+      if (!auth.deviceFor(c.req.header("x-iroh-remote-id") ?? null))
+        return c.json({ error: "unauthorized" }, 401)
+    }
     if (via === "direct" && !isLoopbackHost(host, config)) {
       log.warn({ host }, "rejected direct request with unexpected Host header")
       return c.text("Forbidden host", 403)
@@ -152,10 +168,10 @@ export function createApp({
       return c.json({ error: "Claim the box on the LAN or SSH URL" }, 403)
     if (!limiter.attempt(`otp:${clientKey(c)}`))
       return c.json({ error: "Too many attempts. Wait a minute." }, 429)
-    const parsed = Claim.safeParse(await c.req.json().catch(() => null))
+    const parsed = ClaimRequest.safeParse(await c.req.json().catch(() => null))
     if (!parsed.success)
       return c.json({ error: "Check the form fields.", issues: parsed.error.issues }, 400)
-    const { otp, name, email, password, remember } = parsed.data
+    const { otp, name, login, email, password, remember } = parsed.data
     if (!auth.otpValid(otp, "claim"))
       return c.json(
         {
@@ -165,8 +181,8 @@ export function createApp({
         401,
       )
     if (!auth.redeemOtp(otp, "claim")) return c.json({ error: "Code already used" }, 401)
-    await auth.createOwner({ name, email, password })
-    const session = auth.createSession(email.toLowerCase(), remember)
+    const id = await auth.createOwner({ name, login: login ?? email ?? "", password })
+    const session = auth.createSession(id, remember)
     const { value, ...opts } = sessionCookie(c.get("via"), session.token, session.maxAgeSeconds)
     setCookie(c, SESSION_COOKIE, value, opts)
     log.info({ via: c.get("via") }, "box claimed")
@@ -201,17 +217,20 @@ export function createApp({
   app.post("/api/auth/login", bodyLimit({ maxSize: 8 * 1024 }), async (c) => {
     if (!limiter.attempt(`pw:${clientKey(c)}`))
       return c.json({ error: "Too many attempts. Wait a minute." }, 429)
-    const parsed = Login.safeParse(await c.req.json().catch(() => null))
+    const parsed = LoginRequest.safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return c.json({ error: "Password required" }, 400)
-    const owner = auth.owner()
-    if (!owner)
+    if (!auth.hasOwner())
       return c.json(
         { error: "This box is not claimed yet. Open the setup link from the console." },
         409,
       )
-    if (!(await auth.verifyPassword(parsed.data.password)))
-      return c.json({ error: "Wrong password" }, 401)
-    const session = auth.createSession(owner.email, parsed.data.remember)
+    const { login, password, remember } = parsed.data
+    const person = await auth.verifyLogin(login, password)
+    // The same for a name nobody has.
+    if (!person)
+      return c.json({ error: login ? "This name or password is wrong" : "Wrong password" }, 401)
+    const session = auth.createSession(person.id, remember)
+    activity.record({ kind: "person", id: person.id }, "auth/login")
     const { value, ...opts } = sessionCookie(c.get("via"), session.token, session.maxAgeSeconds)
     setCookie(c, SESSION_COOKIE, value, opts)
     return c.json({ ok: true })
@@ -226,7 +245,10 @@ export function createApp({
       return c.json({ error: "Code and a password of 12+ characters required" }, 400)
     if (!auth.redeemOtp(parsed.data.otp, "reset"))
       return c.json({ error: "Wrong or expired code" }, 401)
-    await auth.setPassword(parsed.data.password)
+    const owner = auth.owner()
+    if (!owner) return c.json({ error: "Nobody has claimed this box yet" }, 409)
+    await auth.setPassword(owner.id, parsed.data.password)
+    activity.record({ kind: "person", id: owner.id }, "auth/reset")
     return c.json({ ok: true })
   })
 
@@ -258,7 +280,14 @@ export function createApp({
       headers: c.req.raw.headers,
       sessionToken: getCookie(c, SESSION_COOKIE),
     })
-    if (identity) {
+    if (identity?.who) {
+      // Caddy asks with this for everything below /browser/: it knows better than we which address that is.
+      if (c.req.query("for") === "browser") {
+        const refused = await gate.refusal(identity, PLAIN_ACCESS["/browser/"])
+        if (refused) return missing(c, refused)
+      }
+      const { who, device } = identity
+      c.header(ACTOR_HEADER, encodeActor({ ...who, device }))
       c.header("X-Agentbox-User", identity.login)
       // Header values are ASCII, names are not.
       if (identity.memberName)
@@ -285,7 +314,7 @@ export function createApp({
     if (!parsed.success) return c.json({ error: "code required" }, 400)
     const device = await devices.redeem(parsed.data.code, irohId, parsed.data.name)
     if (!device) return c.json({ error: "Pairing code invalid or expired" }, 401)
-    return c.json({ ok: true, device: { id: device.id, name: device.name } })
+    return c.json({ ok: true, device: { id: device.id, name: device.name }, person: device.person })
   })
 
   // ---- oRPC ------------------------------------------------------------------------------
@@ -315,8 +344,18 @@ export function createApp({
       sessionToken: getCookie(c, SESSION_COOKIE),
     })
 
+  /** For the routes that are no procedures. Answers when the request may not go on. */
+  const guard = async (c: Context<Env>, access: Access, changes: boolean) => {
+    const caller = await signedIn(c)
+    if (!caller) return { answer: c.json({ error: "unauthorized" }, 401) }
+    const refused = await gate.refusal(caller, access, { changes })
+    return refused ? { answer: missing(c, refused) } : { caller }
+  }
+
   app.get("/api/download", async (c) => {
-    if (!(await signedIn(c))) return c.json({ error: "unauthorized" }, 401)
+    const { answer, caller } = await guard(c, PLAIN_ACCESS["/api/download"], false)
+    if (answer) return answer
+    activity.record(actorOf(caller), "data/download")
     log.info({ via: c.get("via") }, "download of the box's work")
     const day = new Date().toISOString().slice(0, 10)
     return c.body(await archive.download(c.req.raw.signal), 200, {
@@ -326,10 +365,12 @@ export function createApp({
   })
 
   app.post("/api/restore", async (c) => {
-    if (!(await signedIn(c))) return c.json({ error: "unauthorized" }, 401)
+    const { answer, caller } = await guard(c, PLAIN_ACCESS["/api/restore"], true)
+    if (answer) return answer
     const { body, signal } = c.req.raw
     if (!body) return c.json({ error: "Choose a file" }, 400)
     log.info({ via: c.get("via") }, "restoring a download")
+    activity.record(actorOf(caller), "data/restore")
     try {
       return c.json({ ok: true, failed: await archive.restore(body, signal) })
     } catch (err) {
@@ -393,6 +434,12 @@ export function createApp({
 
   return app
 }
+
+/** A 409, because the apps sign the device out on a 403. */
+const missing = (c: Context<Env>, error = MISSING_RIGHT_TEXT) =>
+  c.req.header("accept")?.includes("text/html")
+    ? c.text(error, MISSING_RIGHT_STATUS)
+    : c.json({ error, code: MISSING_RIGHT }, MISSING_RIGHT_STATUS)
 
 /**
  * Rate-limit key: the real peer. Caddy replaces X-Forwarded-For only for LAN clients (`via` is
