@@ -6,7 +6,15 @@ import { CheckIcon, CopyIcon } from "lucide-react"
 import { useState } from "react"
 
 /** Read-only value with a copy button: public URLs, SSH public keys, commands. */
-export function CopyField({ value, className }: { value: string; className?: string }) {
+export function CopyField({
+  value,
+  copyLabel = "Copy",
+  className,
+}: {
+  value: string
+  copyLabel?: string
+  className?: string
+}) {
   const [copied, setCopied] = useState(false)
   return (
     <div
@@ -20,7 +28,7 @@ export function CopyField({ value, className }: { value: string; className?: str
         type="button"
         size="icon-sm"
         variant="ghost"
-        aria-label="Copy"
+        aria-label={copyLabel}
         onClick={async () => {
           await navigator.clipboard.writeText(value)
           setCopied(true)

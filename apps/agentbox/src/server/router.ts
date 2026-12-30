@@ -468,6 +468,16 @@ export function createRouter(s: Services, { boxes }: Pick<Config, "boxes"> = { b
         return door()
       }),
     },
+    relay: {
+      get: a.relay.get.handler(() => s.relay.inUse()),
+      settings: a.relay.settings.handler(() => s.relay.settings()),
+      check: a.relay.check.handler(({ input }) =>
+        guard(async () => ({ result: await s.relay.check(input) })),
+      ),
+      save: a.relay.save.handler(({ input }) =>
+        guard(async () => ({ result: await s.relay.save(input.relay) })),
+      ),
+    },
     members: {
       me: m.me.handler(({ context }) =>
         guard(() => s.members.me(person(context.identity), context.identity.device)),

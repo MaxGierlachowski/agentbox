@@ -1,3 +1,12 @@
+import type {
+  ClaimRequest,
+  Joined,
+  JoinOffer,
+  JoinRefusal,
+  LoginRequest,
+} from "@workspace/contract"
+import { serverText, t } from "./i18n"
+
 /**
  * Plain (non-oRPC) routes. They set or clear the session cookie, so they are not part of the
  * contract. Errors come back as `{ error }` with 400/401/404/409/429.
@@ -7,6 +16,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** Why a link does not work. */
+    readonly reason?: JoinRefusal["reason"],
   ) {
     super(message)
   }
@@ -19,32 +30,28 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
     headers: body === undefined ? undefined : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-  const data = (await res.json().catch(() => ({}))) as { error?: string }
+  const data = (await res.json().catch(() => ({}))) as Partial<JoinRefusal>
   if (!res.ok) {
-    const fallback =
+    const message =
       res.status === 429
-        ? "Too many attempts. Wait a minute."
-        : res.status === 404
-          ? "Not found."
-          : `Request failed (${res.status})`
-    throw new ApiError(data.error ?? fallback, res.status)
+        ? t("Too many attempts. Try again in a few minutes.")
+        : serverText(data.error ?? "Something went wrong. Try again.")
+    throw new ApiError(message, res.status, data.reason)
   }
   return data as T
 }
 
 export const api = {
   setupStatus: () => call<{ claimed: boolean }>("GET", "/api/setup/status"),
-  claim: (input: {
-    otp: string
-    name: string
-    email: string
-    password: string
-    remember?: boolean
-  }) => call<{ ok: boolean }>("POST", "/api/setup/claim", input),
-  login: (input: { password: string; remember?: boolean }) =>
-    call<{ ok: boolean }>("POST", "/api/auth/login", input),
+  claim: (input: ClaimRequest) => call<{ ok: boolean }>("POST", "/api/setup/claim", input),
+  login: (input: LoginRequest) => call<{ ok: boolean }>("POST", "/api/auth/login", input),
   reset: (input: { otp: string; password: string }) =>
     call<{ ok: boolean }>("POST", "/api/auth/reset", input),
+  joinLook: (code: string) => call<JoinOffer>("POST", "/api/join/look", { code }),
+  join: (input: { code: string; name: string; login: string; password: string }) =>
+    call<Joined>("POST", "/api/join/redeem", input),
+  joinPassword: (input: { code: string; password: string }) =>
+    call<{ ok: boolean }>("POST", "/api/join/password", input),
   logout: () => call<{ ok: boolean }>("POST", "/auth/logout"),
 }
 
@@ -53,6 +60,14 @@ export const setupStatusQuery = {
   queryFn: api.setupStatus,
   staleTime: 60_000,
 }
+
+/** The words of a one-time code, however they were typed. */
+export const plainOtp = (typed: string) =>
+  typed
+    .trim()
+    .toLowerCase()
+    .split(/[\s-]+/)
+    .join("-")
 
 /** A path on this box, as the browser itself reads it; anything else is null. */
 export function safeNext(next: string | null | undefined): string | null {

@@ -18,6 +18,10 @@ export interface BoxCallback {
   edge_trusted: boolean
   /** Team members with a paired device. The answer names those who may no longer use the box. */
   members: string[]
+  /** Endpoint ids that may connect: the relay of the control plane lets them in, too. */
+  devices: string[]
+  /** Until when somebody pairs a device whose id nobody knows yet. */
+  pairing_until: string | null
   /** The setup is a chat in agentbox-ui (/hermes/setup), so the control plane opens it there. */
   setup_in_app: true
   /** The box mirrors the team, so the answer holds `people`. */
@@ -42,6 +46,7 @@ interface Answer {
   gone?: string[]
   people?: unknown
   google?: boolean
+  relay?: { url: string } | null
   /** Where the edge serves this box; missing without an edge. */
   host?: unknown
 }
@@ -65,6 +70,8 @@ export interface CallbackDeps {
   onHost?: (host: string | null) => void
   /** Whether the control plane can connect Google. */
   onGoogle?: (offered: boolean) => void
+  /** The relay the box should use; null: the public ones, undefined: not said. */
+  onRelay?: (relay: { url: string } | null | undefined) => void
   fetch?: typeof fetch
   now?: () => number
   sleep?: (ms: number) => Promise<void>
@@ -150,6 +157,7 @@ export class CloudCallback {
       if (sent) this.last = { body: json, open: body.healthy && body.edge_trusted, at: this.now() }
       if (answer) {
         this.deps.onGoogle?.(answer.google === true)
+        this.deps.onRelay?.(answer.relay)
         this.deps.onHost?.(DoorDomain.safeParse(answer.host).data ?? null)
       }
       const people = this.deps.onPeople && People.safeParse(answer?.people)
