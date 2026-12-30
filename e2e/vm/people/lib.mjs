@@ -131,6 +131,9 @@ export async function toBoard(page, timeout = 60_000) {
 }
 
 export async function settings(page, section, item) {
+  // On a phone the settings are a page of their own, beside a computer's board a panel.
+  if (page.viewportSize().width < 700) await page.goto(new URL(`settings?section=${section}${item ? `&item=${item}` : ""}`, page.url().replace(/(\/hermes\/|\/app\/|\.test\/).*/, "$1")).href)
+  else
   await page.evaluate((hash) => { location.hash = hash }, `settings/${section}${item ? `/${item}` : ""}`)
   await page.getByTestId(`settings-section-${section}`).waitFor()
 }
