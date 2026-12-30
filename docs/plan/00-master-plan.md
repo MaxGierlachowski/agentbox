@@ -14,7 +14,7 @@ Everything still marked **[verify]** is resolved by a spike in §14 before the d
 ## 1. Fixed decisions (from Max) and the benchmark
 
 - Remove **Plane, MetaMCP, CloudCLI and Tailscale** everywhere: code, ADRs, docs, hermes-ui remote modes.
-- **Remote access only via iroh.** The only exceptions are the first-access paths (LAN HTTPS or SSH tunnel, §6.1) and the opt-in webhook ingress (§12.7). Webhook ingress serves only `/webhooks/*` and accepts only signed requests. It is not UI access.
+- **Remote access only via iroh.** The only exceptions are the first-access paths (LAN HTTPS or SSH tunnel, §6.1), the opt-in webhook ingress (§12.7) and Paseo's relay for the Paseo mobile app, off until the owner turns it on (ADR 0026). Webhook ingress serves only `/webhooks/*` and accepts only signed requests. It is not UI access.
 - **Two UIs.** The *agentbox config UI* handles setup, extending the box and the overview. *Hermes UI* is for daily work and phone pairing.
 - **Onboarding order:** role first → preconfigured skills/MCPs → autocomplete library → pre-filled SOUL → guided CLI auth → SSH keys → repos → AI-generated agent profiles → streamed Chrome for site logins → hand-off to Hermes UI.
 - **Benchmark:** all 14 items in `01 §4` work on the Proxmox x64 VM after install + `agentbox up` + onboarding. The mapping is in §12, and the test is in §16.
@@ -90,7 +90,7 @@ Everything still marked **[verify]** is resolved by a spike in §14 before the d
                      ├ plugin hermes-paseo-bridge ◄── paseo-mcp events (loopback)
                      ├ browser-harness / browser tools → cdp_url http://127.0.0.1:9333
                      └ webhook platform 127.0.0.1:8644, TTS edge, STT local whisper (ffmpeg)
-                    agentbox-paseo  (paseo daemon run, 127.0.0.1:6767, relay off, web UI off)
+                    agentbox-paseo  (paseo daemon run, 127.0.0.1:6767, relay off by default, web UI off)
                      ├ plugin paseo-mcp (events + webhooks + Streamable HTTP)
                      ├ plugin paseo-multi-account (accounts = claude providers in config.json, CLAUDE_CONFIG_DIR each)
                      └ Claude Code / Codex agents in git worktrees under /home/agentbox/work
@@ -174,7 +174,7 @@ New releases (hermes-ui 0.3.0, paseo-mcp 0.5.0, multi-account 1.1.0, bridge 0.1.
 | `agentbox-iroh.service` | `iroh-gateway` with `IROH_CONFIG_FILE=/var/lib/agentbox/iroh/gateway.env`, `IROH_KEY_FILE=…/gateway.key`, `IROH_ADMIN_ADDR=127.0.0.1:8090` | agentbox-edge | `ExecReload=/bin/kill -HUP $MAINPID`, `Restart=always` |
 | `agentbox-hermes.service` | `hermes gateway run --replace --external-supervisor` | agentbox | `Environment=HERMES_HOME=/home/agentbox/.hermes`, `EnvironmentFile=/run/agentbox/env/hermes.env`, `Restart=always`, `KillMode=mixed`, `TimeoutStopSec=60` |
 | `agentbox-hermes-ui.service` | `node bin/hermes-ui.mjs serve` | agentbox | `HERMES_UI_PORT=8787`, `HERMES_UI_REMOTE=off`, `HERMES_UI_AUTH=proxy`, `HERMES_UI_BASE_PATH=/hermes`, `HERMES_UI_DATA_DIR=/var/lib/agentbox/hermes-ui`, `PASEO_MCP_URL`/token from env file |
-| `agentbox-paseo.service` | `paseo daemon run --home /home/agentbox/.paseo` | agentbox | `PASEO_HOME=/home/agentbox/.paseo`, listen `127.0.0.1:6767` (`daemon.listen` / `PASEO_LISTEN`), relay off (`daemon.relay.enabled=false` / `PASEO_RELAY_ENABLED=false`), web UI off (`features.webUi.enabled=false`, also the default), `Restart=always`, `KillMode=process` (agent turns survive daemon restart where Paseo supports it) |
+| `agentbox-paseo.service` | `paseo daemon run --home /home/agentbox/.paseo` | agentbox | `PASEO_HOME=/home/agentbox/.paseo`, listen `127.0.0.1:6767` (`daemon.listen` / `PASEO_LISTEN`), relay off until the owner turns it on (`daemon.relay.enabled`, written `false` only when unset; no `PASEO_RELAY_ENABLED`, which would lock it, ADR 0026), web UI off (`features.webUi.enabled=false`, also the default), `Restart=always`, `KillMode=process` (agent turns survive daemon restart where Paseo supports it) |
 | `agentbox-kasmvnc.service` | `kasmvncserver :1 -fg -websocketPort 6901 -interface 127.0.0.1 -select-de openbox -DisableBasicAuth` [verify S6] | agentbox | `Restart=always`. Verified in the 1.5.2 wrapper: `-fg`, `-websocketPort`, `-interface`, `-select-de` are wrapper options; `DisableBasicAuth` is an Xvnc parameter that the wrapper passes through. Needs `~/.vnc/kasmvnc.yaml` with `network.ssl.require_ssl: false` (default `true` with the snakeoil cert, which also needs `ssl-cert` group membership) and `network.udp.public_ip: 127.0.0.1`. The Perl wrapper is **interactive on first run** (create kasmpasswd user, pick DE, grant write); `agentbox up` pre-seeds `~/.kasmpasswd` and `~/.vnc/` or S6 switches to running `Xvnc` + `openbox` directly |
 | `agentbox-chrome.service` | `google-chrome --user-data-dir=/var/lib/agentbox/chrome-profile --remote-debugging-address=127.0.0.1 --remote-debugging-port=9333 --no-first-run --no-default-browser-check --disable-dev-shm-usage --start-maximized` | agentbox | `Environment=DISPLAY=:1`, `BindsTo=agentbox-kasmvnc.service`, `After=…`, `KillSignal=SIGTERM`, `TimeoutStopSec=30`, `Restart=always` |
 | `agentbox-update.timer` / `.service` | `agentbox update --check` | root | daily, download only. Apply is manual in v1 |
@@ -392,7 +392,7 @@ Roles: {{user.roles}}
 - Cron is native Hermes (`cron/jobs.json`). Onboarding only creates suggested jobs disabled. Script-only jobs (`local`) work as upstream (must 6/8).
 
 ### 12.2 Paseo + multi-account (must 2)
-- `paseo daemon config set daemon.listen 127.0.0.1:6767`, `features.webUi.enabled false`, `daemon.relay.enabled false`, `daemon.mcp.injectIntoAgents true`, `daemon.browserTools.enabled false` (keys verified against the `@getpaseo/server` 0.17.3 config schema; env equivalents `PASEO_LISTEN`, `PASEO_RELAY_ENABLED`, `PASEO_WEB_UI_ENABLED`) [resolved 05].
+- `paseo daemon config set daemon.listen 127.0.0.1:6767`, `features.webUi.enabled false`, `daemon.relay.enabled false` (only when unset, ADR 0026), `daemon.mcp.injectIntoAgents true`, `daemon.browserTools.enabled false` (keys verified against the `@getpaseo/server` 0.17.3 config schema; env equivalents `PASEO_LISTEN`, `PASEO_RELAY_ENABLED`, `PASEO_WEB_UI_ENABLED`) [resolved 05].
 - Plugins: paseo-mcp (creates read/write tokens → secrets), multi-account (accounts from screen 2, default account, per-agent pinning available in Hermes UI/paseo-mcp `defaultAccount`).
 - Hermes MCP `paseo`: stdio `paseo-mcp` with `PASEO_MCP_CONFIG=/home/agentbox/.config/paseo-mcp/config.json` (as on the Mac; there is no `PASEO_DAEMON_URL` env). The file sets `daemonUrl: ws://127.0.0.1:6767/ws`, `allowedRoots: ["~/work"]`, `originLabel: hermes`, `accounts`/`defaultAccount` mirroring the Paseo providers, `events.enabled: true`. Hermes UI uses `PASEO_MCP_URL` (plugin HTTP) for events and permissions.
 
@@ -731,7 +731,7 @@ echo "ACCEPTANCE PASSED"
 - arm64 as a *tested* target (built and installable, but only Proxmox x64 is in the acceptance gate).
 - Passphrase-sealed secrets / TPM `systemd-creds`; separate browser user.
 - CDP-screencast lite view, neko/WebRTC, audio in the stream.
-- Exposing Paseo's own web UI or relay; Paseo desktop app.
+- Exposing Paseo's own web UI; Paseo's relay other than by the owner's switch (ADR 0026); Paseo desktop app.
 - Docker/container workloads, devcontainers, per-repo env provisioning beyond the optional `agentbox-repo-setup` agent task.
 - Mac-only capabilities (Apple apps, computer-use on macOS) and any of Max's personal scripts/crons/MCPs.
 - Multi-user boxes, RBAC.

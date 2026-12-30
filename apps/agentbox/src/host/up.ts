@@ -817,9 +817,12 @@ async function presetPaseo(ctx: Ctx, plugins: [string, Artifact][]) {
   const config = JSON.parse(readFileSync(`${PASEO_HOME}/config.json`, "utf8")) as {
     pluginsEnabled?: boolean
     plugins?: object
+    daemon?: { relay?: { enabled?: boolean } }
   }
   const set = (key: string, value: string) =>
     asUserOk([PASEO, "daemon", "config", "set", key, value, "--home", PASEO_HOME, "-q"])
+  // The owner's switch (ADR 0026). Without a value Paseo would turn the relay on.
+  if (config.daemon?.relay?.enabled === undefined) await set("daemon.relay.enabled", "false")
   if (!config.pluginsEnabled) await set("pluginsEnabled", "true")
   if (!config.plugins) {
     const entries = plugins.map(([id, a]) => [
