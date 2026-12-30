@@ -176,6 +176,13 @@ jobs:
           pid=$(systemctl show -p MainPID --value agentbox-config)
           test "$(sudo readlink /proc/$pid/exe)" = "$(readlink -f /usr/local/bin/agentbox)"
           test "$(systemctl show -p MainPID --value agentbox-caddy)" != "$caddy"
+      - name: An edited config.toml counts after the next up
+        run: |
+          pid=$(systemctl show -p MainPID --value agentbox-config)
+          sleep 2
+          sudo sed -i '$a # Edited by hand' /etc/agentbox/config.toml
+          sudo agentbox up
+          test "$(systemctl show -p MainPID --value agentbox-config)" != "$pid"
       - name: Doctor
         run: sudo agentbox doctor
       - name: Logs on failure
