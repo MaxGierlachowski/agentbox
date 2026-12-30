@@ -1,7 +1,7 @@
 // Several people on a real box, each in a browser of their own: in the box's network or on a device that
 // reaches it over iroh. Runs as root on the box (playwright-core in /root/pw). See README.md.
 import { execSync } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { extname, join } from "node:path"
 
@@ -62,7 +62,11 @@ async function ready(name, ctx) {
   const page = await ctx.newPage()
   page.on("dialog", (d) => d.accept())
   page.on("pageerror", (e) => log(`  [${name}] page error: ${e.message.slice(0, 160)}`))
-  page.shot = (file) => page.screenshot({ path: join(SHOTS, `${file}.png`) })
+  /** The picture and, beside it, the words. */
+  page.shot = async (file) => {
+    await page.screenshot({ path: join(SHOTS, `${file}.png`) })
+    writeFileSync(join(SHOTS, `${file}.txt`), `${page.url().replace(/#.*/, "")}\n${await page.locator("body").innerText()}\n`)
+  }
   page.id = (id) => page.getByTestId(id).filter({ visible: true }).first()
   return page
 }
