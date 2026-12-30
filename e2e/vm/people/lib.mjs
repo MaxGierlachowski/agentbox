@@ -115,7 +115,7 @@ export const raw = (path, body, headers = {}, method = body === undefined ? "GET
 
 /** The board of the app is there. */
 export const onBoard = (page, timeout = 45_000) =>
-  page.locator('[data-testid="board-columns"], [data-testid="board-pager"]').filter({ visible: true }).first().waitFor({ timeout })
+  page.locator('[data-testid="board-columns"], [data-testid="board-pager"], [data-testid="board-empty"]').filter({ visible: true }).first().waitFor({ timeout })
 
 /** The board, past the introduction of a new device. */
 export async function toBoard(page, timeout = 60_000) {
