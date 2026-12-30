@@ -4,6 +4,7 @@ import { APP, BOX, check, device, done, lan, log, onBoard, toBoard, Session, set
 
 const { RELAY, RELAY_KEY } = process.env
 const owner = await Session.signIn(process.env.LOGIN ?? "max@example.test")
+await owner.call("relay/save", { relay: null }) // Whatever was there before.
 const max = await lan("max")
 await max.context().addCookies(owner.cookie.split("; ").map((c) => ({ name: c.split("=")[0], value: c.split("=").slice(1).join("="), url: BOX })))
 await max.goto(`${BOX}/hermes/`)
