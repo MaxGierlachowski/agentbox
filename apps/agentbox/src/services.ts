@@ -17,8 +17,10 @@ import type { TeamMail } from "./members/mail"
 import type { MembersService } from "./members/service"
 import type { OnboardingService } from "./onboarding/service"
 import type { AgentHomes } from "./paseo/homes"
+import type { PeerService } from "./peers/service"
 import type { ProfileService } from "./profiles/service"
 import type { ProgramService } from "./programs/service"
+import type { RelayService } from "./relay/service"
 import type { RunService } from "./runs/service"
 import type { Door } from "./signin/door"
 import type { SignIn } from "./signin/service"
@@ -66,9 +68,12 @@ export interface Services {
   profiles: ProfileService
   browser: BrowserService
   devices: DeviceService
+  relay: RelayService
   /** Who may do what: every procedure and file route asks it first. */
   gate: Gate
   members: MembersService
+  /** Other boxes. */
+  peers: PeerService
   signIn: SignIn
   door: Door
   teamMail: TeamMail

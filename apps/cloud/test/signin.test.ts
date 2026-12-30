@@ -133,6 +133,10 @@ describe("address and password", () => {
     for (let i = 0; i < 30; i++) await app.signIn(`user${i}@example.com`, "nope")
     expect((await app.signIn("alice@example.com")).status).toBe(429)
     expect((await app.signIn("alice@example.com", PASSWORD, "198.51.100.8")).status).toBe(200)
+    for (let i = 0; i < 30; i++)
+      await app.signIn(`other${i}@example.com`, "nope", `2001:db8:1:2::${i}`)
+    const next = "2001:db8:1:2:ffff::"
+    expect((await app.signIn("alice@example.com", PASSWORD, next)).status).toBe(429)
   })
 
   test("suspended people and second factors show only after the right password", async () => {
@@ -152,6 +156,14 @@ describe("address and password", () => {
     expect(await reason(await app.signIn("alice@example.com"))).toMatchObject({
       status: 409,
       reason: "suspended",
+    })
+  })
+
+  test("where the Worker cannot check passwords, everybody signs in with the browser", async () => {
+    const t = await setup({ env: { ...env, LOGTO_M2M_APP_ID: "" } })
+    expect(await reason(await appOf(t).signIn("alice@example.com"))).toMatchObject({
+      status: 400,
+      reason: "browser",
     })
   })
 

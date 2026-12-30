@@ -58,8 +58,11 @@ export interface TeamDeps {
   /** For a browser in the same network; null when the box does not listen there. */
   lanUrl: string | null
   isGerman: () => boolean
-  /** Hosted box: where its team is managed, and asking for it now (false: no answer). */
-  cloud: { access: string; sync: () => Promise<boolean> } | null
+  /**
+   * Hosted box: its name, which tells an account's boxes apart until the team gets a name, where its team is
+   * managed, and asking for it now (false: no answer).
+   */
+  cloud: { name: string; access: string; sync: () => Promise<boolean> } | null
   /** Ends what is still open for people whose rights changed. */
   live: {
     /** agentbox-ui drops their connections, the app connects again with the new rights. */
@@ -209,7 +212,7 @@ export class MembersService {
   team(): Team {
     const { kv, cloud } = this.d
     return {
-      name: kv.get<string>(TEAM_NAME) ?? "Agentbox",
+      name: kv.get<string>(TEAM_NAME) ?? cloud?.name ?? "Agentbox",
       people: this.people.active(),
       cloud: cloud && { access: cloud.access, syncedAt: kv.get<string>(SYNCED_AT) },
     }
@@ -529,7 +532,8 @@ export class MembersService {
 
   /** What a link is for. Throws `LinkRefused` for one that does not work. */
   look(code: string): JoinOffer {
-    const { kind, target, createdBy, expiresAt } = this.links.find(code)
+    const { target, createdBy, expiresAt, ...link } = this.links.find(code)
+    const kind = link.kind === "invite" ? "invite" : "password"
     const meant = kind === "invite" ? this.findInvite(target) : this.find(target)
     const by = this.people.get(createdBy)
     return {

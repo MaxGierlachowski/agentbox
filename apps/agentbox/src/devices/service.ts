@@ -1,11 +1,18 @@
 import { existsSync, readFileSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import { dirname } from "node:path"
-import type { BoxConnection, Device, PairingWindow, PersonRef } from "@workspace/contract"
+import {
+  type BoxConnection,
+  type Device,
+  MAX_BOXES,
+  type PairingWindow,
+  type PersonRef,
+  type Relay,
+} from "@workspace/contract"
 import type { Db } from "@workspace/infra/db"
 import { schema } from "@workspace/infra/db"
 import { writeFileAtomic } from "@workspace/infra/fs"
-import { and, eq, gt, isNull, ne } from "drizzle-orm"
+import { and, desc, eq, gt, isNotNull, isNull, ne, or } from "drizzle-orm"
 import { hashToken } from "../auth/auth"
 import { cloudMode } from "../cloud/config"
 import { type Config, paths } from "../config"
@@ -55,20 +62,30 @@ export function renderAccess(irohIds: string[], windowOpen: boolean) {
 /** The iroh id belongs to somebody else in the team. An id is no secret, so nobody loses a device by it. */
 export class OthersDevice extends Error {}
 
+export type KeyKind = "invite" | "service" | "box" | "boxInvite"
+
 type NewDevice = Pick<Device, "irohId" | "name" | "kind">
 
 /** The key of the sign-in service; the box keeps only its id. */
 const SERVICE_KEY = "signin.key"
+/** A link for another box may still ask why it does not work, this long after it ran out. */
+const ANSWER_MS = 7 * 24 * 60 * 60 * 1000
 type SavedKey = { irohId: string; createdAt: string }
 
 export class DeviceService {
   private timer: ReturnType<typeof setTimeout> | null = null
+  /** Who may connect, as last rendered for the gateway. */
+  access: { devices: string[]; pairingUntil: Date | null } = { devices: [], pairingUntil: null }
   private readonly kv: Kv
 
   constructor(
     private readonly db: Db,
     private readonly config: Config,
     private readonly people: People,
+    /** The relay for new links; null: the public ones. */
+    private readonly relay: () => Relay | null = () => null,
+    /** `access` changed. */
+    private readonly onAccess: () => void = () => {},
   ) {
     this.kv = new Kv(db)
   }
@@ -141,8 +158,7 @@ export class DeviceService {
     const endpointId = await this.endpointId()
     if (!endpointId)
       throw new Error("The iroh gateway is not online yet. Check `systemctl status agentbox-iroh`.")
-    const { relayUrl } = this.config.iroh
-    return { endpointId, base: "/hermes", relay: relayUrl ? { url: relayUrl } : null }
+    return { endpointId, base: "/hermes", relay: this.relay() }
   }
 
   /** A link that opens the app and connects it with this box. The part behind # never reaches a web server. */
@@ -150,9 +166,10 @@ export class DeviceService {
     const { endpointId, base, relay } = await this.connection()
     const fragment = new URLSearchParams({
       ...{ iroh: endpointId, ...what, base },
-      ...(relay ? { relay: relay.url } : {}),
+      ...(relay && { relay: relay.url }),
+      ...(relay?.token && { rt: relay.token }),
     })
-    return { endpointId, link: `${this.config.pwaUrl.replace(/\/$/, "")}/#${fragment}` }
+    return { endpointId, relay, link: `${this.config.pwaUrl.replace(/\/$/, "")}/#${fragment}` }
   }
 
   /** The device will belong to `person`, who shows the code. */
@@ -161,7 +178,7 @@ export class DeviceService {
     { id, name }: PersonRef,
   ): Promise<PairingWindow> {
     const code = pairingCode()
-    const { endpointId, link } = await this.appLink({ pair: code })
+    const { endpointId, relay, link } = await this.appLink({ pair: code })
     const expiresAt = new Date(Date.now() + PAIR_TTL_MS)
     this.db
       .insert(schema.pairings)
@@ -179,7 +196,13 @@ export class DeviceService {
       code,
       expiresAt: expiresAt.toISOString(),
       pwaLink: link,
-      connectCommand: `agentbox connect ${endpointId} --code ${code}`,
+      connectCommand: [
+        relay?.token && `AGENTBOX_RELAY_TOKEN=${relay.token}`,
+        `agentbox connect ${endpointId} --code ${code}`,
+        relay && `--relay ${relay.url}`,
+      ]
+        .filter(Boolean)
+        .join(" "),
       person: { id, name },
     }
   }
@@ -344,14 +367,61 @@ export class DeviceService {
     return this.db
       .select()
       .from(joinLinks)
-      .where(and(isNull(joinLinks.ended), gt(joinLinks.expiresAt, now)))
+      .where(
+        and(
+          isNull(joinLinks.ended),
+          gt(joinLinks.expiresAt, now),
+          // Those are in `boxKeys`.
+          ne(joinLinks.kind, "box"),
+        ),
+      )
       .all()
   }
 
+  /** The keys of connected boxes, and those in links for one. None while connecting is switched off. */
+  private boxKeys(now = new Date()) {
+    if (!this.config.boxes) return { connected: [], links: [] }
+    const { peers, joinLinks } = schema
+    // An ended one may call until it has heard of it.
+    const isLetIn = or(ne(peers.state, "ended"), eq(peers.tell, "end"))
+    const rows = this.db
+      .select()
+      .from(peers)
+      .where(and(isNotNull(peers.inKey), isLetIn))
+      .all()
+    const links = this.db
+      .select()
+      .from(joinLinks)
+      .where(
+        and(
+          eq(joinLinks.kind, "box"),
+          gt(joinLinks.expiresAt, new Date(now.getTime() - ANSWER_MS)),
+        ),
+      )
+      .orderBy(desc(joinLinks.expiresAt))
+      .limit(MAX_BOXES)
+      .all()
+    return {
+      connected: rows.map((row) => row.inKey as string),
+      links: links.map(({ irohId, expiresAt }) => ({
+        irohId,
+        until: expiresAt.getTime() + ANSWER_MS,
+      })),
+    }
+  }
+
   /** Each kind of key opens a few ways only, see `KEY_PATHS`. */
-  keyOf(irohId: string): "invite" | "service" | null {
+  keyOf(irohId: string): KeyKind | null {
     if (irohId === this.serviceKey()?.irohId) return "service"
-    return this.openLinks().some((link) => link.irohId === irohId) ? "invite" : null
+    if (this.openLinks().some((link) => link.irohId === irohId)) return "invite"
+    const { connected, links } = this.boxKeys()
+    if (connected.includes(irohId)) return "box"
+    return links.some((link) => link.irohId === irohId) ? "boxInvite" : null
+  }
+
+  /** Whether this id already opens something here. */
+  isKnown(irohId: string) {
+    return irohId === this.edgeId() || (this.keyOf(irohId) ?? this.ownerOf(irohId)) !== null
   }
 
   async revoke(id: string) {
@@ -366,8 +436,8 @@ export class DeviceService {
   }
 
   /**
-   * Who the gateway lets in: devices of people who may use the box, the one-time keys of open links and the key
-   * of the sign-in service. A device of somebody suspended stays paired, but outside.
+   * Who the gateway lets in: devices of people who may use the box, the one-time keys of open links, connected
+   * boxes and the key of the sign-in service. A device of somebody suspended stays paired, but outside.
    */
   allowedIds(now = new Date()) {
     const { devices } = schema
@@ -375,10 +445,12 @@ export class DeviceService {
     const open = this.openLinks(now)
     const service = this.serviceKey()
     const inside = paired.filter((d) => d.kind === "edge" || this.people.inside(d.userId))
+    const boxes = this.boxKeys(now)
+    const known = [...inside, ...open, ...(service ? [service] : []), ...boxes.links]
     return {
-      ids: [...inside, ...open, ...(service ? [service] : [])].map((d) => d.irohId),
+      ids: [...known.map((d) => d.irohId), ...boxes.connected],
       /** When each link runs out. */
-      until: open.map((l) => l.expiresAt.getTime()),
+      until: [...open.map((l) => l.expiresAt.getTime()), ...boxes.links.map((l) => l.until)],
     }
   }
 
@@ -401,9 +473,16 @@ export class DeviceService {
     }
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
-    const ends = [...windows.map((w) => w.expiresAt.getTime()), ...until]
+    const closing = windows.map((w) => w.expiresAt.getTime())
+    const ends = [...closing, ...until]
     if (ends.length > 0)
       this.timer = setTimeout(() => void this.sync(), Math.min(...ends) - now.getTime() + 500)
+    const before = JSON.stringify(this.access)
+    this.access = {
+      devices: ids.sort(),
+      pairingUntil: closing.length > 0 ? new Date(Math.max(...closing)) : null,
+    }
+    if (JSON.stringify(this.access) !== before) this.onAccess()
   }
 
   stop() {

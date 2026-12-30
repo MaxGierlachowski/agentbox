@@ -32,30 +32,62 @@ export async function step(name, run) {
   } catch (err) {
     failed.push(name)
     log(`FAIL ${name}: ${err.message.replace(/\s+/g, " ").slice(0, 500)}`)
-    for (const [page, p] of pages) await p.shot(`fail-${failed.length}-${page.replaceAll(" ", "-")}`).catch(() => {})
+    for (const [page, p] of pages)
+      await p.shot(`fail-${failed.length}-${page.replaceAll(" ", "-")}`).catch(() => {})
   }
 }
 export function check(ok, text) {
   if (!ok) throw new Error(text)
 }
 
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".woff2": "font/woff2", ".png": "image/png", ".ttf": "font/ttf", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml" }
+const TYPES = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".mjs": "text/javascript",
+  ".css": "text/css",
+  ".json": "application/json",
+  ".wasm": "application/wasm",
+  ".woff2": "font/woff2",
+  ".png": "image/png",
+  ".ttf": "font/ttf",
+  ".webmanifest": "application/manifest+json",
+  ".svg": "image/svg+xml",
+}
 
 let browser
 const open = async () =>
   (browser ??= await chromium.launch({
     executablePath: "/usr/bin/google-chrome",
     // The web app comes from the internet, the domain of door.mjs lies in the home network.
-    args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-features=LocalNetworkAccessChecks"],
+    args: [
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-features=LocalNetworkAccessChecks",
+    ],
   }))
 
 const COMMON = { locale: "de-DE", ignoreHTTPSErrors: true, viewport: { width: 1280, height: 860 } }
 const context = async (name, options) =>
-  ready(name, await (await open()).newContext({ ...COMMON, permissions: ["clipboard-read", "clipboard-write"], ...options }))
+  ready(
+    name,
+    await (await open()).newContext({
+      ...COMMON,
+      permissions: ["clipboard-read", "clipboard-write"],
+      ...options,
+    }),
+  )
 
 /** A browser that keeps everything in `dir`: push works only there. */
 export async function profile(name, dir, origin) {
-  const ctx = await chromium.launchPersistentContext(dir, { ...COMMON, executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox", "--disable-dev-shm-usage"], ignoreDefaultArgs: ["--disable-background-networking", "--disable-component-extensions-with-background-pages"] })
+  const ctx = await chromium.launchPersistentContext(dir, {
+    ...COMMON,
+    executablePath: "/usr/bin/google-chrome",
+    args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    ignoreDefaultArgs: [
+      "--disable-background-networking",
+      "--disable-component-extensions-with-background-pages",
+    ],
+  })
   await ctx.grantPermissions(["notifications"], { origin })
   return ready(name, ctx)
 }
@@ -68,7 +100,10 @@ async function ready(name, ctx) {
   /** The picture and, beside it, the words. */
   page.shot = async (file) => {
     await page.screenshot({ path: join(SHOTS, `${file}.png`) })
-    writeFileSync(join(SHOTS, `${file}.txt`), `${page.url().replace(/#.*/, "")}\n${await page.locator("body").innerText()}\n`)
+    writeFileSync(
+      join(SHOTS, `${file}.txt`),
+      `${page.url().replace(/#.*/, "")}\n${await page.locator("body").innerText()}\n`,
+    )
   }
   pages.set(name, page)
   page.on("close", () => pages.delete(name))
@@ -81,25 +116,46 @@ export const lan = (name, options) => context(name, options)
 
 /** A device outside: the public web app, which reaches the box only over iroh. `at`: a build for the root of an address. */
 export async function device(name, { phone = false, site = SITE, at, ...options } = {}) {
-  const page = await context(name, { serviceWorkers: "block", ...(phone && { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), ...options })
+  const page = await context(name, {
+    serviceWorkers: "block",
+    ...(phone && { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }),
+    ...options,
+  })
   page.site = site // Another version of the app later on: same address, same storage.
   const root = at ?? "https://maxgierlachowski.github.io/agentbox-ui/"
   await page.route(`${root}**`, (route) => {
-    const path = route.request().url().slice(root.length).replace(/[?#].*/, "")
+    const path = route
+      .request()
+      .url()
+      .slice(root.length)
+      .replace(/[?#].*/, "")
     let file = join(page.site, path)
-    if (!extname(path) || !existsSync(file)) file = join(page.site, at ? "index.html" : "app/index.html")
-    return route.fulfill({ contentType: TYPES[extname(file)] ?? "application/octet-stream", body: readFileSync(file) })
+    if (!extname(path) || !existsSync(file))
+      file = join(page.site, at ? "index.html" : "app/index.html")
+    return route.fulfill({
+      contentType: TYPES[extname(file)] ?? "application/octet-stream",
+      body: readFileSync(file),
+    })
   })
   return page
 }
 
-const cookieOf = (res) => res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ")
+const cookieOf = (res) =>
+  res.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; ")
 /** Somebody signed in on the box, without a page. */
 export class Session {
-  constructor(cookie) { this.cookie = cookie }
+  constructor(cookie) {
+    this.cookie = cookie
+  }
   static async signIn(login, password = PASSWORD) {
     const res = await raw("/api/auth/login", { login, password })
-    if (res.status === 429) { await sleep(12_000); return Session.signIn(login, password) }
+    if (res.status === 429) {
+      await sleep(12_000)
+      return Session.signIn(login, password)
+    }
     if (!res.ok) throw new Error(`login ${login}: ${res.status} ${await res.text()}`)
     return new Session(cookieOf(res))
   }
@@ -111,16 +167,30 @@ export class Session {
   async call(procedure, input) {
     const res = await this.fetch(`/api/rpc/${procedure}`, { json: input })
     const answer = await res.json()
-    if (!res.ok) throw Object.assign(new Error(`${procedure}: ${res.status} ${answer.json?.message}`), { status: res.status })
+    if (!res.ok)
+      throw Object.assign(new Error(`${procedure}: ${res.status} ${answer.json?.message}`), {
+        status: res.status,
+      })
     return answer.json
   }
 }
 export const raw = (path, body, headers = {}, method = body === undefined ? "GET" : "POST") =>
-  fetch(BOX + path, { method, redirect: "manual", headers: { origin: BOX, "content-type": "application/json", ...headers }, ...(body !== undefined && { body: JSON.stringify(body) }) })
+  fetch(BOX + path, {
+    method,
+    redirect: "manual",
+    headers: { origin: BOX, "content-type": "application/json", ...headers },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
+  })
 
 /** The board of the app is there. */
 export const onBoard = (page, timeout = 45_000) =>
-  page.locator('[data-testid="board-columns"], [data-testid="board-pager"], [data-testid="board-empty"]').filter({ visible: true }).first().waitFor({ timeout })
+  page
+    .locator(
+      '[data-testid="board-columns"], [data-testid="board-pager"], [data-testid="board-empty"]',
+    )
+    .filter({ visible: true })
+    .first()
+    .waitFor({ timeout })
 
 /** The board, past the introduction of a new device. */
 export async function toBoard(page, timeout = 60_000) {
@@ -133,9 +203,20 @@ export async function toBoard(page, timeout = 60_000) {
 
 export async function settings(page, section, item) {
   // On a phone the settings are a page of their own, beside a computer's board a panel.
-  if (page.viewportSize().width < 700) await page.goto(new URL(`settings?section=${section}${item ? `&item=${item}` : ""}`, page.url().replace(/(\/hermes\/|\/app\/|\.test\/).*/, "$1")).href)
+  if (page.viewportSize().width < 700)
+    await page.goto(
+      new URL(
+        `settings?section=${section}${item ? `&item=${item}` : ""}`,
+        page.url().replace(/(\/hermes\/|\/app\/|\.test\/).*/, "$1"),
+      ).href,
+    )
   else
-  await page.evaluate((hash) => { location.hash = hash }, `settings/${section}${item ? `/${item}` : ""}`)
+    await page.evaluate(
+      (hash) => {
+        location.hash = hash
+      },
+      `settings/${section}${item ? `/${item}` : ""}`,
+    )
   await page.getByTestId(`settings-section-${section}`).waitFor()
 }
 
@@ -143,17 +224,23 @@ export async function settings(page, section, item) {
 export const askDomain = (max) => async (domain) => {
   await max.id("door-domain").fill(domain)
   await max.id("door-check").click()
-  const result = max.locator('[data-testid^="door-"]:is([data-testid="door-ok"],[data-testid="door-name"],[data-testid="door-unreachable"],[data-testid="door-certificate"],[data-testid="door-other"])')
+  const result = max.locator(
+    '[data-testid^="door-"]:is([data-testid="door-ok"],[data-testid="door-name"],[data-testid="door-unreachable"],[data-testid="door-certificate"],[data-testid="door-other"])',
+  )
   await sleep(300)
   await result.waitFor({ timeout: 40_000 })
-  return [(await result.getAttribute("data-testid")).slice(5), (await result.innerText()).replace(/\s+/g, " ")]
+  return [
+    (await result.getAttribute("data-testid")).slice(5),
+    (await result.innerText()).replace(/\s+/g, " "),
+  ]
 }
 /** Somebody opens the app outside, names the server and signs in. */
 export const signInFrom = async (host, name, options, known) => {
   const page = known ?? (await device(name, options))
   await page.goto(`${APP}signin`)
   await page.id("signin-login").waitFor()
-  if (await page.getByTestId("signin-server-change").isVisible()) await page.id("signin-server-change").click()
+  if (await page.getByTestId("signin-server-change").isVisible())
+    await page.id("signin-server-change").click()
   await page.id("signin-server-address").fill(host)
   await page.id("signin-server-check").click()
   await page.id("signin-server").getByText("Werkstatt").waitFor()
@@ -161,7 +248,10 @@ export const signInFrom = async (host, name, options, known) => {
   await page.id("signin-login").fill("max@example.test")
   await page.id("signin-password").fill(PASSWORD)
   await page.id("signin-submit").click()
-  await toBoard(page, 60_000).catch(async (e) => { await page.shot("22-fail"); throw e })
+  await toBoard(page, 60_000).catch(async (e) => {
+    await page.shot("22-fail")
+    throw e
+  })
   return [page, Date.now() - from]
 }
 

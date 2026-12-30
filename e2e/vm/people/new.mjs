@@ -1,5 +1,21 @@
 // A fresh box: its owner, inviting, joining (phone, computer, own network), links that no longer work, QR codes.
-import { APP, BOX, check, device, done, lan, log, onBoard, toBoard, PASSWORD, Session, settings, sh, sleep, step } from "./lib.mjs"
+import {
+  APP,
+  BOX,
+  check,
+  device,
+  done,
+  lan,
+  log,
+  onBoard,
+  PASSWORD,
+  Session,
+  settings,
+  sh,
+  sleep,
+  step,
+  toBoard,
+} from "./lib.mjs"
 
 const max = await lan("max")
 let owner
@@ -66,7 +82,10 @@ const join = async (page, link, login) => {
 const phone = await device("dora phone", { phone: true })
 await step("K2 joining on a phone with the QR code, over the public relay", async () => {
   await join(phone, dora.link, "dora")
-  await toBoard(phone, 60_000).catch(async (e) => { await phone.shot("4-fail"); throw e })
+  await toBoard(phone, 60_000).catch(async (e) => {
+    await phone.shot("4-fail")
+    throw e
+  })
   await phone.shot("4-phone-board")
 })
 const tom = await device("tom")
@@ -74,18 +93,27 @@ await step("K2 joining on a computer with the link", async () => {
   const { link } = await invite("Tom", "viewer")
   await max.keyboard.press("Escape")
   await join(tom, link, "tom@example.test")
-  await tom.locator('[data-testid^="onboarding-"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 })
+  await tom
+    .locator('[data-testid^="onboarding-"]')
+    .filter({ visible: true })
+    .first()
+    .waitFor({ timeout: 60_000 })
   const pages = []
   for (let i = 0; i < 7 && (await tom.locator('[data-testid^="onboarding-"]').count()); i++) {
     await sleep(2500)
-    pages.push(await tom.locator('[data-testid^="onboarding-"]').first().getAttribute("data-testid"))
+    pages.push(
+      await tom.locator('[data-testid^="onboarding-"]').first().getAttribute("data-testid"),
+    )
     await tom.id("onb-next").click()
   }
   await sleep(3000)
   await tom.shot("5-viewer-after-intro")
   log("    introduction of somebody who only watches:", pages.join(", "))
   await tom.goto(APP)
-  await toBoard(tom, 60_000).catch(async (e) => { await tom.shot("5-fail"); throw e })
+  await toBoard(tom, 60_000).catch(async (e) => {
+    await tom.shot("5-fail")
+    throw e
+  })
 })
 await step("K3 joining in the own network, then signing in there", async () => {
   const { lanLink } = await invite("Lena", "admin")
@@ -119,7 +147,11 @@ const gone = async (link, name) => {
   return said
 }
 await step("K4 a link that was used, withdrawn, renewed or is too old", async () => {
-  const withdrawn = await owner.call("members/invite", { name: "W", role: "viewer", projects: null })
+  const withdrawn = await owner.call("members/invite", {
+    name: "W",
+    role: "viewer",
+    projects: null,
+  })
   await owner.call("members/inviteRevoke", { id: withdrawn.invite.id })
   const renewed = await owner.call("members/invite", { name: "R", role: "viewer", projects: null })
   await owner.call("members/inviteRenew", { id: renewed.invite.id })
@@ -144,15 +176,28 @@ const pairFrom = async (page) => {
   await page.id("devices-pair").click()
   await page.id("pair-as").waitFor()
   await page.id("pair-copy-link").click()
-  return [await page.evaluate(() => navigator.clipboard.readText()), await page.id("pair-as").innerText()]
+  return [
+    await page.evaluate(() => navigator.clipboard.readText()),
+    await page.id("pair-as").innerText(),
+  ]
 }
-for (const [who, page] of [["Max", max], ["Dora", phone]])
+for (const [who, page] of [
+  ["Max", max],
+  ["Dora", phone],
+])
   await step(`K28 A5 the QR code of ${who} signs the new device in as ${who}`, async () => {
     const [link, note] = await pairFrom(page)
     await page.shot(`7-pair-${who}`)
     const fresh = await device(`${who} new`)
     await fresh.goto(link)
-    await fresh.getByText(`Angemeldet als ${who}`).first().waitFor({ timeout: 45_000 }).catch(async (e) => { await fresh.shot(`7-fail-${who}`); throw e })
+    await fresh
+      .getByText(`Angemeldet als ${who}`)
+      .first()
+      .waitFor({ timeout: 45_000 })
+      .catch(async (e) => {
+        await fresh.shot(`7-fail-${who}`)
+        throw e
+      })
     await toBoard(fresh)
     await settings(fresh, "profile")
     const head = await fresh.id("profile-head").innerText()

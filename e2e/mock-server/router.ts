@@ -26,6 +26,7 @@ import {
   SIGN_IN_REFUSALS,
   stepsOf,
 } from "@workspace/contract"
+import { boxesOf } from "./boxes"
 import { bundleIds, catalogIn } from "./catalog"
 import { COMMUNITY, INSTALLS } from "./community"
 import { guideApprove, guideRetry, guideSend, guideView } from "./guide"
@@ -90,6 +91,7 @@ export function createRouter(getState: () => MockState) {
     const id = s().sessions.get(context.session ?? "")
     const who = s().team.people.find((p) => p.id === id)
     if (!who) throw new ORPCError("UNAUTHORIZED", { message: "Sign in first" })
+    if (path[0] === "boxes" && !s().boxes) throw new ORPCError("NOT_FOUND")
     if (!allows(membersOf(s(), who).me(), PROCEDURE_ACCESS[path.join("/") as Procedure]))
       throw missingRight()
     return next({ context: { who } })
@@ -101,6 +103,7 @@ export function createRouter(getState: () => MockState) {
   }
   const members = (context: { who: MockPerson; session: string | null }) =>
     membersOf(s(), context.who, context.session)
+  const boxes = (context: { who: MockPerson }) => boxesOf(s(), context.who)
   const devicesOf = (person: string) =>
     s().devices.filter((d) => (d.person?.id ?? OWNER_ID) === person)
 
@@ -123,6 +126,10 @@ export function createRouter(getState: () => MockState) {
       homepage: item.homepage ?? null,
     }
   }
+
+  /** Hosts with "down" or "refused" in their name behave like it. */
+  const tryRelay = (url: string) =>
+    url.includes("down") ? "unreachable" : url.includes("refused") ? "refused" : "ok"
 
   const isCommunity = (item: CatalogItem) => !item.source.includes("curated")
   const acceptOf = (item: CatalogItem) => (isCommunity(item) ? `accept-${item.id}` : null)
@@ -1397,6 +1404,24 @@ export function createRouter(getState: () => MockState) {
         return { ok: true }
       }),
     },
+    relay: {
+      get: a.relay.get.handler(() => ({
+        relay: s().relay,
+        source: s().relay ? ("own" as const) : ("public" as const),
+      })),
+      settings: a.relay.settings.handler(() => ({
+        managed: false,
+        url: s().relay?.url ?? null,
+        hasToken: s().relay?.token !== undefined,
+        state: "connected" as const,
+      })),
+      check: a.relay.check.handler(({ input }) => ({ result: tryRelay(input.url) })),
+      save: a.relay.save.handler(({ input }) => {
+        const result = input.relay ? tryRelay(input.relay.url) : "ok"
+        if (result === "ok") s().relay = input.relay
+        return { result }
+      }),
+    },
     devices: {
       list: a.devices.list.handler(({ input, context }) => {
         const of = input?.person ?? context.who.id
@@ -1456,6 +1481,26 @@ export function createRouter(getState: () => MockState) {
       checkDoor: a.signin.checkDoor.handler(() => checkDoor(s())),
       makeKey: a.signin.makeKey.handler(() => makeKey(s())),
       removeKey: a.signin.removeKey.handler(() => Object.assign(s().signIn.door, { key: null })),
+    },
+    boxes: {
+      list: a.boxes.list.handler(({ context }) => boxes(context).list()),
+      invite: a.boxes.invite.handler(({ context }) => boxes(context).invite()),
+      inviteRevoke: a.boxes.inviteRevoke.handler(({ input, context }) => {
+        boxes(context).revoke(input.id)
+        return { ok: true }
+      }),
+      inviteRestore: a.boxes.inviteRestore.handler(({ input, context }) =>
+        boxes(context).restore(input.id),
+      ),
+      look: a.boxes.look.handler(({ input, context }) => boxes(context).look(input.link)),
+      accept: a.boxes.accept.handler(({ input, context }) => boxes(context).accept(input)),
+      confirm: a.boxes.confirm.handler(({ input, context }) => boxes(context).confirm(input.id)),
+      reject: a.boxes.reject.handler(({ input, context }) => {
+        boxes(context).reject(input.id)
+        return { ok: true }
+      }),
+      update: a.boxes.update.handler(({ input, context }) => boxes(context).update(input)),
+      end: a.boxes.end.handler(({ input, context }) => boxes(context).end(input.id)),
     },
     members: {
       me: a.members.me.handler(({ context }) => members(context).me()),

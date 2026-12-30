@@ -64,27 +64,38 @@ export class JoinLinks {
     return { code, key }
   }
 
-  /** The working link of a code. */
-  find(code: string): JoinLink {
-    const link = this.db
-      .select()
-      .from(joinLinks)
-      .where(eq(joinLinks.id, hashToken(code)))
-      .get()
-    if (!link) throw new LinkRefused("unknown")
+  /** The working link of a code. One for another box opens nothing for a person, and the other way round. */
+  find(code: string, isForBox = false): JoinLink {
+    const link = this.any(code)
+    if (!link || (link.kind === "box") !== isForBox) throw new LinkRefused("unknown")
     if (link.ended) throw new LinkRefused(link.ended)
     if (link.expiresAt <= new Date()) throw new LinkRefused("expired")
     return link
   }
 
-  /** Who made the link, also after it was used. */
-  creator(code: string) {
-    const link = this.db
+  /** Also one that ended. */
+  any(code: string) {
+    const { id } = joinLinks
+    return this.db
       .select()
       .from(joinLinks)
-      .where(eq(joinLinks.id, hashToken(code)))
+      .where(eq(id, hashToken(code)))
       .get()
-    return link?.createdBy ?? null
+  }
+
+  of(target: string) {
+    return this.db.select().from(joinLinks).where(eq(joinLinks.target, target)).get()
+  }
+
+  /** Who made the link, also after it was used. */
+  creator(code: string) {
+    return this.any(code)?.createdBy ?? null
+  }
+
+  /** Takes back that it was taken back. */
+  restore(target: string) {
+    const revoked = and(eq(joinLinks.target, target), eq(joinLinks.ended, "revoked"))
+    this.db.update(joinLinks).set({ ended: null }).where(revoked).run()
   }
 
   end(of: Partial<Pick<JoinLink, "id" | "target" | "createdBy">>, ended: Ended) {

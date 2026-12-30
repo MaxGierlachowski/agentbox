@@ -473,6 +473,8 @@ function reporter(
     endpoint_id: "e".repeat(64),
     edge_trusted: true,
     members: [],
+    devices: [],
+    pairing_until: null,
   }
   const gone: string[] = []
   const hosts: (string | null)[] = []
@@ -530,6 +532,8 @@ test("the callback posts exactly the agreed body with the bearer token", async (
     endpoint_id: "e".repeat(64),
     edge_trusted: true,
     members: [],
+    devices: [],
+    pairing_until: null,
     setup_in_app: true,
     members_in_box: false,
   })
@@ -591,7 +595,7 @@ test("a sync during a report waits and asks again", async () => {
   expect(r.calls).toHaveLength(2)
 })
 
-test("the callback reports on change and every 5 minutes, not in between", async () => {
+test("the callback reports on change and every 4 minutes, not in between", async () => {
   const r = reporter([])
   await r.cb.tick()
   r.advance(60_000)

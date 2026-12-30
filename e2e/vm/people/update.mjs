@@ -1,15 +1,45 @@
 // A box of the release before people, updated while its people are using it. On a fresh box of that release:
 //   OLD=<web app 0.35.0> NEW=<web app of this version> ARTIFACTS=<release of this version> node update.mjs
 import { spawnSync } from "node:child_process"
-import { BOX, check, device, done, lan, log, onBoard, toBoard, PASSWORD, raw, Session, settings, sh, sleep, step } from "./lib.mjs"
+import {
+  BOX,
+  check,
+  device,
+  done,
+  lan,
+  log,
+  onBoard,
+  PASSWORD,
+  raw,
+  Session,
+  settings,
+  sh,
+  sleep,
+  step,
+  toBoard,
+} from "./lib.mjs"
 
 const { OLD, NEW, ARTIFACTS } = process.env
 const AT = "https://people-app.test/"
-const sql = (text) => sh(`python3 -c 'import sqlite3,sys,json;db=sqlite3.connect("/var/lib/agentbox/state/agentbox.db",timeout=9);r=db.execute(sys.stdin.read()).fetchall();db.commit();print(json.dumps(r))' <<'SQL'\n${text}\nSQL`)
+const sql = (text) =>
+  sh(
+    `python3 -c 'import sqlite3,sys,json;db=sqlite3.connect("/var/lib/agentbox/state/agentbox.db",timeout=9);r=db.execute(sys.stdin.read()).fetchall();db.commit();print(json.dumps(r))' <<'SQL'\n${text}\nSQL`,
+  )
 
-const claim = await raw("/api/setup/claim", { otp: sh("agentbox otp").match(/#otp=([a-z-]+)/)[1], name: "Max", email: "max@example.test", password: PASSWORD, remember: true })
+const claim = await raw("/api/setup/claim", {
+  otp: sh("agentbox otp").match(/#otp=([a-z-]+)/)[1],
+  name: "Max",
+  email: "max@example.test",
+  password: PASSWORD,
+  remember: true,
+})
 check(claim.ok, `claim: ${claim.status} ${await claim.clone().text()}`)
-const owner = new Session(claim.headers.getSetCookie().map((c) => c.split(";")[0]).join("; "))
+const owner = new Session(
+  claim.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; "),
+)
 await owner.call("onboarding/save", { name: "Max", introSeen: true })
 await owner.call("onboarding/complete")
 sh(`bash ${import.meta.dirname}/ai.sh`)
@@ -19,7 +49,12 @@ await owner.call("ai/probe")
 const cards = async (who = owner) => {
   const res = await who.fetch("/hermes/api/sessions")
   const body = await res.json()
-  return (body.sessions ?? body).map((s) => ({ id: s.id, title: s.title, column: s.column, createdBy: s.createdBy }))
+  return (body.sessions ?? body).map((s) => ({
+    id: s.id,
+    title: s.title,
+    column: s.column,
+    createdBy: s.createdBy,
+  }))
 }
 for (const text of ["SAY Eins", "SAY Zwei", "SAY Drei"]) {
   const res = await owner.fetch("/hermes/api/sessions", { text })
@@ -30,7 +65,13 @@ const before = await cards()
 log("cards before", JSON.stringify(before))
 
 const page = await lan("max", { ignoreHTTPSErrors: true })
-await page.context().addCookies(owner.cookie.split("; ").map((c) => ({ name: c.split("=")[0], value: c.split("=").slice(1).join("="), url: BOX })))
+await page
+  .context()
+  .addCookies(
+    owner.cookie
+      .split("; ")
+      .map((c) => ({ name: c.split("=")[0], value: c.split("=").slice(1).join("="), url: BOX })),
+  )
 await page.goto(`${BOX}/hermes/`)
 await onBoard(page)
 
@@ -40,27 +81,50 @@ async function pair(name, member) {
   const known = sql("select id from devices")
   const phone = await device(name, { phone: true, site: OLD, at: AT })
   await phone.goto(AT + pwaLink.slice(pwaLink.indexOf("#")))
-  await toBoard(phone, 60_000).catch(async (e) => { await phone.shot(`40-fail-${name}`); throw e })
-  const [id] = JSON.parse(sql("select id from devices")).map(([d]) => d).filter((d) => !known.includes(d))
-  sql(`update devices set name = '${name}'${member ? `, member = 'usr_${member}', member_name = '${member}'` : ""} where id = '${id}'`)
+  await toBoard(phone, 60_000).catch(async (e) => {
+    await phone.shot(`40-fail-${name}`)
+    throw e
+  })
+  const [id] = JSON.parse(sql("select id from devices"))
+    .map(([d]) => d)
+    .filter((d) => !known.includes(d))
+  sql(
+    `update devices set name = '${name}'${member ? `, member = 'usr_${member}', member_name = '${member}'` : ""} where id = '${id}'`,
+  )
   return phone
 }
 /** Devices of everybody: the list alone holds only one's own. */
-const allDevices = async () => (await Promise.all((await owner.call("members/list")).map((p) => owner.call("devices/list", { person: p.id })))).flat()
+const allDevices = async () =>
+  (
+    await Promise.all(
+      (await owner.call("members/list")).map((p) => owner.call("devices/list", { person: p.id })),
+    )
+  ).flat()
 const phones = {}
 await step("the release before: three phones with app 0.35.0", async () => {
-  for (const [name, member] of [["Handy Max"], ["Handy Dora"], ["Handy Cleo", "Cleo"]]) phones[name] = await pair(name, member)
+  for (const [name, member] of [["Handy Max"], ["Handy Dora"], ["Handy Cleo", "Cleo"]])
+    phones[name] = await pair(name, member)
   await phones["Handy Max"].shot("40-old-app")
 })
 log("sessions before", sql("select login, expires_at from sessions"))
 
 await step("K23 the update runs", () => {
-  const run = spawnSync("sh", [`${ARTIFACTS}/install.sh`], { encoding: "utf8", env: { ...process.env, AGENTBOX_BASE_URL: `file://${ARTIFACTS}/rel`, AGENTBOX_VERSION: process.env.VERSION, AGENTBOX_ARTIFACTS: `${ARTIFACTS}/artifacts.local.json`, AGENTBOX_UP: "1" } })
+  const run = spawnSync("sh", [`${ARTIFACTS}/install.sh`], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      AGENTBOX_BASE_URL: `file://${ARTIFACTS}/rel`,
+      AGENTBOX_VERSION: process.env.VERSION,
+      AGENTBOX_ARTIFACTS: `${ARTIFACTS}/artifacts.local.json`,
+      AGENTBOX_UP: "1",
+    },
+  })
   log(run.stdout.split("\n").slice(-12).join("\n"))
   check(run.status === 0, run.stderr.slice(-600))
   return sh("agentbox --version")
 })
-for (let i = 0; i < 60 && !(await raw("/hermes/healthz").catch(() => ({}))).ok; i++) await sleep(1000)
+for (let i = 0; i < 60 && !(await raw("/hermes/healthz").catch(() => ({}))).ok; i++)
+  await sleep(1000)
 await sleep(3000)
 
 await step("K23 the owner stays signed in, with mail address and all cards", async () => {
@@ -70,7 +134,11 @@ await step("K23 the owner stays signed in, with mail address and all cards", asy
   await onBoard(page)
   await page.shot("41-owner-after")
   const now = await cards()
-  for (const c of before) check(now.some((n) => n.id === c.id), `missing ${c.title}`)
+  for (const c of before)
+    check(
+      now.some((n) => n.id === c.id),
+      `missing ${c.title}`,
+    )
   return JSON.stringify(now)
 })
 await step("K23 Cloud people are members, the owner's devices are the owner's", async () => {
@@ -91,7 +159,11 @@ const post = async (phone, text) => {
   await sleep(3000) // The draft is loaded late and would replace what was typed before.
   await phone.locator("textarea").filter({ visible: true }).first().fill(text)
   await sleep(500)
-  await phone.getByRole("button", { name: /Senden|Starten|Absenden/ }).filter({ visible: true }).last().click()
+  await phone
+    .getByRole("button", { name: /Senden|Starten|Absenden/ })
+    .filter({ visible: true })
+    .last()
+    .click()
   for (let i = 0; i < 40; i++) {
     const made = (await cards()).find((c) => !known.includes(c.id) && (c.createdBy || i > 30))
     if (made) return made
@@ -99,15 +171,21 @@ const post = async (phone, text) => {
   }
   throw new Error("no new card")
 }
-await step("A19 R5 app 0.35.0 connects again without pairing and makes cards as the person of its device", async () => {
-  const people = await owner.call("members/list")
-  for (const [name, who] of [["Handy Max", "Max"], ["Handy Cleo", "Cleo"]]) {
-    const card = await post(phones[name], `SAY von ${name}`)
-    old[name] = people.find((p) => p.id === card.createdBy)?.name
-    await phones[name].shot(`42-old-${who}`)
-  }
-  check(old["Handy Max"] === "Max" && old["Handy Cleo"] === "Cleo", JSON.stringify(old))
-})
+await step(
+  "A19 R5 app 0.35.0 connects again without pairing and makes cards as the person of its device",
+  async () => {
+    const people = await owner.call("members/list")
+    for (const [name, who] of [
+      ["Handy Max", "Max"],
+      ["Handy Cleo", "Cleo"],
+    ]) {
+      const card = await post(phones[name], `SAY von ${name}`)
+      old[name] = people.find((p) => p.id === card.createdBy)?.name
+      await phones[name].shot(`42-old-${who}`)
+    }
+    check(old["Handy Max"] === "Max" && old["Handy Cleo"] === "Cleo", JSON.stringify(old))
+  },
+)
 await step("R5 the box uses the relay, and which", async () => {
   const relay = await owner.call("relay/get")
   return JSON.stringify(relay)
@@ -115,10 +193,22 @@ await step("R5 the box uses the relay, and which", async () => {
 
 const invited = await owner.call("members/invite", { name: "Dora", role: "member", projects: null })
 const code = new URLSearchParams(invited.lanLink.split("#")[1]).get("invite")
-const joined = await raw("/api/join/redeem", { code, name: "Dora", login: "dora", password: PASSWORD })
+const joined = await raw("/api/join/redeem", {
+  code,
+  name: "Dora",
+  login: "dora",
+  password: PASSWORD,
+})
 check(joined.ok, `join: ${joined.status} ${await joined.clone().text()}`)
 for (const phone of Object.values(phones)) phone.site = NEW
-const asks = (phone, timeout = 20_000) => phone.id("device-question").waitFor({ timeout }).then(() => true, () => false)
+const asks = (phone, timeout = 20_000) =>
+  phone
+    .id("device-question")
+    .waitFor({ timeout })
+    .then(
+      () => true,
+      () => false,
+    )
 await step("A18 the new app asks once whose the device is; yes keeps it", async () => {
   const phone = phones["Handy Max"]
   await phone.goto(AT)

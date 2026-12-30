@@ -1,6 +1,8 @@
 import { implement, ORPCError, withEventMeta } from "@orpc/server"
 import {
   type Access,
+  allows,
+  BOX_REFUSAL_STATUS,
   contract,
   MISSING_RIGHT,
   MISSING_RIGHT_STATUS,
@@ -8,10 +10,12 @@ import {
   type Target,
 } from "@workspace/contract"
 import type { Caller, Via } from "../auth/auth"
+import type { Config } from "../config"
 import { type Actor, RECORDED } from "../members/activity"
 import type { Demand } from "../members/gate"
 import type { Person } from "../members/people"
 import { setupOverview } from "../onboarding/overview"
+import { BoxRefused } from "../peers/refusal"
 import type { Services } from "../services"
 import { SignInRefused } from "../signin/service"
 
@@ -39,6 +43,8 @@ async function guard<T>(fn: () => T | Promise<T>): Promise<T> {
     return await fn()
   } catch (err) {
     if (err instanceof ORPCError) throw err
+    if (err instanceof BoxRefused)
+      throw new ORPCError(err.reason, { status: BOX_REFUSAL_STATUS, message: err.message })
     if (err instanceof SignInRefused)
       throw new ORPCError(err.reason, { status: err.status, message: err.message })
     throw new ORPCError("BAD_REQUEST", { message: (err as Error).message })
@@ -53,9 +59,11 @@ interface ToolkitChange {
   targets: Record<string, Target[]>
 }
 
-export function createRouter(s: Services) {
+export function createRouter(s: Services, { boxes }: Pick<Config, "boxes"> = { boxes: false }) {
   /** What each procedure asks for is in access.ts; changes worth knowing about go into the activity. */
   const allowed = os.middleware(async ({ context, path, procedure, next }, input) => {
+    // Switched off, it is as if the box did not have it.
+    if (path[0] === "boxes" && !boxes) throw new ORPCError("NOT_FOUND")
     const name = path.join("/")
     const identity = context.identity as Caller
     const refused = await s.gate.procedure(identity, name, procedure["~orpc"].route.method)
@@ -461,6 +469,16 @@ export function createRouter(s: Services) {
         return door()
       }),
     },
+    relay: {
+      get: a.relay.get.handler(() => s.relay.inUse()),
+      settings: a.relay.settings.handler(() => s.relay.settings()),
+      check: a.relay.check.handler(({ input }) =>
+        guard(async () => ({ result: await s.relay.check(input) })),
+      ),
+      save: a.relay.save.handler(({ input }) =>
+        guard(async () => ({ result: await s.relay.save(input.relay) })),
+      ),
+    },
     members: {
       me: m.me.handler(({ context }) =>
         guard(() => s.members.me(person(context.identity), context.identity.device)),
@@ -531,6 +549,36 @@ export function createRouter(s: Services) {
             text: "This is a test. Your Agentbox can send invitations by mail.\n",
           }),
         ),
+      ),
+    },
+    boxes: {
+      list: a.boxes.list.handler(({ context }) =>
+        s.peers.list(
+          context.identity.who !== null && allows(context.identity.who, "boxes.connect"),
+        ),
+      ),
+      invite: a.boxes.invite.handler(({ context }) =>
+        guard(() => s.peers.invite(person(context.identity))),
+      ),
+      inviteRevoke: a.boxes.inviteRevoke.handler(({ input, context }) =>
+        done(() => s.peers.inviteRevoke(person(context.identity), input.id)),
+      ),
+      inviteRestore: a.boxes.inviteRestore.handler(({ input, context }) =>
+        guard(() => s.peers.inviteRestore(person(context.identity), input.id)),
+      ),
+      look: a.boxes.look.handler(({ input }) => guard(() => s.peers.look(input.link))),
+      accept: a.boxes.accept.handler(({ input, context }) =>
+        guard(() => s.peers.accept(person(context.identity), input)),
+      ),
+      confirm: a.boxes.confirm.handler(({ input, context }) =>
+        guard(() => s.peers.confirm(person(context.identity), input.id)),
+      ),
+      reject: a.boxes.reject.handler(({ input, context }) =>
+        done(() => s.peers.reject(person(context.identity), input.id)),
+      ),
+      update: a.boxes.update.handler(({ input }) => guard(() => s.peers.update(input))),
+      end: a.boxes.end.handler(({ input, context }) =>
+        guard(() => s.peers.end(person(context.identity), input.id)),
       ),
     },
     runs: {

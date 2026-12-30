@@ -1,12 +1,32 @@
 // After new.mjs: the public relay without any input, then one of the owner's in the settings.
 //   RELAY=https://relay.example.com RELAY_KEY=... node relay.mjs
-import { APP, BOX, check, device, done, lan, log, onBoard, toBoard, Session, settings, sleep, step } from "./lib.mjs"
+import {
+  APP,
+  BOX,
+  check,
+  device,
+  done,
+  lan,
+  log,
+  onBoard,
+  Session,
+  settings,
+  sleep,
+  step,
+  toBoard,
+} from "./lib.mjs"
 
 const { RELAY, RELAY_KEY } = process.env
 const owner = await Session.signIn(process.env.LOGIN ?? "max@example.test")
 await owner.call("relay/save", { relay: null }) // Whatever was there before.
 const max = await lan("max")
-await max.context().addCookies(owner.cookie.split("; ").map((c) => ({ name: c.split("=")[0], value: c.split("=").slice(1).join("="), url: BOX })))
+await max
+  .context()
+  .addCookies(
+    owner.cookie
+      .split("; ")
+      .map((c) => ({ name: c.split("=")[0], value: c.split("=").slice(1).join("="), url: BOX })),
+  )
 await max.goto(`${BOX}/hermes/`)
 await onBoard(max)
 await settings(max, "signin")
@@ -29,7 +49,10 @@ const link = async () => {
 const newDevice = async (name) => {
   const page = await device(name)
   await page.goto(await link())
-  await toBoard(page, 60_000).catch(async (e) => { await page.shot(`50-fail-${name}`); throw e })
+  await toBoard(page, 60_000).catch(async (e) => {
+    await page.shot(`50-fail-${name}`)
+    throw e
+  })
   return page
 }
 const connected = async (url) => {
@@ -45,13 +68,24 @@ await step("R7 without any input the public relay is used", async () => {
   const said = await max.id("relay-status").innerText()
   first = await newDevice("public")
   const info = await owner.call("relay/get")
-  check(said.includes("Öffentliches Relay") && info.source === "public" && !(await link()).includes("relay="), said)
+  check(
+    said.includes("Öffentliches Relay") &&
+      info.source === "public" &&
+      !(await link()).includes("relay="),
+    said,
+  )
   return said.replace(/\s+/g, " ")
 })
 await step("R8 a wrong address and a wrong key are found before saving", async () => {
   await max.id("relay-edit").click()
   const said = {}
-  for (const [name, url, key, button, want] of [["no relay", "https://example.com", "", "relay-check", /antwortet kein Relay/], ["no name", "https://relay.people-test.example.org", "", "relay-save", /antwortet kein Relay/], ["no address", "relay", "", "relay-save", /Adresse|address/], ["wrong key", RELAY, "wrong", "relay-save", /lässt deine Agentbox aber nicht hinein/], ["no key", RELAY, "", "relay-check", /lässt deine Agentbox aber nicht hinein/]]) {
+  for (const [name, url, key, button, want] of [
+    ["no relay", "https://example.com", "", "relay-check", /antwortet kein Relay/],
+    ["no name", "https://relay.people-test.example.org", "", "relay-save", /antwortet kein Relay/],
+    ["no address", "relay", "", "relay-save", /Adresse|address/],
+    ["wrong key", RELAY, "wrong", "relay-save", /lässt deine Agentbox aber nicht hinein/],
+    ["no key", RELAY, "", "relay-check", /lässt deine Agentbox aber nicht hinein/],
+  ]) {
     await max.id("relay-url").fill(url)
     await max.id("relay-token").fill(key)
     said[name] = await note(button)
@@ -77,9 +111,14 @@ await step("R8 an own relay with its key", async () => {
 })
 await step("R8 a device from before: what the page promises (pair it once more)", async () => {
   await first.goto(APP)
-  const inside = await toBoard(first, 40_000).then(() => true, () => false)
+  const inside = await toBoard(first, 40_000).then(
+    () => true,
+    () => false,
+  )
   await first.shot("53-before-device")
-  return inside ? "still connects" : `does not connect: ${(await first.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 200)}`
+  return inside
+    ? "still connects"
+    : `does not connect: ${(await first.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 200)}`
 })
 await step("R8 one click leads back to the public relay, devices need no new pairing", async () => {
   await max.reload()

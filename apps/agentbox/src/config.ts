@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
+import { BOXES_ON } from "@workspace/contract"
 import { type CloudConfig, readCloudConfig } from "./cloud/config"
 
 /** Public agentbox-ui PWA used in phone pairing links (static, data-free). Configurable. */
@@ -22,6 +23,8 @@ export interface Config {
   certFingerprint: string | null
   pwaUrl: string
   iroh: { relayUrl: string | null }
+  /** Connecting with other boxes (ADR 0028): off everywhere, or on for this box alone. */
+  boxes: boolean
   /** Exposes `e2e.*` helpers; set only by the acceptance harness. */
   e2e: boolean
   /** Development only: identity assumed for local requests without a session. */
@@ -36,6 +39,7 @@ interface FileConfig {
   cert_fingerprint?: string
   pwa_url?: string
   iroh?: { relay_url?: string }
+  features?: { boxes?: boolean }
   e2e?: { enabled?: boolean }
 }
 
@@ -62,6 +66,7 @@ export function loadConfig(mode: Config["mode"], overrides: Partial<Config> = {}
     certFingerprint: file.cert_fingerprint ?? null,
     pwaUrl: file.pwa_url ?? DEFAULT_PWA_URL,
     iroh: { relayUrl: file.iroh?.relay_url || null },
+    boxes: BOXES_ON || file.features?.boxes === true,
     e2e: file.e2e?.enabled === true,
     devIdentity: dev ? (process.env.AGENTBOX_DEV_IDENTITY ?? "dev@localhost") : null,
     cloud:

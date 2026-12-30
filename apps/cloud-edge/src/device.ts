@@ -2,6 +2,7 @@ import {
   EDGE_DEVICE_PATH,
   EdgeBox,
   EdgeDeviceRequest,
+  networkOf,
   SIGN_IN_REFUSALS,
   SignedIn,
   type SignInReason,
@@ -45,6 +46,19 @@ const needsUpdate = () =>
 const ticketGone = () => refuse("ticket", "This sign in is no longer valid. Start again.")
 const unreachable = () =>
   json({ error: "Your box is not reachable right now. Try again in a minute." }, 502)
+
+/** Null when it is too large. Counts while it reads: a request need not say its length, and anybody may ask here. */
+async function smallBody(req: Request) {
+  if (!req.body) return ""
+  const parts: Uint8Array[] = []
+  let size = 0
+  for await (const part of req.body as unknown as AsyncIterable<Uint8Array>) {
+    size += part.length
+    if (size > MAX_BODY) return null
+    parts.push(part)
+  }
+  return Buffer.concat(parts).toString()
+}
 
 /** After a reboot of the box the old connection fails once. */
 async function reach(connect: () => Promise<BoxClient>, path: string, init: RequestInit) {
@@ -103,7 +117,7 @@ export function deviceRoutes(
     const input = EdgeDeviceRequest.safeParse(parsed(body))
     if (!input.success) return json({ error: "Invalid request." }, 400)
     const ticket = await readTicket(input.data.ticket, host)
-    if (!ticket || !(await mayOpen(ticket))) return ticketGone()
+    if (!ticket || !(await mayOpen(ticket, true))) return ticketGone()
     const res = await reach(() => connect(ticket), "/api/rpc/devices/add", {
       method: "POST",
       headers: {
@@ -126,8 +140,8 @@ export function deviceRoutes(
     if (!box) return json({ error: "There is no box at this address." }, 404)
     if (path === PASSWORD_PATH) {
       // Set by our Caddy. Per box, because behind a TCP proxy everybody has the same address.
-      const ip = req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim()
-      const wait = tooMany(`${host} ${ip}`)
+      const ip = req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ?? ""
+      const wait = tooMany(`${host} ${networkOf(ip)}`)
       if (wait)
         return refuse("wait", "Too many tries. Wait a while and try again.", {
           "retry-after": String(wait),
@@ -150,10 +164,9 @@ export function deviceRoutes(
     if (![SERVER_PATH, PASSWORD_PATH, EDGE_DEVICE_PATH].includes(path)) return null
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS })
     if (req.method !== method) return json({ error: "Method not allowed." }, 405)
-    if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY)
-      return json({ error: "Too large." }, 413)
     try {
-      const body = method === "POST" ? await req.text() : undefined
+      const body = method === "POST" ? await smallBody(req) : undefined
+      if (body === null) return json({ error: "Too large." }, 413)
       if (path === EDGE_DEVICE_PATH) return await addDevice(body ?? "", host)
       return await passOn(req, path, body, host)
     } catch (err) {

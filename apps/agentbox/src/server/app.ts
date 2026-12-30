@@ -29,6 +29,8 @@ import { connectPage } from "../mcp/page"
 import type { ActivityLog } from "../members/activity"
 import type { Gate } from "../members/gate"
 import type { MembersService } from "../members/service"
+import { isPeerPath, peerRoutes } from "../peers/routes"
+import type { PeerService } from "../peers/service"
 import type { Door } from "../signin/door"
 import { isSignInPath, KEY_PATHS, signInRoutes } from "../signin/routes"
 import { type SignIn, SignInRefused } from "../signin/service"
@@ -46,6 +48,7 @@ export interface AppDeps {
   gate: Gate
   activity: ActivityLog
   members: MembersService
+  peers: PeerService
   signIn: SignIn
   door: Door
   /** The owner's work as one archive, out of the box and back in. */
@@ -85,6 +88,7 @@ export function createApp({
   gate,
   activity,
   members,
+  peers,
   signIn,
   door,
   archive,
@@ -144,6 +148,11 @@ export function createApp({
     // Direct requests must address the loopback listener. Through Caddy the Host is the LAN IP,
     // localhost:8080 or whatever the iroh client sends; Caddy already matched the site.
     const irohId = via === "iroh" ? (c.req.header("x-iroh-remote-id") ?? "") : null
+    // Only the key of a connection or of a link gets there, never a device.
+    if (isPeerPath(path)) {
+      const key = irohId && devices.keyOf(irohId)
+      if (!key || !KEY_PATHS[key].includes(path)) return c.json({ error: "not found" }, 404)
+    }
     if (irohId !== null && !auth.deviceFor(irohId)) {
       const key = devices.keyOf(irohId)
       if (key && !KEY_PATHS[key].includes(path)) return c.json({ error: "not found" }, 404)
@@ -351,6 +360,8 @@ export function createApp({
       setCookie(c, SESSION_COOKIE, value, opts)
     },
   })
+
+  if (config.boxes) peerRoutes(app, peers)
 
   // ---- oRPC ------------------------------------------------------------------------------
 

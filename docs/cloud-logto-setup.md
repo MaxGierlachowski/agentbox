@@ -51,7 +51,8 @@ Der Worker holt sich das Token per `client_credentials` mit Resource:
 Endet der Endpoint auf `.logto.app`, wählt der Worker das automatisch. Bei Logto Cloud **mit
 eigener Domain** muss `LOGTO_MANAGEMENT_RESOURCE=https://<tenant-id>.logto.app/api` gesetzt werden.
 
-Ohne M2M App funktioniert alles außer „Delete account“ (antwortet „not available yet“).
+Ohne M2M App prüft niemand das Passwort, das in der App eingegeben wird: Jede Anmeldung dort geht über
+den Browser. „Delete account“ antwortet „not available yet“.
 
 ## 4. Webhook (optional, empfohlen)
 
@@ -109,8 +110,8 @@ Secrets → Type „Secret“, oder `bunx wrangler secret put <NAME>` in `apps/c
 | Secret | Wert | Pflicht |
 |---|---|---|
 | `LOGTO_APP_SECRET` | App secret aus Schritt 2 | ja |
-| `LOGTO_M2M_APP_ID` | App ID aus Schritt 3 | für Konto löschen |
-| `LOGTO_M2M_APP_SECRET` | App secret aus Schritt 3 | für Konto löschen |
+| `LOGTO_M2M_APP_ID` | App ID aus Schritt 3 | für Anmeldung in der App und Konto löschen |
+| `LOGTO_M2M_APP_SECRET` | App secret aus Schritt 3 | für Anmeldung in der App und Konto löschen |
 | `LOGTO_MANAGEMENT_RESOURCE` | nur bei Logto Cloud mit eigener Domain | nein |
 | `LOGTO_WEBHOOK_SECRET` | Signing key aus Schritt 4 | nein |
 

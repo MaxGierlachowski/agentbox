@@ -1,11 +1,12 @@
+import { networkOf } from "@workspace/cloud-contract"
 import type { Context, MiddlewareHandler } from "hono"
 import type { Ctx } from "../ctx"
 import type { Env } from "../env"
 
 export type HonoEnv = { Bindings: Env; Variables: { ctx: Ctx } }
 
-/** The client address as Cloudflare reports it; "unknown" locally. */
-export const clientIp = (c: Context) => c.req.header("cf-connecting-ip") ?? "unknown"
+/** The client address as Cloudflare reports it, for limits; "unknown" locally. */
+export const clientIp = (c: Context) => networkOf(c.req.header("cf-connecting-ip") ?? "unknown")
 
 /** Routes that authenticate by signature or bearer token instead of the browser origin. */
 const ORIGIN_EXEMPT = [

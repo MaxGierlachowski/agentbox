@@ -5,6 +5,7 @@ import m1 from "../../drizzle/0001_cloud_claim.sql" with { type: "text" }
 import m2 from "../../drizzle/0002_polite_la_nuit.sql" with { type: "text" }
 import m3 from "../../drizzle/0003_organic_madame_masque.sql" with { type: "text" }
 import m4 from "../../drizzle/0004_members.sql" with { type: "text" }
+import m5 from "../../drizzle/0005_peers.sql" with { type: "text" }
 
 export const migrations: { tag: string; sql: string }[] = [
   { tag: "0000_init", sql: m0 },
@@ -12,4 +13,5 @@ export const migrations: { tag: string; sql: string }[] = [
   { tag: "0002_polite_la_nuit", sql: m2 },
   { tag: "0003_organic_madame_masque", sql: m3 },
   { tag: "0004_members", sql: m4 },
+  { tag: "0005_peers", sql: m5 },
 ]

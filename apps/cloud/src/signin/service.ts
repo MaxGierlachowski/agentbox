@@ -44,7 +44,9 @@ export async function signInWithPassword(
   { login, password }: Pick<DeviceSignIn, "login" | "password">,
 ): Promise<UserRow> {
   const { logto } = ctx.cfg
-  if (!logto?.management) throw new OidcError("management API is not configured")
+  if (!logto) throw new OidcError("Logto is not configured")
+  // Without this access nobody can check a password here, the page of Logto can.
+  if (!logto.management) throw new Refused("browser")
   const started = ctx.now()
   const subject = await sha256Hex(login)
   // Counted before the check, so that tries at the same moment do not pass together.

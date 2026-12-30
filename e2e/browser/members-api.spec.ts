@@ -127,7 +127,7 @@ test("a box with only its owner stays as it was", async ({ request }) => {
   await request.post(`${MOCK}/api/auth/login`, { data: { password } })
   const { json } = await get(request, "members/me")
   expect(json).toMatchObject({ role: "owner", team: { people: 1 } })
-  expect(json.rights).toHaveLength(20)
+  expect(json.rights).toHaveLength(21)
 })
 
 test("the first person claims the box with a username and signs in with it", async ({

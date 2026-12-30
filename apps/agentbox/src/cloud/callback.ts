@@ -18,6 +18,10 @@ export interface BoxCallback {
   edge_trusted: boolean
   /** Team members with a paired device. The answer names those who may no longer use the box. */
   members: string[]
+  /** Endpoint ids that may connect: the relay of the control plane lets them in, too. */
+  devices: string[]
+  /** Until when somebody pairs a device whose id nobody knows yet. */
+  pairing_until: string | null
   /** The setup is a chat in agentbox-ui (/hermes/setup), so the control plane opens it there. */
   setup_in_app: true
   /** The box mirrors the team, so the answer holds `people`. */
@@ -26,8 +30,11 @@ export interface BoxCallback {
 
 export type BoxReport = Omit<BoxCallback, "box_id" | "version" | "setup_in_app" | "members_in_box">
 
-/** Report at least this often, even without a change. */
-export const REPORT_EVERY_MS = 5 * 60_000
+/**
+ * Report this often, even without a change. The answer says who may still come in, which has to count within 5
+ * minutes: that leaves one for the next look and a slow answer.
+ */
+export const REPORT_EVERY_MS = 4 * 60_000
 /** How often the state is sampled to report changes early. */
 export const CHECK_EVERY_MS = 60_000
 /** While the box starts: the customer watches the panel and waits for "Open". */
@@ -42,6 +49,7 @@ interface Answer {
   gone?: string[]
   people?: unknown
   google?: boolean
+  relay?: { url: string } | null
   /** Where the edge serves this box; missing without an edge. */
   host?: unknown
 }
@@ -65,13 +73,15 @@ export interface CallbackDeps {
   onHost?: (host: string | null) => void
   /** Whether the control plane can connect Google. */
   onGoogle?: (offered: boolean) => void
+  /** The relay the box should use; null: the public ones, undefined: not said. */
+  onRelay?: (relay: { url: string } | null | undefined) => void
   fetch?: typeof fetch
   now?: () => number
   sleep?: (ms: number) => Promise<void>
   random?: () => number
 }
 
-/** Reports the box's state to the control plane every 5 minutes and when it changes. */
+/** Reports the box's state to the control plane every 4 minutes and when it changes. */
 export class CloudCallback {
   private last: { body: string; open: boolean; at: number } | null = null
   private startedAt: number
@@ -150,6 +160,7 @@ export class CloudCallback {
       if (sent) this.last = { body: json, open: body.healthy && body.edge_trusted, at: this.now() }
       if (answer) {
         this.deps.onGoogle?.(answer.google === true)
+        this.deps.onRelay?.(answer.relay)
         this.deps.onHost?.(DoorDomain.safeParse(answer.host).data ?? null)
       }
       const people = this.deps.onPeople && People.safeParse(answer?.people)
