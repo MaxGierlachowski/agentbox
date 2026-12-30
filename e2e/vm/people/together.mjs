@@ -358,7 +358,7 @@ await step("K10 K14 somebody removed is out within 5 seconds, their name stays",
     "   card of somebody who left:",
     line,
     "| the handed over one:",
-    await openCard(maxPage, card),
+    card && (await openCard(maxPage, card)), // Unset with ONLY.
   )
   check(line.includes("Lena"), line)
   check(onPhone < 5000 && onPage < 5000, `${onPhone} ms, ${onPage} ms`)
