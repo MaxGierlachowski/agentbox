@@ -952,12 +952,14 @@ async function installBridge(ctx: Ctx, bridge: Artifact) {
   return changed
 }
 
-/** Gives the service user what root wrote. `chown -R` fails when a database file of the running Ace vanishes meanwhile. */
+const OWN_FILES = `for f do chown -h agentbox:agentbox "$f" || [ ! -e "$f" ] || exit 1; done`
+
+/** Gives the service user what root wrote. Database files of the running Ace may vanish meanwhile. */
 const ownHermesHome = () =>
   execOk([
     ...["find", HERMES_HOME, "-ignore_readdir_race"],
     ...["(", "!", "-user", "agentbox", "-o", "!", "-group", "agentbox", ")"],
-    ...["-exec", "chown", "-h", "agentbox:agentbox", "{}", "+"],
+    ...["-exec", "sh", "-c", OWN_FILES, "sh", "{}", "+"],
   ])
 
 /** Hermes: the paseo MCP server and the bridge in every profile, browser CDP and the agentbox skills. */
