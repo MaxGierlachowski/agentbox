@@ -1,0 +1,35 @@
+// A second fresh box: its owner takes a username instead of a mail address. RELAY: given at the installation (R8).
+import { BOX, check, done, lan, onBoard, PASSWORD, Session, settings, sh, step } from "./lib.mjs"
+
+const page = await lan("second")
+await step("K26 the owner of a second box takes a username", async () => {
+  await page.goto(`${BOX}/setup/#otp=${sh("agentbox otp").match(/#otp=([a-z-]+)/)[1]}`)
+  await page.locator("#name").fill("Max")
+  await page.locator("#login").fill("max.zwei")
+  await page.locator("#password").fill(PASSWORD)
+  await page.locator("button[type=submit]").click()
+  await page.waitForURL(/\/away\//)
+  await page.shot("70-away-with-relay")
+})
+await step("K26 and signs in with it in another browser", async () => {
+  const owner = await Session.of(page)
+  await owner.call("onboarding/save", { name: "Max", introSeen: true })
+  await owner.call("onboarding/complete")
+  const other = await lan("second2")
+  await other.goto(`${BOX}/login/`)
+  await other.locator("#login").fill("max.zwei")
+  await other.locator("#password").fill(PASSWORD)
+  await other.locator("button[type=submit]").click()
+  await onBoard(other)
+  await settings(other, "profile")
+  const head = await other.id("profile-head").innerText()
+  check(head.includes("Max"), head)
+  return head.replace(/\s+/g, " ")
+})
+if (process.env.RELAY)
+  await step("R8 the relay given at the installation is in use", async () => {
+    const s = await (await Session.of(page)).call("relay/settings")
+    check(s.url === process.env.RELAY && s.state === "connected" && s.hasToken, JSON.stringify(s))
+    return JSON.stringify(s)
+  })
+await done()
