@@ -64,6 +64,8 @@ import { AgentHomes } from "../paseo/homes"
 import { ProfileService } from "../profiles/service"
 import { ProgramFiles } from "../programs/files"
 import { ProgramService } from "../programs/service"
+import { answers, checkRelay, isConnected } from "../relay/check"
+import { RelayService } from "../relay/service"
 import { RunService } from "../runs/service"
 import type { Services } from "../services"
 import { Door } from "../signin/door"
@@ -120,7 +122,23 @@ export async function startServer(config: Config, webRoot: string | null) {
   const hermes = new Hermes(p.hermesHome)
   const restart = new HermesRestart(kv)
   const paseo = new PaseoConfig(p.paseoHome, p.claudeAccounts)
-  const devices = new DeviceService(db, config, auth.people)
+  const relay = new RelayService({
+    ...{ kv, secrets, isConnected, answers },
+    managed: cloudMode(config.cloud),
+    initial: config.iroh.relayUrl,
+    check: checkRelay,
+    apply: async (next) => {
+      if (config.mode === "production") await hostApply({ action: "relay", relay: next })
+    },
+  })
+  let callback: CloudCallback | null = null
+  const devices = new DeviceService(
+    db,
+    config,
+    auth.people,
+    () => relay.connection(),
+    () => void callback?.syncNow(),
+  )
   await devices
     .trustEdge()
     .catch((err) => log.warn({ err: (err as Error).message }, "could not render iroh access"))
@@ -438,7 +456,6 @@ export async function startServer(config: Config, webRoot: string | null) {
   const activity = new ActivityLog(db, auth.people)
   const teamMail = new TeamMail({ kv, secrets })
   const links = cloudMode(config.cloud) ? cloudLinks(config.cloud) : null
-  let callback: CloudCallback | null = null
   const members = new MembersService({
     ...{ db, kv, auth, devices, activity, isGerman, mail: teamMail, lanUrl: config.lanUrl },
     cloud: links && {
@@ -468,6 +485,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     runs,
     flows,
     devices,
+    relay,
     clis,
     programs,
     onboarding,
@@ -586,14 +604,19 @@ export async function startServer(config: Config, webRoot: string | null) {
             endpoint_id: (await devices.endpointId()) ?? "",
             edge_trusted: devices.trustsEdge(),
             members: members.cloudIds(),
+            // The control plane takes 500 at most.
+            devices: devices.access.devices.slice(0, 500),
+            pairing_until: devices.access.pairingUntil?.toISOString() ?? null,
           }),
           onGone: (ids) => members.removeCloud(ids),
           onHost: (host) => (host ? kv.set("cloud.host", host) : kv.delete("cloud.host")),
           onPeople: (people, asOf) => members.syncCloud(people, asOf),
           onGoogle: (offered) => google.setOffered(offered),
+          onRelay: (next) => relay.setManaged(next),
         })
       : null
   callback?.start()
+  void relay.start()
   void uiServer.start(() => members.news())
   autoUpdate.start()
   services.browser.watchTabs()
@@ -625,6 +648,7 @@ export async function startServer(config: Config, webRoot: string | null) {
 
   const stop = async () => {
     callback?.stop()
+    relay.stop()
     autoUpdate.stop()
     uiServer.stop()
     flows.stop()

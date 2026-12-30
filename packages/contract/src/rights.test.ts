@@ -133,6 +133,7 @@ describe("procedures", () => {
       "members/setPassword",
       "members/team",
       "members/updateMe",
+      "relay/get",
       "system/info",
     ])
   })

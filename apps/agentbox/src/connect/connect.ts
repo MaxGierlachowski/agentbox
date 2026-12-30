@@ -2,16 +2,18 @@ import { existsSync, readFileSync } from "node:fs"
 import { mkdir, writeFile } from "node:fs/promises"
 import { homedir, hostname } from "node:os"
 import { join } from "node:path"
+import type { Relay, RelayInUse } from "@workspace/contract"
 import type { ServerWebSocket } from "bun"
 import pc from "picocolors"
 import { createIrohFetch } from "./iroh"
 import { join as joinTeam } from "./join"
-import { type BoxLink, parseLink } from "./link"
+import { parseLink } from "./link"
 
 interface SavedBox {
   endpointId: string
   pairedAt: string
-  relay?: BoxLink["relay"]
+  /** Where the box was last met; missing: the public relays. */
+  relay?: Relay
 }
 
 /** Stands for the box: what goes there travels over iroh. */
@@ -48,6 +50,8 @@ function forwardHeaders(headers: Headers) {
   // Already checked against this proxy's own origin; the box sees a different Host.
   out.delete("origin")
   out.delete("referer")
+  // The browser unpacks what comes back, so the box may compress it.
+  out.set("x-agentbox-compress", "1")
   return out
 }
 
@@ -65,6 +69,7 @@ function loadBoxes(dir: string): SavedBox[] {
 
 const reach = ({ endpointId, relay }: Pick<SavedBox, "endpointId" | "relay">) => ({
   backends: { [ORIGIN]: relay ? { endpointId, relayUrl: relay.url } : endpointId },
+  // The public ones too: the box is there while its own relay is down.
   ...(relay && { relayUrl: [relay.url, "n0"], relayToken: relay.token }),
 })
 
@@ -76,6 +81,16 @@ const postJson = (iroh: Fetcher) => (path: string, body: unknown) =>
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   })
+
+/** Null when the box does not say, because it is away or older. */
+async function relayInUse(iroh: Fetcher) {
+  try {
+    const res = await iroh.fetch(`${ORIGIN}/hermes/api/box/relay/get`)
+    return res.ok ? ((await res.json()) as { json: RelayInUse }).json : null
+  } catch {
+    return null
+  }
+}
 
 /** The box lets a device in some seconds after it has joined. */
 async function waitUntilLetIn(iroh: Fetcher) {
@@ -99,6 +114,7 @@ export async function connect(opts: {
   code?: string
   port: number
   name?: string
+  relay?: string
 }) {
   const dir = configDir()
   await mkdir(dir, { recursive: true, mode: 0o700 })
@@ -110,7 +126,9 @@ export async function connect(opts: {
     throw new Error(
       "Which box? Run `agentbox connect '<link>'` with the link of the box's Devices page or of your invitation first.",
     )
-  const relay = link ? link.relay : boxes.find((b) => b.endpointId === endpointId)?.relay
+  const saved = boxes.find((b) => b.endpointId === endpointId)
+  const named = opts.relay && { url: opts.relay, token: process.env.AGENTBOX_RELAY_TOKEN }
+  const relay = named || (link ? link.relay : saved?.relay)
   const code = opts.code ?? link?.code
 
   const secretKey = await loadKey(dir)
@@ -123,10 +141,14 @@ export async function connect(opts: {
   if (!secretKey)
     await writeFile(join(dir, "connect.key"), `${iroh.exportSecretKey()}\n`, { mode: 0o600 })
 
-  const remember = async () => {
-    const next = boxes.filter((b) => b.endpointId !== endpointId)
-    next.push({ endpointId, pairedAt: new Date().toISOString(), ...(relay && { relay }) })
+  const remember = async (box: Omit<SavedBox, "endpointId">) => {
+    const next = [...boxes.filter((b) => b.endpointId !== endpointId), { endpointId, ...box }]
     await writeFile(join(dir, "boxes.json"), `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 })
+  }
+  let pairedAt = saved?.pairedAt
+  const paired = () => {
+    pairedAt = new Date().toISOString()
+    return remember({ pairedAt, relay })
   }
 
   if (link?.invite) {
@@ -137,7 +159,7 @@ export async function connect(opts: {
     })
     const joined = await joinTeam(link.invite, postJson(guest), iroh.endpointId, opts.name)
     await guest.close()
-    await remember()
+    await paired()
     console.log(pc.green(`Welcome, ${joined.person.name}`))
     await waitUntilLetIn(iroh)
   } else if (code) {
@@ -152,8 +174,13 @@ export async function connect(opts: {
     }
     if (!res.ok) throw new Error(`pairing failed (${res.status}): ${body.error ?? "rejected"}`)
     console.log(pc.green(body.person ? `signed in as ${body.person.name}` : "paired"))
-    await remember()
+    await paired()
   }
+
+  // The owner may have moved the box to another relay: the next start looks for it there.
+  void relayInUse(iroh).then(async (inUse) => {
+    if (inUse && pairedAt) await remember({ pairedAt, relay: inUse.relay ?? undefined })
+  })
 
   type WsData = {
     path: string

@@ -31,6 +31,10 @@ import {
   Profile,
   ProfileDraft,
   Program,
+  RelayCheck,
+  RelayInput,
+  RelayInUse,
+  RelaySettings,
   RemoteRepo,
   RepoRemoval,
   RoleId,
@@ -462,6 +466,16 @@ export const contract = {
     /** Replaces the one before. */
     makeKey: oc.output(ServiceKey),
     removeKey: oc.output(SignInDoor),
+  },
+  /** The way in from outside (ADR 0026). */
+  relay: {
+    get: get().output(RelayInUse),
+    settings: get().output(RelaySettings),
+    check: oc.input(RelayInput).output(z.object({ result: RelayCheck })),
+    /** Checks first and keeps the old one unless the new one works. null: the public relays. */
+    save: oc
+      .input(z.object({ relay: RelayInput.nullable() }))
+      .output(z.object({ result: RelayCheck })),
   },
   /**
    * The team of the box (ADR 0025). Ace may change nothing here. A box from before it answers 404, then the app
