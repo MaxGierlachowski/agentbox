@@ -76,7 +76,14 @@ export const Me = TeamPerson.pick({
   projects: true,
   source: true,
   hasPassword: true,
-}).extend({ team: Team })
+}).extend({
+  team: Team,
+  /**
+   * The device that asks; null in a browser. `confirmed: false`: it is from before boxes had a team, so the app
+   * asks once whether it belongs to this person (`devices/confirm`).
+   */
+  device: z.object({ id: z.string(), name: z.string(), confirmed: z.boolean() }).nullable(),
+})
 export type Me = z.infer<typeof Me>
 
 /** Names for cards, messages and the log. `gone`: no longer in the team; stays for what they did. */
@@ -192,11 +199,12 @@ export type RoleDraft = z.infer<typeof RoleDraft>
 
 const Code = z.string().min(16).max(200)
 /** The device names its own lasting iroh id. It connects with that from then on. */
-const NewDevice = z.object({
+export const NewDevice = z.object({
   irohId: z.string().regex(/^[0-9a-f]{64}$/),
   name: z.string().trim().min(1).max(100),
   kind: z.enum(["phone", "laptop", "other"]),
 })
+export type NewDevice = z.infer<typeof NewDevice>
 
 /** `POST /api/join/look`: what a link is for. Does not use it up. */
 export const JoinLook = z.object({ code: Code })
@@ -213,36 +221,29 @@ export const JoinOffer = z.object({
 export type JoinOffer = z.infer<typeof JoinOffer>
 
 /**
- * `POST /api/join/redeem`, once: a device that came with the one-time key of the link, or a browser in the same
- * network, which sets a password and gets the session cookie.
+ * `POST /api/join/redeem`, once. Everybody chooses what they sign in with from then on. `device`: the one that came
+ * with the one-time key of the link; without it a browser in the same network, which gets the session cookie.
  */
-export const JoinRedeem = z.union([
-  z.object({ code: Code, name: PersonName, device: NewDevice }),
-  z.object({ code: Code, name: PersonName, login: SignInName, password: Password }),
-])
+export const JoinRedeem = z.object({
+  code: Code,
+  name: PersonName,
+  login: SignInName,
+  password: Password,
+  device: NewDevice.optional(),
+})
 export type JoinRedeem = z.infer<typeof JoinRedeem>
 
-/**
- * `POST /api/signin/redeem`: a new device of somebody who is in the team, with their own sign-in link and their
- * password. Works again and again until the link is renewed. A wrong password is a 400 with `reason: "password"`.
- */
-export const SignInRedeem = z.object({
-  signin: Code,
-  password: z.string().min(1).max(1000),
-  device: NewDevice,
-})
-export type SignInRedeem = z.infer<typeof SignInRedeem>
-/** The answer to both, and to `POST /api/devices/pair/redeem`: who the device or browser is signed in as. */
+/** The answer to it, and to `POST /api/devices/pair/redeem`: who the device or browser is signed in as. */
 export const Joined = z.object({ ok: z.literal(true), person: PersonRef })
 export type Joined = z.infer<typeof Joined>
 
 /** `POST /api/join/password`, once. Ends the person's sessions. */
 export const JoinPassword = z.object({ code: Code, password: Password })
 
-/** Why a link does not work: 404 for `unknown`, 400 for `password`, else 410. */
+/** Why a link does not work: 404 for `unknown`, else 410. */
 export const JoinRefusal = z.object({
   error: z.string(),
-  reason: z.enum(["unknown", "expired", "used", "revoked", "renewed", "password"]),
+  reason: z.enum(["unknown", "expired", "used", "revoked", "renewed"]),
 })
 export type JoinRefusal = z.infer<typeof JoinRefusal>
 

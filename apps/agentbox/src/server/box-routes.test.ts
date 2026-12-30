@@ -11,10 +11,10 @@ test("Caddy lets exactly the routes of the contract through", () => {
   expect(CADDYFILE).toContain(`handle ${BASE}* {\n\t\trespond "not found" 404`)
 })
 
-test("everything but what is for root is among them", () => {
+test("everything but what is for root and the edge is among them", () => {
   const procedures = Object.values(BOX_ROUTES).flatMap((p) => p.split("/api/rpc/")[1] ?? [])
   const closed = Object.entries(contract)
     .flatMap(([group, all]) => Object.keys(all).map((name) => `${group}/${name}`))
     .filter((p) => !procedures.includes(p))
-  expect(closed).toEqual(["admin/issueOtp"])
+  expect(closed).toEqual(["admin/issueOtp", "devices/add"])
 })
