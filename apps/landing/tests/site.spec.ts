@@ -9,6 +9,7 @@ const PAGES = [
   "/use-cases/",
   "/use-cases/finance/",
   "/self-host/",
+  "/changelog/",
   "/legal/",
 ]
 const WIDTHS = [360, 390, 768, 1024, 1440]

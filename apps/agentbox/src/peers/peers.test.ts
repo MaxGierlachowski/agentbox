@@ -271,6 +271,18 @@ test("a link of a box works for nothing else, and a link for a person not for a 
   expect(() => studio.peers.lookedAt(person)).toThrow("does not exist")
 })
 
+test("a link of a box ends only when whoever made it may not connect boxes any more", async () => {
+  const { studio } = await two()
+  const { people } = studio.auth
+  const [lena, ben] = [studio.add("Lena", "admin"), studio.add("Ben", "member")]
+  const maker = people.person(people.get(lena) as PersonRow)
+  const { code } = readBoxLink((await studio.peers.invite(maker)).link) as { code: string }
+  await studio.members.update(studio.owner, { id: ben, role: "viewer" })
+  expect(studio.peers.lookedAt(code).person).toBe("Lena")
+  await studio.members.update(studio.owner, { id: lena, role: "viewer" })
+  expect(() => studio.peers.lookedAt(code)).toThrow()
+})
+
 test("a lost answer to taking a link is no problem", async () => {
   const { studio, office } = await two()
   const { link } = await studio.peers.invite(studio.owner)
