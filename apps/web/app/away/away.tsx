@@ -11,6 +11,7 @@ import { SetupStage } from "@/components/setup-stage"
 import { t } from "@/lib/i18n"
 import { orpc } from "@/lib/orpc"
 import { DomainField } from "./domain-field"
+import { RelayField } from "./relay-field"
 
 /** After the claim, before Ace: optional, how to sign in outside the own network. */
 export function Away() {
@@ -30,6 +31,7 @@ export function Away() {
           </p>
         </div>
         {door.data ? <DomainField door={door.data} /> : null}
+        <RelayField />
         {door.isError ? <QueryError query={door} title={t("Could not load the settings")} /> : null}
         <div className="space-y-3">
           <ShimmerButton asChild size="lg" className="w-full">

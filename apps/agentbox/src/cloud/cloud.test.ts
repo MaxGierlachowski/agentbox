@@ -473,6 +473,8 @@ function reporter(
     endpoint_id: "e".repeat(64),
     edge_trusted: true,
     members: [],
+    devices: [],
+    pairing_until: null,
   }
   const gone: string[] = []
   const hosts: (string | null)[] = []
@@ -530,6 +532,8 @@ test("the callback posts exactly the agreed body with the bearer token", async (
     endpoint_id: "e".repeat(64),
     edge_trusted: true,
     members: [],
+    devices: [],
+    pairing_until: null,
     setup_in_app: true,
     members_in_box: false,
   })

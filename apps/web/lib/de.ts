@@ -213,4 +213,22 @@ export const de = {
   "Connecting to the browser again": "Der Browser wird wieder verbunden",
   "You may not use this browser. Ask the owner or an admin of this box.":
     "Du darfst diesen Browser nicht benutzen. Frag den Besitzer oder einen Admin dieser Box.",
+
+  // Relay
+  "Use a relay of your own": "Ein eigenes Relay verwenden",
+  "Your devices find this box through a relay. It only passes on encrypted data. The public one is the default, so you do not have to do anything here. {guide}":
+    "Deine Geräte finden diese Box über ein Relay. Es leitet nur verschlüsselte Daten weiter. Voreingestellt ist das öffentliche, du musst hier also nichts tun. {guide}",
+  "How to set up your own": "So richtest du ein eigenes ein",
+  "Address of the relay": "Adresse des Relays",
+  "Access key": "Zugangsschlüssel",
+  "Saved. Leave empty to keep it.": "Gespeichert. Leer lassen, um ihn zu behalten.",
+  "Only if your relay asks for one": "Nur wenn dein Relay einen verlangt",
+  "No relay answers at this address. Check the address and whether the server is running.":
+    "Unter dieser Adresse antwortet kein Relay. Prüfe die Adresse und ob der Server läuft.",
+  "The relay answers, but does not let your box in. Check the access key.":
+    "Das Relay antwortet, lässt deine Box aber nicht hinein. Prüfe den Zugangsschlüssel.",
+  "Saved. This box now uses your relay.": "Gespeichert. Die Box nutzt jetzt dein Relay.",
+  "Saved. This box now uses the public relay.":
+    "Gespeichert. Die Box nutzt jetzt das öffentliche Relay.",
+  "Use the public relay": "Öffentliches Relay verwenden",
 }

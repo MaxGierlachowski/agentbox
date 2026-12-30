@@ -15,7 +15,7 @@ export const RIGHT_GROUPS = {
   ],
   view: ["board.view", "files.view", "usage.view", "activity.view"],
   ace: ["ace.manage", "automations.manage", "plugins.use"],
-  connections: ["apps.manage", "code.manage", "ai.manage", "browser.use"],
+  connections: ["apps.manage", "code.manage", "ai.manage", "browser.use", "boxes.connect"],
   box: ["members.manage", "box.manage", "box.data"],
 } as const
 

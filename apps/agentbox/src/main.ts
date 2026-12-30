@@ -178,7 +178,7 @@ const host = program
   .description("Root-only host actions (used through sudo by the agentbox service)")
 host
   .command("apply")
-  .argument("<action>", "restart | reload | restart-idle | cli | update")
+  .argument("<action>", "restart | reload | door | relay | restart-idle | cli | update")
   .argument("<target>", "unit id, CLI id or release version")
   .action(async (action, target) => {
     const { hostApplyAction } = await import("./host/apply")
@@ -194,9 +194,10 @@ program
   .option("--code <code>", "pairing code (first time only)")
   .option("--port <port>", "local port", "8080")
   .option("--name <name>", "device name shown on the box")
-  .action(async (box, opts) => {
+  .option("--relay <url>", "the box's own relay (its access key: AGENTBOX_RELAY_TOKEN)")
+  .action(async (box, { port, ...opts }) => {
     const { connect } = await import("./connect/connect")
-    await connect({ box, code: opts.code, port: Number(opts.port), name: opts.name }).catch(fail)
+    await connect({ ...opts, box, port: Number(port) }).catch(fail)
   })
 
 await program.parseAsync()

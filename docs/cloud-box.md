@@ -47,7 +47,7 @@ No claim OTP is printed.
 ## Callback
 
 `cloud/callback.ts`, started by `server/start.ts` when `[callback]` is set. Every minute it samples
-`{ healthy, onboarding_complete, ai_connected, endpoint_id, edge_trusted, members }` and posts
+`{ healthy, onboarding_complete, ai_connected, endpoint_id, edge_trusted, members, devices, pairing_until }` and posts
 `{ box_id, version, ...that }` with `Authorization: Bearer <token>` when it changed or 4 minutes
 passed. 10 s timeout, 3 attempts with jittered backoff on network errors, 5xx and 429. Logs carry the
 HTTP status only, never the token or body.
@@ -58,4 +58,6 @@ HTTP status only, never the token or body.
 - `edge_trusted`: the edge from `[edge]` may connect; the panel offers "Open" only then.
 - `members`: team members who paired a device. The answer `{ gone: [...] }` names those who may no
   longer use the box; their devices are removed.
+- `devices`, `pairing_until`: the endpoint ids that may connect, and until when a pairing window is open. Our
+  relay lets exactly these in (ADR 0027). The answer `{ relay: { url } | null }` names the relay the box uses.
 - `endpoint_id`: the iroh gateway's endpoint id, `""` while unknown.
