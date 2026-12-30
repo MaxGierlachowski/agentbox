@@ -137,7 +137,7 @@ function Targets({
         </p>
         {lan ? <Target name="From another computer in your network" value={lan} /> : null}
         <Target name="On the box itself, for a tunnel" value={local} />
-        <Example name="Caddy" text={caddy(lan ?? local)} />
+        <Example name="Caddy" text={caddy(lan ?? local, domain)} />
         <Example name="nginx" text={nginx(lan ?? local, domain)} />
         <Example name="Cloudflare Tunnel" text={`service: ${local}`} />
       </CollapsibleContent>
@@ -161,11 +161,9 @@ const Example = ({ name, text }: { name: string; text: string }) => (
   </div>
 )
 
+// The name is written out: whoever sends another name would get all of the box, if the site is for more than this domain.
 // The box has a certificate of its own in the network, which the proxy cannot check.
-const caddy = (target: string) =>
-  target.startsWith("https:")
-    ? `reverse_proxy ${target} {\n  transport http {\n    tls_insecure_skip_verify\n  }\n}`
-    : `reverse_proxy ${target}`
-// The name is written out: with $host, whoever sends another name would get all of the box.
+const caddy = (target: string, domain: string) =>
+  `reverse_proxy ${target} {\n  header_up Host ${domain}\n${target.startsWith("https:") ? "  transport http {\n    tls_insecure_skip_verify\n  }\n" : ""}}`
 const nginx = (target: string, domain: string) =>
   `proxy_pass ${target};\nproxy_set_header Host ${domain};`
