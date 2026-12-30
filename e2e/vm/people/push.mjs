@@ -36,8 +36,14 @@ const got = async ({ page }) => {
 await step("K16 both turn notifications on", async () => {
   for (const { page } of Object.values(people)) {
     await settings(page, "notifications")
-    await page.id("setting-push").click()
-    await sleep(6000)
+    // A new Chrome needs a while until Google knows it.
+    for (let i = 0; i < 8 && !(await page.getByText("Push ist aktiv").isVisible()); i++) {
+      await page.id("setting-push").click()
+      await sleep(8000)
+    }
+    check(await page.getByText("Push ist aktiv").isVisible(), "push does not turn on")
+    // The owner hears about every card until they choose their own.
+    if (page === people.Max.page) await page.id("setting-notify").getByText("Meine Karten").click()
     await page.shot("60-push")
     await page
       .id("setting-test-notification")

@@ -56,7 +56,6 @@ const others: [string, unknown?][] = [
   "/login/",
   "/setup/",
   "/paseo/",
-  "/healthz",
 ].map((p) => [p])
 const look = (code: string): [string, unknown] => ["/hermes/api/join/look", { code }]
 const closed = (seen: Record<string, string>) =>

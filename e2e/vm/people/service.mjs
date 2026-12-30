@@ -88,8 +88,9 @@ else {
           device: { irohId: "a".repeat(64), name: "x", kind: "other" },
         }),
       })
-      check(res.status >= 500, `${res.status} ${await res.text()}`)
-      return `${res.status} ${await res.text()}`
+      const said = `${res.status} ${await res.text()}`
+      check(res.status >= 500, said)
+      return said
     },
   )
 }

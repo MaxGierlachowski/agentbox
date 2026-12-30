@@ -9,7 +9,6 @@ import {
   onBoard,
   PASSWORD,
   Session,
-  settings,
   sh,
   sleep,
   step,
