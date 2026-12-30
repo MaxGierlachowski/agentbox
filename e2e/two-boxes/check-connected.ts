@@ -59,6 +59,8 @@ await step("A question gets there and its answer comes back", async () => {
   const text = `What is the travel budget? ${stamp}`
   await answered(await ask(text), text, "4,000 euros")
 })
+// Two VMs: switch one off in Proxmox instead.
+if (process.env.TWO_BOXES_CFO) process.exit()
 await step("Asked while the other box is off: it gets there once that is on", async () => {
   await turnOff("cfo")
   const text = `And next year? ${stamp}`

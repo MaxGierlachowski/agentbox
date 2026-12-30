@@ -76,7 +76,45 @@ session.
 
 ## What it does not show
 
-- Both boxes have the clock of this machine. Wrong clocks need two VMs.
+- Both boxes have the clock of this machine. Wrong clocks need two VMs, see below.
 - The network is one bridge: no NAT, no bad line. The relay has no certificate, which a box only takes with
   `AGENTBOX_PLAIN_RELAY=1`; the stand sets that.
 - Chrome comes from Chrome for Testing, and there is no real account of an AI service.
+
+## Two real VMs on Proxmox
+
+For wrong clocks, the public relays and a machine that is really off. The host needs 8 GB of free memory:
+look first, the VMs of others run there, too. Every command below runs as root in the VM (`ssh`, or the
+guest agent of Proxmox).
+
+1. Clone the Ubuntu 24.04 template twice (on our host 9000 `agentbox-base`), with free ids and names that
+   say whose they are. Each: 4 GB of memory, 4 cores, disk grown to 40 GB. Start the first one only.
+2. In the first VM, build both repos (their branches must be on GitHub) and install the Development box:
+
+   ```sh
+   B=<branch of agentbox with this folder>
+   curl -fsSLO https://raw.githubusercontent.com/MaxGierlachowski/agentbox/$B/e2e/two-boxes/vm.sh
+   sh vm.sh build $B <branch of agentbox-ui>
+   sh vm.sh box dev
+   ```
+
+3. Start the second VM and install the CFO box from what the first one built:
+
+   ```sh
+   curl -fsSLO https://raw.githubusercontent.com/MaxGierlachowski/agentbox/$B/e2e/two-boxes/vm.sh
+   sh vm.sh box cfo <address of the first VM>
+   ```
+
+4. In the first VM, connect them and send a question there and back:
+
+   ```sh
+   cd /root/two-boxes/agentbox
+   export PATH=/root/two-boxes/bun:$PATH
+   export TWO_BOXES_DEV=https://localhost:8443 TWO_BOXES_CFO=https://<address of the second VM>:8443
+   bun e2e/two-boxes/stand.ts connect
+   bun e2e/two-boxes/check-connected.ts
+   ```
+
+5. Then what only VMs can show: switch one off in Proxmox while a question is on its way, or set its clock
+   wrong (`timedatectl set-ntp false; date -s '+2 hours'`) and run the check again.
+6. Delete both VMs with their disks.

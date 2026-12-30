@@ -13,7 +13,16 @@ import { join, resolve } from "node:path"
 import { $ } from "bun"
 import pkg from "../../apps/agentbox/package.json" with { type: "json" }
 import pinned from "../../apps/agentbox/src/host/artifacts.json" with { type: "json" }
-import { BOX_IDS, Box, type BoxId, connectBoxes, fillBox, PASSWORD, TEAMS } from "./box"
+import {
+  BOX_IDS,
+  Box,
+  type BoxId,
+  connectBoxes,
+  fillBox,
+  PASSWORD,
+  type Session,
+  TEAMS,
+} from "./box"
 
 const ROOT = resolve(import.meta.dir, "../..")
 const UI = resolve(process.env.AGENTBOX_UI ?? join(ROOT, "../agentbox-ui"))
@@ -29,7 +38,9 @@ const PLACES: Record<BoxId, { ip: string; port: number }> = {
   cfo: { ip: "10.77.0.12", port: 28443 },
 }
 const containerOf = (id: BoxId) => `two-boxes-${id}`
-export const urlOf = (id: BoxId) => `https://localhost:${PLACES[id].port}`
+/** Two VMs instead: their addresses in TWO_BOXES_DEV and TWO_BOXES_CFO. */
+export const urlOf = (id: BoxId) =>
+  process.env[`TWO_BOXES_${id.toUpperCase()}`] ?? `https://localhost:${PLACES[id].port}`
 export const boxOf = (id: BoxId) => new Box(urlOf(id))
 const say = (text: string) => console.log(`\x1b[1m== ${text}\x1b[0m`)
 
@@ -179,13 +190,14 @@ async function useAi(id: BoxId) {
   )
 }
 
-const otpOf = async (id: BoxId) =>
-  (await inBox(id, "agentbox otp")).match(/#otp=([a-z-]+)/)?.[1] ?? ""
+const OTP = /#otp=([a-z-]+)/
+const otpOf = async (id: BoxId) => (await inBox(id, "agentbox otp")).match(OTP)?.[1] ?? ""
 
 export const ownerOf = (id: BoxId) => boxOf(id).signIn(TEAMS[id].people[0].login)
 
-async function fill(id: BoxId) {
-  const owner = await fillBox(boxOf(id), id, () => otpOf(id))
+const fill = async (id: BoxId) => setUp(await fillBox(boxOf(id), id, () => otpOf(id)), id)
+
+async function setUp(owner: Session, id: BoxId) {
   await owner.call("onboarding/save", { name: TEAMS[id].people[0].name, introSeen: true })
   await owner.call("onboarding/complete")
   await owner.call("ai/probe")
@@ -228,6 +240,17 @@ export async function turnOn(id: BoxId) {
 }
 
 const COMMANDS: Record<string, (arg?: string) => Promise<unknown>> = {
+  // For two VMs, see vm.sh.
+  build: async () => {
+    await build()
+    await stage()
+    await $`tar -cf ${join(OUT, "rel.tar")} -C ${REL} .`
+  },
+  fill: async (arg) => {
+    const id = boxArg(arg)
+    const otp = async () => (await $`agentbox otp`.text()).match(OTP)?.[1] ?? ""
+    await setUp(await fillBox(boxOf(id), id, otp), id)
+  },
   up: async (arg) => {
     if (arg !== "--skip-build") await build()
     await stage()
