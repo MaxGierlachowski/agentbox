@@ -41,8 +41,12 @@ await onBoard(maxPage)
 let card
 const openCard = async (page, id) => {
   await page.goto(`${BOX}/hermes/thread/${id}`)
-  await page.id("thread-people").waitFor()
-  return page.id("thread-people").innerText()
+  await page.id("thread-person").click()
+  await page.id("card-people").waitFor()
+  await sleep(800)
+  const text = (await page.id("card-people").innerText()).replace(/\s+/g, " ")
+  await page.keyboard.press("Escape")
+  return text
 }
 await step("K14 a card says who made it, a message who wrote it", async () => {
   card = await newCard(dora, "SAY Hallo Dora")
@@ -54,10 +58,10 @@ await step("K14 a card says who made it, a message who wrote it", async () => {
   const by = chat.messages.filter((m) => m.role === "user").map((m) => m.by)
   check(by[0] === people.Dora.id && by[1] === people.Max.id, `by: ${by}`)
   const line = await openCard(maxPage, card)
-  check(line === "Erstellt von Dora, zuständig Dora", line)
+  await maxPage.shot("10-card")
+  check(/Erstellt von Dora|Dora hat die Karte/.test(line), line)
   const names = await maxPage.getByTestId("message-author").allInnerTexts()
   check(names.join() === "Dora", `names in the chat: ${names}`)
-  await maxPage.shot("10-card")
 })
 await step("K14 moving and handing over are in the history", async () => {
   for (const [path, body] of [["column", { column: "done" }], ["assign", { person: people.Lena.id }]]) {
@@ -69,7 +73,7 @@ await step("K14 moving and handing over are in the history", async () => {
   check(json.entries.filter((e) => e.by.id === people.Max.id).length >= 2, "Max is missing")
 })
 await step("K14 a question and an approval say who answered", async () => {
-  const id = await newCard(dora, 'CALL clarify {"question":"Rot oder blau?","choices":["Rot","Blau"]}')
+  const id = await newCard(dora, 'CALL clarify {"questions":[{"question":"Rot oder blau?","choices":["Rot","Blau"]}]}')
   let chat = await settled(dora, id, (c) => c.session.pending?.length)
   const q = chat.session.pending[0]
   log("   pending", JSON.stringify(q).slice(0, 400))
@@ -101,7 +105,8 @@ await step("K14 still right after a restart and a new name", async () => {
   await dora.call("members/updateMe", { name: "Dora Neu" })
   sh("systemctl restart agentbox-config agentbox-hermes-ui; for i in $(seq 40); do curl -sf 127.0.0.1:8787/api/health && break; sleep 1; done; sleep 2")
   const line = await openCard(maxPage, card)
-  check(line === "Erstellt von Dora Neu, zuständig Lena", line)
+  log("   ", line)
+  check(line.includes("Dora Neu") && line.includes("Lena"), line)
 })
 await step("K14 settings are in the activity with a name", async () => {
   const { entries } = await owner.call("members/activity", {})

@@ -6,7 +6,7 @@ import { createRequire } from "node:module"
 import { extname, join } from "node:path"
 
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
-const { chromium } = createRequire(process.env.PW ?? "/root/pw/x.js")("playwright-core")
+const { chromium } = createRequire("/root/pw/x.js")(process.env.PW ?? "playwright-core")
 export const BOX = process.env.BOX ?? "https://127.0.0.1:8443"
 /** The web app as GitHub Pages serves it, from `scripts/build-pages.mjs` of agentbox-ui. */
 const SITE = process.env.SITE ?? "/root/src/agentbox-ui/_site"
