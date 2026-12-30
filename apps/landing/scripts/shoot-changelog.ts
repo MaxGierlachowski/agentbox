@@ -32,12 +32,8 @@ const row =
     text(t)(p).locator(`xpath=${"../".repeat(up)}.`)
 const BOX = "backend=99.0.0"
 
-// The demo's mails are German, and one of its people gets another name.
+// The demo's mails are German.
 const TEXTS: [string, string][] = [
-  ["Diana put", "Dana put Jonas in charge"],
-  ["Diana created", "Dana created the card"],
-  ["Created by Diana", "Created by Dana, Jonas in charge"],
-  ["Diana", "Dana"],
   ["Dringend", "Urgent: check your account"],
   [
     "Die Mail",
@@ -65,7 +61,7 @@ const english = (p: Page) =>
 const TEAM = (query: string) => `${BOX}&team=1&${query}`
 
 const SHOTS: Record<string, Shot> = {
-  members: { query: TEAM("settings=members"), setup: english, mark: id("invite-open") },
+  members: { query: TEAM("settings=members"), mark: id("invite-open") },
   invite: {
     query: TEAM("settings=members"),
     setup: async (p) => {
@@ -79,7 +75,6 @@ const SHOTS: Record<string, Shot> = {
   "card-person": {
     query: TEAM("tab=board"),
     setup: async (p) => {
-      await english(p)
       await text("Prepare release 1.4")(p).click()
       await p.waitForTimeout(900)
       await id("thread-person")(p).click()

@@ -56,6 +56,7 @@ export const RELEASES: Release[] = [
       "Activity: what changed in the team and on the box in the last 180 days.",
       "My profile: name, colour, email, password and your devices.",
       "Notifications: all cards or only yours.",
+      "General: the text size in chats, in seven steps and for each device on its own.",
       "Self-hosted boxes: sign in from outside with your own domain, and use your own relay.",
       "Coding agents: control them from the Paseo app on your phone. Off at first, only the owner can switch it on.",
     ],
