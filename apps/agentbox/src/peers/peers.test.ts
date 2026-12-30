@@ -13,11 +13,11 @@ import {
 } from "@workspace/contract"
 import { openDb, schema } from "@workspace/infra/db"
 import { loadConfig, paths } from "../config"
-import { irohIdOf } from "../members/links"
+import { irohIdOf, newKey } from "../members/links"
 import type { PersonRow } from "../members/people"
 import { PROXY, testBox } from "../members/test-box"
 import type { Answer, Dial } from "./line"
-import { sixDigits } from "./service"
+import { commitTo, sixDigits } from "./service"
 
 let dir: string
 const running: { peers: { stop: () => void } }[] = []
@@ -70,7 +70,12 @@ async function newBox(name: string, endpointId: string, boxes = true) {
       },
       body,
     )
-  const state = { isOff: false, loseAnswer: false, says: null as Answer | null }
+  const state = {
+    isOff: false,
+    loseAnswer: false,
+    loseOnce: [] as string[],
+    says: null as Answer | null,
+  }
   const got: PeerMessage[] = []
   box.outside.ui = (news: BoxNews) => {
     if (!("messages" in news)) return {}
@@ -90,6 +95,11 @@ async function newBox(name: string, endpointId: string, boxes = true) {
         const res = await other.overIroh(id, path, body)
         const answer = { status: res.status, body: await res.json() }
         if (other.state.loseAnswer) throw new Error("lost")
+        const { loseOnce } = other.state
+        if (loseOnce.includes(path)) {
+          loseOnce.splice(loseOnce.indexOf(path), 1)
+          throw new Error("lost")
+        }
         return answer
       },
       close: () => {},
@@ -161,6 +171,42 @@ test("the digits are the ones of the contract", () => {
   )
 })
 
+/** What somebody does who swapped a link on its way: takes it for himself and picks what he says. */
+test("nobody can choose the six digits", async () => {
+  const { studio } = await two()
+  const { link, box } = await studio.peers.invite(studio.owner)
+  const { code, key } = readBoxLink(link) as { code: string; key: string }
+  const linkKey = irohIdOf(key) as string
+  const mine = newKey().irohId
+  const post = async (path: string, body: object) => {
+    const res = await studio.overIroh(linkKey, `/api/peer/${path}`, { v: 1, code, ...body })
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> }
+  }
+  const me = { box: { name: "Mallory", endpointId: B, relay: null }, person: "Mallory" }
+  // The key first, as it once was: he would know both keys while he can still choose.
+  expect((await post("join", { ...me, key: mine })).status).toBe(400)
+
+  const joined = await post("join", { ...me, commit: commitTo(mine) })
+  expect(joined.status).toBe(200)
+  // Nobody sees or confirms anything before he said which key he chose.
+  expect(studio.peers.list(true)).toEqual([])
+  await expect(studio.peers.confirm(studio.owner, box.id)).rejects.toThrow("changed")
+  // From here on he knows our key, so nothing may move any more.
+  const later = newKey().irohId
+  expect((await post("reveal", { key: later })).body.reason).toBe("unknown")
+  expect((await post("join", { ...me, commit: commitTo(later) })).body.reason).toBe("used")
+  const elsewhere = { ...me, box: { ...me.box, endpointId: "f".repeat(64) } }
+  expect((await post("join", { ...elsewhere, commit: commitTo(mine) })).body).toEqual(joined.body)
+  expect((await post("reveal", { key: mine })).status).toBe(200)
+  const digits = sixDigits([A, B], [joined.body.key as string, mine], code)
+  expect(only(studio)).toMatchObject({ state: "confirm", details: { code: digits } })
+
+  await post("join", { ...elsewhere, commit: commitTo(mine) })
+  expect((await post("reveal", { key: mine })).status).toBe(200)
+  expect(only(studio).details?.code).toBe(digits)
+  expect(studio.seen.told).toHaveLength(1)
+})
+
 test("each side has a key of its own that is not the gateway's, kept as a secret", async () => {
   const { studio, office, there, here, link } = await connected()
   const key = (box: Box, id: string) => box.secrets.get(`peers.${id}.key`) as string
@@ -228,11 +274,10 @@ test("a link of a box works for nothing else, and a link for a person not for a 
 test("a lost answer to taking a link is no problem", async () => {
   const { studio, office } = await two()
   const { link } = await studio.peers.invite(studio.owner)
-  studio.state.loseAnswer = true
-  const taken = office.peers.accept(office.owner, { link })
-  await until(() => only(studio).state === "confirm")
-  studio.state.loseAnswer = false
-  expect((await taken).details?.code).toBe(only(studio).details?.code as string)
+  studio.state.loseOnce = ["/api/peer/join", "/api/peer/reveal"]
+  const taken = await office.peers.accept(office.owner, { link })
+  expect(studio.state.loseOnce).toEqual([])
+  expect(taken.details?.code).toBe(only(studio).details?.code as string)
   expect(studio.seen.told).toHaveLength(1)
 })
 

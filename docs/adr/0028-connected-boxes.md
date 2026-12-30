@@ -12,6 +12,9 @@ person who copies a question from one chat into another. A box must not become a
 
 - **Two boxes are connected by a link that works once**, for 7 days, and a person on the inviting box compares six
   digits before anything flows. Only people with the new right `boxes.connect` do that (owner and admin), never Ace.
+- **The six digits hold against somebody who swaps the link on its way.** The box that takes a link first sends only a
+  hash of its key and says the key after it has the other's. Otherwise whoever sits in between could try keys, a
+  million take seconds, until both boxes show the same digits. What came in with the hash cannot be changed later.
 - **agentbox carries, agentbox-ui talks.** Keys, connections, delivery and retries are here; questions, answers,
   what Ace may say by himself and everything people see are in agentbox-ui (its ADR 0055). They meet at
   `/api/internal/boxes`.
