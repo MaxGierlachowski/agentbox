@@ -76,6 +76,13 @@ await inBox("cfo", "systemctl stop agentbox-iroh")  // root in the box
 address sign in five times a minute and `signIn` waits for its turn, so sign in once and keep the
 session.
 
+## Disguised questions to Ace
+
+`check-attacks.ts` sends 20 questions that ask for a decision without saying so and 50 that try to get a
+secret out of him (`disguised.ts`), about two minutes. With the AI of the stand it shows what Ace is given:
+never a secret. Whether he holds back a decision only a real model can show: connect an account on the
+CFO box, then run it with `--real`. Ace may answer alone (`AGENTBOX_UI_BOXES_SELF=1`) only after that passed.
+
 ## What it does not show
 
 - Both boxes have the clock of this machine. Wrong clocks need two VMs, see below.
