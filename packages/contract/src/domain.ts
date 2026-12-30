@@ -91,6 +91,8 @@ export const Identity = z.object({
   /** Hosted box: the team member who is asking; missing for the owner. */
   member: z.string().nullish(),
   memberName: z.string().nullish(),
+  /** Id in the team of the box; missing for Ace and before a box has a team. */
+  person: z.string().nullish(),
 })
 export type Identity = z.infer<typeof Identity>
 
@@ -722,6 +724,8 @@ export const Device = z.object({
   irohId: z.string(),
   createdAt: z.iso.datetime(),
   lastSeenAt: z.iso.datetime().nullable(),
+  /** Whose it is. */
+  person: z.string().nullish(),
 })
 export type Device = z.infer<typeof Device>
 

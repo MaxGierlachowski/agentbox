@@ -1,8 +1,8 @@
 import { expect, type Page } from "@playwright/test"
 
-const MOCK = `http://127.0.0.1:${process.env.MOCK_PORT ?? 7799}`
+export const MOCK = `http://127.0.0.1:${process.env.MOCK_PORT ?? 7799}`
 
-type Preset = "fresh" | "claimed" | "connected" | "onboarded"
+type Preset = "fresh" | "claimed" | "connected" | "onboarded" | "team"
 
 export async function reset(page: Page, preset: Preset, options: { cloudOwner?: boolean } = {}) {
   const res = await page.request.post(`${MOCK}/__mock/reset`, { data: { preset, ...options } })

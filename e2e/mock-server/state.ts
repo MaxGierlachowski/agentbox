@@ -14,13 +14,17 @@ import type {
   Target,
   Workflow,
 } from "@workspace/contract"
+import { createTeam, type TeamState } from "./members"
 
 export const CLAIM_OTP = "river-lamp-oak-mint-fold-acre"
 export const RESET_OTP = "stone-pine-hill-wave-fern-dust"
 export const DEMO_PASSWORD = "correct-horse-battery-staple"
 
-/** "connected": claimed with a working AI, the rest of onboarding still to do. */
-export type Preset = "fresh" | "claimed" | "connected" | "onboarded"
+/**
+ * "connected": claimed with a working AI, the rest of onboarding still to do. "team": set up, and several
+ * people with every role, an open invitation and a log (see members.ts).
+ */
+export type Preset = "fresh" | "claimed" | "connected" | "onboarded" | "team"
 
 export interface FlowEntry {
   flow: LoginFlow
@@ -48,7 +52,10 @@ export interface MockState {
   owner: { name: string; email: string; password: string } | null
   /** The owner signs in through the control plane and has no password on the box. */
   cloudOwner: boolean
-  sessions: Set<string>
+  /** Token → id of the person. */
+  sessions: Map<string, string>
+  endSessions: (person: string) => void
+  team: TeamState
   onboarding: OnboardingState
   ai: AiStatus
   /** The coding agents do not get the claude.ai connections. */
@@ -109,17 +116,21 @@ export const DEFAULT_MODELS: Record<string, string> = {
 
 export function createState(preset: Preset = "fresh"): MockState {
   const claimed = preset !== "fresh"
-  const onboarded = preset === "onboarded"
+  const onboarded = preset === "onboarded" || preset === "team"
   const connected = onboarded || preset === "connected"
   const tz = "Europe/Berlin"
+  const owner = { name: "Ada Example", email: "ada@example.org" }
+  const sessions = new Map<string, string>()
   const state: MockState = {
     runLineDelayMs: 120,
     claimed,
-    owner: claimed
-      ? { name: "Ada Example", email: "ada@example.org", password: DEMO_PASSWORD }
-      : null,
+    owner: claimed ? { ...owner, password: DEMO_PASSWORD } : null,
+    team: createTeam(claimed ? owner : null, preset === "team"),
     cloudOwner: false,
-    sessions: new Set(),
+    sessions,
+    endSessions: (person) => {
+      for (const [token, id] of sessions) if (id === person) sessions.delete(token)
+    },
     onboarding: {
       completed: onboarded ? ["ai", "role", "apply"] : connected ? ["ai"] : [],
       name: "",

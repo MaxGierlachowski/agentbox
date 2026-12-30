@@ -1,6 +1,7 @@
 import type { Contract } from "./contract"
 
-type Procedure = {
+/** `group/name` of every procedure. */
+export type Procedure = {
   [G in keyof Contract & string]: `${G}/${keyof Contract[G] & string}`
 }[keyof Contract & string]
 
@@ -96,6 +97,30 @@ export const BOX_PROCEDURES = [
   "devices/pairStart",
   "devices/rename",
   "devices/revoke",
+  "members/me",
+  "members/updateMe",
+  "members/directory",
+  "members/list",
+  "members/sync",
+  "members/update",
+  "members/suspend",
+  "members/remove",
+  "members/resetLink",
+  "members/transfer",
+  "members/invites",
+  "members/invite",
+  "members/inviteSend",
+  "members/inviteRenew",
+  "members/inviteRevoke",
+  "members/roles",
+  "members/saveRole",
+  "members/removeRole",
+  "members/team",
+  "members/saveTeam",
+  "members/activity",
+  "members/mail",
+  "members/saveMail",
+  "members/testMail",
   "runs/list",
   "runs/get",
   "runs/cancel",

@@ -38,6 +38,11 @@ async function guard<T>(fn: () => T | Promise<T>): Promise<T> {
   }
 }
 
+/** The app takes a 404 for a box without a team and shows none. */
+const noTeamYet = (): never => {
+  throw new ORPCError("NOT_FOUND")
+}
+
 interface ToolkitChange {
   add: string[]
   remove: string[]
@@ -359,6 +364,33 @@ export function createRouter(s: Services) {
       revoke: a.devices.revoke.handler(({ input }) =>
         guard(async () => ({ ok: await s.devices.revoke(input.id) })),
       ),
+    },
+    // The contract is there, the team is not yet (docs/adr/0025).
+    members: {
+      me: a.members.me.handler(noTeamYet),
+      updateMe: a.members.updateMe.handler(noTeamYet),
+      directory: a.members.directory.handler(noTeamYet),
+      list: a.members.list.handler(noTeamYet),
+      sync: a.members.sync.handler(noTeamYet),
+      update: a.members.update.handler(noTeamYet),
+      suspend: a.members.suspend.handler(noTeamYet),
+      remove: a.members.remove.handler(noTeamYet),
+      resetLink: a.members.resetLink.handler(noTeamYet),
+      transfer: a.members.transfer.handler(noTeamYet),
+      invites: a.members.invites.handler(noTeamYet),
+      invite: a.members.invite.handler(noTeamYet),
+      inviteSend: a.members.inviteSend.handler(noTeamYet),
+      inviteRenew: a.members.inviteRenew.handler(noTeamYet),
+      inviteRevoke: a.members.inviteRevoke.handler(noTeamYet),
+      roles: a.members.roles.handler(noTeamYet),
+      saveRole: a.members.saveRole.handler(noTeamYet),
+      removeRole: a.members.removeRole.handler(noTeamYet),
+      team: a.members.team.handler(noTeamYet),
+      saveTeam: a.members.saveTeam.handler(noTeamYet),
+      activity: a.members.activity.handler(noTeamYet),
+      mail: a.members.mail.handler(noTeamYet),
+      saveMail: a.members.saveMail.handler(noTeamYet),
+      testMail: a.members.testMail.handler(noTeamYet),
     },
     runs: {
       list: a.runs.list.handler(({ input }) => s.runs.list(input.limit)),
