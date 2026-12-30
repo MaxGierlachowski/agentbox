@@ -1,5 +1,6 @@
 // Takes the pictures of /changelog/ from the built demo, in English and dark, and measures what the ring
 // on each picture marks: `bun run build && bun scripts/shoot-changelog.ts [name …]`.
+// DEMO=http://127.0.0.1:4180/demo takes them from another build, e.g. one that is not published yet.
 // Pictures land in src/assets/changelog/<name>.webp, the rings in src/lib/changelog-marks.json.
 import { join } from "node:path"
 import { chromium, type Locator, type Page } from "@playwright/test"
@@ -7,6 +8,8 @@ import marks from "../src/lib/changelog-marks.json"
 
 process.env.LANDING_PORT ??= "4412"
 await import("../tests/serve")
+
+const DEMO = process.env.DEMO ?? `http://127.0.0.1:${process.env.LANDING_PORT}/app/demo/`
 
 type Shot = {
   query: string
@@ -29,8 +32,12 @@ const row =
     text(t)(p).locator(`xpath=${"../".repeat(up)}.`)
 const BOX = "backend=99.0.0"
 
-// The demo's mails are German.
-const MAILS: [string, string][] = [
+// The demo's mails are German, and one of its people gets another name.
+const TEXTS: [string, string][] = [
+  ["Diana put", "Dana put Jonas in charge"],
+  ["Diana created", "Dana created the card"],
+  ["Created by Diana", "Created by Dana, Jonas in charge"],
+  ["Diana", "Dana"],
   ["Dringend", "Urgent: check your account"],
   [
     "Die Mail",
@@ -44,18 +51,64 @@ const MAILS: [string, string][] = [
   ["Termin für das Projekt-Kickoff", "Date for the project kickoff"],
 ]
 const english = (p: Page) =>
-  p.evaluate((mails) => {
+  p.evaluate((swaps) => {
     // Again and again: the app writes some of them a second time.
     setInterval(() => {
       const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
       while (texts.nextNode()) {
-        const hit = mails.find(([de]) => texts.currentNode.nodeValue?.trim().startsWith(de))
+        const hit = swaps.find(([from]) => texts.currentNode.nodeValue?.trim().startsWith(from))
         if (hit) texts.currentNode.nodeValue = hit[1]
       }
     }, 50)
-  }, MAILS)
+  }, TEXTS)
+
+const TEAM = (query: string) => `${BOX}&team=1&${query}`
 
 const SHOTS: Record<string, Shot> = {
+  members: { query: TEAM("settings=members"), setup: english, mark: id("invite-open") },
+  invite: {
+    query: TEAM("settings=members"),
+    setup: async (p) => {
+      await id("invite-open")(p).click()
+      await p.getByTestId("invite-name").fill("Tim")
+      await p.getByTestId("invite-create").click()
+    },
+    mark: id("invite-copy"),
+  },
+  roles: { query: TEAM("settings=roles"), mark: id("role-new") },
+  "card-person": {
+    query: TEAM("tab=board"),
+    setup: async (p) => {
+      await english(p)
+      await text("Prepare release 1.4")(p).click()
+      await p.waitForTimeout(900)
+      await id("thread-person")(p).click()
+    },
+    mark: id("assign-person_mara"),
+  },
+  "person-filter": { query: TEAM("tab=board"), mark: id("person-filter") },
+  "new-device": {
+    query: TEAM("tab=inbox"),
+    setup: (p) => id("new-device-not-me")(p).evaluate((e) => e.scrollIntoView({ block: "center" })),
+    mark: id("new-device-not-me"),
+  },
+  // Only in a build without a paired box, so with DEMO set.
+  "sign-in": {
+    query: "",
+    setup: async (p) => {
+      await p.goto(new URL("/", DEMO).href)
+      await p.evaluate(() => {
+        const server = { host: "app.agentbox.mxgi.io", name: "Agentbox Cloud", kind: "cloud" }
+        localStorage.setItem("hk_signin_server", JSON.stringify(server))
+      })
+      await p.reload()
+      await p.getByTestId("signin-login").fill("mara@example.com")
+      await p.getByTestId("signin-password").fill("made-up password")
+      await p.getByTestId("signin-password").blur()
+    },
+    mark: id("signin-submit"),
+  },
+  limits: { query: "settings=usage", mark: row("5-hour limit", 2) },
   "update-offer": { query: "tab=board&backend=0.12.1", mark: button("Update now") },
   "update-progress": {
     query: "tab=board&backend=0.12.1",
@@ -181,7 +234,7 @@ async function shoot([name, shot]: [string, Shot]) {
     serviceWorkers: "block",
   })
   page.setDefaultTimeout(6000)
-  await page.goto(`http://127.0.0.1:${process.env.LANDING_PORT}/app/demo/?${shot.query}`)
+  await page.goto(`${DEMO}?${shot.query}`)
   await page.addStyleTag({ content: "#demo-bar { display: none !important }" })
   await page.waitForTimeout(3000)
   try {
