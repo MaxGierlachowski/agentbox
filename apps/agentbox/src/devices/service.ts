@@ -74,6 +74,7 @@ type SavedKey = { irohId: string; createdAt: string }
 
 export class DeviceService {
   private timer: ReturnType<typeof setTimeout> | null = null
+  private syncing = Promise.resolve()
   /** Who may connect, as last rendered for the gateway. */
   access: { devices: string[]; pairingUntil: Date | null } = { devices: [], pairingUntil: null }
   private readonly kv: Kv
@@ -454,8 +455,15 @@ export class DeviceService {
     }
   }
 
+  /** One after the other: written at the same time, an older list could win and let a removed device in. */
+  sync() {
+    const done = this.syncing.then(() => this.render())
+    this.syncing = done.catch(() => {})
+    return done
+  }
+
   /** Renders the gateway access file; again when a pairing window closes or a link runs out. */
-  async sync() {
+  private async render() {
     const now = new Date()
     const windows = this.db
       .select()
