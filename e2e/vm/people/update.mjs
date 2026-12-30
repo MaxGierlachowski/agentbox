@@ -88,6 +88,7 @@ const post = async (phone, text) => {
   await phone.goto(AT)
   await toBoard(phone, 60_000)
   await phone.goto(`${AT}new`)
+  await sleep(3000) // The draft is loaded late and would replace what was typed before.
   await phone.locator("textarea").filter({ visible: true }).first().fill(text)
   await sleep(500)
   await phone.getByRole("button", { name: /Senden|Starten|Absenden/ }).filter({ visible: true }).last().click()
@@ -96,7 +97,6 @@ const post = async (phone, text) => {
     if (made) return made
     await sleep(500)
   }
-  await phone.shot(`42-fail-${Date.now()}`)
   throw new Error("no new card")
 }
 await step("A19 R5 app 0.35.0 connects again without pairing and makes cards as the person of its device", async () => {

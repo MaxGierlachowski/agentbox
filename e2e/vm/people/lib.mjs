@@ -22,6 +22,7 @@ export const sh = (command) => execSync(command, { encoding: "utf8", shell: "/bi
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 
 const failed = []
+const pages = new Map()
 /** One criterion: says how it went and goes on. */
 export async function step(name, run) {
   const from = Date.now()
@@ -31,6 +32,7 @@ export async function step(name, run) {
   } catch (err) {
     failed.push(name)
     log(`FAIL ${name}: ${err.message.replace(/\s+/g, " ").slice(0, 500)}`)
+    for (const [page, p] of pages) await p.shot(`fail-${failed.length}-${page.replaceAll(" ", "-")}`).catch(() => {})
   }
 }
 export function check(ok, text) {
@@ -67,6 +69,8 @@ async function ready(name, ctx) {
     await page.screenshot({ path: join(SHOTS, `${file}.png`) })
     writeFileSync(join(SHOTS, `${file}.txt`), `${page.url().replace(/#.*/, "")}\n${await page.locator("body").innerText()}\n`)
   }
+  pages.set(name, page)
+  page.on("close", () => pages.delete(name))
   page.id = (id) => page.getByTestId(id).filter({ visible: true }).first()
   return page
 }
