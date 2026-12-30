@@ -373,6 +373,13 @@ export const BoxCallback = z.object({
   members: z.array(z.string().max(64)).max(100).optional(),
   /** The box mirrors the team: the answer then holds `people`. */
   members_in_box: z.boolean().optional(),
+  /** Iroh endpoint ids that may connect to the box: the relay lets them in, too. */
+  devices: z
+    .array(z.string().regex(/^[0-9a-f]{64}$/))
+    .max(500)
+    .optional(),
+  /** When the open pairing window of the box closes; null without one. */
+  pairing_until: z.iso.datetime().nullable().optional(),
 })
 export type BoxCallback = z.infer<typeof BoxCallback>
 
