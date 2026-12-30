@@ -63,8 +63,8 @@ curl -fsSL <release>/install.sh | sudo AGENTBOX_UP=1 AGENTBOX_RELAY_URL=https://
   AGENTBOX_RELAY_TOKEN=... sh
 ```
 
-Devices you have paired before stay connected and take over the new address by themselves the next time they
-reach the box.
+The device you save it with gets the access key by itself. Pair your other devices once more afterwards: a relay
+with a key does not let them in before they know it. Back to the public relays nothing has to be paired again.
 
 ## When it is down
 

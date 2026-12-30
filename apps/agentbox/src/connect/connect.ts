@@ -91,7 +91,8 @@ export async function connect(opts: {
   const iroh = await createIrohFetch({
     endpointId,
     ...(secretKey ? { secretKey } : {}),
-    ...(relay && { relayUrl: [relay.url], relayToken: relay.token }),
+    // The public ones too: the box is there while its own relay is down.
+    ...(relay && { relayUrl: [relay.url, "n0"], relayToken: relay.token }),
   })
   if (!secretKey)
     await writeFile(join(dir, "connect.key"), `${iroh.exportSecretKey()}\n`, { mode: 0o600 })

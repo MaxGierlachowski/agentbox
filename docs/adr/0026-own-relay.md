@@ -29,6 +29,8 @@ free service, and self-hosters had no supported way to use a relay of their own.
 
 ## Consequences
 
+- Devices find a box on a new relay by its published address, so moving Cloud boxes needs no pairing. Only an own
+  relay with an access key locks out devices that do not know it yet; they pair once more.
 - A change of the relay cuts open connections for a moment; the apps reconnect.
 - The relay sees who talks to whom and how much, never what.
 - If the relay and the Worker are both unreachable for new devices, pairing waits; devices known within the last

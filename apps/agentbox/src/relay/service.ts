@@ -133,7 +133,7 @@ export class RelayService {
   /** Later, so that the answer to whoever changed it still gets through the old connection. */
   private changed() {
     this.deps.kv.delete(AWAY)
-    setTimeout(() => void this.use(), 1000)
+    setTimeout(() => void this.use(), 3000)
   }
 
   private async use() {
