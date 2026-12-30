@@ -109,6 +109,18 @@ test("nobody can tell an unknown name from a wrong password, also after ten trie
   expect(Number(headers.get("retry-after"))).toBeGreaterThan(3500)
 })
 
+test("the limit does not tell which username belongs to an address", async () => {
+  const { signIn, people, ben } = await box()
+  people.set(ben, { email: "ben@example.com" })
+  for (const [address, username] of [
+    ["ben@example.com", "ben"],
+    ["nobody@example.com", "nobody"],
+  ] as const) {
+    for (let i = 0; i < 11; i++) await signIn(door, address, "wrong")
+    expect((await signIn(door, username, "wrong")).status).toBe(400)
+  }
+})
+
 test("tries from outside block neither the own network nor paired devices", async () => {
   const { signIn, devices, ada } = await box()
   await devices.add(ada, { irohId: LAPTOP, name: "Mac", kind: "laptop" })

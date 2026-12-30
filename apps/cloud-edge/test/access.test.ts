@@ -19,10 +19,13 @@ test("the owner needs no check, a member is asked for once a minute", async () =
   expect([await mayOpen(member), await mayOpen(member)]).toEqual([true, true])
   expect(calls).toEqual([`${APP}/api/edge/access?box=box_1&user=usr_2`])
 
+  // A new device would stay, so for one the minute does not count.
   status = 403
+  expect(await mayOpen(member, true)).toBe(false)
+  expect(calls).toHaveLength(2)
   setSystemTime(Date.now() + ACCESS_CHECK_MS)
   expect(await mayOpen(member)).toBe(false)
-  expect(calls).toHaveLength(2)
+  expect(calls).toHaveLength(3)
 })
 
 test("a refusal is remembered while others ask", async () => {
