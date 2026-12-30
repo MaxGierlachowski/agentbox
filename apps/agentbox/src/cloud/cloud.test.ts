@@ -591,7 +591,7 @@ test("a sync during a report waits and asks again", async () => {
   expect(r.calls).toHaveLength(2)
 })
 
-test("the callback reports on change and every 5 minutes, not in between", async () => {
+test("the callback reports on change and every 4 minutes, not in between", async () => {
   const r = reporter([])
   await r.cb.tick()
   r.advance(60_000)

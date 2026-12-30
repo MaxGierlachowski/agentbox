@@ -33,7 +33,7 @@ said nothing about who used it. People expect a mail address and a password.
 
 - Whoever runs the sign in sees the password while it is checked and could let devices in: we for the Cloud, for a
   self-hosted box its owner and whoever runs the proxy or tunnel in front of it.
-- The box sees only the address of the proxy, so it counts wrong passwords per person and for the box, not per address.
+- The box sees only the address of the proxy, so it counts wrong passwords per name entered and for the box, not per address.
 - A box without a domain needs a QR code or an invitation outside its own network, because phones refuse its own
   certificate.
 - Box and cloud code share nothing, so the shapes exist twice (`signin.ts` in both contracts). A test in e2e

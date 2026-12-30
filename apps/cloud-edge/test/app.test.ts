@@ -296,7 +296,7 @@ function deviceEdge(reply: () => Response, may = true) {
       }),
       server as never,
     ) as Promise<Response>
-  return { ask, calls }
+  return { ask, calls, handle }
 }
 const deviceTicket = (over: Record<string, unknown> = {}, typ = DEVICE_TICKET_TYP) =>
   ticket({ device: DEVICE, member: "usr_2", memberEmail: "bob@example.com", ...over }, typ)
@@ -357,7 +357,7 @@ test("refusals of the box pass, a box from before this needs an update", async (
 })
 
 test("a password goes through to the box without a session, and nothing else does", async () => {
-  const { ask, calls } = deviceEdge(() => Response.json(SIGNED_IN))
+  const { ask, calls, handle } = deviceEdge(() => Response.json(SIGNED_IN))
   const input = { login: "eve", password: "secret", device: DEVICE }
   expect(await (await ask("/api/signin", input)).json()).toEqual(SIGNED_IN)
   expect(calls[0]?.init.headers).toEqual({ "content-type": "application/json" })
@@ -371,6 +371,16 @@ test("a password goes through to the box without a session, and nothing else doe
   expect(res.status).toBe(429)
   expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0)
   expect(calls).toHaveLength(30)
+
+  // Whoever has a whole IPv6 network has no more tries than others.
+  const statuses: number[] = []
+  for (let i = 0; i < 31; i++) {
+    const headers = { host: HOST, "x-forwarded-for": `2001:db8:1:2::${i}` }
+    const url = `https://${HOST}/api/signin`
+    const req = new Request(url, { method: "POST", headers, body: JSON.stringify(input) })
+    statuses.push((await handle(req, server as never))?.status ?? 0)
+  }
+  expect([statuses[29], statuses[30]]).toEqual([200, 429])
 })
 
 test("what the box answers never signs an app out", async () => {
@@ -388,4 +398,20 @@ test("what the box answers never signs an app out", async () => {
   const server = { v: 1, kind: "box", name: "Ada" }
   const box = deviceEdge(() => Response.json(server))
   expect(await (await box.ask("/.well-known/agentbox")).json()).toEqual(server)
+})
+
+test("a large body is refused before it is read, also without a length", async () => {
+  const { handle } = deviceEdge(() => Response.json(SIGNED_IN))
+  let sent = 0
+  const endless = new ReadableStream({
+    pull: (to) => {
+      sent += 1024
+      to.enqueue(new Uint8Array(1024))
+      if (sent > 1024 * 1024) to.close()
+    },
+  })
+  const url = `https://${HOST}/api/signin`
+  const req = new Request(url, { method: "POST", headers: { host: HOST }, body: endless })
+  expect((await handle(req, server as never))?.status).toBe(413)
+  expect(sent).toBeLessThan(64 * 1024)
 })

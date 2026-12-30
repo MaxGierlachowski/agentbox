@@ -102,7 +102,7 @@ export function DomainField({ door }: { door: SignInDoor }) {
           </p>
         ) : null}
       </div>
-      <Targets targets={door.targets} />
+      <Targets targets={door.targets} domain={domain || "box.example.org"} />
       <Button
         type="submit"
         variant="outline"
@@ -116,7 +116,10 @@ export function DomainField({ door }: { door: SignInDoor }) {
   )
 }
 
-function Targets({ targets: { lan, local } }: Pick<SignInDoor, "targets">) {
+function Targets({
+  targets: { lan, local },
+  domain,
+}: Pick<SignInDoor, "targets"> & { domain: string }) {
   return (
     <Collapsible className="text-ob-ink-muted text-sm">
       <CollapsibleTrigger className="group flex w-full items-center gap-1.5 rounded-md text-left text-ob-ink outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -135,7 +138,7 @@ function Targets({ targets: { lan, local } }: Pick<SignInDoor, "targets">) {
         {lan ? <Target name="From another computer in your network" value={lan} /> : null}
         <Target name="On the box itself, for a tunnel" value={local} />
         <Example name="Caddy" text={caddy(lan ?? local)} />
-        <Example name="nginx" text={nginx(lan ?? local)} />
+        <Example name="nginx" text={nginx(lan ?? local, domain)} />
         <Example name="Cloudflare Tunnel" text={`service: ${local}`} />
       </CollapsibleContent>
     </Collapsible>
@@ -163,4 +166,6 @@ const caddy = (target: string) =>
   target.startsWith("https:")
     ? `reverse_proxy ${target} {\n  transport http {\n    tls_insecure_skip_verify\n  }\n}`
     : `reverse_proxy ${target}`
-const nginx = (target: string) => `proxy_pass ${target};\nproxy_set_header Host $host;`
+// The name is written out: with $host, whoever sends another name would get all of the box.
+const nginx = (target: string, domain: string) =>
+  `proxy_pass ${target};\nproxy_set_header Host ${domain};`

@@ -48,7 +48,7 @@ No claim OTP is printed.
 
 `cloud/callback.ts`, started by `server/start.ts` when `[callback]` is set. Every minute it samples
 `{ healthy, onboarding_complete, ai_connected, endpoint_id, edge_trusted, members }` and posts
-`{ box_id, version, ...that }` with `Authorization: Bearer <token>` when it changed or 5 minutes
+`{ box_id, version, ...that }` with `Authorization: Bearer <token>` when it changed or 4 minutes
 passed. 10 s timeout, 3 attempts with jittered backoff on network errors, 5xx and 429. Logs carry the
 HTTP status only, never the token or body.
 
