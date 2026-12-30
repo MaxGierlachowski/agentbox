@@ -59,5 +59,5 @@ HTTP status only, never the token or body.
 - `members`: team members who paired a device. The answer `{ gone: [...] }` names those who may no
   longer use the box; their devices are removed.
 - `devices`, `pairing_until`: the endpoint ids that may connect, and until when a pairing window is open. Our
-  relay lets exactly these in (ADR 0026). The answer `{ relay: { url } | null }` names the relay the box uses.
+  relay lets exactly these in (ADR 0027). The answer `{ relay: { url } | null }` names the relay the box uses.
 - `endpoint_id`: the iroh gateway's endpoint id, `""` while unknown.

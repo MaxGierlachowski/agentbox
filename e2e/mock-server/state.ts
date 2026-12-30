@@ -16,6 +16,7 @@ import type {
   Workflow,
 } from "@workspace/contract"
 import { createTeam, type TeamState } from "./members"
+import { createSignIn, type SignInState } from "./sign-in"
 
 export const CLAIM_OTP = "river-lamp-oak-mint-fold-acre"
 export const RESET_OTP = "stone-pine-hill-wave-fern-dust"
@@ -55,6 +56,9 @@ export interface MockState {
   /** Token → id of the person. */
   sessions: Map<string, string>
   endSessions: (person: string) => void
+  /** Token → id of the device, where the session stands for one that is connected over iroh. */
+  sessionDevices: Map<string, string>
+  signIn: SignInState
   team: TeamState
   onboarding: OnboardingState
   ai: AiStatus
@@ -129,6 +133,8 @@ export function createState(preset: Preset = "fresh"): MockState {
     team: createTeam(claimed ? owner : null, preset === "team"),
     cloudOwner: false,
     sessions,
+    sessionDevices: new Map(),
+    signIn: createSignIn(),
     endSessions: (person) => {
       for (const [token, id] of sessions) if (id === person) sessions.delete(token)
     },

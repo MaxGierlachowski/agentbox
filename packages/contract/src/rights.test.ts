@@ -5,10 +5,13 @@ import {
   ClaimRequest,
   completeRights,
   contract,
+  DoorDomain,
   decodeActor,
   encodeActor,
   FIXED_ROLES,
   type FixedRole,
+  INVITE_KEY_PATHS,
+  JoinRedeem,
   LoginRequest,
   mayAnswer,
   mayAssign,
@@ -20,6 +23,7 @@ import {
   type Procedure,
   RIGHTS,
   type Right,
+  SERVICE_KEY_PATHS,
   switchRight,
 } from "./index"
 
@@ -118,6 +122,8 @@ describe("procedures", () => {
       "ai/connected",
       "auth/changePassword",
       "auth/me",
+      "devices/add",
+      "devices/confirm",
       "devices/list",
       "devices/pairStart",
       "devices/rename",
@@ -125,8 +131,6 @@ describe("procedures", () => {
       "members/directory",
       "members/me",
       "members/setPassword",
-      "members/signInLink",
-      "members/signInLinkRenew",
       "members/team",
       "members/updateMe",
       "relay/get",
@@ -140,11 +144,15 @@ describe("procedures", () => {
     ])
   })
 
-  test("Ace changes nothing in the team and reads nobody's sign-in link", () => {
+  test("Ace changes nothing in the team and lets no device in", () => {
     for (const [name, procedure] of Object.entries(contract.members)) {
-      const reads = procedure["~orpc"].route.method === "GET" && name !== "signInLink"
+      const reads = procedure["~orpc"].route.method === "GET"
       expect(NOT_FOR_ACE.includes(`members/${name}` as Procedure), name).toBe(!reads)
     }
+    for (const name of Object.keys(contract.signin))
+      expect(NOT_FOR_ACE, name).toContain(`signin/${name}` as Procedure)
+    expect(NOT_FOR_ACE).toContain("devices/add")
+    expect(NOT_FOR_ACE).toContain("devices/confirm")
   })
 
   test("what is only for root stays closed for the owner", () => {
@@ -199,5 +207,26 @@ describe("signing in", () => {
   test("an older login page asks for the password alone", () => {
     expect(LoginRequest.parse({ password: "x" }).login).toBeUndefined()
     expect(LoginRequest.parse({ login: " Max ", password: "x" }).login).toBe("max")
+  })
+
+  test("nobody joins without something to sign in with", () => {
+    const device = { irohId: "ab".repeat(32), name: "iPhone", kind: "phone" }
+    const join = { code: "demo-invite-for-tom", name: "Tom", device }
+    expect(JoinRedeem.safeParse(join).success).toBe(false)
+    const { login } = JoinRedeem.parse({ ...join, login: "Tom", password: claim.password })
+    expect(login).toBe("tom")
+  })
+
+  test("the key of an invitation and that of the sign-in service open different doors", () => {
+    const both = INVITE_KEY_PATHS.filter((path) => SERVICE_KEY_PATHS.includes(path as never))
+    expect(both).toEqual([])
+  })
+
+  test("the domain is a plain host name", () => {
+    expect(DoorDomain.parse(" Box.Example.org ")).toBe("box.example.org")
+    for (const bad of ["", "box", "https://box.example.org", "box.example.org:8443", "10.0.0.1"])
+      expect(DoorDomain.safeParse(bad).success, bad).toBe(false)
+    for (const bad of ["box.example.org/x", "a b.example.org", "x.org {", "-a.example.org"])
+      expect(DoorDomain.safeParse(bad).success, bad).toBe(false)
   })
 })

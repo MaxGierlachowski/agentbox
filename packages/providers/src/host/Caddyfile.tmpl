@@ -65,9 +65,9 @@
 		rewrite * /api/devices/pair/redeem
 		reverse_proxy 127.0.0.1:7777
 	}
-	# Links to join or sign in: whoever has one has no device or session yet. agentbox checks and rate
-	# limits them.
-	@join path /hermes/api/join/look /hermes/api/join/redeem /hermes/api/join/password /hermes/api/signin/redeem
+	# Links to join, and a paired device that signs in as somebody else: agentbox checks and rate limits them.
+	# A new device signs in at /api/signin, which is agentbox's own, like /.well-known/agentbox.
+	@join path /hermes/api/join/look /hermes/api/join/redeem /hermes/api/join/password /hermes/api/signin
 	handle @join {
 		uri strip_prefix /hermes
 		reverse_proxy 127.0.0.1:7777
@@ -152,11 +152,13 @@
 		path /hermes/api/box/repos/remove
 		path /hermes/api/box/browser/status /hermes/api/box/browser/setLock /hermes/api/box/browser/open
 		path /hermes/api/box/devices/list /hermes/api/box/devices/pairStart /hermes/api/box/devices/rename
-		path /hermes/api/box/devices/revoke
 		path /hermes/api/box/relay/get /hermes/api/box/relay/settings /hermes/api/box/relay/check
 		path /hermes/api/box/relay/save
+		path /hermes/api/box/devices/revoke /hermes/api/box/devices/confirm
+		path /hermes/api/box/signin/door /hermes/api/box/signin/saveDoor /hermes/api/box/signin/checkDoor
+		path /hermes/api/box/signin/makeKey /hermes/api/box/signin/removeKey
 		path /hermes/api/box/members/me /hermes/api/box/members/updateMe /hermes/api/box/members/directory
-		path /hermes/api/box/members/setPassword /hermes/api/box/members/signInLink /hermes/api/box/members/signInLinkRenew
+		path /hermes/api/box/members/setPassword
 		path /hermes/api/box/members/list /hermes/api/box/members/sync /hermes/api/box/members/update
 		path /hermes/api/box/members/suspend /hermes/api/box/members/remove /hermes/api/box/members/resetLink
 		path /hermes/api/box/members/transfer /hermes/api/box/members/invites /hermes/api/box/members/invite
@@ -224,9 +226,10 @@
 
 # Changes are only taken from the box's own pages. The iroh listener has no part in it: `agentbox
 # connect` and the cloud edge check the origin before they pass a request on. KasmVNC has no Origin check on its
-# websocket: refuse cross-origin upgrades as well.
+# websocket: refuse cross-origin upgrades as well. Signing in works from every origin: it needs the password and
+# neither reads nor sets a cookie.
 (same_origin) {
-	@change_cross_origin expression `!({http.request.method} in ["GET", "HEAD", "OPTIONS"]) && {http.request.header.Origin} != "" && {http.request.header.Origin} != "http://" + {http.request.hostport} && {http.request.header.Origin} != "https://" + {http.request.hostport}`
+	@change_cross_origin expression `!({http.request.method} in ["GET", "HEAD", "OPTIONS"]) && {http.request.uri.path} != "/api/signin" && {http.request.header.Origin} != "" && {http.request.header.Origin} != "http://" + {http.request.hostport} && {http.request.header.Origin} != "https://" + {http.request.hostport}`
 	respond @change_cross_origin "cross-origin request refused" 403
 	@ws_cross_origin expression `{http.request.header.Upgrade}.lowerAscii() == "websocket" && {http.request.header.Origin} != "http://" + {http.request.hostport} && {http.request.header.Origin} != "https://" + {http.request.hostport}`
 	respond @ws_cross_origin "cross-origin websocket refused" 403

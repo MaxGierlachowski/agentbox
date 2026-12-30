@@ -64,6 +64,7 @@ import {
   MailState,
   Me,
   MyChanges,
+  NewDevice,
   NewInvite,
   PersonChanges,
   RoleDraft,
@@ -71,6 +72,7 @@ import {
   TeamPerson,
   TeamRole,
 } from "./members"
+import { DoorCheck, DoorDomain, ServiceKey, SignedIn, SignInDoor } from "./signin"
 
 const RunSummary = z.object({
   id: z.string(),
@@ -108,7 +110,8 @@ const get = () => oc.route({ method: "GET" })
  * Cookie-setting flows are plain Hono routes and not part of this contract:
  * `POST /api/setup/claim`, `POST /api/auth/login`, `POST /auth/logout`, `GET /api/auth/check`
  * (Caddy forward_auth), `POST /api/devices/pair/redeem` (devices pairing over iroh) and
- * `POST /api/join/look|redeem|password`, `POST /api/signin/redeem` (links for people, see members.ts).
+ * `POST /api/join/look|redeem|password` (links for people, see members.ts), `GET /.well-known/agentbox` and
+ * `POST /api/signin` (address and password on a new device, see signin.ts).
  *
  * access.ts says which right each procedure asks for.
  */
@@ -445,6 +448,24 @@ export const contract = {
       .input(z.object({ id: z.string(), name: z.string().trim().min(1).max(100) }))
       .output(Ok),
     revoke: oc.input(z.object({ id: z.string() })).output(Ok),
+    /**
+     * A new device of the caller, without a pairing code. The edge of Agentbox Cloud calls it at `/api/rpc` for
+     * whoever signed in there. 409 with the code `other_person` or `suspended`.
+     */
+    add: oc.input(NewDevice).output(SignedIn),
+    /** "Yes, that is me", from the device that asks (`members/me` has it). */
+    confirm: oc.output(Ok),
+  },
+  /** Signing in from outside the own network on a self-hosted box (ADR 0026). Nothing for Ace. */
+  signin: {
+    door: get().output(SignInDoor),
+    /** Null closes it. */
+    saveDoor: oc.input(z.object({ domain: DoorDomain.nullable() })).output(SignInDoor),
+    /** Checks the saved domain. */
+    checkDoor: oc.output(DoorCheck),
+    /** Replaces the one before. */
+    makeKey: oc.output(ServiceKey),
+    removeKey: oc.output(SignInDoor),
   },
   /** The way in from outside (ADR 0026). */
   relay: {
@@ -463,17 +484,19 @@ export const contract = {
   members: {
     me: get().output(Me),
     updateMe: oc.input(MyChanges).output(Me),
-    /** `current` only when there is a password already. Ends every other session of the person. */
-    setPassword: oc
-      .input(z.object({ current: z.string().optional(), next: z.string().min(12).max(1000) }))
-      .output(Me),
     /**
-     * The caller's own link to sign in on a new device from anywhere, together with their password. Null
-     * without a password. Ace must not read it.
+     * `current` only when there is a password already. Ends every other session of the person; devices stay,
+     * unless `signOutDevices` removes all but the one that asks.
      */
-    signInLink: get().output(z.object({ link: z.string() }).nullable()),
-    /** The old link stops working; devices stay. */
-    signInLinkRenew: oc.output(z.object({ link: z.string() })),
+    setPassword: oc
+      .input(
+        z.object({
+          current: z.string().optional(),
+          next: z.string().min(12).max(1000),
+          signOutDevices: z.boolean().optional(),
+        }),
+      )
+      .output(Me),
     /** The names of everybody, also of those who left. */
     directory: get().output(z.array(DirectoryEntry)),
     list: get().output(z.array(TeamPerson)),
@@ -484,10 +507,13 @@ export const contract = {
     suspend: oc.input(z.object({ id: z.string(), suspended: z.boolean() })).output(TeamPerson),
     /** People of the Cloud team are removed there. */
     remove: oc.input(z.object({ id: z.string() })).output(Ok),
-    /** A link to set a new password, for one hour. Not for the owner (`sudo agentbox reset-owner`). */
+    /**
+     * Links to set a new password, for one hour, like those of an invitation. Not for the owner
+     * (`sudo agentbox reset-owner`).
+     */
     resetLink: oc
       .input(z.object({ id: z.string() }))
-      .output(z.object({ link: z.string(), expiresAt: z.iso.datetime() })),
+      .output(InviteLink.omit({ invite: true }).extend({ expiresAt: z.iso.datetime() })),
     /** Self hosted only: makes somebody else the owner, the caller becomes an admin. */
     transfer: oc.input(z.object({ id: z.string() })).output(Ok),
     /** The open ones and those that ran out. */

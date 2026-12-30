@@ -23,7 +23,6 @@ import {
   type PersonColor,
   type Right,
   type RoleDraft,
-  SignInRedeem,
   type Team,
   type TeamPerson,
   type TeamRole,
@@ -51,8 +50,6 @@ export interface MockPerson {
   status: "active" | "suspended" | "removed"
   source: "box" | "cloud"
   setHere: boolean
-  /** Of the link to sign in elsewhere; made when it is first asked for. */
-  signInCode: string | null
   /** Null: signs in with a paired device or through the Cloud only. */
   password: string | null
   lastSeenAt: string | null
@@ -84,7 +81,6 @@ const person = (
   ...{ color: "blue", role: "member", own: null, projects: null, status: "active", source: "box" },
   ...{
     username: null,
-    signInCode: null,
     setHere: false,
     password: null,
     lastSeenAt: null,
@@ -194,7 +190,7 @@ export function createTeam(owner: NewOwner | null, full = false): TeamState {
 const refuse = (message: string) => new ORPCError("BAD_REQUEST", { message })
 
 /** The team as the box answers it, for whoever is signed in as `who`. */
-export function membersOf(state: MockState, who: MockPerson) {
+export function membersOf(state: MockState, who: MockPerson, session: string | null = null) {
   const { team } = state
   const present = () => team.people.filter((p) => p.status !== "removed")
   const roleName = (role: string) => team.roles.find((r) => r.id === role)?.name ?? null
@@ -208,7 +204,7 @@ export function membersOf(state: MockState, who: MockPerson) {
   const me = holder(who)
 
   const show = (p: MockPerson): TeamPerson => {
-    const { own, password, status, signInCode: _, ...rest } = holder(p)
+    const { own, password, status, ...rest } = holder(p)
     return {
       ...rest,
       roleName: roleName(p.role),
@@ -286,7 +282,11 @@ export function membersOf(state: MockState, who: MockPerson) {
         createdAt: _c,
         ...rest
       } = show(who)
-      return { ...rest, team: showTeam() }
+      const asking = state.devices.find((d) => d.id === state.sessionDevices.get(session ?? ""))
+      const device = asking && {
+        ...{ id: asking.id, name: asking.name, confirmed: asking.confirmed ?? false },
+      }
+      return { ...rest, team: showTeam(), device: device ?? null }
     },
     updateMe: (changes: MyChanges) => {
       const next = { ...who, ...changes }
@@ -301,16 +301,15 @@ export function membersOf(state: MockState, who: MockPerson) {
         throw refuse("Keep a mail address or a username to sign in with.")
       Object.assign(who, changes)
     },
-    setPassword: (next: string, current?: string) => {
+    setPassword: (next: string, current?: string, signOutDevices = false) => {
       if (who.password && who.password !== current) throw refuse("The current password is wrong")
       if (!who.email && !who.username) throw refuse("Choose a mail address or a username first.")
       who.password = next
-    },
-    signInLink: () => (who.password ? signInLink(who) : null),
-    signInLinkRenew: () => {
-      if (!who.password) throw refuse("Set a password first.")
-      who.signInCode = null
-      return signInLink(who)
+      const asking = state.sessionDevices.get(session ?? "")
+      if (signOutDevices)
+        state.devices = state.devices.filter(
+          (d) => (d.person?.id ?? OWNER_ID) !== who.id || d.id === asking,
+        )
     },
     directory: (): DirectoryEntry[] =>
       team.people.map(({ id, name, color, status }) => ({
@@ -358,7 +357,8 @@ export function membersOf(state: MockState, who: MockPerson) {
       const expiresAt = at(DAY / 24)
       const code = link("password", p.id, expiresAt)
       log("members/resetLink", p.name)
-      return { link: `https://192.168.1.50:8443/reset/#code=${code}`, expiresAt }
+      const lanLink = `https://192.168.1.50:8443/reset/#code=${code}`
+      return { link: appLink(`invite=${code}`), lanLink, expiresAt }
     },
     transfer: (wanted: string) => {
       if (state.cloudOwner) throw refuse("On this box the owner of the Cloud team is the owner.")
@@ -467,10 +467,6 @@ const appLink = (what: string) => {
   const app = "https://maxgierlachowski.github.io/agentbox-ui"
   return `${app}/#iroh=${box}&base=/hermes&${what}&key=${"0f".repeat(32)}`
 }
-const signInLink = (p: MockPerson) => {
-  p.signInCode ??= crypto.randomUUID().replaceAll("-", "")
-  return { link: appLink(`signin=${p.signInCode}`) }
-}
 
 const REFUSALS: Record<JoinRefusal["reason"], string> = {
   unknown: "This link does not exist. Check that you copied all of it.",
@@ -478,7 +474,6 @@ const REFUSALS: Record<JoinRefusal["reason"], string> = {
   used: "This link was already used. Ask for a new one.",
   revoked: "This invitation was taken back.",
   renewed: "There is a newer link. Ask for it.",
-  password: "Wrong password",
 }
 
 /** Whoever signs in with this mail address or username, unless they are out. */
@@ -494,27 +489,20 @@ export const addDevice = (
 ) =>
   state.devices.push({
     ...{ id: id("dev"), ...device, person: { id: of, name } },
-    ...{ createdAt: at(), lastSeenAt: at() },
+    ...{ createdAt: at(), lastSeenAt: at(), confirmed: true },
   })
 
 const signedIn = ({ id, name }: MockPerson): Joined => ({ ok: true, person: { id, name } })
 
-/** `/api/signin/redeem`: somebody's own link and their password on a new device. */
-export function signIn(state: MockState, input: unknown): Answer {
-  const parsed = SignInRedeem.safeParse(input)
-  if (!parsed.success) return { status: 400, body: { error: "Check the form fields." } }
-  const { signin, password, device } = parsed.data
-  const who = state.team.people.find((p) => p.signInCode === signin && p.status === "active")
-  if (!who) return refused("unknown")
-  if (who.password !== password) return refused("password")
-  addDevice(state, who, device)
-  return { status: 200, body: signedIn(who) }
+export type Answer = {
+  status: number
+  body: unknown
+  session?: string
+  headers?: Record<string, string>
 }
 
-type Answer = { status: number; body: unknown; session?: string }
-
 const refused = (reason: JoinRefusal["reason"]): Answer => ({
-  status: { unknown: 404, password: 400 }[reason as string] ?? 410,
+  status: reason === "unknown" ? 404 : 410,
   body: { error: REFUSALS[reason], reason },
 })
 
@@ -549,22 +537,22 @@ export function join(state: MockState, step: string, input: Record<string, unkno
   const parsed = JoinRedeem.safeParse(input)
   if (!parsed.success || !invite) return wrong
   const given = parsed.data
-  const login = "login" in given ? given.login : null
-  if (login && personFor(state, login))
+  const { login } = given
+  if (personFor(state, login))
     return { status: 409, body: { error: "Somebody in the team signs in with this already." } }
   const joined = person({
     ...{ id: id("person"), name: given.name, role: invite.role },
-    ...(login?.includes("@") ? { email: login } : { email: invite.email, username: login }),
+    ...(login.includes("@") ? { email: login } : { email: invite.email, username: login }),
     ...{ projects: invite.projects, lastSeenAt: at(), color: "green" },
-    password: "password" in given ? given.password : null,
+    password: given.password,
   })
   team.people.push(joined)
   team.invites = team.invites.filter((i) => i !== invite)
   link.ended = "used"
-  if ("device" in given) addDevice(state, joined, given.device)
+  if (given.device) addDevice(state, joined, given.device)
   team.activity.unshift(
     entry({ kind: "person", id: joined.id, name: joined.name }, "join/redeem", null),
   )
-  const session = "password" in given ? joined.id : undefined
-  return { status: 200, body: signedIn(joined), session }
+  const session = given.device ? undefined : joined.id
+  return { status: 200, body: { ...signedIn(joined), server: state.signIn.door.domain }, session }
 }
