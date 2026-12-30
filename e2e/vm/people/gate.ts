@@ -4,7 +4,7 @@ import { Database } from "bun:sqlite"
 import { createIrohFetch } from "../../../apps/agentbox/src/connect/iroh"
 import { check, done, log, Session, sleep, step } from "./lib.mjs"
 
-const owner = await Session.signIn("max@example.test")
+const owner = await Session.signIn(process.env.LOGIN ?? "max@example.test")
 const invite = () => owner.call("members/invite", { name: "Gate", role: "viewer", projects: null })
 const parse = (link: string) => Object.fromEntries(new URLSearchParams(link.split("#")[1]))
 

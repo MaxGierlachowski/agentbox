@@ -5,7 +5,7 @@ import { writeFileSync } from "node:fs"
 import { askDomain, BOX, check, device, done, lan, log, onBoard, Session, settings, sh, signInFrom, sleep, step } from "./lib.mjs"
 
 const HOST = "box.people-test.example.org"
-const owner = await Session.signIn("max@example.test")
+const owner = await Session.signIn(process.env.LOGIN ?? "max@example.test")
 const { targets } = await owner.call("signin/door")
 log("targets", JSON.stringify(targets))
 const max = await lan("max")

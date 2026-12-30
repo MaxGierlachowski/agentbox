@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { APP, BOX, check, done, lan, log, onBoard, Session, settings, sh, sleep, step } from "./lib.mjs"
 
-const owner = await Session.signIn("max@example.test")
+const owner = await Session.signIn(process.env.LOGIN ?? "max@example.test")
 const page = async (name) => {
   const max = await lan(name)
   await max.context().addCookies(owner.cookie.split("; ").map((c) => ({ name: c.split("=")[0], value: c.split("=").slice(1).join("="), url: BOX })))

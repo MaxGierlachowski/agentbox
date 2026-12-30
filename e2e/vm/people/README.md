@@ -18,7 +18,7 @@ mkdir /root/pw && cd /root/pw && npm init -y && npm i playwright-core
 | `push.mjs` | Real push messages to two people in two browsers |
 | `gate.ts` | Who gets through the gateway while an invitation is open, and after it. `cd apps/agentbox && bun ../../e2e/vm/people/gate.ts` |
 | `mail.sh`, `mail.mjs` | Invitations by mail with a mail server on the box |
-| `door.mjs` | A domain in front of the box through a Cloudflare quick tunnel, Caddy and nginx as the guides say. Needs `/root/cloudflared` and nginx |
+| `door.sh` | A domain in front of the box: Caddy, nginx and a tunnel to the local address as the guides say (`door.mjs`), with a name and certificate of this machine. Needs nginx |
 | `burst.mjs` | Many invitations in a few seconds, then one more person joins |
 | `service.mjs` | The sign-in service on another server |
 | `relay.mjs` | The public relay, and one of the owner's |

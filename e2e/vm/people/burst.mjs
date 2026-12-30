@@ -1,7 +1,7 @@
 // After new.mjs: many changes of who may in, in a few seconds, must not lock out whoever comes next.
 import { check, device, done, log, PASSWORD, Session, sh, sleep, step, toBoard } from "./lib.mjs"
 
-const owner = await Session.signIn("max@example.test")
+const owner = await Session.signIn(process.env.LOGIN ?? "max@example.test")
 const state = () => sh("systemctl is-active agentbox-iroh-reload.path || true")
 await step("30 changes in a few seconds leave the gateway watching", async () => {
   const from = Date.now()
