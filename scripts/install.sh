@@ -5,6 +5,7 @@
 #   curl -fsSL <release>/install.sh | sudo sh                    install only
 #
 # Env: AGENTBOX_VERSION (pinned below), AGENTBOX_UP=1, AGENTBOX_LISTEN=lan|local,
+#      AGENTBOX_RELAY_URL and AGENTBOX_RELAY_TOKEN (an own relay, see docs/own-relay.md),
 #      AGENTBOX_BASE_URL (where releases live; swap in your own mirror or domain).
 set -eu
 

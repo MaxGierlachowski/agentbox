@@ -42,7 +42,7 @@ sudo agentbox up            # install or repair (idempotent)
 sudo agentbox otp           # new one-time code to claim the box
 sudo agentbox reset-owner   # forgot the password
 agentbox doctor             # health of every service and the network exposure
-agentbox connect <id>       # on your laptop: the box on http://localhost:8080 over iroh
+agentbox connect '<link>'   # on your laptop, with a link of Devices or an invitation: the box on http://localhost:8080
 ```
 
 ## Security model (short)

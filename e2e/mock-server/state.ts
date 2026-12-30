@@ -9,6 +9,7 @@ import {
   type OnboardingState,
   type PairingWindow,
   type Profile,
+  type Relay,
   type RunEvent,
   type RunSummary,
   type Selection,
@@ -77,6 +78,8 @@ export interface MockState {
   browserLocked: boolean
   devices: Device[]
   pairing: PairingWindow | null
+  /** The own relay; null: the public ones. */
+  relay: Relay | null
   runs: Map<string, RunEntry>
   installed: Selection
   soulUser: string
@@ -244,6 +247,7 @@ export function createState(
         ]
       : [],
     pairing: null,
+    relay: null,
     runs: new Map(
       onboarded
         ? [

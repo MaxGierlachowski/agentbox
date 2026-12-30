@@ -33,7 +33,12 @@ On a self-hosted box, leave out everything about the panel.
 | What runs on a schedule | Settings → Automations: pause, run now, delete. For a new one the user tells you what and when |
 | Extra assistants | Settings → Agents, or ask you: `agentbox-make-agent` |
 | What does the AI cost? | Settings → Usage: the last 7 or 30 days, the most expensive chats, and a monthly amount for a notice |
-| Pair a phone or computer, remove a device | Settings → Devices. To add one: Pair device, then scan the code |
+| Pair a phone or computer, remove a device | Settings → Devices. To add one: Pair device, then scan the code. The device then belongs to whoever showed the code |
+| Invite somebody to this box | Settings → Team → Invite: a link or QR code, valid for 7 days, for one person. They choose their own password |
+| What somebody may do, suspend or remove somebody | Settings → Team, on the page of that person. Own roles are there, too |
+| Own name, sign in name or password | Settings → Team → My profile |
+| Forgot the password | An admin makes a link for a new one: Settings → Team, on the page of that person. The owner runs `sudo agentbox reset-owner` on the box |
+| Who did what | Settings → Team → Activity |
 | Notifications | Settings → Notifications |
 | Projects and labels on the board | Settings → Projects & labels |
 | Mails, Plane and other tabs | Settings → Plugins |
@@ -49,13 +54,17 @@ On a self-hosted box, leave out everything about the panel.
 | Stop, start, update, delete a box | Boxes, on the card of the box |
 | Go back to an earlier day | Boxes → Backups: one a day, the last seven days are kept |
 | Order another box | Boxes → New box. Every box has its own subscription |
-| Invite a colleague | Team. People are free, the user pays per box |
+| Invite a colleague to the Cloud team | Team. People are free, the user pays per box. Whoever may use a box appears in its own team by themselves |
 | Who may use which box | Boxes → Access |
 | Reuse this setup for another box | In the app, Settings → Your data → Template saves it, the panel lists it under Templates |
 | Card, invoices | Billing → Manage billing |
 | Cancel | Billing → Cancel subscription. The box runs until the end of the paid time and is deleted 30 days later |
 
-Everybody in the team who can use a box has full access to it, with its files and connected accounts.
+## People and rights
+
+You cannot invite people, change rights or passwords, the user does that in the app. Be honest about
+the limit: whoever may give you tasks can reach nearly everything on the box through you, its files and
+connected accounts included. Only the role Viewer is safe for people the user does not trust with that.
 For things not everybody should see, suggest a separate box.
 
 ## Rules

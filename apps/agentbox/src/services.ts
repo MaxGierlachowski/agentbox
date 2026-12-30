@@ -19,6 +19,7 @@ import type { OnboardingService } from "./onboarding/service"
 import type { AgentHomes } from "./paseo/homes"
 import type { ProfileService } from "./profiles/service"
 import type { ProgramService } from "./programs/service"
+import type { RelayService } from "./relay/service"
 import type { RunService } from "./runs/service"
 import type { Door } from "./signin/door"
 import type { SignIn } from "./signin/service"
@@ -66,6 +67,7 @@ export interface Services {
   profiles: ProfileService
   browser: BrowserService
   devices: DeviceService
+  relay: RelayService
   /** Who may do what: every procedure and file route asks it first. */
   gate: Gate
   members: MembersService
