@@ -2,7 +2,7 @@
 // from a card and goes on there with the answer. Run it after `up` and `connect`. About half a minute.
 import { strictEqual as equal, ok } from "node:assert"
 import { api, otherBox, type Question } from "./questions"
-import { inBox, ownerOf } from "./stand"
+import { inBox, ownerOf, turnOff, turnOn } from "./stand"
 import { step, until } from "./steps"
 
 const AI = "http://localhost:9988"
@@ -88,4 +88,10 @@ await step("Ace asks from a card and goes on there with the answer", async () =>
     "Ace going on with the answer",
     async () => (await requests("dev", answer)).length > 0,
   )
+})
+await step("A question that waited for a box that was off is answered by Ace, too", async () => {
+  await turnOff("cfo")
+  const id = await ask(`Is there a travel budget? ${stamp}`)
+  await turnOn("cfo")
+  await until("Ace's answer", async () => (await asked(id)).state === "answered", 60)
 })
