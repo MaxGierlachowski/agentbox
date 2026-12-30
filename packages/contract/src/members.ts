@@ -234,7 +234,12 @@ export const JoinRedeem = z.object({
 export type JoinRedeem = z.infer<typeof JoinRedeem>
 
 /** The answer to it, and to `POST /api/devices/pair/redeem`: who the device or browser is signed in as. */
-export const Joined = z.object({ ok: z.literal(true), person: PersonRef })
+export const Joined = z.object({
+  ok: z.literal(true),
+  person: PersonRef,
+  /** Host to enter as server on other devices: the saved domain, on a hosted box its own. Null: there is none. */
+  server: z.string().nullish(),
+})
 export type Joined = z.infer<typeof Joined>
 
 /** `POST /api/join/password`, once. Ends the person's sessions. */

@@ -554,5 +554,5 @@ export function join(state: MockState, step: string, input: Record<string, unkno
     entry({ kind: "person", id: joined.id, name: joined.name }, "join/redeem", null),
   )
   const session = given.device ? undefined : joined.id
-  return { status: 200, body: signedIn(joined), session }
+  return { status: 200, body: { ...signedIn(joined), server: state.signIn.door.domain }, session }
 }
