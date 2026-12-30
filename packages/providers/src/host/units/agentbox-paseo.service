@@ -12,7 +12,6 @@ WorkingDirectory=/home/agentbox
 Environment=HOME=/home/agentbox
 Environment=PASEO_HOME=/home/agentbox/.paseo
 Environment=PASEO_LISTEN=127.0.0.1:6767
-Environment=PASEO_RELAY_ENABLED=false
 Environment=PASEO_WEB_UI_ENABLED=false
 # Agents inherit this: pinned CLIs only, no self-updates; browser via the shared Chrome.
 # Last: programs the owner added (npm, no root) never hide one of the system.

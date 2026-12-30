@@ -127,3 +127,66 @@ describe("firewall.sh", () => {
     expect(run({ check: 1, insert: 4 }).code).not.toBe(0)
   })
 })
+
+describe("paseo.sh: the relay", () => {
+  const bash = Bun.which("bash") ?? "/bin/bash"
+  const block = SCRIPTS.paseo.match(/# @RELAY_BEGIN@\n([\s\S]*?)# @RELAY_END@/)?.[1] ?? ""
+  // Runs the relay block; `get` is what `paseo daemon config get` prints (null: it fails).
+  function run(get: object | null) {
+    const dir = mkdtempSync(join(tmpdir(), "paseo-"))
+    const log = join(dir, "log")
+    // The box has node; here bun stands in for it.
+    writeFileSync(join(dir, "node"), `#!${bash}\nexec "${process.execPath}" "$@"\n`, {
+      mode: 0o755,
+    })
+    const pget = get ? `echo '${JSON.stringify(get)}'` : "echo 'Error: Invalid JSON' >&2; return 1"
+    const stubs = [
+      "set -euo pipefail",
+      "PASEO_HOME=/home/agentbox/.paseo",
+      `pget() { echo "get $*" >> ${log}; ${pget}; }`,
+      `pcfg() { echo "set $*" >> ${log}; }`,
+      `log() { echo "log $*" >> ${log}; }`,
+      `die() { echo "die $*" >> ${log}; exit 1; }`,
+    ].join("\n")
+    writeFileSync(join(dir, "relay.sh"), `${stubs}\n${block}`)
+    const p = Bun.spawnSync([bash, join(dir, "relay.sh")], {
+      env: { PATH: `${dir}:/usr/bin:/bin` },
+    })
+    const calls = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []
+    rmSync(dir, { recursive: true, force: true })
+    return { code: p.exitCode, sets: calls.filter((c) => c.startsWith("set ")), calls }
+  }
+  const path = "daemon.relay.enabled"
+
+  test("the daemon may change it: no launch override in the unit", () => {
+    expect(block).toContain("pget daemon.relay.enabled")
+    expect(UNITS["agentbox-paseo.service"]).not.toContain("PASEO_RELAY_ENABLED")
+    expect(UNITS["agentbox-paseo.service"]).toContain("Environment=PASEO_LISTEN=127.0.0.1:6767")
+    expect(UNITS["agentbox-paseo.service"]).toContain("Environment=PASEO_WEB_UI_ENABLED=false")
+    expect(SCRIPTS.paseo).toContain("pcfg features.webUi.enabled false")
+  })
+
+  test("a new box starts with it off", () => {
+    const { code, sets } = run({ source: "configured", path, set: false })
+    expect(code).toBe(0)
+    expect(sets).toEqual(["set daemon.relay.enabled false"])
+  })
+
+  test("the owner's choice is kept, off or on", () => {
+    for (const value of [false, true]) {
+      const { code, sets, calls } = run({ source: "configured", path, set: true, value })
+      expect(code).toBe(0)
+      expect(sets).toEqual([])
+      expect(calls).toContain(`log relay: ${value} (kept)`)
+    }
+  })
+
+  test("a config that can't be read stops the install and is not overwritten", () => {
+    for (const get of [null, { set: true, value: "yes" }]) {
+      const { code, sets, calls } = run(get)
+      expect(code).not.toBe(0)
+      expect(sets).toEqual([])
+      expect(calls.at(-1)).toStartWith("die ")
+    }
+  })
+})
