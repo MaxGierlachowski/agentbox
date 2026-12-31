@@ -39,7 +39,7 @@
     "BACKENDS": "fake,proxmox",
     // Our own Proxmox host, shared with staging. Off until the secret PROXMOX_TOKEN is set.
     "PROXMOX_API_URL": "https://boxes.agentbox.hosting.home.mxgi.io/v1",
-    "PROXMOX_IMAGE": "9190",
+    "PROXMOX_IMAGE": "9200",
     "ENVIRONMENT": "production",
     // Verified in Resend. Emails go out once the secret RESEND_API_KEY is set as well.
     "MAIL_FROM": "Agentbox <no-reply@business.alias.mxgi.io>",
@@ -81,8 +81,8 @@
         // The new journey, not in production before it is tested here.
         "JOURNEY": "1",
         "PROXMOX_API_URL": "https://boxes.agentbox.hosting.home.mxgi.io/v1",
-        // Proxmox template with agentbox 0.1.0-rc.19 (apps/box-runner/README.md, Prepared image).
-        "PROXMOX_IMAGE": "9190",
+        // Proxmox template with agentbox 0.1.0-rc.20 (apps/box-runner/README.md, Prepared image).
+        "PROXMOX_IMAGE": "9200",
         "ENVIRONMENT": "production",
         "MAIL_FROM": "Agentbox <no-reply@business.alias.mxgi.io>",
         "RELAY_URL": "https://agentbox-relay.mxgi.io",
