@@ -10,7 +10,7 @@
  * `POST /__mock/as {"person":"person_mia"}`, which signs in as somebody of `MOCK_PRESET=team`; with
  * `{"device":"dev_laptop"}` as the person of this paired device, like the app over iroh.
  *
- * `MOCK_BOXES=1` or `POST /__mock/reset {"preset":"team","boxes":true}` turns connected boxes on (see boxes.ts).
+ * Connected boxes follow `BOXES_ON`; `POST /__mock/reset {"preset":"team","boxes":false}` turns them off (see boxes.ts).
  * `POST /__mock/boxes {"id","does"}` plays the other box: `join`, `confirm`, `reject`, `end`, `off`, `on`.
  *
  * `MOCK_SERVER=cloud` answers `/api/signin` like Agentbox Cloud (see sign-in.ts). There
@@ -134,7 +134,10 @@ const server = Bun.serve({
     // ---- test helpers ----
     if (path === "/__mock/reset" && req.method === "POST") {
       const b = await body(req)
-      state = createState((str(b.preset) as Preset) || "fresh", b.boxes === true || undefined)
+      state = createState(
+        (str(b.preset) as Preset) || "fresh",
+        typeof b.boxes === "boolean" ? b.boxes : undefined,
+      )
       if (typeof b.runLineDelayMs === "number") state.runLineDelayMs = b.runLineDelayMs
       if (Array.isArray(b.failItems)) state.failItems = b.failItems.map(String)
       if (b.planForAce) state.ai.planForAce = b.planForAce as AiStatus["planForAce"]

@@ -14,7 +14,7 @@ Source of truth: `packages/providers/src/host/components.ts` and `apps/agentbox/
 | paseo-mcp | 0.10.0 (release tarball) |
 | paseo-multi-account | 1.1.3 (release tarball) |
 | hermes-paseo-bridge | 0.3.3 (release tarball; one per Hermes profile) |
-| agentbox-ui (component id `hermes-ui`, repo `agentbox-ui`; formerly Hermes UI) | 0.36.0 (release tarball) |
+| agentbox-ui (component id `hermes-ui`, repo `agentbox-ui`; formerly Hermes UI) | 0.37.0 (release tarball) |
 | Node.js | 24.22.3 |
 | iroh-gateway / iroh-fetch | 0.6.4 |
 | Caddy | 2.11.9 |
@@ -194,7 +194,7 @@ Mock with several people: `MOCK_PRESET=team bun run --cwd e2e mock`, then `POST 
 Mock for signing in (`e2e/mock-server/sign-in.ts`): it answers as a box; `MOCK_SERVER=cloud` or `/__mock/reset {"preset": "team", "signIn": {"server": "cloud", "boxes": 2, "needsBrowser": true, "oldBox": true}}` makes it the Cloud and its edge (`host` is the mock itself, over http). `POST /__mock/connect {"code", "person"}` confirms in the browser. `POST /__mock/as {"device": "dev_laptop"}` is a device from before that has to be asked. The domains `name.`, `unreachable.`, `certificate.` and `other.example.org` fail the check that way.
 
 ## Connected boxes
-ADR 0028. **Switched off** (`BOXES_ON` in `packages/contract/src/boxes.ts`): everything below answers 404. One box turns it on with `[features] boxes = true` in `/etc/agentbox/config.toml` and `sudo agentbox up`; agentbox-ui then runs with `AGENTBOX_UI_BOXES=1` and names `boxes: true` in `/api/health`. The app shows only what agentbox-ui names.
+ADR 0028. `BOXES_ON` in `packages/contract/src/boxes.ts` switches all of it; off, everything below answers 404 and a single box turns it on with `[features] boxes = true` in `/etc/agentbox/config.toml` and `sudo agentbox up`. While it is on, agentbox-ui runs with `AGENTBOX_UI_BOXES=1` and names `boxes: true` in `/api/health`. The app shows only what agentbox-ui names.
 
 Types: `boxes.ts` (procedures, handshake), `peer.ts` (messages, link, what the two servers of a box tell each other). `peer.ts` imports nothing; agentbox-ui has it as `shared/peer.ts` (`node scripts/sync-rights.mjs`, its CI compares).
 
