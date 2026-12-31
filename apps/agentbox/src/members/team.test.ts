@@ -90,7 +90,6 @@ test("every procedure lets in exactly the roles its right belongs to", async () 
   expect(only(["owner"])).toEqual([
     // Programs of the owner's own run foreign code and are typed into (ADR 0030).
     "programs/look",
-    "programs/answer",
     "programs/configure",
     "programs/screen",
     "programs/type",
@@ -181,6 +180,43 @@ test("nobody gives what they do not have, and nobody changes the owner or themse
   expect(await may(lead, { id: ben, projects: null })).toBe(false)
   expect(await may(lead, { id: ben, projects: ["p1", "p2"] })).toBe(false)
   expect(await may(lead, { id: ben, projects: [] })).toBe(true)
+})
+
+test("the owner's own programs are signed in and answered by the owner alone", async () => {
+  const { add, ada, rpc, ace, seen } = team()
+  // Alone with the owner Ace may otherwise do what she may.
+  expect((await ace("programs/signIn", { id: "cli.mine" })).status).toBe(409)
+  expect((await ace("programs/signIn", { id: "cli.gh" })).status).toBe(200)
+  seen.programs.length = 0
+  const admin = add("Lin", "admin")
+  add("Ben", "member")
+  // An admin or Ace could make it run another command with the program's secrets.
+  for (const input of [{ id: "cli.mine", command: "run -- env" }, { id: "cli.mine" }])
+    expect((await rpc(admin, "programs/signIn", input)).status).toBe(409)
+  expect((await ace("programs/signIn", { id: "cli.mine" })).status).toBe(409)
+  const answer = { flowId: "flow-mine", question: "q", text: "x" }
+  expect((await rpc(admin, "programs/answer", answer)).status).toBe(409)
+  expect(seen.programs).toEqual([])
+  expect((await rpc(ada, "programs/signIn", { id: "cli.mine", command: "login" })).status).toBe(200)
+  expect((await rpc(ada, "programs/answer", answer)).status).toBe(200)
+  // Programs that Agentbox checked keep their rights: an admin starts and answers them.
+  expect((await rpc(admin, "programs/signIn", { id: "cli.gh" })).status).toBe(200)
+  const gh = { flowId: "flow-gh", question: "q", option: 0 }
+  expect((await rpc(admin, "programs/answer", gh)).status).toBe(200)
+  // Adding one is hers alone, too: `accept` can be had from `catalog/look` by others.
+  const mine = { add: ["cli.mine"], accept: { "cli.mine": "a" } }
+  expect((await rpc(admin, "toolkit/apply", mine)).status).toBe(409)
+  // (The stub's run is no full answer; what counts is that the install went through.)
+  expect((await rpc(ada, "toolkit/apply", mine)).status).not.toBe(409)
+  expect((await rpc(admin, "toolkit/apply", { add: ["cli.gh"] })).status).not.toBe(409)
+  expect(seen.programs).toEqual([
+    "signIn cli.mine login",
+    "answer flow-mine",
+    "signIn cli.gh",
+    "answer flow-gh",
+    "apply cli.mine",
+    "apply cli.gh",
+  ])
 })
 
 test("Ace may do what everybody may for whom he works", async () => {

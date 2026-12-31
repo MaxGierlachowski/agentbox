@@ -563,11 +563,14 @@ export const ProgramSetup = z.object({
   command: z.string(),
   /** Ends with 0 only while it is set up, e.g. `whoami`. Null: the last setup that finished counts. */
   check: z.string().nullable(),
+  /** Ends the session, e.g. `logout --force`; also runs before each renewal. Null: none. */
+  signOut: z.string().nullable(),
   env: z.record(z.string(), z.string()),
   secrets: z.array(z.string()),
   /**
-   * When the check fails after a setup that worked, the box runs the setup once again by itself, without a
-   * terminal (a session of 2 hours that a token renews). Only with a check and a secret.
+   * When the check fails after a setup that worked, the box runs `signOut` (if any) and the setup once again by
+   * itself, without a terminal (a session of 2 hours that a token renews). It checks such programs every 2
+   * minutes. Only with a check and a secret.
    */
   renew: z.boolean(),
 })

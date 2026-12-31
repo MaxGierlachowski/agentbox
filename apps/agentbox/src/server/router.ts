@@ -83,6 +83,14 @@ export function createRouter(s: Services, { boxes }: Pick<Config, "boxes"> = { b
     const refused = await s.gate.refusal(identity, access, how)
     if (refused) throw missingRight(refused)
   }
+  /**
+   * The owner's own programs run with secrets she entered: which command runs and what it is answered is hers
+   * alone (ADR 0030). Never Ace's, also when he works for her.
+   */
+  const ownerAlone = async (identity: Caller) => {
+    if (!identity.who) throw missingRight("Only the owner can do this, in the app.")
+    await demand(identity, "owner")
+  }
   /** `members/*` is about people: Ace has no place in it, only the lists of names. */
   const person = ({ who }: Caller): Person => {
     if (!who) throw new Error("Only people can do this, in the app.")
@@ -277,9 +285,12 @@ export function createRouter(s: Services, { boxes }: Pick<Config, "boxes"> = { b
     },
     toolkit: {
       get: a.toolkit.get.handler(() => guard(() => s.toolkit.get())),
-      apply: a.toolkit.apply.handler(({ input, context }) =>
-        guard(() => install(context.identity.login, input)),
-      ),
+      apply: a.toolkit.apply.handler(async ({ input, context }) => {
+        // A program of the owner's own runs foreign code with all rights of the box's user (ADR 0030).
+        if (s.programs.addsOwn(input.add ?? [], input.accept ?? {}))
+          await ownerAlone(context.identity)
+        return guard(() => install(context.identity.login, input))
+      }),
       connect: a.toolkit.connect.handler(({ input }) =>
         guard(() => s.toolkit.connect(input.id, input.origin)),
       ),
@@ -362,12 +373,14 @@ export function createRouter(s: Services, { boxes }: Pick<Config, "boxes"> = { b
       type: a.programs.type.handler(({ input }) =>
         guard(() => s.programs.type(input.flowId, input)),
       ),
-      signIn: a.programs.signIn.handler(({ input }) =>
-        guard(() => s.programs.signIn(input.id, input.command)),
-      ),
-      answer: a.programs.answer.handler(({ input }) =>
-        guard(() => s.flows.answer(input.flowId, input)),
-      ),
+      signIn: a.programs.signIn.handler(async ({ input, context }) => {
+        if (s.programs.isOwn(input.id)) await ownerAlone(context.identity)
+        return guard(() => s.programs.signIn(input.id, input.command))
+      }),
+      answer: a.programs.answer.handler(async ({ input, context }) => {
+        if (s.programs.isOwnFlow(input.flowId)) await ownerAlone(context.identity)
+        return guard(() => s.flows.answer(input.flowId, input))
+      }),
       signOut: a.programs.signOut.handler(({ input }) => guard(() => s.programs.signOut(input.id))),
     },
     git: {

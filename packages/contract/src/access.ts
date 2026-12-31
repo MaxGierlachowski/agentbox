@@ -92,10 +92,11 @@ export const PROCEDURE_ACCESS: Readonly<Record<Procedure, Access>> = {
   "clis/setToken": "code.manage",
   "clis/signOut": "code.manage",
   "programs/list": "apps.manage",
-  // They put foreign programs on the box or type into them: the owner's alone (ADR 0030).
+  // They put foreign programs on the box or type into them: the owner's alone (ADR 0030). Signing in and
+  // answering for one of the owner's own programs is checked by the handler, too.
   "programs/look": "owner",
   "programs/signIn": "apps.manage",
-  "programs/answer": "owner",
+  "programs/answer": "apps.manage",
   "programs/configure": "owner",
   "programs/screen": "owner",
   "programs/type": "owner",

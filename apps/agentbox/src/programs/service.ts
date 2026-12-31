@@ -36,6 +36,8 @@ interface Setup {
   start?: string[]
   /** Null: no check, although the catalog has one. */
   check?: string[] | null
+  /** Ends the session; also run before each renewal, because some programs refuse to sign in again. */
+  signOut?: string[] | null
   env?: Record<string, string>
   secrets?: string[]
   renew?: boolean
@@ -48,6 +50,11 @@ const NOT_ENV =
 /** A name that says it holds a key: that goes into `secrets`. */
 const SECRET_NAME = /TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|API_?KEY|PRIVATE_?KEY|CREDENTIAL|AUTH$/
 const RENEW_MS = 60_000
+/**
+ * How often programs that renew themselves are checked. A session that ran out is dead until then, so this is
+ * the longest gap Ace and the agents see (plus the renewal itself).
+ */
+const RENEW_EVERY_MS = 2 * 60_000
 
 /** "pass-cli login" or "login" → the arguments of the program. Never a shell. */
 export function argsOf(command: string, bin: string) {
@@ -150,11 +157,12 @@ export class ProgramService {
 
   private recipe(item: CatalogItem): CliSignIn | null {
     if (!item.sign_in) return null
-    const { start, check } = this.setup(item.id)
+    const { start, check, signOut } = this.setup(item.id)
     return {
       ...item.sign_in,
       ...(start && { start }),
       ...(check !== undefined && { check: check ?? undefined }),
+      ...(signOut !== undefined && { signOut: signOut ?? undefined }),
     }
   }
 
@@ -210,6 +218,7 @@ export class ProgramService {
             ? {
                 command: recipe.start.join(" "),
                 check: recipe.check?.join(" ") ?? null,
+                signOut: recipe.signOut?.join(" ") ?? null,
                 ...{ env: setup.env ?? {}, secrets: setup.secrets ?? [], renew: !!setup.renew },
               }
             : null,
@@ -241,6 +250,25 @@ export class ProgramService {
     })
   }
 
+  /** One of the owner's own programs: not checked by Agentbox, set up by her. */
+  isOwn(id: string) {
+    const item = this.d.catalog.item(id) ?? this.d.catalog.offered(id)
+    return !!item && item.kind === "cli" && trustOf(item) !== "verified"
+  }
+
+  /** A sign in of one of the owner's own programs. */
+  isOwnFlow(flowId: string) {
+    return [...this.flows].some(([id, flow]) => flow === flowId && this.isOwn(id))
+  }
+
+  /** Whether these would put a new program of the owner's own on the box, or change one. */
+  addsOwn(add: string[], accept: Record<string, string>) {
+    const installed = this.d.installed()
+    return add.some(
+      (id) => this.isOwn(id) && ((!this.d.catalog.kept(id) && !installed.has(id)) || id in accept),
+    )
+  }
+
   isSignedIn = (id: string) => this.states()[id]?.signedIn === true
 
   /** Names of the signed in ones, for the assistants. */
@@ -254,7 +282,7 @@ export class ProgramService {
   }
 
   /** Checks the programs that renew themselves now and then, so a session that ran out is renewed. */
-  start(everyMs = FRESH_MS) {
+  start(everyMs = RENEW_EVERY_MS) {
     this.timer ??= setInterval(() => {
       for (const item of this.items())
         if (this.setup(item.id).renew && this.states()[item.id]?.signedIn) this.askSoon(item.id)
@@ -315,6 +343,8 @@ export class ProgramService {
     const setup = this.setup(id)
     if (!setup.renew || !setup.secrets?.length || !before?.signedIn) return false
     const { recipe, bin } = this.program(id)
+    // What is left of the old session can stop a new sign in ("already authenticated"); its result does not count.
+    if (recipe.signOut) await this.run(id, bin, recipe.signOut)
     const r = await this.run(id, bin, recipe.start, RENEW_MS)
     log.info({ id, ok: r.code === 0 }, "program renewed its sign in")
     return r.code === 0
@@ -360,6 +390,7 @@ export class ProgramService {
     id: string
     command?: string
     check?: string
+    signOut?: string
     env?: Record<string, string>
     secrets?: Record<string, string | null>
     renew?: boolean
@@ -369,12 +400,14 @@ export class ProgramService {
     const setup = this.setup(input.id)
     const change: Setup = {}
     if (input.command !== undefined) change.start = signInArgs(input.command, cli.bin)
-    if (input.check !== undefined) {
-      const args = argsOf(input.check, cli.bin)
+    const argsOrNone = (command: string) => {
+      const args = argsOf(command, cli.bin)
       if (args.length && /(token|password|secret|api-?key)[=\s]\S/i.test(args.join(" ")))
         throw new Error("Leave out the key. Enter it as a secret of the program.")
-      change.check = args.length ? args : null
+      return args.length ? args : null
     }
+    if (input.check !== undefined) change.check = argsOrNone(input.check)
+    if (input.signOut !== undefined) change.signOut = argsOrNone(input.signOut)
     if (input.env) change.env = checkEnv(input.env)
     const names = new Set(setup.secrets ?? [])
     for (const [name, value] of Object.entries(input.secrets ?? {})) {

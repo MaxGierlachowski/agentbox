@@ -396,6 +396,8 @@ export const contract = {
           command: z.string().max(200).optional(),
           /** Empty: no check. */
           check: z.string().max(200).optional(),
+          /** Ends the session, also before each renewal. Empty: none. */
+          signOut: z.string().max(200).optional(),
           /** Replaces all of them. */
           env: z.record(z.string().max(64), z.string().max(500)).optional(),
           /** Sets these (a value) or removes them (null); the others stay. Never sent back. */

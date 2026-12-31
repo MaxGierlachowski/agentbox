@@ -23,10 +23,11 @@ const ID = "cli.demo"
 // With DEMO_TOKEN it signs in without asking, as a personal access token does.
 const DEMO = `#!/bin/bash
 case "$1" in
-  login) if [ -n "$DEMO_TOKEN" ]; then t=$DEMO_TOKEN; else read -rp "Paste your token: " t; fi
+  login) [ -f "$HOME/token" ] && { echo "Already authenticated"; exit 1; }
+    if [ -n "$DEMO_TOKEN" ]; then t=$DEMO_TOKEN; else read -rp "Paste your token: " t; fi
     [ "$t" = right ] && echo "$t" > "$HOME/token" && echo "logins" >> "$HOME/count" ;;
-  whoami) [ -f "$HOME/token" ] && echo "Signed in as mara@example.com" ;;
-  logout) rm "$HOME/token" ;;
+  whoami) [ -f "$HOME/token" ] && [ ! -f "$HOME/expired" ] && echo "Signed in as mara@example.com" ;;
+  logout) rm -f "$HOME/token" "$HOME/expired" ;;
   odd) printf 'Pick a colour then Enter> '; read -r c; [ "$c" = green ] && echo "$c" > "$HOME/token" ;;
   env) echo "mode=$DEMO_MODE token=$DEMO_TOKEN" ;;
 esac`
@@ -161,7 +162,7 @@ test("an own program signs in with a secret that only the box hands over", async
     secrets: { DEMO_TOKEN: "right" },
   })
   expect(shown.setup).toEqual({
-    ...{ command: "login", check: "whoami", env: { DEMO_MODE: "fs" } },
+    ...{ command: "login", check: "whoami", signOut: "logout", env: { DEMO_MODE: "fs" } },
     ...{ secrets: ["DEMO_TOKEN"], renew: false },
   })
   expect(JSON.stringify(shown)).not.toContain("right")
@@ -196,6 +197,31 @@ test("a session that ran out is renewed by the box, only where the owner wants i
   expect(programs.isSignedIn(ID)).toBe(true)
   expect(existsSync(join(home, "token"))).toBe(true)
   expect(logins()).toBe(3)
+})
+
+test("a renewal ends what is left of the old session first, where the owner says how", async () => {
+  const { programs } = service(own())
+  // Like pass-cli: the expired session is still there, and `login` refuses while it is.
+  await programs.configure({ id: ID, check: "whoami", signOut: "", renew: false })
+  await programs.configure({ id: ID, secrets: { DEMO_TOKEN: "right" }, renew: true })
+  const expired = async () => {
+    await flows.settle((await programs.signIn(ID)).flowId, 5000)
+    expect(programs.isSignedIn(ID)).toBe(true)
+    writeFileSync(join(home, "expired"), "")
+    programs.start(100)
+    await Bun.sleep(1200)
+    programs.stop()
+  }
+  await expired()
+  expect(programs.isSignedIn(ID)).toBe(false)
+  rmSync(join(home, "token"))
+  rmSync(join(home, "expired"))
+  const shown = await programs.configure({ id: ID, signOut: "demo logout" })
+  expect(shown.setup?.signOut).toBe("logout")
+  expect(shown.signIn?.canSignOut).toBe(true)
+  await expired()
+  expect(programs.isSignedIn(ID)).toBe(true)
+  expect(existsSync(join(home, "expired"))).toBe(false)
 })
 
 test("renewing needs a check and a secret", async () => {
