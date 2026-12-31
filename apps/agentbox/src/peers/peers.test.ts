@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test"
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -325,6 +325,28 @@ test("messages arrive once and in order, also when the other box was away", asyn
   const results = () => office.seen.boxes.flatMap((n) => ("results" in n ? n.results : []))
   await until(() => results().length === 3)
   expect(office.db.select().from(schema.peerOutbox).all()).toEqual([])
+})
+
+test("a box that is back without a word gets everything within a minute, however long it was gone", async () => {
+  const { studio, office, here } = await connected()
+  const waits: number[] = []
+  const later = setTimeout
+  // The waits between two tries pass at once.
+  const clock = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms = 0) => {
+    const isWait = String(run).includes(".go(")
+    if (isWait) waits.push(ms)
+    return later(run, isWait ? 1 : ms)
+  }) as typeof setTimeout)
+  try {
+    studio.state.isOff = true
+    office.peers.send(here, message())
+    await until(() => waits.length > 8)
+    studio.state.isOff = false
+    await until(() => studio.got.length === 1)
+  } finally {
+    clock.mockRestore()
+  }
+  expect(Math.max(...waits)).toBeLessThanOrEqual(45_000)
 })
 
 test("a lost receipt does not double a message", async () => {
