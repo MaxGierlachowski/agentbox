@@ -162,8 +162,19 @@ describe("procedures", () => {
     ])
     expect(open(owner).filter((name) => !open(admin).includes(name))).toEqual([
       "ai/setConnectionTrust",
+      "programs/look",
+      "programs/configure",
+      "programs/screen",
+      "programs/type",
       "members/transfer",
     ])
+  })
+
+  test("only the owner adds a program, sets it up and types into it; Ace never", () => {
+    for (const name of ["look", "configure", "screen", "type"]) {
+      expect(PROCEDURE_ACCESS[`programs/${name}` as Procedure], name).toBe("owner")
+      expect(NOT_FOR_ACE, name).toContain(`programs/${name}` as Procedure)
+    }
   })
 })
 

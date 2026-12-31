@@ -32,6 +32,8 @@ import {
   Profile,
   ProfileDraft,
   Program,
+  ProgramKey,
+  ProgramScreen,
   RelayCheck,
   RelayInput,
   RelayInUse,
@@ -368,14 +370,67 @@ export const contract = {
   programs: {
     /** Asks programs whose last answer is old again meanwhile (`checking`). */
     list: get().output(z.array(Program)),
-    /** Looks a package up at npm, from its name or the install line of its instructions. Only the owner may. */
+    /**
+     * Finds a program from what its instructions say: a name or address at npm or PyPI, an install line
+     * (`npm i -g x`, `pipx install x`, `curl -fsSL https://… | bash`), or the address of a download or a GitHub
+     * release. Downloads the file or script to take its checksum and runs nothing. `command` names the command it
+     * brings, where the guess is wrong. Only the owner may.
+     */
     look: get()
-      .input(z.object({ text: z.string().trim().min(1).max(300) }))
+      .input(
+        z.object({
+          text: z.string().trim().min(1).max(500),
+          command: z
+            .string()
+            .regex(/^[a-z0-9][\w.-]*$/i)
+            .max(64)
+            .optional(),
+        }),
+      )
       .output(FoundProgram),
-    /** Starts the sign in; then poll `flows.get`. `command` only for programs the owner added. */
+    /** Starts the sign in or setup; then poll `flows.get`. `command` only for programs the owner added. */
     signIn: oc
       .input(z.object({ id: z.string(), command: z.string().max(200).optional() }))
       .output(LoginFlow),
+    /**
+     * Sets up the owner's own program: what signs it in, what checks it, its environment (not secret: a key
+     * there is refused) and its secrets (masked, into the secret store). Only the owner may.
+     */
+    configure: oc
+      .input(
+        z.object({
+          id: z.string(),
+          command: z.string().max(200).optional(),
+          /** Empty: no check. */
+          check: z.string().max(200).optional(),
+          /** Ends the session, also before each renewal. Empty: none. */
+          signOut: z.string().max(200).optional(),
+          /** Replaces all of them. */
+          env: z.record(z.string().max(64), z.string().max(500)).optional(),
+          /** Sets these (a value) or removes them (null); the others stay. Never sent back. */
+          secrets: z.record(z.string().max(64), z.string().min(1).max(4000).nullable()).optional(),
+          renew: z.boolean().optional(),
+        }),
+      )
+      .output(Program),
+    /** The terminal of a running sign in, for when its questions are not read right. Only the owner may. */
+    screen: get()
+      .input(z.object({ flowId: z.string() }))
+      .output(ProgramScreen),
+    /**
+     * Types into that terminal: `text` first (without a line break; `secret` hides it from then on), then `keys`.
+     * Only the owner may.
+     */
+    type: oc
+      .input(
+        z.object({
+          flowId: z.string(),
+          text: z.string().max(20_000).optional(),
+          secret: z.boolean().optional(),
+          keys: z.array(ProgramKey).max(50).optional(),
+        }),
+      )
+      .output(ProgramScreen),
     /** Answers the question of a sign in: an option by its place, a text, or `more` options. Only the owner may. */
     answer: oc
       .input(

@@ -579,7 +579,7 @@ export class ToolkitService {
     await ctx.step(`Remove ${item.name}`, async () => {
       if (item.kind === "skill") await this.removeSkill(item)
       else if (item.kind === "mcp") await this.forgetConnector(item)
-      else if ("cli" in item.install && "npm" in item.install.cli)
+      else if ("cli" in item.install && !("plan" in item.install.cli))
         await this.d.programs.remove(item.id, item.install.cli)
       else ctx.log("Command line tools stay on the box; remove them with apt if you want.\n")
       this.markInstalled(id, false)
@@ -613,8 +613,8 @@ export class ToolkitService {
     if (!("cli" in item.install)) return
     const onLine = (line: string) => ctx.log(`${line}\n`)
     const { cli } = item.install
-    if ("npm" in cli) await this.d.programs.install(item.id, cli, onLine, ctx.signal)
-    else await this.host({ action: "cli", ids: [cli.plan] }, onLine)
+    if ("plan" in cli) await this.host({ action: "cli", ids: [cli.plan] }, onLine)
+    else await this.d.programs.install(item.id, cli, onLine, ctx.signal)
   }
 
   // ---- skills --------------------------------------------------------------------------------

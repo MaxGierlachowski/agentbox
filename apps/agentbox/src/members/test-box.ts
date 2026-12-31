@@ -47,6 +47,7 @@ export function testBox(
     asking: null as string[] | null,
     /** What agentbox-ui heard about other boxes. */
     boxes: [] as BoxNews[],
+    programs: [] as string[],
   }
   const members = new MembersService({
     ...{ db, kv: new Kv(db), auth, devices, activity, mail: teamMail },
@@ -92,6 +93,33 @@ export function testBox(
   })
   const gate = new Gate(auth.people, async () => seen.asking)
   const catalog = { item: () => undefined }
+  /** Programs: `cli.mine` is the owner's own, `cli.gh` one that Agentbox checked. Calls land in `seen`. */
+  const programFlow = (flowId: string) => ({
+    ...{ flowId, url: null, code: null, needsPaste: false, state: "waiting" as const },
+    ...{ message: null, user: null, question: null },
+  })
+  const programs = {
+    isOwn: (id: string) => id === "cli.mine",
+    isOwnFlow: (flowId: string) => flowId === "flow-mine",
+    addsOwn: (add: string[]) => add.includes("cli.mine"),
+    signIn: async (id: string, command?: string) => {
+      seen.programs.push(`signIn ${id}${command ? ` ${command}` : ""}`)
+      return programFlow(id === "cli.mine" ? "flow-mine" : "flow-gh")
+    },
+  }
+  const toolkit = {
+    apply: async (add: string[]) => {
+      seen.programs.push(`apply ${add.join(" ")}`)
+      return { id: "run-1" }
+    },
+  }
+  const onboarding = { get: () => ({ selection: {} }), installing: () => undefined }
+  const flows = {
+    answer: (flowId: string) => {
+      seen.programs.push(`answer ${flowId}`)
+      return programFlow(flowId)
+    },
+  }
   const services = {
     auth,
     devices,
@@ -103,6 +131,10 @@ export function testBox(
     door,
     signIn,
     peers,
+    programs,
+    flows,
+    toolkit,
+    onboarding,
   }
   const router = createRouter(services as unknown as Services, config)
   const archive = {

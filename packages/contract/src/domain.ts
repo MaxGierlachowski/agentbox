@@ -553,12 +553,43 @@ export const CliStatus = z.object({
 export type CliStatus = z.infer<typeof CliStatus>
 
 /** A command line program on the box, for Ace and the coding agents. */
+/** Where a program comes from. `host`: installed by the box itself (gh, glab, …). */
+export const ProgramSource = z.enum(["npm", "pypi", "download", "script", "host"])
+export type ProgramSource = z.infer<typeof ProgramSource>
+
+/**
+ * How the owner set their own program up. Arguments are written as one line, never through a shell. `env` is
+ * not secret: it is in the program's command, so Ace and the coding agents start it with the same values.
+ * `secrets` are only their names: the values are in the box's secret store and go only to the setup, the
+ * check and the renewal, which the box runs itself.
+ */
+export const ProgramSetup = z.object({
+  /** What signs it in or sets it up, e.g. `login`, `auth login`, `config`, `init`. */
+  command: z.string(),
+  /** Ends with 0 only while it is set up, e.g. `whoami`. Null: the last setup that finished counts. */
+  check: z.string().nullable(),
+  /** Ends the session, e.g. `logout --force`; also runs before each renewal. Null: none. */
+  signOut: z.string().nullable(),
+  env: z.record(z.string(), z.string()),
+  secrets: z.array(z.string()),
+  /**
+   * When the check fails after a setup that worked, the box runs `signOut` (if any) and the setup once again by
+   * itself, without a terminal (a session of 2 hours that a token renews). It checks such programs every 2
+   * minutes. Only with a check and a secret.
+   */
+  renew: z.boolean(),
+})
+export type ProgramSetup = z.infer<typeof ProgramSetup>
+
 export const Program = z.object({
   id: z.string(),
   name: z.string(),
   summary: z.string(),
-  /** `community`: from npm, picked by the owner and not checked by agentbox. */
+  /** `community`: from npm, PyPI or a vendor's site, picked by the owner and not checked by agentbox. */
   trust: z.enum(["verified", "community", "own"]),
+  source: ProgramSource,
+  /** The command, as Ace and the coding agents call it. */
+  command: z.string().nullable(),
   version: z.string().nullable(),
   /** The version agentbox offers now, where it is another one. */
   newVersion: z.string().nullable(),
@@ -577,20 +608,61 @@ export const Program = z.object({
     .nullable(),
   /** A sign in that still waits for the owner. */
   flow: LoginFlow.nullable(),
+  /** Null: agentbox knows the program, its setup cannot be changed. Change it with `programs.configure`. */
+  setup: ProgramSetup.nullable(),
 })
 export type Program = z.infer<typeof Program>
 
-/** A program from npm, before it is installed. */
+/**
+ * The terminal of a running sign in as it looks now, for programs whose questions the box cannot read.
+ * What the owner typed as secret is shown as •••.
+ */
+export const ProgramScreen = z.object({
+  flowId: z.string(),
+  state: LoginFlow.shape.state,
+  lines: z.array(z.string()),
+  /** Where the cursor stands, from 0. */
+  cursor: z.object({ row: z.number().int(), col: z.number().int() }),
+})
+export type ProgramScreen = z.infer<typeof ProgramScreen>
+
+/** Keys the owner can press in such a terminal. */
+export const ProgramKey = z.enum([
+  "enter",
+  "tab",
+  "escape",
+  "backspace",
+  "space",
+  "up",
+  "down",
+  "left",
+  "right",
+  "ctrl-c",
+  "ctrl-d",
+])
+export type ProgramKey = z.infer<typeof ProgramKey>
+
+/** A program from npm, PyPI, a download or an install script, before it is installed. Nothing of it ran. */
 export const FoundProgram = z.object({
   id: z.string(),
   name: z.string(),
   summary: z.string(),
-  version: z.string(),
-  /** The command it brings. */
+  source: ProgramSource.exclude(["host"]),
+  /** Null: the file or the script tells no version. */
+  version: z.string().nullable(),
+  /** The command it brings. For downloads and scripts a guess: `programs.look` with `command` changes it. */
   command: z.string(),
   publisher: z.string().nullable(),
   homepage: z.string().nullable(),
-  /** For `accept` of `toolkit.apply`; stands for exactly this version. */
+  /** What is fetched: `package@version`, `package==version`, or the address of the file or script. */
+  runs: z.string(),
+  /** Of the file or the script the owner confirms; installing fails when it is another one. */
+  sha256: z.string().nullable(),
+  /** False for install scripts: they fetch what they want, so only the script itself is pinned. */
+  pinned: z.boolean(),
+  /** What the owner should know before confirming, e.g. that a script runs with the box user's rights. */
+  warning: z.string().nullable(),
+  /** For `accept` of `toolkit.apply`; stands for exactly this version, file or script. */
   accept: z.string(),
 })
 export type FoundProgram = z.infer<typeof FoundProgram>

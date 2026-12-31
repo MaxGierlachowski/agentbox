@@ -36,6 +36,10 @@ export const CatalogSource = z.enum([
   "skills-sh",
   "git",
   "npm",
+  /** Python packages, installed with the box's uv. */
+  "pypi",
+  /** A file or an install script of the vendor's own site. */
+  "web",
   "own",
 ])
 export type CatalogSource = z.infer<typeof CatalogSource>
@@ -156,9 +160,14 @@ export const SkillInstall = z
   })
 export type SkillInstall = z.infer<typeof SkillInstall>
 
+const Bin = z.string().regex(/^[a-z0-9][\w.-]*$/i, "Use the name of the command")
+const Https = z.url({ protocol: /^https$/ })
+const Sha256 = z.string().regex(/^[a-f0-9]{64}$/)
+
 /**
+ * Programs agentbox installs itself live in a folder of their own in the home of the box's user, without root.
  * `plan`: a host install plan the agentbox host installer implements (`cli.gh`, `cli.glab`, …).
- * `npm`: one exact version from npm, installed for the box's own user without root; `bin` is the
+ * `npm`: one exact version from npm; `pypi`: one exact version from PyPI, with the box's uv. `bin` is the
  * command it brings.
  */
 export const CliInstall = z.union([
@@ -175,9 +184,34 @@ export const CliInstall = z.union([
           /^(@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*@\d+\.\d+\.\d+[\w.+-]*$/i,
           "Use <package>@<exact version>",
         ),
-      bin: z.string().regex(/^[a-z0-9][\w.-]*$/i, "Use the name of the command"),
+      bin: Bin,
     })
     .strict(),
+  z
+    .object({
+      pypi: z.string().regex(/^[a-z0-9][\w.-]*==\d[\w.+!-]*$/i, "Use <package>==<exact version>"),
+      bin: Bin,
+    })
+    .strict(),
+  /** A program or an archive with it, exactly the file with this checksum. */
+  z
+    .object({
+      url: Https,
+      sha256: Sha256,
+      bin: Bin,
+      /** Where the program is in the archive, when there is more than one file of its name. */
+      path: z
+        .string()
+        .regex(/^[\w.+-]+(\/[\w.+-]+)*$/)
+        .refine((p) => !p.split("/").includes(".."))
+        .optional(),
+    })
+    .strict(),
+  /**
+   * The vendor's install script, exactly the one with this checksum. What it downloads cannot be pinned: it runs
+   * as the box's user, in a home of its own, and is never given root.
+   */
+  z.object({ script: Https, sha256: Sha256, bin: Bin, shell: z.enum(["bash", "sh"]) }).strict(),
 ])
 export type CliInstall = z.infer<typeof CliInstall>
 
@@ -246,8 +280,16 @@ export const CatalogItem = z
         message: `install must be { ${item.kind} }`,
       })
     }
-    if (item.sign_in && !("cli" in item.install && "npm" in item.install.cli)) {
-      ctx.addIssue({ code: "custom", path: ["sign_in"], message: "only for CLIs from npm" })
+    if (item.sign_in && !("cli" in item.install && !("plan" in item.install.cli))) {
+      ctx.addIssue({ code: "custom", path: ["sign_in"], message: "only for CLIs the box installs" })
+    }
+    if ("cli" in item.install && "pypi" in item.install.cli) {
+      if (!item.install.cli.pypi.endsWith(`==${item.pinned_version}`))
+        ctx.addIssue({
+          code: "custom",
+          path: ["pinned_version"],
+          message: "must match install.cli",
+        })
     }
     if ("cli" in item.install && "npm" in item.install.cli) {
       if (!item.install.cli.npm.endsWith(`@${item.pinned_version}`))

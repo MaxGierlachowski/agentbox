@@ -69,6 +69,22 @@ export class Screen {
     return this.lines().join("\n").trim()
   }
 
+  /** What a person would see on it now: the last rows, and where the cursor stands among them. */
+  view(rows = 30) {
+    const b = this.term.buffer.active
+    const lines = this.lines()
+    const cursor = b.baseY + b.cursorY
+    const last = Math.max(
+      cursor,
+      lines.findLastIndex((l) => l.trim()),
+    )
+    const first = Math.max(0, last - rows + 1)
+    return {
+      lines: lines.slice(first, last + 1).map((l) => l.trimEnd().slice(0, 300)),
+      cursor: { row: cursor - first, col: b.cursorX },
+    }
+  }
+
   /** "Press Enter to open the browser": names the line, so that it is answered once. */
   get waitsForEnter() {
     const lines = this.lines().map((l) => l.trim())
