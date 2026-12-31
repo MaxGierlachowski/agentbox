@@ -1,5 +1,13 @@
-Release candidate 22 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
+Release candidate 23 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
+
+Changes since rc.22:
+- **Private connections without asking:** in the app under Skills & MCPs → MCP servers the owner can let the coding agents
+  use one claude.ai connection without asking first, also to change or delete something there. Every other connection,
+  and any added later, still asks. Only the owner can switch it; it counts at once, also for agents already running.
+  Agents run as the same user as the box, so this is a setting for the owner, not a wall against the agents
+  (`docs/adr/0030-trusted-claude-ai-connections.md`).
+- **Agentbox 0.39.0** with the switch.
 
 Changes since rc.21:
 - **Two models for Ace:** one for your chats and one for his work in the background, set in the app under Settings → Ace.

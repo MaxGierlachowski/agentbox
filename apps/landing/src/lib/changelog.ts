@@ -25,6 +25,16 @@ export type Release = Changes & {
 
 export const RELEASES: Release[] = [
   {
+    version: "0.39.0",
+    date: "2026-12-31",
+    title: "Trust one connection",
+    intro:
+      "Your coding agents ask before they use a connection of your claude.ai account. For one you trust, you can now switch that off. All the others keep asking.",
+    settings: [
+      "Skills & MCPs → MCP servers: let the coding agents use one private connection without asking.",
+    ],
+  },
+  {
     version: "0.38.0",
     date: "2026-12-31",
     title: "Two models for Ace, commands behind /",
