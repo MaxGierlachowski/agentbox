@@ -25,6 +25,51 @@ export type Release = Changes & {
 
 export const RELEASES: Release[] = [
   {
+    version: "0.36.0",
+    date: "2026-12-31",
+    title: "One box for the whole team",
+    intro:
+      "Invite the people you work with and decide what each of them may do. Everyone signs in with email and password, on any device, and every card shows who is in charge.",
+    shots: [
+      { name: "sign-in", caption: "Sign in with email and password, wherever you are." },
+      { name: "invite", caption: "Invite somebody with a link or a QR code. It works once." },
+      { name: "members", caption: "See who is on your box, and change or suspend their access." },
+      { name: "roles", caption: "Four roles are ready. Create your own if you need more." },
+      { name: "card-person", caption: "Every card has somebody in charge, and a history." },
+      { name: "person-filter", caption: "Filter the board by person, or see only your own cards." },
+      { name: "new-device", caption: "A device you don’t know? One tap signs it out." },
+      { name: "limits", caption: "See how much of your subscription is used, and when it resets." },
+    ],
+    added: [
+      "Sign in with email or username and password. QR code and link still work.",
+      "Devices you connected before keep working and ask once whose they are.",
+      "Invite people to your box. Each has their own account.",
+      "Cards, chats and approvals show who created, took over or answered them.",
+      "The inbox keeps what needs you apart from what waits for others.",
+      "A message tells you when a new device signs in to your account.",
+      "Boxes on Agentbox Cloud use our own relay, so the app loads faster on the road.",
+      "Dictation writes while you speak. On the iPhone and on Macs with macOS 26 the device itself recognizes your words.",
+      "The limits of your AI subscriptions, for five hours and for the week.",
+    ],
+    settings: [
+      "Members: invite, suspend and remove people, and limit them to certain projects.",
+      "Roles: owner, admin, member and viewer, plus your own.",
+      "Activity: what changed in the team and on the box in the last 180 days.",
+      "My profile: name, colour, email, password and your devices.",
+      "Notifications: all cards or only yours.",
+      "General: the text size in chats, in seven steps and for each device on its own.",
+      "Self-hosted boxes: sign in from outside with your own domain, and use your own relay.",
+      "Coding agents: control them from the Paseo app on your phone. Off at first, only the owner can switch it on. A paired phone reaches all agents, terminals and files.",
+    ],
+    fixed: [
+      "iPhone: photos and files you attach arrive in the chat.",
+      "Mac app: a file you choose is attached, and you are told if something goes wrong.",
+      "The model list shows only models of accounts you have connected.",
+      "When Ace cannot work on a message, the chat tells you why.",
+      "A new card no longer ends up in an older chat with the same title.",
+    ],
+  },
+  {
     version: "0.35.0",
     date: "2026-12-29",
     title: "Update the app, and your box follows",
