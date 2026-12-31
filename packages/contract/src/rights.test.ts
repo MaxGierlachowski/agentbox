@@ -160,7 +160,21 @@ describe("procedures", () => {
     expect(Object.keys(PROCEDURE_ACCESS).filter((name) => !open(owner).includes(name))).toEqual([
       "admin/issueOtp",
     ])
-    expect(open(owner).filter((name) => !open(admin).includes(name))).toEqual(["members/transfer"])
+    expect(open(owner).filter((name) => !open(admin).includes(name))).toEqual([
+      "programs/look",
+      "programs/answer",
+      "programs/configure",
+      "programs/screen",
+      "programs/type",
+      "members/transfer",
+    ])
+  })
+
+  test("only the owner adds a program, sets it up and types into it; Ace never", () => {
+    for (const name of ["look", "answer", "configure", "screen", "type"]) {
+      expect(PROCEDURE_ACCESS[`programs/${name}` as Procedure], name).toBe("owner")
+      expect(NOT_FOR_ACE, name).toContain(`programs/${name}` as Procedure)
+    }
   })
 })
 

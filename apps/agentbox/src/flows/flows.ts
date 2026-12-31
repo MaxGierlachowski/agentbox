@@ -1,4 +1,4 @@
-import type { LoginFlow } from "@workspace/contract"
+import type { LoginFlow, ProgramKey, ProgramScreen } from "@workspace/contract"
 import { childEnv } from "../exec"
 import { log } from "../log"
 import { isLoopback, Screen, signInCode, signInPage } from "./screen"
@@ -50,7 +50,28 @@ interface Entry {
   onDone?: (flow: LoginFlow) => Promise<void> | void
   timer: ReturnType<typeof setTimeout>
   /** Only of a program whose questions the owner answers. */
-  guided?: { screen: Screen; answered: string | null; secrets: string[]; look: () => void }
+  guided?: {
+    screen: Screen
+    answered: string | null
+    secrets: string[]
+    look: () => void
+    /** How the terminal looked when the program ended. */
+    last?: ReturnType<Screen["view"]>
+  }
+}
+
+const KEYS: Record<ProgramKey, string> = {
+  enter: "\r",
+  tab: "\t",
+  escape: ESC,
+  backspace: "\x7f",
+  space: " ",
+  up: `${ESC}[A`,
+  down: `${ESC}[B`,
+  right: `${ESC}[C`,
+  left: `${ESC}[D`,
+  "ctrl-c": "\x03",
+  "ctrl-d": "\x04",
 }
 
 const FLOW_TTL_MS = 15 * 60 * 1000
@@ -126,6 +147,8 @@ export class FlowRegistry {
       cwd?: string
       verify: () => Promise<string | null>
       openInBox: (url: string) => Promise<unknown>
+      /** Values in `env` that are secret: never shown, also not in a message. */
+      secrets?: string[]
     },
   ): LoginFlow {
     const flowId = crypto.randomUUID()
@@ -135,7 +158,7 @@ export class FlowRegistry {
     }
     const screen = new Screen((data) => entry.proc?.terminal?.write(data))
     const guided: NonNullable<Entry["guided"]> = {
-      ...{ screen, answered: null, secrets: [], look: () => look() },
+      ...{ screen, answered: null, secrets: [...(opts.secrets ?? [])], look: () => look() },
     }
     const entry: Entry = {
       ...{ flow, guided, proc: null, output: "", answered: new Set(), pasted: false },
@@ -185,7 +208,8 @@ export class FlowRegistry {
       clearTimeout(quiet)
       // What it said last is in the terminal by now.
       await Bun.sleep(50)
-      entry.output = guided.secrets.reduce((all, s) => all.replaceAll(s, "•••"), screen.text)
+      entry.output = this.mask(guided, screen.text)
+      guided.last = screen.view()
       flow.question = null
       if (flow.state === "waiting") flow.state = "starting"
       await this.onExit(entry, { parse: () => ({}), verify: opts.verify }, code)
@@ -227,6 +251,39 @@ export class FlowRegistry {
     flow.question = null
     flow.state = "starting"
     return { ...flow }
+  }
+
+  private mask(guided: NonNullable<Entry["guided"]>, text: string) {
+    return guided.secrets.reduce((all, s) => (s ? all.replaceAll(s, "•••") : all), text)
+  }
+
+  /** The terminal of a guided sign in, as it looks now, without what was secret. */
+  screen(flowId: string): ProgramScreen {
+    const { flow, guided } = this.require(flowId)
+    if (!guided) throw new Error("This sign in has no screen.")
+    const view = guided.last ?? guided.screen.view()
+    const lines = view.lines.map((l) => this.mask(guided, l))
+    return { flowId, state: flow.state, lines, cursor: view.cursor }
+  }
+
+  /**
+   * Types into the terminal of a guided sign in, for questions the screen rules do not read: only into the
+   * program that was started there, never into a shell.
+   */
+  async type(flowId: string, input: { text?: string; secret?: boolean; keys?: ProgramKey[] }) {
+    const { flow, guided, proc } = this.require(flowId)
+    if (!guided) throw new Error("This sign in has no screen.")
+    if (flow.state !== "starting" && flow.state !== "waiting")
+      throw new Error("This sign in has already ended.")
+    const text = (input.text ?? "").replace(/[\r\n]+/g, "")
+    if (input.secret && text) guided.secrets.push(text)
+    if (text) proc?.terminal?.write(text)
+    for (const key of input.keys ?? []) proc?.terminal?.write(KEYS[key])
+    // What was asked is the owner's to answer now; the program shows the next screen.
+    flow.question = null
+    await Bun.sleep(300)
+    guided.look()
+    return this.screen(flowId)
   }
 
   /** A sign in that happens in a browser alone. It ends with `finish` or after its time. */

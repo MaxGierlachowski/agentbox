@@ -1187,7 +1187,10 @@ export function createRouter(getState: () => MockState) {
           return [
             {
               ...{ id, name: item.name, summary: item.summary, trust: "verified" },
-              ...{ version: item.pinned_version, newVersion: null },
+              ...{ version: item.pinned_version, newVersion: null, setup: null },
+              source: "cli" in item.install && "npm" in item.install.cli ? "npm" : "host",
+              command:
+                "cli" in item.install && "bin" in item.install.cli ? item.install.cli.bin : null,
               flow: openFlow(id),
               signIn:
                 git || item.sign_in
@@ -1205,6 +1208,17 @@ export function createRouter(getState: () => MockState) {
           message: "There is no program with this name at npm.",
         })
       }),
+      configure: a.programs.configure.handler(() => {
+        throw new ORPCError("BAD_REQUEST", { message: "Agentbox sets this program up itself." })
+      }),
+      screen: a.programs.screen.handler(({ input }) => ({
+        ...{ flowId: input.flowId, state: "waiting" as const, lines: ["Continue? "] },
+        cursor: { row: 0, col: 10 },
+      })),
+      type: a.programs.type.handler(({ input }) => ({
+        ...{ flowId: input.flowId, state: "starting" as const, lines: ["Continue? ", ""] },
+        cursor: { row: 1, col: 0 },
+      })),
       signIn: a.programs.signIn.handler(({ input }) => {
         const flow: LoginFlow = {
           ...{ flowId: rid("flow"), url: "https://example.com/activate", code: "ABCD-1234" },

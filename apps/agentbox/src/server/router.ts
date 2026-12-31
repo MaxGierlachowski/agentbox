@@ -350,7 +350,18 @@ export function createRouter(s: Services, { boxes }: Pick<Config, "boxes"> = { b
     },
     programs: {
       list: a.programs.list.handler(() => guard(() => s.programs.list())),
-      look: a.programs.look.handler(({ input }) => guard(() => s.programs.look(input.text))),
+      look: a.programs.look.handler(({ input }) =>
+        guard(() => s.programs.look(input.text, input.command)),
+      ),
+      configure: a.programs.configure.handler(({ input }) =>
+        guard(() => s.programs.configure(input)),
+      ),
+      screen: a.programs.screen.handler(({ input }) =>
+        guard(() => s.programs.screen(input.flowId)),
+      ),
+      type: a.programs.type.handler(({ input }) =>
+        guard(() => s.programs.type(input.flowId, input)),
+      ),
       signIn: a.programs.signIn.handler(({ input }) =>
         guard(() => s.programs.signIn(input.id, input.command)),
       ),

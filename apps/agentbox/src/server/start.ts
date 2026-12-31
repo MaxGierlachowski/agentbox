@@ -379,12 +379,20 @@ export async function startServer(config: Config, webRoot: string | null) {
   const skillRepos = new SkillRepos(join(config.dataDir, "cache"))
   const programFiles = new ProgramFiles(config.home)
   const programs = new ProgramService({
-    ...{ catalog, installed, flows, clis, kv, home: config.home, files: programFiles },
+    ...{ catalog, installed, flows, clis, kv, secrets, home: config.home, files: programFiles },
     openInBox: (url) => browser.open(url),
     afterChange: () => soul.refreshAll(profiles.slugs()),
   })
+  programs.start()
   toolkit = new ToolkitService({
-    programs: programFiles,
+    programs: {
+      install: (id, cli, onLine, signal) =>
+        programFiles.install(id, cli, onLine, signal, programs.envOf(id)),
+      remove: async (id, cli) => {
+        await programFiles.remove(id, cli)
+        await programs.forget(id)
+      },
+    },
     catalog,
     connectors,
     logins,
@@ -658,6 +666,7 @@ export async function startServer(config: Config, webRoot: string | null) {
     autoUpdate.stop()
     uiServer.stop()
     flows.stop()
+    programs.stop()
     devices.stop()
     server.stop()
     secrets.seal()
