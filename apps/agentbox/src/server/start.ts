@@ -30,7 +30,6 @@ import {
   boxWiring,
   giveConnectors,
   namedProfiles,
-  type ProfileModel,
   profileHome,
   setTimezone,
   shareModel,
@@ -82,9 +81,6 @@ import { SystemService } from "../system/service"
 import { ToolkitService } from "../toolkit/service"
 import { createApp } from "./app"
 import { createRouter } from "./router"
-
-/** The model every assistant got the last time (see shareModel). */
-const SHARED_MODEL = "profiles.model"
 
 /** How long finished runs and expired sessions, OTPs and login links are kept. */
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000
@@ -273,11 +269,9 @@ export async function startServer(config: Config, webRoot: string | null) {
   }
   const shareAceModel = async (gone?: string) => {
     if (!hermes.installed()) return
-    await shareModel(hermes.home, kv.get<ProfileModel>(SHARED_MODEL), gone)
-      .then((model) => model && kv.set(SHARED_MODEL, model))
-      .catch((err) =>
-        log.warn({ err: (err as Error).message.slice(0, 200) }, "could not share the model"),
-      )
+    await shareModel(hermes.home, gone).catch((err) =>
+      log.warn({ err: (err as Error).message.slice(0, 200) }, "could not share the model"),
+    )
   }
   const wire = async (slug: string) => {
     const wiring = boxWiring()

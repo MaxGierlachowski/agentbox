@@ -75,12 +75,11 @@ export const sameModel = (a: ProfileModel | null, b: ProfileModel | null) =>
   a?.provider === b?.provider && a?.model === b?.model
 
 /**
- * Gives every other profile the login and the model of Ace. An assistant that was given its own model
- * keeps it: that is any model but the current one of Ace and `before`, the one all got the last time.
- * Ace in the background is Ace, so he always gets it.
+ * Gives every other profile the login of Ace, and his model to one that has none yet. A model once set
+ * stays, also in Ace in the background: the owner may give each its own, in the setup or the app.
  * `gone` names a provider that has no key any more; nobody keeps a model of it.
  */
-export async function shareModel(home: string, before: ProfileModel | null, gone?: string) {
+export async function shareModel(home: string, gone?: string) {
   const ace = new HermesFiles(home)
   const model = modelOf(home)
   const login = ace.env("CLAUDE_CONFIG_DIR") ?? ""
@@ -89,11 +88,9 @@ export async function shareModel(home: string, before: ProfileModel | null, gone
     if ((files.env("CLAUDE_CONFIG_DIR") ?? "") !== login)
       await files.setEnv({ CLAUDE_CONFIG_DIR: login })
     const own = modelOf(files.home)
-    const follows = name === BACKGROUND || !own || sameModel(own, before) || own.provider === gone
-    if (!model || !follows || sameModel(own, model)) continue
+    if (!model || (own && own.provider !== gone) || sameModel(own, model)) continue
     await files.updateConfig((doc) => doc.set("model", doc.createNode(ace.readConfig().model)))
   }
-  return model
 }
 
 /** The name and description that every list shows. Returns whether anything changed. */

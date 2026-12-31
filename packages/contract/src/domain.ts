@@ -701,7 +701,7 @@ export const Profile = z.object({
   /** What it thinks with; null while the box has no AI access. Missing on older boxes. */
   model: z.string().nullable().optional(),
   provider: z.string().nullable().optional(),
-  /** It uses the model of Ace and changes with it; false when it has its own. */
+  /** It uses the same model as Ace right now; false when it has another. It no longer changes with Ace. */
   followsAce: z.boolean().optional(),
 })
 export type Profile = z.infer<typeof Profile>
