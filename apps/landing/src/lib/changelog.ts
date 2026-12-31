@@ -25,6 +25,19 @@ export type Release = Changes & {
 
 export const RELEASES: Release[] = [
   {
+    version: "0.38.0",
+    date: "2026-12-31",
+    title: "Two models for Ace, commands behind /",
+    intro:
+      "Pick one model for your chats with Ace and another for his work in the background. Type / in a chat to find your skills and commands.",
+    added: [
+      "Type / in a chat to list its skills and commands and run them there.",
+      "Turn a Paseo workspace into a card.",
+    ],
+    settings: ["Ace: one model for chats and another for the background."],
+    fixed: ["On a phone, Ace's data sources are no longer cut off on the right."],
+  },
+  {
     version: "0.37.0",
     date: "2026-12-31",
     title: "Your box can ask another box",

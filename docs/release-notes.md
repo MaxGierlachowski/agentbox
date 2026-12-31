@@ -1,5 +1,12 @@
-Release candidate 21 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
+Release candidate 22 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
+
+Changes since rc.21:
+- **Two models for Ace:** one for your chats and one for his work in the background, set in the app under Settings → Ace.
+  The box no longer overwrites either of them.
+- **Assistants keep their model:** changing Ace's model no longer changes theirs. Set each one in Settings → Agents.
+- **Agentbox 0.38.0:** type `/` in a chat for skills and commands, cards from Paseo workspaces, and the data sources of
+  Ace fit on a phone.
 
 Changes since rc.20:
 - **Connected boxes:** Settings → Connected boxes connects your Agentbox with somebody else's by a link, and both sides

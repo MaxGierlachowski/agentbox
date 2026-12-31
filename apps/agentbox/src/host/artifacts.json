@@ -22,9 +22,9 @@
   },
   {
     "name": "hermes-ui",
-    "version": "0.37.0",
-    "url": "https://github.com/MaxGierlachowski/agentbox-ui/releases/download/v0.37.0/agentbox-ui-0.37.0.tgz",
-    "sha256": "3041dee9e9881bc1d6185ba227a1a5ca5572c11286a01817e046e4dde2e1d8c1",
+    "version": "0.38.0",
+    "url": "https://github.com/MaxGierlachowski/agentbox-ui/releases/download/v0.38.0/agentbox-ui-0.38.0.tgz",
+    "sha256": "43d9d953ceb0ae45eb2e6ac30afedb6a3078dddef0fcbee36adb8240cdeeae01",
     "dir": "agentbox-ui"
   }
 ]
