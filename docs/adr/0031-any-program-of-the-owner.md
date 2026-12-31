@@ -1,4 +1,4 @@
-# 0030 – Any command line program of the owner, its setup and its secrets
+# 0031 – Any command line program of the owner, its setup and its secrets
 
 - Status: accepted
 - Date: 2026-12-31

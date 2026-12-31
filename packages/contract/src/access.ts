@@ -48,6 +48,7 @@ export const PROCEDURE_ACCESS: Readonly<Record<Procedure, Access>> = {
   "ai/accountSetDefault": "ai.manage",
   "ai/connections": "ai.manage",
   "ai/setConnections": "ai.manage",
+  "ai/setConnectionTrust": "owner",
   "ai/setApiKey": "ai.manage",
   "ai/removeApiKey": "ai.manage",
   "ai/setHermesModel": "ai.manage",
@@ -92,7 +93,7 @@ export const PROCEDURE_ACCESS: Readonly<Record<Procedure, Access>> = {
   "clis/setToken": "code.manage",
   "clis/signOut": "code.manage",
   "programs/list": "apps.manage",
-  // They put foreign programs on the box or type into them: the owner's alone (ADR 0030). Signing in and
+  // They put foreign programs on the box or type into them: the owner's alone (ADR 0031). Signing in and
   // answering for one of the owner's own programs is checked by the handler, too.
   "programs/look": "owner",
   "programs/signIn": "apps.manage",
@@ -180,6 +181,7 @@ export const PLAIN_ACCESS = {
 
 /** Only for people, whatever Ace (the CLI identity) may do otherwise: nothing here is his to decide or to read. */
 export const NOT_FOR_ACE: readonly Procedure[] = [
+  "ai/setConnectionTrust",
   "toolkit/signOut",
   "toolkit/setTargets",
   "toolkit/addServer",

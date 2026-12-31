@@ -90,6 +90,8 @@ export const RECORDED: Partial<Record<Procedure, Target>> = {
   "ai/accountRemove": field("slug"),
   "ai/accountSetDefault": field("slug"),
   "ai/setConnections": ({ enabled }) => (enabled ? "on" : "off"),
+  "ai/setConnectionTrust": ({ name, trusted }) =>
+    typeof name === "string" ? `${name}: ${trusted ? "on" : "off"}` : null,
   "ai/setApiKey": field("provider"),
   "ai/removeApiKey": field("provider"),
   "ai/setHermesModel": field("model"),

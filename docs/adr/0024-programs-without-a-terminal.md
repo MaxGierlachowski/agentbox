@@ -32,5 +32,5 @@ want.
 - The screen is read by rules. A program with an unusual menu can be misread; the owner's own programs are
   not tested by us. The tests keep samples of what programs really print.
 - Programs that exist only as a binary or in another package manager need an install plan of the host, as
-  before. Superseded in part by ADR 0030: the owner can add them from a download, a GitHub release, PyPI or
+  before. Superseded in part by ADR 0031: the owner can add them from a download, a GitHub release, PyPI or
   the vendor's install script.

@@ -85,7 +85,7 @@ export function createRouter(s: Services, { boxes }: Pick<Config, "boxes"> = { b
   }
   /**
    * The owner's own programs run with secrets she entered: which command runs and what it is answered is hers
-   * alone (ADR 0030). Never Ace's, also when he works for her.
+   * alone (ADR 0031). Never Ace's, also when he works for her.
    */
   const ownerAlone = async (identity: Caller) => {
     if (!identity.who) throw missingRight("Only the owner can do this, in the app.")
@@ -259,6 +259,9 @@ export function createRouter(s: Services, { boxes }: Pick<Config, "boxes"> = { b
       setConnections: a.ai.setConnections.handler(({ input }) =>
         guard(() => s.agentHomes.setConnections(input.enabled)),
       ),
+      setConnectionTrust: a.ai.setConnectionTrust.handler(({ input }) =>
+        guard(() => s.agentHomes.setTrust(input.name, input.trusted)),
+      ),
       setApiKey: a.ai.setApiKey.handler(({ input }) => guard(() => s.ai.setApiKey(input))),
       removeApiKey: a.ai.removeApiKey.handler(({ input }) =>
         guard(() => s.ai.removeApiKey(input.provider)),
@@ -286,7 +289,7 @@ export function createRouter(s: Services, { boxes }: Pick<Config, "boxes"> = { b
     toolkit: {
       get: a.toolkit.get.handler(() => guard(() => s.toolkit.get())),
       apply: a.toolkit.apply.handler(async ({ input, context }) => {
-        // A program of the owner's own runs foreign code with all rights of the box's user (ADR 0030).
+        // A program of the owner's own runs foreign code with all rights of the box's user (ADR 0031).
         if (s.programs.addsOwn(input.add ?? [], input.accept ?? {}))
           await ownerAlone(context.identity)
         return guard(() => install(context.identity.login, input))

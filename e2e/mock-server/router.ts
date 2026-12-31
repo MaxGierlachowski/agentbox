@@ -75,6 +75,7 @@ const connections = (s: MockState): AgentConnections => ({
     slug,
     connections: s.connectionsOff ? [] : CONNECTIONS,
   })),
+  trusted: s.trustedConnections,
 })
 
 export function createRouter(getState: () => MockState) {
@@ -726,6 +727,11 @@ export function createRouter(getState: () => MockState) {
       connections: a.ai.connections.handler(() => connections(s())),
       setConnections: a.ai.setConnections.handler(({ input }) => {
         s().connectionsOff = !input.enabled
+        return connections(s())
+      }),
+      setConnectionTrust: a.ai.setConnectionTrust.handler(({ input }) => {
+        const others = s().trustedConnections.filter((name) => name !== input.name)
+        s().trustedConnections = input.trusted ? [...others, input.name] : others
         return connections(s())
       }),
       setApiKey: a.ai.setApiKey.handler(async ({ input }) => {

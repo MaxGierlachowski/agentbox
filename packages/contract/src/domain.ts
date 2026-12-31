@@ -264,6 +264,11 @@ export const AgentConnections = z.object({
         .nullable(),
     }),
   ),
+  /**
+   * Names of the connections the coding agents use without asking, in every account; all others
+   * ask. Missing on boxes from before the switch: then it can not be changed.
+   */
+  trusted: z.array(z.string()).optional(),
 })
 export type AgentConnections = z.infer<typeof AgentConnections>
 

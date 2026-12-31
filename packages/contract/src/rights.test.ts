@@ -161,6 +161,7 @@ describe("procedures", () => {
       "admin/issueOtp",
     ])
     expect(open(owner).filter((name) => !open(admin).includes(name))).toEqual([
+      "ai/setConnectionTrust",
       "programs/look",
       "programs/configure",
       "programs/screen",

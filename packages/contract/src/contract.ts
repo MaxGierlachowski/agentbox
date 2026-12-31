@@ -194,6 +194,13 @@ export const contract = {
     /** Counts for coding agents that start afterwards. */
     setConnections: oc.input(z.object({ enabled: z.boolean() })).output(AgentConnections),
     /**
+     * The owner lets coding agents use one connection (a name from `connections`) without asking,
+     * or takes that back. Counts at once, also for running agents. Only for the owner, never Ace.
+     */
+    setConnectionTrust: oc
+      .input(z.object({ name: z.string().min(1).max(200), trusted: z.boolean() }))
+      .output(AgentConnections),
+    /**
      * Checks a key with its provider and saves it; a key that could not be checked is an error.
      * `use` makes it the assistant's source too, on the provider's default model.
      */
