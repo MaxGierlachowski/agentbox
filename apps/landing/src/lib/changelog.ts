@@ -25,6 +25,31 @@ export type Release = Changes & {
 
 export const RELEASES: Release[] = [
   {
+    version: "0.37.0",
+    date: "2026-12-31",
+    title: "Your box can ask another box",
+    intro:
+      "Somebody on your team knows the answer, and it lies on their Agentbox. Connect the two and ask from your chat. Ace can ask too. On the other side a person decides what goes out.",
+    shots: [
+      { name: "box-link", caption: "Connect two boxes with a link or a QR code. It works once." },
+      { name: "box-code", caption: "Compare six digits, so you know it is the right box." },
+      { name: "box-inbox", caption: "Ace suggests an answer. You send, change or decline it." },
+      { name: "box-chat", caption: "Ask the other box in the chat, and read its answers there." },
+      { name: "box-card", caption: "The card shows whom it is waiting for." },
+    ],
+    added: [
+      "Connect your Agentbox with another one of yours or of your team, and ask each other questions.",
+      "Questions from another box arrive in your inbox, with an answer suggested by Ace.",
+      "Every answer waits for a person. The other box sees only what was sent, never the suggestion or a private note.",
+    ],
+    settings: [
+      "Connected boxes: connect by link and disconnect at any time. Owners and admins can do this.",
+    ],
+    fixed: [
+      "With several people on a box, a card without a title no longer shows an internal note.",
+    ],
+  },
+  {
     version: "0.36.0",
     date: "2026-12-31",
     title: "One box for the whole team",

@@ -59,8 +59,26 @@ const english = (p: Page) =>
   }, TEXTS)
 
 const TEAM = (query: string) => `${BOX}&team=1&${query}`
+// self=0: as released, a person sends every answer.
+const BOXES = (state: string, query: string) => TEAM(`boxes=${state}&self=0&${query}`)
 
 const SHOTS: Record<string, Shot> = {
+  "box-link": {
+    query: BOXES("empty", "settings=boxes"),
+    setup: tap(id("box-connect")),
+    mark: id("box-invite-copy"),
+  },
+  "box-code": {
+    query: BOXES("confirm", "settings=boxes"),
+    setup: tap(button("Confirm")),
+    mark: id("box-code-digits"),
+  },
+  "box-inbox": { query: BOXES("suggestion", "tab=inbox"), mark: button("Send") },
+  "box-chat": {
+    query: BOXES("answered", "tab=chat"),
+    setup: tap(id("chat-with-demo-box")),
+  },
+  "box-card": { query: BOXES("waiting", "tab=board"), mark: id("card-asks") },
   members: { query: TEAM("settings=members"), mark: id("invite-open") },
   invite: {
     query: TEAM("settings=members"),
