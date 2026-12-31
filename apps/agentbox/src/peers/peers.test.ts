@@ -148,7 +148,9 @@ test("a link, six digits and a yes connect two boxes", async () => {
   expect(only(studio)).toMatchObject({ state: "confirm", name: "Office" })
   expect(taken.details?.code).toMatch(/^\d{6}$/)
   expect(only(studio).details?.code).toBe(taken.details?.code as string)
-  expect(studio.seen.told).toEqual([{ person: studio.owner.id, title: "Owner Office accepted" }])
+  expect(studio.seen.told).toEqual([
+    { person: studio.owner.id, title: "Owner Office accepted", section: "boxes" },
+  ])
   // Nothing flows yet.
   expect(studio.peers.send(box.id, message())).toBe(false)
   expect(office.peers.send(taken.id, message())).toBe(false)
@@ -257,6 +259,17 @@ test("a link that does not work says why", async () => {
   await until(() => third.peers.book.all().length === 0)
   expect([...third.secrets.keys()]).toEqual([])
   expect(office.peers.list(true)).toHaveLength(1)
+})
+
+test("a box that does not answer does not keep anybody waiting", async () => {
+  const { studio, office } = await two()
+  const { link } = await studio.peers.invite(studio.owner)
+  const { dial } = office.outside
+  office.outside.dial = () => new Promise(() => {})
+  const why = await office.peers.look(link).catch((err) => err.reason)
+  expect(why).toBe("offline")
+  office.outside.dial = dial
+  expect(await office.peers.look(link)).toMatchObject({ name: "Studio" })
 })
 
 test("a link of a box works for nothing else, and a link for a person not for a box", async () => {
@@ -420,7 +433,7 @@ test("ending counts at once, also when the other box is off, and connecting agai
   studio.peers.send(there, message())
   await until(() => only(studio).state === "ended")
   expect(office.got).toEqual([])
-  expect(studio.seen.told.at(-1)?.title).toBe("Office disconnected")
+  expect(studio.seen.told.at(-1)).toMatchObject({ title: "Office disconnected", section: "boxes" })
   const { link } = await studio.peers.invite(studio.owner)
   await office.peers.accept(office.owner, { link })
   await until(() => office.peers.book.get(here)?.inKey === null)

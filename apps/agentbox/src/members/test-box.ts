@@ -43,7 +43,7 @@ export function testBox(
   const seen = {
     news: [] as TeamNews,
     browserEnded: 0,
-    told: [] as { person: string; title: string }[],
+    told: [] as { person: string; title: string; section?: string }[],
     asking: null as string[] | null,
     /** What agentbox-ui heard about other boxes. */
     boxes: [] as BoxNews[],
@@ -81,14 +81,14 @@ export function testBox(
   })
   const peers = new PeerService({
     ...{ db, devices, activity, people: auth.people, secrets, appUrl: config.pwaUrl },
-    ...{ isGerman: () => false, isConnected: async () => true, againMs: 5 },
+    ...{ isGerman: () => false, isConnected: async () => true, againMs: 5, lookMs: 500 },
     boxName: () => members.team().name,
     dial: (target) => outside.dial(target),
     ui: async (news) => {
       seen.boxes.push(news)
       return outside.ui(news)
     },
-    tell: (person, { title }) => void seen.told.push({ person, title }),
+    tell: (person, { title, section }) => void seen.told.push({ person, title, section }),
   })
   const gate = new Gate(auth.people, async () => seen.asking)
   const catalog = { item: () => undefined }

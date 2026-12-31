@@ -8,7 +8,7 @@ const RETRY_MS = 5000
 /** An agentbox-ui from before the team never takes it. */
 const RETRIES = 60
 
-type Notice = { title: string; text: string; group?: string; people: string[] }
+type Notice = { title: string; text: string; group?: string; section?: string; people: string[] }
 
 /** What agentbox tells agentbox-ui on the box, and asks it. */
 export class UiServer {
@@ -93,7 +93,7 @@ export class UiServer {
     await fetch(url, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify(notice),
+      body: JSON.stringify({ group: "Agentbox", ...notice }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     }).catch(() => log.warn("could not send a notice to the app"))
   }
