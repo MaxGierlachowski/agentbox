@@ -1,5 +1,12 @@
-Release candidate 20 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
+Release candidate 21 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
+
+Changes since rc.20:
+- **Connected boxes:** Settings → Connected boxes connects your Agentbox with somebody else's by a link, and both sides
+  compare six digits. You ask each other questions; what comes in stands in the inbox, Ace suggests an answer and a person
+  approves it. The other box sees only what was sent. Only the owner and admins connect boxes, and Ace does not answer alone.
+- **Agentbox 0.37.0** with the app's side of it.
+- **From rc.19 or earlier:** read the notes below too, they change who may do what.
 
 Changes since rc.19:
 - **Several people on one box:** Settings → Team invites them by link, QR code or mail. Four roles and your own ones decide
