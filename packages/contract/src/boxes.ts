@@ -7,9 +7,9 @@ import { BoxConnection } from "./signin"
 
 /**
  * The switch for all of it. Off: every way is a 404, no key of another box gets in and no app shows anything.
- * One box can have it on for tests: `[features] boxes = true` in its config.toml.
+ * One box can have it on before the others: `[features] boxes = true` in its config.toml.
  */
-export const BOXES_ON = false
+export const BOXES_ON = true
 
 /** What the one-time key of a link for a box reaches over iroh, and nothing else. */
 export const BOX_INVITE_KEY_PATHS = [

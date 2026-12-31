@@ -110,6 +110,9 @@ test("every plain route is in PLAIN_ACCESS or named here: the way in, and what c
     ...["/api/devices/pair/redeem", "/.well-known/agentbox", "/api/signin"],
     ...["/api/join/look", "/api/join/redeem", "/api/join/password"],
     ...["/api/connect/callback", "/mcp/:name"],
+    // Between connected boxes: only the key of a link or a connection, and only the UI server of this box.
+    ...["look", "join", "reveal", "ready", "hello", "messages", "end"].map((p) => `/api/peer/${p}`),
+    ...["/api/internal/boxes", "/api/internal/boxes/*", "/api/internal/boxes/send"],
     // The gate of the procedures, "not found" and the console's pages.
     ...["/api/rpc/*", "/api/*", "/*"],
   ]
