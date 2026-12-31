@@ -10,11 +10,11 @@
   <a href="__SIGNUP_URL__">Start free trial</a>
 </section>
 <script>
-  // Leaving the demo opens the app's pairing screen, which is of no use here: back to the site instead.
+  // Leaving the demo opens the app's sign-in screen, which is of no use here: back to the site instead.
   for (const name of ["pushState", "replaceState"]) {
     const change = history[name].bind(history)
     history[name] = (state, title, url) => {
-      if (String(url).endsWith("/pair")) location.href = "/"
+      if (String(url).endsWith("/signin")) location.href = "/"
       else change(state, title, url)
     }
   }

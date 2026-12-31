@@ -307,7 +307,7 @@ test("the live demo opens from the home page without an account", async ({ page 
   // A reload starts the demo again instead of asking for a box.
   await page.reload()
   await expect(page.getByText("New chat").first()).toBeVisible()
-  // Leaving it leads back to the site, not to the app's pairing screen.
+  // Leaving it leads back to the site, not to the app's sign-in screen.
   await page.getByText("Demo", { exact: true }).first().click()
   await page.waitForURL("/")
 })
