@@ -1,5 +1,25 @@
-Release candidate 19 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
+Release candidate 20 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
+
+Changes since rc.19:
+- **Several people on one box:** Settings → Team invites them by link, QR code or mail. Four roles and your own ones decide
+  what each person may see and do, also limited to projects. Cards, chats and approvals show who did what. On a hosted box
+  the people of the Cloud team are there by themselves.
+- **Sign in with mail and password** in the browser and in the apps, at home and away. Paired devices keep working and ask
+  once whose they are. A self-hosted box can use an own domain, or the new sign-in service
+  (`ghcr.io/maxgierlachowski/agentbox-signin`, `docs/sign-in-service.md`) when it cannot be reached from outside.
+- **Existing people of a Cloud team become members.** They go on working with Ace but no longer change settings; admins stay
+  admins. The owner can change this for each person.
+- **Know this about roles:** whoever may give tasks to Ace or an agent can reach almost everything on the box through them.
+  Only viewers are strictly limited.
+- **Faster from afar:** answers are compressed, and hosted boxes use a relay of ours in Europe. Self-hosted boxes keep the
+  public one and can enter their own (`docs/own-relay.md`).
+- **The Paseo app on your phone** can be paired, off until the owner switches it on. While it is on, any agent can print the
+  pairing code, and a paired phone controls all agents, terminals and files.
+- **Agentbox 0.36.0:** smooth dictation on Mac and iPhone, attachments work on the iPhone and in the Mac app, the limits of
+  your subscriptions, and the text size of chats for each device.
+- **Do not go back** to an earlier version once several people use the box: it takes every paired device for the owner.
+- **Update the apps too.** An app from before 0.36.0 keeps its connection but cannot open an invitation.
 
 Changes since rc.18:
 - **App and box update together:** pressing Update in the app updates your Agentbox too, as soon as nothing works on it,
