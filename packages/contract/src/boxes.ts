@@ -12,7 +12,11 @@ import { BoxConnection } from "./signin"
 export const BOXES_ON = false
 
 /** What the one-time key of a link for a box reaches over iroh, and nothing else. */
-export const BOX_INVITE_KEY_PATHS = ["/api/peer/look", "/api/peer/join"] as const
+export const BOX_INVITE_KEY_PATHS = [
+  "/api/peer/look",
+  "/api/peer/join",
+  "/api/peer/reveal",
+] as const
 /** What the key of a connected box reaches, and nothing else. */
 export const BOX_KEY_PATHS = [
   "/api/peer/ready",
@@ -46,13 +50,19 @@ export const BoxOffer = z.object({
 export type BoxOffer = z.infer<typeof BoxOffer>
 export const PeerLookAnswer = BoxOffer.extend({ v: Version })
 
-/** `key`: the iroh id this side will call with from now on, made for this connection only. */
-const Side = z.object({ v: Version, box: PeerBox, person: BoxName, key: IrohId })
-/** Uses the link up. Nothing flows before somebody on the inviting box confirms. */
-export const PeerJoin = Side.extend({ code: Code })
+const Side = z.object({ v: Version, box: PeerBox, person: BoxName })
+/**
+ * Uses the link up. `commit`: the SHA-256 (hex) of the iroh id this side will call with. It says which one only after it
+ * has the other's (`PeerReveal`), so that nobody in between can try keys until the six digits match on both boxes.
+ */
+export const PeerJoin = Side.extend({ code: Code, commit: IrohId })
 export type PeerJoin = z.infer<typeof PeerJoin>
-export const PeerJoined = Side
+/** `key`: the iroh id the inviting side will call with, made for this connection after `commit` came in. */
+export const PeerJoined = Side.extend({ key: IrohId })
 export type PeerJoined = z.infer<typeof PeerJoined>
+/** The iroh id behind `commit`. Nothing flows before somebody on the inviting box confirms. */
+export const PeerReveal = z.object({ v: Version, code: Code, key: IrohId })
+export type PeerReveal = z.infer<typeof PeerReveal>
 
 /** Something changed, or the box is back: whoever gets it sends what is waiting. */
 export const PeerHello = z.object({ v: Version, box: PeerBox, person: BoxName })
@@ -62,7 +72,7 @@ export const PeerPlain = z.object({ v: Version })
 
 // ---- for people ------------------------------------------------------------------------------
 
-/** Why connecting does not work: the `code` of the error (409), and `reason` in `/api/peer/look|join`. */
+/** Why connecting does not work: the `code` of the error (409), and `reason` in `/api/peer/look|join|reveal`. */
 export const BOX_REFUSALS = {
   unknown: "This link does not exist. Check that you copied all of it.",
   expired: "This link has expired. Ask for a new one.",

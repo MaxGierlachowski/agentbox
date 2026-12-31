@@ -64,7 +64,7 @@ Secrets (`wrangler secret put`, all optional):
 |---|---|
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_STANDARD` | `billing.get` says `configured: false`, checkout fails with a clear message, webhook answers 503 |
 | `LOGTO_APP_SECRET` (with the two vars above) | `/api/config` says `authConfigured: false`, `/login` and `/signup` say "Sign in is being set up", sign in redirects to `/login?error=unavailable` |
-| `LOGTO_M2M_APP_ID`, `LOGTO_M2M_APP_SECRET` | account deletion answers 412 "not available yet"; name changes are not copied to Logto |
+| `LOGTO_M2M_APP_ID`, `LOGTO_M2M_APP_SECRET` | signing in with the app always leads to the browser; account deletion answers 412 "not available yet"; name changes are not copied to Logto |
 | `LOGTO_MANAGEMENT_RESOURCE` | default `https://<tenant>.logto.app/api` for `*.logto.app` endpoints, else `https://default.logto.app/api` (self hosted). Set it for Logto Cloud behind a custom domain |
 | `LOGTO_WEBHOOK_SECRET` | `/api/logto/webhook` answers 503 (email changes then reach us at the next sign in) |
 | `CLAIM_SIGNING_KEY` (Ed25519 private JWK JSON) | with only `fake` an ephemeral key; real backends refuse to provision |

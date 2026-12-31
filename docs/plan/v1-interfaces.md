@@ -205,13 +205,14 @@ Types: `boxes.ts` (procedures, handshake), `peer.ts` (messages, link, what the t
 | Route | Key | Body → answer |
 |---|---|---|
 | `look` | link | `PeerLook` → `PeerLookAnswer` |
-| `join` | link | `PeerJoin` → `PeerJoined`; the link is used then |
+| `join` | link | `PeerJoin` with `commit`, the SHA-256 of the own key → `PeerJoined` with the other key; the link is used then |
+| `reveal` | link | `PeerReveal`, the key behind `commit` → `{ok: true}`; now both show the six digits |
 | `ready` | connection | `PeerPlain` → `{ok: true}`, the inviting side confirmed |
 | `messages` | connection | `PeerMessages` → `MessageResults`; a message without a result is sent again |
 | `hello` | connection | `PeerHello` → `{ok: true}`: name, person, address or relay changed, or the box is back |
 | `end` | connection | `PeerPlain` → `{ok: true}` |
 
-  Refusals of `look` and `join`: 409 `{error, reason}` with a reason of `BOX_REFUSALS`. The caller is only ever told apart by `X-Iroh-Remote-Id`.
+  Refusals of `look`, `join` and `reveal`: 409 `{error, reason}` with a reason of `BOX_REFUSALS`. The caller is only ever told apart by `X-Iroh-Remote-Id`.
   After a disconnect the other box gets 410 `{reason: "ended"}` until it knows, a newer `v` gets 409 `outdated`. Every other key, a paired device too, gets 404. The key of a link is let in 7 days longer than the link works, so that it can say `expired`, `used` or `revoked`.
 - **Delivery** (`apps/agentbox/src/peers/courier.ts`): one thing after the other for each connection, tried again after 5 s, 30 s, 2 min, 10 min and then every 30 min, given up after 7 days. A `hello` or anything else from the other box sends at once what waits. The same message id again gets its first result, with another content `changed`.
 - **The six digits** are the same on both sides: the first 4 bytes (big endian) of SHA-256 over the endpoint ids of the inviting and the other box, the new keys of the two in the same order, and the code, joined with `\n`; modulo 1000000, with leading zeros.

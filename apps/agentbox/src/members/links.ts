@@ -73,6 +73,11 @@ export class JoinLinks {
     return link
   }
 
+  /** Links that still work, unless they are too old. */
+  open() {
+    return this.db.select().from(joinLinks).where(isNull(joinLinks.ended)).all()
+  }
+
   /** Also one that ended. */
   any(code: string) {
     const { id } = joinLinks

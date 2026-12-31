@@ -1,0 +1,101 @@
+---
+// One version: number and date stay in view on the left, the story with its pictures on the right.
+import type { ImageMetadata } from "astro"
+import ChangeList from "@/components/changelog/ChangeList.astro"
+import { formatDate, type Release } from "@/lib/changelog"
+import marks from "@/lib/changelog-marks.json"
+
+interface Props {
+  release: Release
+  open?: boolean
+}
+
+const { release, open = false } = Astro.props
+const { version, date, title, intro, shots = [], patches = [] } = release
+const images = import.meta.glob<{ default: ImageMetadata }>("/src/assets/changelog/*.webp", {
+  eager: true,
+})
+const pictures = shots.map(({ name, caption }) => {
+  const image = images[`/src/assets/changelog/${name}.webp`]?.default
+  if (!image) throw new Error(`No picture src/assets/changelog/${name}.webp`)
+  const [x, y, width, height] = (marks as Record<string, number[]>)[name] ?? []
+  const ring = width && { x: x - 5, y: y - 5, width: width + 10, height: height + 10 }
+  return { image, caption, ring, wide: image.width > image.height }
+})
+const id = `v${version}`
+---
+
+<article class="entry" id={id} aria-labelledby={`${id}-title`}>
+  <div class="when">
+    <a href={`#${id}`} class="number">{version}</a>
+    <time datetime={date}>{formatDate(date)}</time>
+  </div>
+  <div class="story">
+    <h2 id={`${id}-title`}>{title}</h2>
+    <p class="intro">{intro}</p>
+    {pictures.length > 0 && (
+      <div class="film" role="region" tabindex="0" aria-label={`Pictures of version ${version}`} data-allow-overflow>
+        {pictures.map(({ image, caption, ring, wide }) => (
+          <figure class:list={[wide && "wide"]}>
+            <figcaption>{caption}</figcaption>
+            <div class="screen">
+              <img src={image.src} width={image.width} height={image.height} alt="" loading="lazy" decoding="async" />
+              {ring && (
+                <svg viewBox={`0 0 ${image.width / 2} ${image.height / 2}`} aria-hidden="true"><rect {...ring} rx="10" /></svg>
+              )}
+            </div>
+          </figure>
+        ))}
+      </div>
+    )}
+    <details open={open}>
+      <summary>Everything in {version}{patches.length > 0 && ` to ${patches[0].version}`}</summary>
+      <ChangeList added={release.added} settings={release.settings} fixed={release.fixed} />
+      {patches.map((patch) => (
+        <section class="patch" id={`v${patch.version}`}>
+          <h3>{patch.version} <time datetime={patch.date}>{formatDate(patch.date)}</time></h3>
+          <ChangeList added={patch.added} settings={patch.settings} fixed={patch.fixed} />
+        </section>
+      ))}
+    </details>
+  </div>
+</article>
+
+<style>
+  .entry {
+    display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 0 48px; padding-block: 72px;
+    border-top: 1px solid var(--color-border); scroll-margin-top: 72px;
+  }
+  .when { position: sticky; top: 108px; align-self: start; display: flex; flex-direction: column; gap: 4px; }
+  .number { width: fit-content; font-size: 28px; line-height: 1.1; font-weight: 650; letter-spacing: -0.03em; }
+  .number:hover { color: var(--color-accent-ink); }
+  time { font-size: 14px; color: var(--color-muted); }
+  h2 { font-size: clamp(26px, 3.6vw, 36px); line-height: 1.12; font-weight: 660; letter-spacing: -0.03em; text-wrap: balance; }
+  .intro { max-width: 640px; margin-top: 14px; font-size: 17px; line-height: 1.55; color: var(--color-muted); text-wrap: pretty; }
+
+  .film { display: flex; gap: 28px; margin: 32px -4px 0; padding: 4px 4px 14px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: var(--color-border-strong) transparent; }
+  figure { flex: 0 0 272px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; scroll-snap-align: start; }
+  figure.wide { flex-basis: min(100%, 840px); }
+  figcaption { max-width: 56ch; font-size: 15px; line-height: 1.45; }
+  .screen { position: relative; overflow: hidden; border: 5px solid var(--color-border); border-radius: 30px; background: var(--color-bg); }
+  .wide .screen { border-radius: 18px; }
+  .screen img { display: block; width: 100%; height: auto; }
+  .screen svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .screen rect { fill: none; stroke: var(--color-rose-ink); stroke-width: 3; }
+
+  details { margin-top: 26px; }
+  summary { width: fit-content; padding-block: 6px; cursor: pointer; font-size: 15px; font-weight: 550; color: var(--color-accent-ink); }
+  summary:hover { color: var(--color-fg); }
+  details[open] summary { margin-bottom: 16px; }
+  .patch { margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--color-border); scroll-margin-top: 90px; }
+  .patch h3 { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; font-size: 17px; font-weight: 600; }
+
+  @media (max-width: 860px) {
+    .entry { grid-template-columns: minmax(0, 1fr); gap: 16px; padding-block: 52px; }
+    .when { position: static; flex-direction: row; align-items: baseline; gap: 12px; }
+    .number { font-size: 20px; }
+    .film { margin-inline: -24px; padding-inline: 24px; scroll-padding-left: 24px; gap: 18px; }
+    figure { flex-basis: min(72vw, 272px); }
+    figure.wide { flex-basis: min(86vw, 700px); }
+  }
+</style>

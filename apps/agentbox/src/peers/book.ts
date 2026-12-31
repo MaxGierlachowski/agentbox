@@ -142,6 +142,11 @@ export class PeerBook {
     return { key, irohId: irohIdOf(key) as string }
   }
 
+  /** A key that was made before the connection was there. */
+  keepKey(id: string, key: string) {
+    return this.secrets.set(keyRef(id), key)
+  }
+
   /** Where the other box is; null when that or our key for it is not known. */
   target({ id, endpointId, relayUrl }: Peer) {
     if (!endpointId || !this.secrets.has(keyRef(id))) return null

@@ -14,7 +14,7 @@ export const DOCS_URL = "https://maxgierlachowski.github.io/agentbox/docs/"
 export const INSTALL_COMMAND =
   "curl -fsSL https://maxgierlachowski.github.io/agentbox/install.sh | sudo AGENTBOX_UP=1 sh"
 
-export type NavKey = "none" | "usecases" | "compare" | "pricing" | "selfhost"
+export type NavKey = "none" | "usecases" | "compare" | "pricing" | "selfhost" | "changelog"
 
 export const NAV: { key: NavKey; label: string; href: string }[] = [
   { key: "none", label: "Product", href: "/#product" },
@@ -22,4 +22,5 @@ export const NAV: { key: NavKey; label: string; href: string }[] = [
   { key: "compare", label: "Compare", href: "/compare/" },
   { key: "pricing", label: "Pricing", href: "/pricing/" },
   { key: "selfhost", label: "Self host", href: "/self-host/" },
+  { key: "changelog", label: "Changelog", href: "/changelog/" },
 ]

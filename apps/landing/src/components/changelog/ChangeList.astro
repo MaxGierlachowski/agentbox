@@ -1,0 +1,34 @@
+---
+// The full list of one version: what is new, what can be set now, what got fixed.
+import type { Changes } from "@/lib/changelog"
+
+type Props = Changes
+
+const { added, settings, fixed } = Astro.props
+const groups = [
+  { title: "New", lines: added },
+  { title: "In the settings", lines: settings },
+  { title: "Fixed", lines: fixed },
+].filter((g) => g.lines?.length)
+---
+
+<dl class="changes">
+  {groups.map((g) => (
+    <div>
+      <dt>{g.title}</dt>
+      {g.lines?.map((line) => <dd>{line}</dd>)}
+    </div>
+  ))}
+</dl>
+
+<style>
+  .changes { display: grid; gap: 18px; font-size: 15px; line-height: 1.5; }
+  .changes > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 7px 20px; }
+  dt { font-weight: 550; }
+  dd { grid-column: 2; color: var(--color-muted); }
+  dt + dd { grid-row: 1; }
+  @media (max-width: 640px) {
+    .changes > div { grid-template-columns: minmax(0, 1fr); }
+    dd, dt + dd { grid-column: 1; grid-row: auto; }
+  }
+</style>

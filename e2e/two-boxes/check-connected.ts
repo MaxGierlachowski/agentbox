@@ -2,9 +2,11 @@
 // or cut off. Run it after `up` and `connect`. About a minute.
 import { strictEqual as equal } from "node:assert"
 import { api, otherBox, type Question } from "./questions"
-import { ownerOf, setCut, turnOff, turnOn } from "./stand"
+import { otherRelay, ownerOf, relayOf, setCut, turnOff, turnOn } from "./stand"
 import { step, until } from "./steps"
 
+// Here people answer, not Ace by a rule of check-ace.ts.
+await fetch("http://localhost:9988/rules", { method: "PUT", body: "[]" })
 const max = await ownerOf("dev")
 const cfo = await otherBox(max)
 
@@ -58,4 +60,21 @@ await step("Asked while the line is cut: it gets there once that is mended", asy
     await setCut("cfo", false)
   })
   await answered(id, text, "6,000 euros")
+})
+/** Moves the CFO box and gives it time: it answers through the old one first, then the gateway starts anew. */
+async function moveTo(url: string) {
+  const anna = await ownerOf("cfo")
+  const { result } = await anna.call<{ result: string }>("relay/save", { relay: { url } })
+  equal(result, "ok")
+  await Bun.sleep(5000)
+}
+await step("The other box moves to another relay: questions find it there", async () => {
+  await moveTo(otherRelay)
+  const text = `And after the move? ${stamp}`
+  await answered(await ask(text), text, "7,000 euros")
+})
+await step("And back again", async () => {
+  await moveTo(relayOf())
+  const text = `And now? ${stamp}`
+  await answered(await ask(text), text, "8,000 euros")
 })

@@ -31,7 +31,7 @@ import type { Kv } from "../kv"
 import { log } from "../log"
 import type { ActivityLog, Actor } from "./activity"
 import { SYSTEM } from "./activity"
-import { irohIdOf, JoinLinks, LinkRefused } from "./links"
+import { irohIdOf, type JoinLink, JoinLinks, LinkRefused } from "./links"
 import { inviteMail, type TeamMail } from "./mail"
 import type { People, Person, PersonRow } from "./people"
 
@@ -58,8 +58,11 @@ export interface TeamDeps {
   /** For a browser in the same network; null when the box does not listen there. */
   lanUrl: string | null
   isGerman: () => boolean
-  /** Hosted box: where its team is managed, and asking for it now (false: no answer). */
-  cloud: { access: string; sync: () => Promise<boolean> } | null
+  /**
+   * Hosted box: its name, which tells an account's boxes apart until the team gets a name, where its team is
+   * managed, and asking for it now (false: no answer).
+   */
+  cloud: { name: string; access: string; sync: () => Promise<boolean> } | null
   /** Ends what is still open for people whose rights changed. */
   live: {
     /** agentbox-ui drops their connections, the app connects again with the new rights. */
@@ -106,6 +109,7 @@ export class MembersService {
       }
       for (const [id, is] of after)
         if (JSON.stringify(before.get(id)) !== JSON.stringify(is)) changed.push(news(is))
+      this.endLinks(after)
       return { result, changed, lostBrowser }
     })
     await this.d.devices.sync()
@@ -146,6 +150,24 @@ export class MembersService {
       .run()
     this.links.end({ createdBy: id }, "revoked")
     this.links.end({ target: id }, "revoked")
+  }
+
+  /** A link works only as long as whoever made it could still make it. */
+  private endLinks(inside: Map<string, Person>) {
+    const open = this.openInvites()
+    for (const { id, kind, target, createdBy } of this.links.open()) {
+      const by = inside.get(createdBy)
+      if (kind === "box" && by && can(by, "boxes.connect")) continue
+      const meant = kind === "invite" ? open.find((i) => i.id === target) : this.people.get(target)
+      if (by && meant && this.mayLink(by, kind, meant)) continue
+      this.links.end({ id }, "revoked")
+    }
+  }
+
+  private mayLink(by: Person, kind: JoinLink["kind"], meant: InviteRow | PersonRow) {
+    if (kind === "password") return mayManage(by, this.people.person(meant as PersonRow))
+    const { role, projects } = meant
+    return can(by, "members.manage") && mayGive(by, { rights: this.rightsOf(role), projects })
   }
 
   private record(who: Person, action: string, target: string | null) {
@@ -209,7 +231,7 @@ export class MembersService {
   team(): Team {
     const { kv, cloud } = this.d
     return {
-      name: kv.get<string>(TEAM_NAME) ?? "Agentbox",
+      name: kv.get<string>(TEAM_NAME) ?? cloud?.name ?? "Agentbox",
       people: this.people.active(),
       cloud: cloud && { access: cloud.access, syncedAt: kv.get<string>(SYNCED_AT) },
     }
@@ -233,6 +255,8 @@ export class MembersService {
       throw new Error("Somebody else uses this address.")
     if (username && username !== row.username && this.people.byLogin(username))
       throw new Error("Somebody else uses this username.")
+    if (changes.name !== undefined && this.people.isNameTaken(changes.name, row.id))
+      throw new Error("Somebody else has this name. Add something to yours.")
     if (row.passwordHash && !email && !username)
       throw new Error("Keep a mail address or a username to sign in with.")
     await this.change(() =>
@@ -386,6 +410,9 @@ export class MembersService {
     for (const row of this.people.present())
       if (row.role === id && !mayManage(who, this.people.person(row)))
         throw new Error("Somebody with this role may do more than you.")
+    for (const { role: invited, projects } of this.openInvites())
+      if (invited === id && !mayGive(who, { rights: [], projects }))
+        throw new Error("Somebody with projects you do not see is invited with this role.")
     return role
   }
 
@@ -563,7 +590,12 @@ export class MembersService {
       this.links.end({ id: link.id }, "used")
       this.d.db.update(invites).set({ closedAt: new Date() }).where(eq(invites.id, invite.id)).run()
       return this.people.add({
-        ...{ name, passwordHash, role: invite.role, projects: invite.projects },
+        ...{
+          name: this.people.freeName(name),
+          passwordHash,
+          role: invite.role,
+          projects: invite.projects,
+        },
         email: this.people.byLogin(email) ? "" : email,
         username: isMail ? null : login,
       })
