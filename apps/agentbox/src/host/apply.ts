@@ -4,10 +4,12 @@ import { join } from "node:path"
 import { DoorDomain, Relay } from "@workspace/contract"
 import { writeFileAtomic } from "@workspace/infra/fs"
 import { COMPONENTS, SCRIPTS } from "@workspace/providers"
+import { loadConfig } from "../config"
 import { exec } from "../exec"
 import { RELAY_ENV, renderRelayEnv } from "../relay/env"
 import { doorLine } from "../signin/door"
 import { clearUpdateStage, UPDATE_UNIT, updateCommand } from "../system/update"
+import { writeClaudePolicy } from "./claude-policy"
 import { restartWhenIdle } from "./idle-restart"
 import { restartOutdated } from "./outdated"
 import { debArch, HOST_LOCK } from "./system"
@@ -89,6 +91,12 @@ export async function hostApplyAction(action: string, target: string) {
     console.log("restarted agentbox-hermes.service")
     return
   }
+  if (action === "claude-rules") {
+    // Repeats the owner's list for every Claude Code on the box; nothing to choose here.
+    const changed = await writeClaudePolicy(loadConfig("production"))
+    console.log(changed ? "claude rules written" : "claude rules unchanged")
+    return
+  }
   if (action === "restart-outdated") {
     await restartOutdated()
     return
@@ -118,6 +126,6 @@ export async function hostApplyAction(action: string, target: string) {
     return
   }
   throw new Error(
-    `Unknown action "${action}" (restart | reload | door | relay | restart-idle | restart-outdated | cli | update)`,
+    `Unknown action "${action}" (restart | reload | door | relay | restart-idle | restart-outdated | claude-rules | cli | update)`,
   )
 }

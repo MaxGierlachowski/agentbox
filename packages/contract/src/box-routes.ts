@@ -31,6 +31,7 @@ export const BOX_PROCEDURES = [
   "ai/accountSetDefault",
   "ai/connections",
   "ai/setConnections",
+  "ai/setConnectionTrust",
   "ai/setApiKey",
   "ai/removeApiKey",
   "ai/setHermesModel",

@@ -87,6 +87,8 @@ export const paths = (c: Config) => ({
   proxySecret: join(c.etcDir, "proxy-secret"),
   /** The domain people sign in at from outside; root writes it for Caddy. */
   door: join(c.etcDir, "door.caddy"),
+  /** claude.ai connections the coding agents use without asking; root reads it for its own copy. */
+  trustedConnections: join(c.dataDir, "state", "trusted-connections.json"),
   irohDir: join(c.dataDir, "iroh"),
   /** Rendered allow list for iroh-gateway; a systemd path unit reloads the gateway on change. */
   irohEnv: join(c.dataDir, "iroh-access", "access.env"),

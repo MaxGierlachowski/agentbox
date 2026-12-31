@@ -59,6 +59,7 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
 - `docs/adr/0008–0012`: the v1 decisions (stack, one iroh gateway + device registry, OTP/LAN first
   access, native workloads without containers, catalog sources). 0004–0007 are superseded.
   0029 amends 0009: Paseo's relay is the owner's switch, off by default.
+  0030: the owner may trust single claude.ai connections; all others, also new ones, keep asking.
 - `docs/spikes/`: results of spikes S1–S9 (all passed; S7 phone stream deferred).
 - `docs/vm-test.md`: step-by-step acceptance test on a clean Proxmox VM.
 - `docs/release-notes.md`, GitHub Releases: what each rc contains.

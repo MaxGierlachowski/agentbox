@@ -251,6 +251,9 @@ export function createRouter(s: Services, { boxes }: Pick<Config, "boxes"> = { b
       setConnections: a.ai.setConnections.handler(({ input }) =>
         guard(() => s.agentHomes.setConnections(input.enabled)),
       ),
+      setConnectionTrust: a.ai.setConnectionTrust.handler(({ input }) =>
+        guard(() => s.agentHomes.setTrust(input.name, input.trusted)),
+      ),
       setApiKey: a.ai.setApiKey.handler(({ input }) => guard(() => s.ai.setApiKey(input))),
       removeApiKey: a.ai.removeApiKey.handler(({ input }) =>
         guard(() => s.ai.removeApiKey(input.provider)),

@@ -14,6 +14,7 @@ import { openDb } from "@workspace/infra/db"
 import { Kv } from "../kv"
 import { PaseoConfig } from "./accounts"
 import { AgentHomes, PRIVATE_TOOLS, parseConnections } from "./homes"
+import { claudeAiRules } from "./trust"
 
 let home: string
 let paseo: PaseoConfig
@@ -23,6 +24,7 @@ let reads: number
 let homes: AgentHomes
 let boxSkills: string[]
 let hook: string | null
+let policies: number
 
 const account = async (id: string) => {
   const configDir = join(home, ".claude-accounts", id)
@@ -46,6 +48,7 @@ beforeEach(() => {
   reads = 0
   boxSkills = []
   hook = null
+  policies = 0
   homes = new AgentHomes({
     home,
     paseo,
@@ -53,6 +56,8 @@ beforeEach(() => {
     servers: () => servers,
     skills: () => ({ store: join(home, "store"), names: boxSkills }),
     startHook: () => hook,
+    trustFile: join(home, "trusted-connections.json"),
+    policy: async () => policies++,
     list: async () => {
       reads++
       return output
@@ -116,9 +121,45 @@ test("private connections always ask, and the switch keeps other settings", asyn
   expect(homes.connections()).toEqual({
     enabled: false,
     accounts: [{ slug: "claude-a", connections: [] }],
+    trusted: [],
   })
   await homes.setConnections(true)
   expect(json(dir, "settings.json")).toEqual(wanted)
+})
+
+test("a trusted connection runs without asking, every other one still asks", async () => {
+  const dir = await account("claude-a")
+  const own = "mcp__claude_ai_Doop_VPS_Design__delete_frame"
+  const permissions = { allow: ["Bash(ls)"], ask: ["WebFetch", own, PRIVATE_TOOLS] }
+  writeFileSync(join(dir, "settings.json"), JSON.stringify({ permissions }))
+  const answer = await homes.setTrust("Doop VPS (Design)", true)
+  expect(answer.trusted).toEqual(["Doop VPS (Design)"])
+  const rules = claudeAiRules(["Doop VPS (Design)"])
+  for (const d of [dir, join(home, ".claude")])
+    expect(json(d, "settings.json").permissions).toEqual({
+      allow: d === dir ? ["Bash(ls)", ...rules.allow] : rules.allow,
+      ask: d === dir ? ["WebFetch", own, ...rules.ask] : rules.ask,
+    })
+  expect(json(dir, "settings.json").permissions.ask).not.toContain(PRIVATE_TOOLS)
+  expect(policies).toBe(1)
+
+  // Taken back: the same as before, and the owner's own rules stay.
+  await homes.setTrust("Doop VPS (Design)", false)
+  expect(json(dir, "settings.json").permissions).toEqual(permissions)
+  expect(homes.connections().trusted).toEqual([])
+  expect(policies).toBe(2)
+  expect(homes.setTrust("()", true)).rejects.toThrow("can not be trusted")
+})
+
+test("a lost or broken list makes every connection ask", async () => {
+  const dir = await account("claude-a")
+  await homes.setTrust("Doop VPS (Design)", true)
+  writeFileSync(join(home, "trusted-connections.json"), "{oops")
+  await homes.sync()
+  expect(json(dir, "settings.json").permissions).toEqual({ ask: [PRIVATE_TOOLS] })
+  rmSync(join(home, "trusted-connections.json"))
+  await homes.sync()
+  expect(json(dir, "settings.json").permissions).toEqual({ ask: [PRIVATE_TOOLS] })
 })
 
 test("connections are read in the background and once", async () => {
@@ -130,6 +171,7 @@ test("connections are read in the background and once", async () => {
   expect(homes.connections()).toEqual({
     enabled: true,
     accounts: [{ slug: "claude-a", connections }],
+    trusted: [],
   })
   expect(reads).toBe(1)
 })

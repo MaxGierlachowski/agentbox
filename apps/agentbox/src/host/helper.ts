@@ -14,6 +14,7 @@ export type HostAction =
   | { action: "reload"; unit: "caddy" }
   | { action: "restart-idle"; unit: "hermes" }
   | { action: "restart-outdated" }
+  | { action: "claude-rules" }
   | { action: "relay"; relay: Relay | null }
   | { action: "door"; domain: string | null }
   | { action: "cli"; ids: string[] }
@@ -26,6 +27,7 @@ export function hostActionArgs(a: HostAction): string[] {
     case "restart-idle":
       return [a.action, a.unit]
     case "restart-outdated":
+    case "claude-rules":
       return [a.action, "all"]
     case "relay":
       return [a.action, "iroh"]

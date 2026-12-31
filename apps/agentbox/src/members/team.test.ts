@@ -87,7 +87,7 @@ test("every procedure lets in exactly the roles its right belongs to", async () 
   }
   const only = (list: FixedRole[]) =>
     Object.keys(table).filter((name) => String(table[name]) === String(list))
-  expect(only(["owner"])).toEqual(["members/transfer"])
+  expect(only(["owner"])).toEqual(["ai/setConnectionTrust", "members/transfer"])
   expect(only([])).toEqual(["admin/issueOtp"])
   // Members give tasks, but manage nothing; viewers only get what is about themselves.
   expect(only(["owner", "admin", "member"])).toEqual(["onboarding/ideas"])
@@ -502,6 +502,19 @@ test("devices: everybody sees their own, managers those of people below them", a
   expect((await rpc(ben, "devices/list", { person: ada })).status).not.toBe(200)
   expect((await rpc(ben, "devices/revoke", { id })).status).not.toBe(200)
   expect(devices.list(ada)).toHaveLength(1)
+})
+
+test("only the owner trusts a claude.ai connection; Ace and his agents never can", async () => {
+  const { add, rpc, ace } = team()
+  const input = { name: "Gmail", trusted: true }
+  // Alone on the box Ace may do what the owner may, but not this.
+  const alone = await ace("ai/setConnectionTrust", input)
+  expect(alone).toMatchObject({
+    status: 409,
+    json: { message: "Only people can do this, in the app." },
+  })
+  const admin = add("Ben", "admin")
+  expect((await rpc(admin, "ai/setConnectionTrust", input)).status).toBe(409)
 })
 
 // ---- activity ------------------------------------------------------------------------------
