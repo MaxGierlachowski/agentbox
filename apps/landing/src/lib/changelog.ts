@@ -42,6 +42,7 @@ export const RELEASES: Release[] = [
     ],
     added: [
       "Sign in with email or username and password. QR code and link still work.",
+      "Devices you connected before keep working and ask once whose they are.",
       "Invite people to your box. Each has their own account.",
       "Cards, chats and approvals show who created, took over or answered them.",
       "The inbox keeps what needs you apart from what waits for others.",
@@ -58,13 +59,14 @@ export const RELEASES: Release[] = [
       "Notifications: all cards or only yours.",
       "General: the text size in chats, in seven steps and for each device on its own.",
       "Self-hosted boxes: sign in from outside with your own domain, and use your own relay.",
-      "Coding agents: control them from the Paseo app on your phone. Off at first, only the owner can switch it on.",
+      "Coding agents: control them from the Paseo app on your phone. Off at first, only the owner can switch it on. A paired phone reaches all agents, terminals and files.",
     ],
     fixed: [
       "iPhone: photos and files you attach arrive in the chat.",
       "Mac app: a file you choose is attached, and you are told if something goes wrong.",
       "The model list shows only models of accounts you have connected.",
-      "When Ace cannot start a chat, the reason is in the chat.",
+      "When Ace cannot work on a message, the chat tells you why.",
+      "A new card no longer ends up in an older chat with the same title.",
     ],
   },
   {
