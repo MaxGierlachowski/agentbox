@@ -17,6 +17,7 @@ import {
   PeerJoined,
   PeerLookAnswer,
   type PeerMessage,
+  type PeerReveal,
   plainLine,
   type Relay,
   readBoxLink,
@@ -30,7 +31,7 @@ import { and, asc, eq, inArray, isNotNull } from "drizzle-orm"
 import type { z } from "zod"
 import type { DeviceService } from "../devices/service"
 import type { ActivityLog } from "../members/activity"
-import { LinkRefused } from "../members/links"
+import { LinkRefused, newKey } from "../members/links"
 import type { People, Person } from "../members/people"
 import { isRelayToken, relayUrl } from "../relay/env"
 import { nameOf, type Peer, PeerBook } from "./book"
@@ -76,6 +77,12 @@ export function sixDigits(endpoints: [string, string], keys: [string, string], c
   return String(hash.digest().readUInt32BE(0) % 1_000_000).padStart(6, "0")
 }
 
+/** What a side says about its key before it has the other's. */
+export const commitTo = (key: string) => createHash("sha256").update(key).digest("hex")
+
+/** Took a link and has not said yet which key it chose. */
+type Joining = Pick<PeerJoin, "commit" | "box" | "person"> & { mine: ReturnType<typeof newKey> }
+
 /** The relay another box names: a plain https address, or none. */
 function readRelay(relay: Relay | null): Relay | null {
   const url = relay && relayUrl(relay.url)
@@ -101,6 +108,8 @@ export class PeerService {
   private sent = ""
   private telling: Promise<void> | null = null
   private tellAgain = false
+  /** By connection. Only for the moment between two requests: after a restart the link counts as used. */
+  private readonly joining = new Map<string, Joining>()
 
   constructor(private readonly d: PeerDeps) {
     this.book = new PeerBook(d.db, d.secrets, d.people)
@@ -128,6 +137,8 @@ export class PeerService {
   /** Says hello after a start and whenever something about this box changed, and tries what was left. */
   async tick() {
     await this.book.prune()
+    for (const id of this.joining.keys())
+      if (!["invited", "confirm"].includes(this.book.get(id)?.state ?? "")) this.joining.delete(id)
     const active = this.book.shown().filter((row) => row.state === "active")
     if (active.length) {
       const isConnected = await this.d.isConnected()
@@ -298,11 +309,14 @@ export class PeerService {
     await this.book.setRelayToken(id, parts.relay)
     try {
       const { code } = parts
-      const body: PeerJoin = { v: PEER_VERSION, code, box, person, key: mine.irohId }
+      const commit = commitTo(mine.irohId)
+      const body: PeerJoin = { v: PEER_VERSION, code, box, person, commit }
       const theirs = PeerJoined.safeParse(await this.ask(parts, "join", body)).data
       // Only who is at the address of the link can be the one who made it.
       if (theirs?.box.endpointId !== parts.endpointId || this.d.devices.isKnown(theirs.key))
         throw new BoxRefused("outdated")
+      const key: PeerReveal = { v: PEER_VERSION, code, key: mine.irohId }
+      await this.ask(parts, "reveal", key)
       this.book.add({
         ...{ ...common, state: "waiting", inKey: theirs.key, relation: relation ?? "team" },
         ...{ name: named(theirs.box.name), person: named(theirs.person) },
@@ -407,38 +421,61 @@ export class PeerService {
     }
   }
 
-  /** The other box takes the link. The same request again gets the same answer: the first may be lost. */
-  async joined({ code, box, person, key }: PeerJoin): Promise<PeerJoined> {
+  /**
+   * The other box takes the link, and hears our key. The same request again gets the same answer: the first may be
+   * lost. Nothing it said counts a second time, because it knows our key by then.
+   */
+  async joined({ code, box, person, commit }: PeerJoin): Promise<PeerJoined> {
     const own = await this.address()
     if (box.endpointId === own.endpointId) throw new BoxRefused("own")
-    const before = this.book.byKey(key)
-    const isAgain =
-      before?.state === "confirm" && this.book.links.any(code)?.target === before.id && before
-    // From here to the end of the transaction nothing waits, so a link is only ever used once.
-    const row = isAgain || this.d.db.transaction(() => this.take(code, { box, person, key }))
-    await this.book.setRelayToken(row.id, readRelay(box.relay))
-    const mine = await this.book.ownKey(row.id)
-    const self = await this.self(row)
-    if (this.book.get(row.id)?.state !== "confirm") throw new BoxRefused("used")
-    this.book.set(row.id, {
-      code: sixDigits([own.endpointId, box.endpointId], [mine.irohId, key], code),
-      seenAt: new Date(),
-    })
-    this.book.noteReach(row.id, { online: true })
-    this.courier.told.set(row.id, JSON.stringify(self))
-    await this.d.devices.sync()
-    if (!isAgain) this.notify(row, "joined")
-    return { ...self, key: mine.irohId }
+    const before = this.book.links.any(code)?.target ?? ""
+    const isAgain = this.joining.get(before)?.commit === commit
+    // From here on nothing waits, so a link is only ever used once.
+    const row = (isAgain && this.book.get(before)) || this.take(code, { box, person, commit })
+    const { mine } = this.joining.get(row.id) as Joining
+    return {
+      v: PEER_VERSION,
+      box: own,
+      person: named(this.book.contactName(row)),
+      key: mine.irohId,
+    }
   }
 
-  private take(code: string, { box, person, key }: Pick<PeerJoin, "box" | "person" | "key">) {
-    const { id } = this.invited(code)
-    if (this.book.liveAt(box.endpointId)) throw new BoxRefused("connected")
+  private take(code: string, given: Omit<Joining, "mine">) {
+    const row = this.invited(code)
+    if (this.book.liveAt(given.box.endpointId)) throw new BoxRefused("connected")
+    this.book.links.end({ target: row.id }, "used")
+    this.joining.set(row.id, { ...given, mine: newKey() })
+    this.book.onChange()
+    return row
+  }
+
+  /** The other box says which key it chose. Now there are six digits to compare. */
+  async revealed({ code, key }: PeerReveal) {
+    const id = this.book.links.any(code)?.target ?? ""
+    const row = this.book.get(id)
+    if (row?.inKey === key) return { ok: true }
+    const joining = this.joining.get(id)
+    if (!joining || joining.commit !== commitTo(key)) throw new BoxRefused("unknown")
     // A key can only ever be one thing here.
-    if (this.d.devices.isKnown(key)) throw new BoxRefused("unknown")
-    this.book.links.end({ target: id }, "used")
-    this.book.set(id, { state: "confirm", inKey: key, ...described(box, person) })
-    return this.book.get(id) as Peer
+    if (row?.state !== "invited" || this.d.devices.isKnown(key)) throw new BoxRefused("unknown")
+    const { box, person, mine } = joining
+    if (this.book.liveAt(box.endpointId)) throw new BoxRefused("connected")
+    const own = await this.address()
+    await this.book.setRelayToken(id, readRelay(box.relay))
+    await this.book.keepKey(id, mine.key)
+    // The same request may have come in twice.
+    if (this.book.get(id)?.state !== "invited") return { ok: true }
+    this.book.set(id, {
+      ...{ ...described(box, person), state: "confirm", inKey: key, seenAt: new Date() },
+      code: sixDigits([own.endpointId, box.endpointId], [mine.irohId, key], code),
+    })
+    this.book.noteReach(id, { online: true })
+    const taken = this.book.get(id) as Peer
+    this.courier.told.set(id, JSON.stringify(await this.self(taken)))
+    await this.d.devices.sync()
+    this.notify(taken, "joined")
+    return { ok: true }
   }
 
   /** Somebody over there compared the code. */

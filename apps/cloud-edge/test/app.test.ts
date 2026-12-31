@@ -15,6 +15,7 @@ import {
   jwtVerify,
   SignJWT,
 } from "jose"
+import { type AccessCheck, accessCheck } from "../src/access"
 import { createEdge } from "../src/app"
 import type { BoxClient } from "../src/boxes"
 import { deriveKeys, IDENTITY_HEADER } from "../src/keys"
@@ -269,7 +270,7 @@ const SIGNED_IN = {
 }
 
 /** An edge whose box answers `reply`, asked by an app from another origin. */
-function deviceEdge(reply: () => Response, may = true) {
+function deviceEdge(reply: () => Response, may: boolean | AccessCheck = true) {
   const calls: { path: string; init: RequestInit & { headers: Record<string, string> } }[] = []
   const client = {
     ...box,
@@ -284,7 +285,7 @@ function deviceEdge(reply: () => Response, may = true) {
     cfg,
     keys,
     async () => client,
-    async () => may,
+    typeof may === "boolean" ? async () => may : may,
     known,
   )
   const ask = (path: string, body?: unknown, host = HOST) =>
@@ -339,6 +340,16 @@ test("wrong tickets and people without access add nothing", async () => {
   // Nor does a device ticket open the box in a browser.
   const opened = await get(`${EDGE_OPEN_PATH}?ticket=${await deviceTicket({ path: "/" })}`)
   expect(opened.headers.get("set-cookie")).toBeNull()
+})
+
+test("somebody removed a moment ago adds no device", async () => {
+  let status = 200
+  const mayOpen = accessCheck(APP, async () => new Response(null, { status }))
+  const { ask, calls } = deviceEdge(() => Response.json({ json: SIGNED_IN }), mayOpen)
+  expect((await ask(EDGE_DEVICE_PATH, { ticket: await deviceTicket() })).status).toBe(200)
+  status = 403
+  expect((await ask(EDGE_DEVICE_PATH, { ticket: await deviceTicket() })).status).toBe(404)
+  expect(calls).toHaveLength(1)
 })
 
 test("refusals of the box pass, a box from before this needs an update", async () => {

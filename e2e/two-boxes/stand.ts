@@ -34,10 +34,15 @@ const ARCH = process.arch === "arm64" ? "arm64" : "x64"
 const NET = "two-boxes"
 const AI = { ip: "10.77.0.2", port: 9988 }
 const RELAY = { ip: "10.77.0.3", port: 3340 }
+/** For a box that moves to another relay. */
+const RELAY_2 = { ip: "10.77.0.4", port: 3340 }
+export const relayOf = ({ ip, port } = RELAY) => `http://${ip}:${port}`
+export const otherRelay = relayOf(RELAY_2)
 const PLACES: Record<BoxId, { ip: string; port: number }> = {
   dev: { ip: "10.77.0.11", port: 18443 },
   cfo: { ip: "10.77.0.12", port: 28443 },
 }
+const SURROUNDINGS = ["two-boxes-ai", "two-boxes-relay", "two-boxes-relay-2"]
 const containerOf = (id: BoxId) => `two-boxes-${id}`
 /** Two VMs instead: their addresses in TWO_BOXES_DEV and TWO_BOXES_CFO. */
 export const urlOf = (id: BoxId) =>
@@ -62,8 +67,14 @@ const exists = async (name: string) =>
 async function startMachine(name: string, image: string, args: string[]) {
   const systemd = ["--privileged", "--cgroupns=host", "-v", "/sys/fs/cgroup:/sys/fs/cgroup:rw"]
   const memory = ["--tmpfs", "/run", "--tmpfs", "/run/lock"]
-  await $`docker run -d --name ${name} ${systemd} ${memory} -v ${REL}:/rel:ro ${args} ${image}`.quiet()
+  await $`docker run -d --name ${name} ${systemd} ${memory} ${args} ${image}`.quiet()
   await booted(name)
+}
+
+/** Copied, not mounted: the boxes may come from another checkout than the one that updates them. */
+async function bringRelease(name: string) {
+  await inBox(name, "rm -rf /rel")
+  await $`docker cp -q ${REL} ${name}:/rel`.quiet()
 }
 
 const booted = (name: string) =>
@@ -131,8 +142,9 @@ async function prepareImage() {
   await inBox(name, "update-ca-certificates")
   // A container has no cloud-init to reset.
   await inBox(name, "ln -s /usr/bin/true /usr/local/bin/cloud-init")
+  await bringRelease(name)
   await inBox(name, `${INSTALL} && agentbox prepare-image`, { ...INSTALL_ENV, ...env })
-  await inBox(name, "rm /usr/local/bin/cloud-init; truncate -s 0 /etc/machine-id")
+  await inBox(name, "rm /usr/local/bin/cloud-init; rm -r /rel; truncate -s 0 /etc/machine-id")
   await $`docker stop ${name}`.quiet()
   await $`docker commit ${name} ${image}`.quiet()
   await $`docker rm ${name}`.quiet()
@@ -141,19 +153,23 @@ async function prepareImage() {
 
 async function startSurroundings() {
   await $`docker network create --subnet 10.77.0.0/24 ${NET}`.quiet().nothrow()
-  await $`docker rm -f two-boxes-ai two-boxes-relay`.quiet().nothrow()
+  await $`docker rm -f ${SURROUNDINGS}`.quiet().nothrow()
   const { ip, port } = AI
   const files = ["-v", `${import.meta.dir}:/stand:ro`, "-p", `127.0.0.1:${port}:${port}`]
   await $`docker run -d --name two-boxes-ai --network ${NET} --ip ${ip} ${files} oven/bun:1.4.5 bun /stand/ai.ts`.quiet()
   const config = `enable_metrics = false\nhttp_bind_addr = "0.0.0.0:${RELAY.port}"\n`
   await writeFile(join(OUT, "relay.toml"), config)
   const relay = ["-v", `${join(OUT, "relay.toml")}:/relay.toml:ro`]
-  await $`docker run -d --name two-boxes-relay --network ${NET} --ip ${RELAY.ip} ${relay} n0computer/iroh-relay:v1.5.0 --dev --config-path /relay.toml`.quiet()
+  for (const [name, { ip }] of [
+    ["two-boxes-relay", RELAY],
+    ["two-boxes-relay-2", RELAY_2],
+  ] as const)
+    await $`docker run -d --name ${name} --network ${NET} --ip ${ip} ${relay} n0computer/iroh-relay:v1.5.0 --dev --config-path /relay.toml`.quiet()
 }
 
 async function installBox(id: BoxId, image: string) {
   const { ip, port } = PLACES[id]
-  const relay = `http://${RELAY.ip}:${RELAY.port}`
+  const relay = relayOf()
   if (!(await exists(containerOf(id)))) {
     const place = ["--network", NET, "--ip", ip, "-p", `127.0.0.1:${port}:8443`]
     await startMachine(containerOf(id), image, ["--hostname", id, ...place])
@@ -172,6 +188,13 @@ async function installBox(id: BoxId, image: string) {
       `mkdir -p ${dir} && printf '${units}' > ${dir}/two-boxes.conf && systemctl daemon-reexec`,
     )
   }
+  // agentbox changes the relay as root through sudo, which drops the environment: without this it refuses http.
+  const keep = 'Defaults env_keep += "AGENTBOX_PLAIN_RELAY"'
+  await inBox(
+    id,
+    `mkdir -p /etc/sudoers.d && echo '${keep}' > /etc/sudoers.d/two-boxes && chmod 440 /etc/sudoers.d/two-boxes`,
+  )
+  await bringRelease(containerOf(id))
   await inBox(id, INSTALL, { ...INSTALL_ENV, AGENTBOX_UP: "1", AGENTBOX_LISTEN: "lan" })
   // The version stays the same after a change, so the installer sees no reason to restart it.
   await inBox(id, "systemctl restart agentbox-hermes-ui")
@@ -211,7 +234,10 @@ async function setUp(owner: Session, id: BoxId) {
 /** Between this box and the others, both ways, also for connections that are open. */
 export async function setCut(id: BoxId, isCut: boolean) {
   const others = BOX_IDS.filter((other) => other !== id).map((other) => PLACES[other].ip)
-  const rules = [...others, RELAY.ip].flatMap((ip) => [`INPUT -s ${ip}`, `OUTPUT -d ${ip}`])
+  const rules = [...others, RELAY.ip, RELAY_2.ip].flatMap((ip) => [
+    `INPUT -s ${ip}`,
+    `OUTPUT -d ${ip}`,
+  ])
   for (const rule of rules) {
     await inBox(id, `iptables -D ${rule} -j DROP 2>/dev/null || true`)
     if (isCut) await inBox(id, `iptables -I ${rule} -j DROP`)
@@ -287,7 +313,7 @@ const COMMANDS: Record<string, (arg?: string) => Promise<unknown>> = {
   mend: (arg) => setCut(boxArg(arg), false),
   status,
   down: async () => {
-    const all = [...BOX_IDS.map(containerOf), "two-boxes-ai", "two-boxes-relay"]
+    const all = [...BOX_IDS.map(containerOf), ...SURROUNDINGS]
     await $`docker rm -f ${all}`.quiet().nothrow()
     await $`docker network rm ${NET}`.quiet().nothrow()
   },
