@@ -68,6 +68,8 @@ export interface MockState {
   ai: AiStatus
   /** The coding agents do not get the claude.ai connections. */
   connectionsOff: boolean
+  /** Connections the coding agents use without asking. */
+  trustedConnections: string[]
   apiKeyValues: Map<string, string>
   flows: Map<string, FlowEntry>
   clis: Record<"gh" | "glab", CliStatus>
@@ -166,6 +168,7 @@ export function createState(
       later: [],
     },
     connectionsOff: false,
+    trustedConnections: [],
     ai: {
       accounts: connected
         ? [

@@ -160,7 +160,10 @@ describe("procedures", () => {
     expect(Object.keys(PROCEDURE_ACCESS).filter((name) => !open(owner).includes(name))).toEqual([
       "admin/issueOtp",
     ])
-    expect(open(owner).filter((name) => !open(admin).includes(name))).toEqual(["members/transfer"])
+    expect(open(owner).filter((name) => !open(admin).includes(name))).toEqual([
+      "ai/setConnectionTrust",
+      "members/transfer",
+    ])
   })
 })
 

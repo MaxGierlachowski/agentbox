@@ -48,6 +48,7 @@ export const PROCEDURE_ACCESS: Readonly<Record<Procedure, Access>> = {
   "ai/accountSetDefault": "ai.manage",
   "ai/connections": "ai.manage",
   "ai/setConnections": "ai.manage",
+  "ai/setConnectionTrust": "owner",
   "ai/setApiKey": "ai.manage",
   "ai/removeApiKey": "ai.manage",
   "ai/setHermesModel": "ai.manage",
@@ -175,6 +176,7 @@ export const PLAIN_ACCESS = {
 
 /** Only for people, whatever Ace (the CLI identity) may do otherwise: nothing here is his to decide or to read. */
 export const NOT_FOR_ACE: readonly Procedure[] = [
+  "ai/setConnectionTrust",
   "toolkit/signOut",
   "toolkit/setTargets",
   "toolkit/addServer",

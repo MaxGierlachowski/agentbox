@@ -7,12 +7,12 @@ import { exec } from "../exec"
 import type { Kv } from "../kv"
 import { log } from "../log"
 import type { PaseoConfig } from "./accounts"
+import { claudeAiRules, connectionKey, isOurRule, readTrusted, writeTrusted } from "./trust"
 
 type Json = Record<string, unknown>
 type Connection = NonNullable<AgentConnections["accounts"][number]["connections"]>[number]
 
-/** Claude Code's names for the tools of the connections in the owner's claude.ai account. */
-export const PRIVATE_TOOLS = "mcp__claude_ai_*"
+export { PRIVATE_TOOLS } from "./trust"
 
 const DISABLED = "agents.connectionsOff"
 const FRESH_MS = 5 * 60_000
@@ -85,6 +85,10 @@ export class AgentHomes {
       skills: () => { store: string; names: string[] }
       /** Gives each repository its own skills when an agent starts; null: all have the same. */
       startHook: () => string | null
+      /** Names of the connections the owner trusts (`trust.ts`); only the owner's route writes it. */
+      trustFile: string
+      /** Writes the same rules for the whole box as root; missing outside a box. */
+      policy?: () => Promise<unknown>
       /** Output of `claude mcp list`; replaced in tests. */
       list?: (home: AgentHome) => Promise<string>
     },
@@ -175,14 +179,19 @@ export class AgentHomes {
   }
 
   /**
-   * Every use of a private connection asks, also in auto mode. `agentbox up` sets the same rule for
-   * the whole box; Claude Code skips that file for accounts whose organization manages the settings.
+   * Every use of a private connection asks, also in auto mode, except for the ones the owner trusts
+   * (`claudeAiRules`). `agentbox up` and `host apply claude-rules` set the same rules for the whole
+   * box; Claude Code skips that file for accounts whose organization manages the settings.
    */
   private applySettings(data: Json) {
     const permissions = (data.permissions ?? {}) as Json
-    const ask = (permissions.ask ?? []) as string[]
-    if (!ask.includes(PRIVATE_TOOLS))
-      data.permissions = { ...permissions, ask: [...ask, PRIVATE_TOOLS] }
+    const rules = claudeAiRules(this.trusted)
+    const own = (kind: "ask" | "allow") =>
+      ((permissions[kind] ?? []) as string[]).filter((rule) => !isOurRule(kind, rule))
+    const ask = [...own("ask"), ...rules.ask]
+    const allow = [...own("allow"), ...rules.allow]
+    const { allow: _allow, ask: _ask, ...rest } = permissions
+    data.permissions = { ...rest, ...(allow.length ? { allow } : {}), ask }
     if (this.enabled) delete data.disableClaudeAiConnectors
     else data.disableClaudeAiConnectors = true
     this.applyHook(data)
@@ -207,6 +216,10 @@ export class AgentHomes {
     return this.d.kv.get<boolean>(DISABLED) !== true
   }
 
+  private get trusted() {
+    return readTrusted(this.d.trustFile)
+  }
+
   /** The claude.ai connections of each account. Reading takes seconds, so it runs in the background. */
   connections(): AgentConnections {
     const enabled = this.enabled
@@ -216,13 +229,27 @@ export class AgentHomes {
       const connections = enabled ? (this.lists.get(home.dir)?.list ?? null) : []
       return [{ slug: home.slug, connections }]
     })
-    return { enabled, accounts }
+    return { enabled, accounts, trusted: this.trusted }
   }
 
   async setConnections(enabled: boolean) {
     this.d.kv.set(DISABLED, !enabled)
     this.lists.clear()
     await this.sync()
+    return this.connections()
+  }
+
+  /**
+   * The owner lets coding agents use one connection without asking (or takes it back). Running
+   * agents follow within seconds: Claude Code reads its settings files again when they change.
+   */
+  async setTrust(name: string, trusted: boolean) {
+    if (trusted && !connectionKey(name)) throw new Error(`"${name}" can not be trusted.`)
+    const others = this.trusted.filter((n) => n !== name)
+    await writeTrusted(this.d.trustFile, trusted ? [...others, name] : others)
+    await this.sync()
+    // Taking trust back is complete with the accounts' files; giving it needs the box's file too.
+    await this.d.policy?.()
     return this.connections()
   }
 

@@ -118,6 +118,7 @@ jobs:
       - name: What the coding agents get
         run: |
           # Private claude.ai connections ask, by a rule the agents can read but not change.
+          set -o pipefail
           rules=/etc/claude-code/managed-settings.d/50-agentbox.json
           sudo -u agentbox jq -e '.permissions.ask == ["mcp__claude_ai_*"]' "$rules"
           test "$(stat -c %U:%a "$rules")" = root:644
@@ -126,7 +127,21 @@ jobs:
           sudo jq -e '.defaultMode == "auto" and .ownerOnly == ["mcp__claude_ai_*"]' "$home/.config/paseo-mcp/config.json"
           IP=$(grep -oP 'https://\K[0-9.]+(?=:8443)' up.log | head -1)
           box="https://$IP:8443/hermes/api/box/ai"
-          curl -fsk -b jar "$box/connections" | jq -e '.json == {enabled: true, accounts: []}'
+          curl -fsk -b jar "$box/connections" | jq -e '.json == {enabled: true, accounts: [], trusted: []}'
+          # The owner trusts one connection: it gets an allow, every other name keeps asking, in both
+          # files. Taking it back restores the single rule.
+          trust() { curl -fsk -b jar -H 'content-type: application/json' -H "origin: https://$IP:8443" \
+            "$box/setConnectionTrust" -d "{\"json\":{\"name\":\"Doop VPS (Design)\",\"trusted\":$1}}"; }
+          trust true | jq -e '.json.trusted == ["Doop VPS (Design)"]'
+          for f in "$rules" "$home/.claude/settings.json"; do
+            sudo jq -e '.permissions.allow == ["mcp__claude_ai_Doop_VPS_Design"]
+              and (.permissions.ask | index("mcp__claude_ai_*") == null)
+              and (.permissions.ask | index("mcp__claude_ai_G*") != null)
+              and (.permissions.ask | index("mcp__claude_ai_Doop_VPS_Design_-*") != null)' "$f"
+          done
+          trust false | jq -e '.json.trusted == []'
+          sudo -u agentbox jq -e '.permissions == {ask: ["mcp__claude_ai_*"]}' "$rules"
+          sudo jq -e '.permissions.ask == ["mcp__claude_ai_*"] and .permissions.allow == null' "$home/.claude/settings.json"
           curl -fsk -b jar -H 'content-type: application/json' -H "origin: https://$IP:8443" \
             "$box/setConnections" -d '{"json":{"enabled":false}}' | jq -e '.json.enabled == false'
           sudo jq -e .disableClaudeAiConnectors "$home/.claude/settings.json"

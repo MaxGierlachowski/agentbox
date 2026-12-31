@@ -421,6 +421,8 @@ export async function startServer(config: Config, webRoot: string | null) {
       ],
     }),
     startHook: () => (skillTable.saved ? "/usr/local/bin/agentbox repo-skills" : null),
+    trustFile: paths(config).trustedConnections,
+    policy: config.mode === "production" ? () => hostApply({ action: "claude-rules" }) : undefined,
   })
   const directory = new Directory({
     ...{ catalog, kv, repos: skillRepos, toolkit },
