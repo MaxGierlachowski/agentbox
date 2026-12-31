@@ -1,6 +1,6 @@
 # 0028 – Connecting boxes
 
-- Status: accepted, switched off until it is checked (`BOXES_ON`)
+- Status: accepted (`BOXES_ON` turns all of it off again)
 - Date: 2026-12-30
 
 ## Context

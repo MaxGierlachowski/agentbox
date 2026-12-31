@@ -21,7 +21,7 @@ const call = async (request: APIRequestContext, name: string, json = {}) => {
 }
 
 test("switched off, the box does not have it", async ({ request }) => {
-  await reset(request)
+  await reset(request, false)
   for (const person of ["person_ada", "person_mia"]) {
     await as(request, person)
     expect((await list(request)).status).toBe(404)
