@@ -80,37 +80,49 @@ const profile = async (name: string, config = "") => {
   return new HermesFiles(home)
 }
 
-test("every assistant gets the model and the login of Ace, also one from before the sign in", async () => {
+const useModel = (model: string) =>
+  new HermesFiles(dir).setValues([
+    ["model.provider", "anthropic"],
+    ["model.default", model],
+  ])
+
+test("a profile without a model gets the one of Ace, every profile his login", async () => {
   const reviewer = await profile("reviewer")
   const analyst = await profile("analyst", "model: { provider: openai-api, default: gpt-9 }\n")
-  expect(await shareModel(dir, null)).toBeNull() // Ace has none yet
+  await shareModel(dir) // Ace has none yet
   expect(modelOf(reviewer.home)).toBeNull()
 
-  const ace = new HermesFiles(dir)
-  const use = (model: string) =>
-    ace.setValues([
-      ["model.provider", "anthropic"],
-      ["model.default", model],
-    ])
-  await use("claude-sonnet-9")
-  await ace.setEnv({ CLAUDE_CONFIG_DIR: "/accounts/me" })
-  const first = await shareModel(dir, null)
+  await useModel("claude-sonnet-9")
+  await new HermesFiles(dir).setEnv({ CLAUDE_CONFIG_DIR: "/accounts/me" })
+  await shareModel(dir)
   expect(modelOf(reviewer.home)).toEqual({ provider: "anthropic", model: "claude-sonnet-9" })
   expect(reviewer.env("CLAUDE_CONFIG_DIR")).toBe("/accounts/me")
   // Its own choice stays, and it can use the login too.
   expect(modelOf(analyst.home)?.model).toBe("gpt-9")
   expect(analyst.env("CLAUDE_CONFIG_DIR")).toBe("/accounts/me")
+  // A provider without a key: its profiles move to Ace.
+  await shareModel(dir, "openai-api")
+  expect(modelOf(analyst.home)?.model).toBe("claude-sonnet-9")
+})
 
-  await use("claude-opus-9")
-  const second = await shareModel(dir, first)
-  expect(modelOf(reviewer.home)?.model).toBe("claude-opus-9")
-  // Ace in the background is no assistant with a choice of its own.
-  const background = await profile("default-ace", "model: { provider: anthropic, default: old }\n")
-  await shareModel(dir, second)
-  expect(modelOf(background.home)?.model).toBe("claude-opus-9")
-  expect(modelOf(analyst.home)?.model).toBe("gpt-9")
-  await shareModel(dir, second, "openai-api")
-  expect(modelOf(analyst.home)?.model).toBe("claude-opus-9")
+test("a model chosen for Ace in the background or an assistant stays when Ace changes his", async () => {
+  await useModel("claude-sonnet-9")
+  const background = await profile("default-ace")
+  const reviewer = await profile("reviewer")
+  await shareModel(dir) // the box starts: both get Sonnet
+  expect(modelOf(background.home)?.model).toBe("claude-sonnet-9")
+
+  // The owner gives Ace Opus in the app and keeps Sonnet in the background on purpose.
+  await useModel("claude-opus-9")
+  await shareModel(dir) // restart, update, login switch, another change in the setup
+  expect(modelOf(background.home)?.model).toBe("claude-sonnet-9")
+  expect(modelOf(reviewer.home)?.model).toBe("claude-sonnet-9")
+
+  // And the other way round: a background model of its own outlives a change of Ace's.
+  await background.setValues([["model.default", "claude-haiku-9"]])
+  await useModel("claude-sonnet-9")
+  await shareModel(dir)
+  expect(modelOf(background.home)?.model).toBe("claude-haiku-9")
 })
 
 test("a new assistant gets the connectors of Ace with their values, but no copy of a sign in", async () => {

@@ -87,7 +87,7 @@ Everything agentbox-ui needs for the setup chat, the setup cards and the box set
 - Without a session or a paired device every route answers 401, a route that is not listed 404. Boxes before rc.15 answer 404 to all of them.
 - A changing request from another origin gets 403, and no procedure that changes something answers to GET.
 - Secrets go in only: a key comes back as `set` and `last4`.
-- For lists people read (optional fields, missing on older boxes): `ai/status` has `modelInfo` per provider with `id`, `name` and `current` (the newest of its family, not older than a year). `profiles/list` has `model`, `provider` and `followsAce` (false: it was given its own model) and leaves out `default-ace`, the helper in the background. `runs/list` has `action` (`install`, `remove`, `clone`) and `count`, for a translated title. `system/doctor` has a check `assistant.<slug>` per assistant.
+- For lists people read (optional fields, missing on older boxes): `ai/status` has `modelInfo` per provider with `id`, `name` and `current` (the newest of its family, not older than a year). `profiles/list` has `model`, `provider` and `followsAce` (true: the same model as Ace right now; a model, once set, no longer changes with Ace's) and leaves out `default-ace`, the helper in the background. `runs/list` has `action` (`install`, `remove`, `clone`) and `count`, for a translated title. `system/doctor` has a check `assistant.<slug>` per assistant.
 - `default-ace` must not listen on the port of Ace's bridge: agentbox takes `hermes-paseo-bridge` out of its enabled plugins at every start.
 
 | Part in the app | Setup id | Routes |
