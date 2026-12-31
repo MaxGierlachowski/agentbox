@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test"
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -148,7 +148,9 @@ test("a link, six digits and a yes connect two boxes", async () => {
   expect(only(studio)).toMatchObject({ state: "confirm", name: "Office" })
   expect(taken.details?.code).toMatch(/^\d{6}$/)
   expect(only(studio).details?.code).toBe(taken.details?.code as string)
-  expect(studio.seen.told).toEqual([{ person: studio.owner.id, title: "Owner Office accepted" }])
+  expect(studio.seen.told).toEqual([
+    { person: studio.owner.id, title: "Owner Office accepted", section: "boxes" },
+  ])
   // Nothing flows yet.
   expect(studio.peers.send(box.id, message())).toBe(false)
   expect(office.peers.send(taken.id, message())).toBe(false)
@@ -259,6 +261,17 @@ test("a link that does not work says why", async () => {
   expect(office.peers.list(true)).toHaveLength(1)
 })
 
+test("a box that does not answer does not keep anybody waiting", async () => {
+  const { studio, office } = await two()
+  const { link } = await studio.peers.invite(studio.owner)
+  const { dial } = office.outside
+  office.outside.dial = () => new Promise(() => {})
+  const why = await office.peers.look(link).catch((err) => err.reason)
+  expect(why).toBe("offline")
+  office.outside.dial = dial
+  expect(await office.peers.look(link)).toMatchObject({ name: "Studio" })
+})
+
 test("a link of a box works for nothing else, and a link for a person not for a box", async () => {
   const { studio } = await two()
   const { code } = readBoxLink((await studio.peers.invite(studio.owner)).link) as { code: string }
@@ -325,6 +338,28 @@ test("messages arrive once and in order, also when the other box was away", asyn
   const results = () => office.seen.boxes.flatMap((n) => ("results" in n ? n.results : []))
   await until(() => results().length === 3)
   expect(office.db.select().from(schema.peerOutbox).all()).toEqual([])
+})
+
+test("a box that is back without a word gets everything within a minute, however long it was gone", async () => {
+  const { studio, office, here } = await connected()
+  const waits: number[] = []
+  const later = setTimeout
+  // The waits between two tries pass at once.
+  const clock = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms = 0) => {
+    const isWait = String(run).includes(".go(")
+    if (isWait) waits.push(ms)
+    return later(run, isWait ? 1 : ms)
+  }) as typeof setTimeout)
+  try {
+    studio.state.isOff = true
+    office.peers.send(here, message())
+    await until(() => waits.length > 8)
+    studio.state.isOff = false
+    await until(() => studio.got.length === 1)
+  } finally {
+    clock.mockRestore()
+  }
+  expect(Math.max(...waits)).toBeLessThanOrEqual(45_000)
 })
 
 test("a lost receipt does not double a message", async () => {
@@ -398,7 +433,7 @@ test("ending counts at once, also when the other box is off, and connecting agai
   studio.peers.send(there, message())
   await until(() => only(studio).state === "ended")
   expect(office.got).toEqual([])
-  expect(studio.seen.told.at(-1)?.title).toBe("Office disconnected")
+  expect(studio.seen.told.at(-1)).toMatchObject({ title: "Office disconnected", section: "boxes" })
   const { link } = await studio.peers.invite(studio.owner)
   await office.peers.accept(office.owner, { link })
   await until(() => office.peers.book.get(here)?.inKey === null)

@@ -18,8 +18,11 @@ const { peerOutbox } = schema
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
-/** Between two tries, the last one again and again. */
-const WAITS = [5 * SECOND, 30 * SECOND, 2 * MINUTE, 10 * MINUTE, 30 * MINUTE]
+/**
+ * Between two tries, the last one again and again. A box that is back says hello, and what waits goes at once. These
+ * count when that hello gets lost: then it is under a minute, with the 10 s a try may take.
+ */
+const WAITS = [5 * SECOND, 15 * SECOND, 30 * SECOND]
 const IDLE_MS = 10 * MINUTE
 /** Of one request, so that a slow line gets it through. */
 const BATCH_CHARS = 512 * 1024

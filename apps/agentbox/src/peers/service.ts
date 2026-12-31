@@ -46,6 +46,10 @@ const LINK_MS = PEER_LIMITS.days * 24 * 60 * 60 * 1000
 const TICK_MS = 15_000
 /** How long a person waits for the other box. A relay needs some seconds until it knows a new key. */
 const PATIENCE_MS = 25_000
+/** Only looking loses nothing, so nobody waits long for a box that is off. */
+const LOOK_MS = 12_000
+/** For news a box may not have heard, before a link of it is judged. */
+const NEWS_MS = 4000
 const AGAIN_MS = 2000
 
 export interface PeerDeps {
@@ -62,11 +66,17 @@ export interface PeerDeps {
   dial: Dial
   /** agentbox-ui; null when it did not take it. */
   ui: (news: BoxNews) => Promise<unknown>
-  tell: (person: string, notice: { title: string; text: string }) => void
+  /** `section`: of the app's settings, where a tap on it leads. */
+  tell: (
+    person: string,
+    notice: { title: string; text: string; group: string; section: "boxes" },
+  ) => void
   /** Whether this box itself is reachable from outside right now; null: not known. */
   isConnected: () => Promise<boolean | null>
   /** Between two tries while a person waits. */
   againMs?: number
+  /** How long looking at a link may take. */
+  lookMs?: number
 }
 
 const changed = () => new Error("This connection has changed. Look again.")
@@ -88,6 +98,16 @@ function readRelay(relay: Relay | null): Relay | null {
   const url = relay && relayUrl(relay.url)
   if (!relay || !url) return null
   return relay.token && isRelayToken(relay.token) ? { url, token: relay.token } : { url }
+}
+
+const LATE = Symbol("late")
+/** The result, or `LATE` when it takes longer; the work goes on. */
+async function within<T>(ms: number, work: Promise<T>): Promise<T | typeof LATE> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<typeof LATE>((done) => {
+    timer = setTimeout(done, ms, LATE)
+  })
+  return Promise.race([work, late]).finally(() => clearTimeout(timer))
 }
 
 const named = (name: string) => plainLine(name, PEER_LIMITS.name) ?? "Agentbox"
@@ -178,7 +198,10 @@ export class PeerService {
   private notify(row: Peer, what: keyof typeof NOTICES) {
     const contact = this.book.contactOf(row)
     const names = { box: nameOf(row), person: row.person ?? nameOf(row) }
-    if (contact) this.d.tell(contact.id, NOTICES[what](names, this.d.isGerman()))
+    const isGerman = this.d.isGerman()
+    const group = isGerman ? "Verbundene Boxen" : "Connected boxes"
+    if (contact)
+      this.d.tell(contact.id, { ...NOTICES[what](names, isGerman), group, section: "boxes" })
   }
 
   private record(who: Person, action: string, row: Peer | null) {
@@ -252,12 +275,12 @@ export class PeerService {
     // Perhaps it was ended over there and this box has not heard of it.
     if (known?.state === "active") {
       if (!known.tell) this.book.set(known.id, { tell: "hello" })
-      await this.courier.go(known.id)
+      await within(NEWS_MS, this.courier.go(known.id))
     }
     if (this.book.liveAt(parts.endpointId)) throw new BoxRefused("connected")
     // And that box may not have heard that it was ended here.
     const old = this.book.all().filter((r) => r.endpointId === parts.endpointId && r.tell === "end")
-    for (const { id } of old) await this.courier.go(id)
+    await within(NEWS_MS, Promise.all(old.map(({ id }) => this.courier.go(id))))
     return { ...parts, relay: readRelay(parts.relay) }
   }
 
@@ -288,7 +311,9 @@ export class PeerService {
 
   async look(link: string): Promise<BoxOffer> {
     const parts = await this.readLink(link)
-    const answer = await this.ask(parts, "look", { v: PEER_VERSION, code: parts.code })
+    const asked = this.ask(parts, "look", { v: PEER_VERSION, code: parts.code })
+    const answer = await within(this.d.lookMs ?? LOOK_MS, asked)
+    if (answer === LATE) throw new BoxRefused("offline")
     const offer = PeerLookAnswer.safeParse(answer).data
     if (!offer) throw new BoxRefused("outdated")
     const { name, person, expiresAt } = offer

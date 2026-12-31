@@ -188,6 +188,12 @@ async function installBox(id: BoxId, image: string) {
       `mkdir -p ${dir} && printf '${units}' > ${dir}/two-boxes.conf && systemctl daemon-reexec`,
     )
   }
+  // agentbox changes the relay as root through sudo, which drops the environment: without this it refuses http.
+  const keep = 'Defaults env_keep += "AGENTBOX_PLAIN_RELAY"'
+  await inBox(
+    id,
+    `mkdir -p /etc/sudoers.d && echo '${keep}' > /etc/sudoers.d/two-boxes && chmod 440 /etc/sudoers.d/two-boxes`,
+  )
   await bringRelease(containerOf(id))
   await inBox(id, INSTALL, { ...INSTALL_ENV, AGENTBOX_UP: "1", AGENTBOX_LISTEN: "lan" })
   // The version stays the same after a change, so the installer sees no reason to restart it.
