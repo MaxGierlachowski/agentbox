@@ -87,7 +87,15 @@ test("every procedure lets in exactly the roles its right belongs to", async () 
   }
   const only = (list: FixedRole[]) =>
     Object.keys(table).filter((name) => String(table[name]) === String(list))
-  expect(only(["owner"])).toEqual(["members/transfer"])
+  expect(only(["owner"])).toEqual([
+    // Programs of the owner's own run foreign code and are typed into (ADR 0030).
+    "programs/look",
+    "programs/answer",
+    "programs/configure",
+    "programs/screen",
+    "programs/type",
+    "members/transfer",
+  ])
   expect(only([])).toEqual(["admin/issueOtp"])
   // Members give tasks, but manage nothing; viewers only get what is about themselves.
   expect(only(["owner", "admin", "member"])).toEqual(["onboarding/ideas"])
