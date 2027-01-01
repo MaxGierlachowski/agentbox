@@ -145,6 +145,21 @@ program
   })
 
 program
+  .command("connection-trust", { hidden: true })
+  .description("Ask before a claude.ai connection the owner does not trust (Claude Code runs it)")
+  .action(async () => {
+    const { connectionTrustHook, readTrusted } = await import("./paseo/trust")
+    try {
+      const trusted = readTrusted(paths(loadConfig("production")).trustedConnections)
+      const answer = connectionTrustHook(await Bun.stdin.text(), trusted)
+      if (answer) console.log(answer)
+    } catch (err) {
+      // Any exit code but 0 blocks the call (`trustHook`).
+      fail(err)
+    }
+  })
+
+program
   .command("doctor")
   .description("Check services, health endpoints and network exposure")
   .option("--json", "machine-readable output")

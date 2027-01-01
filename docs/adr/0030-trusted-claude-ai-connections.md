@@ -3,6 +3,9 @@
 - Status: proposed
 - Date: 2026-12-31
 - Amends: the permission rules in `v1-interfaces.md` ("What the coding agents get")
+- Amended by 0032 (2027-01-01): the complement rules grew past what auto mode's check accepts (19
+  trusted names: about 21,000 rules, no shell command ran). Untrusted names now ask through a PreToolUse
+  hook that fails closed; the rules are one `allow` per trusted connection.
 
 ## Context
 

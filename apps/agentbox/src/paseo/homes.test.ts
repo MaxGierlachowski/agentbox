@@ -14,7 +14,7 @@ import { openDb } from "@workspace/infra/db"
 import { Kv } from "../kv"
 import { PaseoConfig } from "./accounts"
 import { AgentHomes, PRIVATE_TOOLS, parseConnections } from "./homes"
-import { claudeAiRules } from "./trust"
+import { claudeAiSettings, trustHook } from "./trust"
 
 let home: string
 let paseo: PaseoConfig
@@ -131,24 +131,79 @@ test("a trusted connection runs without asking, every other one still asks", asy
   const dir = await account("claude-a")
   const own = "mcp__claude_ai_Doop_VPS_Design__delete_frame"
   const permissions = { allow: ["Bash(ls)"], ask: ["WebFetch", own, PRIVATE_TOOLS] }
-  writeFileSync(join(dir, "settings.json"), JSON.stringify({ permissions }))
+  const ownHook = { matcher: "Bash", hooks: [{ type: "command", command: "/home/me/check.sh" }] }
+  writeFileSync(
+    join(dir, "settings.json"),
+    JSON.stringify({ permissions, hooks: { PreToolUse: [ownHook] } }),
+  )
   const answer = await homes.setTrust("Doop VPS (Design)", true)
   expect(answer.trusted).toEqual(["Doop VPS (Design)"])
-  const rules = claudeAiRules(["Doop VPS (Design)"])
-  for (const d of [dir, join(home, ".claude")])
-    expect(json(d, "settings.json").permissions).toEqual({
-      allow: d === dir ? ["Bash(ls)", ...rules.allow] : rules.allow,
-      ask: d === dir ? ["WebFetch", own, ...rules.ask] : rules.ask,
-    })
-  expect(json(dir, "settings.json").permissions.ask).not.toContain(PRIVATE_TOOLS)
+  const { permissions: rules } = claudeAiSettings(["Doop VPS (Design)"])
+  // The owner's `ask` for one tool stays and still wins over the hook's `allow`.
+  expect(json(dir, "settings.json")).toEqual({
+    permissions: { allow: ["Bash(ls)", ...(rules.allow ?? [])], ask: ["WebFetch", own] },
+    hooks: { PreToolUse: [ownHook, trustHook()] },
+  })
+  expect(json(home, ".claude", "settings.json")).toEqual(claudeAiSettings(["Doop VPS (Design)"]))
   expect(policies).toBe(1)
 
   // Taken back: the same as before, and the owner's own rules stay.
   await homes.setTrust("Doop VPS (Design)", false)
-  expect(json(dir, "settings.json").permissions).toEqual(permissions)
+  expect(json(dir, "settings.json")).toEqual({ permissions, hooks: { PreToolUse: [ownHook] } })
+  expect(json(home, ".claude", "settings.json")).toEqual({ permissions: { ask: [PRIVATE_TOOLS] } })
   expect(homes.connections().trusted).toEqual([])
   expect(policies).toBe(2)
   expect(homes.setTrust("()", true)).rejects.toThrow("can not be trusted")
+})
+
+test("at most 200 connections are trusted, with a message instead of a broken list", async () => {
+  await account("claude-a")
+  const names = Array.from({ length: 200 }, (_, i) => `Connection ${i}`)
+  writeFileSync(join(home, "trusted-connections.json"), JSON.stringify({ names }))
+  expect(homes.setTrust("One more", true)).rejects.toThrow("At most 200 connections")
+  expect(homes.connections().trusted).toHaveLength(200)
+  // Taking one back and trusting another still works.
+  await homes.setTrust("Connection 0", false)
+  expect((await homes.setTrust("One more", true)).trusted).toHaveLength(200)
+})
+
+test("an update removes the many rules of earlier versions and keeps the owner's own", async () => {
+  const dir = await account("claude-a")
+  // What an earlier version wrote for a trusted "Doop VPS (Design)": the complement of its name.
+  const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
+  const free = "Doop_VPS_Design__"
+  const old: string[] = []
+  for (let i = 0; i < free.length; i++)
+    for (const c of alphabet) if (c !== free[i]) old.push(`mcp__claude_ai_${free.slice(0, i)}${c}*`)
+  expect(old.length).toBeGreaterThan(1000)
+  const own = ["WebFetch", "mcp__claude_ai_Doop_VPS_Design__delete_frame"]
+  const settings = (ask: string[]) => ({
+    theme: "dark",
+    permissions: {
+      allow: ["Bash(ls)", "mcp__claude_ai_Doop_VPS_Design"],
+      ask,
+      deny: ["Read(.env)"],
+    },
+  })
+  writeFileSync(join(dir, "settings.json"), JSON.stringify(settings([...own, ...old])))
+  writeFileSync(
+    join(home, "trusted-connections.json"),
+    JSON.stringify({ names: ["Doop VPS (Design)"] }),
+  )
+  await homes.sync()
+  expect(json(dir, "settings.json")).toEqual({
+    ...settings(own),
+    hooks: { PreToolUse: [trustHook()] },
+  })
+  // Nothing trusted any more: the single rule of before, and no hook.
+  rmSync(join(home, "trusted-connections.json"))
+  writeFileSync(join(dir, "settings.json"), JSON.stringify(settings([...own, ...old])))
+  await homes.sync()
+  const before = settings([...own, PRIVATE_TOOLS])
+  expect(json(dir, "settings.json")).toEqual({
+    ...before,
+    permissions: { ...before.permissions, allow: ["Bash(ls)"] },
+  })
 })
 
 test("a lost or broken list makes every connection ask", async () => {
@@ -156,10 +211,10 @@ test("a lost or broken list makes every connection ask", async () => {
   await homes.setTrust("Doop VPS (Design)", true)
   writeFileSync(join(home, "trusted-connections.json"), "{oops")
   await homes.sync()
-  expect(json(dir, "settings.json").permissions).toEqual({ ask: [PRIVATE_TOOLS] })
+  expect(json(dir, "settings.json")).toEqual({ permissions: { ask: [PRIVATE_TOOLS] } })
   rmSync(join(home, "trusted-connections.json"))
   await homes.sync()
-  expect(json(dir, "settings.json").permissions).toEqual({ ask: [PRIVATE_TOOLS] })
+  expect(json(dir, "settings.json")).toEqual({ permissions: { ask: [PRIVATE_TOOLS] } })
 })
 
 test("connections are read in the background and once", async () => {
