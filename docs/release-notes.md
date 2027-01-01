@@ -1,5 +1,18 @@
-Release candidate 23 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
+Release candidate 24 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
+
+Changes since rc.23:
+- **Any command line program of your own:** the owner can add a program from npm, PyPI, a download, a GitHub release or
+  the vendor's install line, set up its sign in, settings and secrets in the app, and answer its terminal there. A
+  program runs with all rights of the box's user, which is also Ace and the coding agents; an install script cannot be
+  pinned to a version (`docs/adr/0031-any-program-of-the-owner.md`).
+- **Many trusted connections:** letting the coding agents use many private connections without asking no longer stops
+  them from running commands. Earlier versions wrote thousands of permission rules, more than Claude Code's auto mode
+  accepts. Now one small rule per trusted connection and a check before each call do it; every other connection still
+  asks, and a failing check blocks the call. At most 200 can be trusted. The update removes the old rules
+  (`docs/adr/0032-trusted-connections-by-hook.md`).
+- **Agentbox 0.40.0** with the screens for it, and a Proton Pass plugin for agents (experimental, off until the owner
+  switches it on; not tried with a real Proton account).
 
 Changes since rc.22:
 - **Private connections without asking:** in the app under Skills & MCPs → MCP servers the owner can let the coding agents

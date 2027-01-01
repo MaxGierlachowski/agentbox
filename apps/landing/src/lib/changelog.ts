@@ -25,6 +25,16 @@ export type Release = Changes & {
 
 export const RELEASES: Release[] = [
   {
+    version: "0.40.0",
+    date: "2027-01-01",
+    title: "Any program you need",
+    intro:
+      "Add command line programs that are not on npm with the line from their instructions, and sign them in from the app. A program you add runs with the same rights as Ace and your coding agents.",
+    settings: [
+      "Skills → Programs: set the sign-in command, settings and secrets of your own program.",
+    ],
+  },
+  {
     version: "0.39.0",
     date: "2026-12-31",
     title: "Trust one connection",
