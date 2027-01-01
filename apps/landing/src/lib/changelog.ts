@@ -25,6 +25,16 @@ export type Release = Changes & {
 
 export const RELEASES: Release[] = [
   {
+    version: "0.41.0",
+    date: "2027-01-01",
+    title: "Room to read",
+    intro:
+      "Larger type and more air on the phone, tool calls in one card that shows what runs, what failed and what is done, and your box's browser right inside the phone and desktop app.",
+    added: [
+      "The browser page of your box can be zoomed and moved with fingers, a button opens the on-screen keyboard, and text can be pasted. Emoji do not arrive correctly yet, and there is no right click by touch.",
+    ],
+  },
+  {
     version: "0.40.0",
     date: "2027-01-01",
     title: "Any program you need",
