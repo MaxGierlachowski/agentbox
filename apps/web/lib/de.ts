@@ -213,6 +213,16 @@ export const de = {
   "Connecting to the browser again": "Der Browser wird wieder verbunden",
   "You may not use this browser. Ask the owner or an admin of this box.":
     "Du darfst diesen Browser nicht benutzen. Frag den Besitzer oder einen Admin dieser Box.",
+  "Type into the browser": "In den Browser tippen",
+  "Show the keyboard": "Tastatur zeigen",
+  "Hide the keyboard": "Tastatur ausblenden",
+  Tab: "Tab",
+  Paste: "Einfügen",
+  "Paste text": "Text einfügen",
+  "Paste it here. It is typed into the browser where you tapped last.":
+    "Füge ihn hier ein. Er wird im Browser dort getippt, wo du zuletzt getippt hast.",
+  "Text to paste": "Einzufügender Text",
+  "Type it in": "Eintippen",
 
   // Relay
   "Use a relay of your own": "Ein eigenes Relay verwenden",

@@ -7,11 +7,13 @@ import { t } from "@/lib/i18n"
 import { useMounted } from "@/lib/use-mounted"
 import { forwardPaste } from "./paste"
 import { stageFor } from "./stage"
+import { TouchStage } from "./touch-stage"
 
 const STREAM = "/browser/stream/"
 /**
  * In a frame KasmVNC hides its own controls. It must not read the clipboard by itself (paste.ts). `remote` gives the
- * box's screen the size of the frame, so no bars are left (stage.ts). A touch device only looks at the screen as it is.
+ * box's screen the size of the frame, so no bars are left (stage.ts). A touch device leaves the screen as it is and
+ * zooms into it itself (touch-stage.tsx).
  */
 const srcFor = (touch: boolean) =>
   `${STREAM}?${new URLSearchParams({
@@ -63,8 +65,7 @@ export function BoxBrowser() {
       if (value === "disconnected") setState("lost")
       if (value !== "connected") return
       setState("connected")
-      stream.focus()
-      if (isTouch()) stream.postMessage({ action: "show_keyboard_controls" }, location.origin)
+      if (!isTouch()) stream.focus()
     }
     window.addEventListener("message", onMessage)
     return () => window.removeEventListener("message", onMessage)
@@ -124,6 +125,9 @@ export function BoxBrowser() {
           onLoad={onLoad}
           className="size-full border-0"
         />
+      )}
+      {mounted && state !== "refused" && isTouch() && (
+        <TouchStage frame={frame} connected={state === "connected"} onStage={setStage} />
       )}
       {state !== "connected" && (
         <div
