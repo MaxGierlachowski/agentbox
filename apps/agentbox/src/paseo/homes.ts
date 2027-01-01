@@ -7,7 +7,15 @@ import { exec } from "../exec"
 import type { Kv } from "../kv"
 import { log } from "../log"
 import type { PaseoConfig } from "./accounts"
-import { claudeAiRules, connectionKey, isOurRule, readTrusted, writeTrusted } from "./trust"
+import {
+  claudeAiSettings,
+  connectionKey,
+  isOurRule,
+  isTrustHook,
+  MAX_TRUSTED,
+  readTrusted,
+  writeTrusted,
+} from "./trust"
 
 type Json = Record<string, unknown>
 type Connection = NonNullable<AgentConnections["accounts"][number]["connections"]>[number]
@@ -64,6 +72,19 @@ async function editJson(file: string, edit: (data: Json) => void) {
 }
 
 const isLink = (path: string) => lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()
+
+type HookEntry = { hooks?: { command?: string }[] }
+const isRepoSkills = (h: { command?: string }) => h.command?.endsWith(" repo-skills") === true
+
+/** Puts our entry for a hook event in place of the earlier one; the owner's own stay. */
+function setHook(data: Json, event: string, isOurs: (e: HookEntry) => boolean, entry: Json | null) {
+  const hooks = (data.hooks ?? {}) as Record<string, HookEntry[]>
+  const { [event]: old = [], ...rest } = hooks
+  const all = [...old.filter((e) => !isOurs(e)), ...(entry ? [entry] : [])]
+  const next = all.length ? { ...rest, [event]: all } : rest
+  if (Object.keys(next).length) data.hooks = next
+  else delete data.hooks
+}
 
 /**
  * Gives every Claude account of the coding agents what was picked for the box: Claude Code reads
@@ -180,34 +201,33 @@ export class AgentHomes {
 
   /**
    * Every use of a private connection asks, also in auto mode, except for the ones the owner trusts
-   * (`claudeAiRules`). `agentbox up` and `host apply claude-rules` set the same rules for the whole
+   * (`claudeAiSettings`). `agentbox up` and `host apply claude-rules` set the same for the whole
    * box; Claude Code skips that file for accounts whose organization manages the settings.
    */
   private applySettings(data: Json) {
     const permissions = (data.permissions ?? {}) as Json
-    const rules = claudeAiRules(this.trusted)
+    const ours = claudeAiSettings(this.trusted)
+    const rules = { ask: [] as string[], allow: [] as string[], ...ours.permissions }
     const own = (kind: "ask" | "allow") =>
       ((permissions[kind] ?? []) as string[]).filter((rule) => !isOurRule(kind, rule))
     const ask = [...own("ask"), ...rules.ask]
     const allow = [...own("allow"), ...rules.allow]
     const { allow: _allow, ask: _ask, ...rest } = permissions
-    data.permissions = { ...rest, ...(allow.length ? { allow } : {}), ask }
+    data.permissions = {
+      ...rest,
+      ...(allow.length ? { allow } : {}),
+      ...(ask.length ? { ask } : {}),
+    }
     if (this.enabled) delete data.disableClaudeAiConnectors
     else data.disableClaudeAiConnectors = true
-    this.applyHook(data)
-  }
-
-  private applyHook(data: Json) {
-    const hooks = (data.hooks ?? {}) as Record<string, { hooks?: { command?: string }[] }[]>
-    const isOurs = (h: { command?: string }) => h.command?.endsWith(" repo-skills") === true
-    const others = (hooks.SessionStart ?? []).filter((entry) => !entry.hooks?.some(isOurs))
-    const command = this.d.startHook()
-    const own = command ? [{ hooks: [{ type: "command", command, timeout: 20 }] }] : []
-    const { SessionStart: _old, ...rest } = hooks
-    const all = [...others, ...own]
-    const next = all.length ? { ...rest, SessionStart: all } : rest
-    if (Object.keys(next).length) data.hooks = next
-    else delete data.hooks
+    const start = this.d.startHook()
+    setHook(
+      data,
+      "SessionStart",
+      (h) => h.hooks?.some(isRepoSkills) === true,
+      start ? { hooks: [{ type: "command", command: start, timeout: 20 }] } : null,
+    )
+    setHook(data, "PreToolUse", isTrustHook, ours.hooks?.PreToolUse[0] ?? null)
   }
 
   // ---- private connections -------------------------------------------------------------------
@@ -246,6 +266,10 @@ export class AgentHomes {
   async setTrust(name: string, trusted: boolean) {
     if (trusted && !connectionKey(name)) throw new Error(`"${name}" can not be trusted.`)
     const others = this.trusted.filter((n) => n !== name)
+    if (trusted && others.length >= MAX_TRUSTED)
+      throw new Error(
+        `At most ${MAX_TRUSTED} connections can be trusted. Take the trust back from another one first.`,
+      )
     await writeTrusted(this.d.trustFile, trusted ? [...others, name] : others)
     await this.sync()
     // Taking trust back is complete with the accounts' files; giving it needs the box's file too.

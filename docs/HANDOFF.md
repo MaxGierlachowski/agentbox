@@ -60,6 +60,7 @@ The versions above are what the box installs (main of agentbox). Pins: `packages
   access, native workloads without containers, catalog sources). 0004–0007 are superseded.
   0029 amends 0009: Paseo's relay is the owner's switch, off by default.
   0030: the owner may trust single claude.ai connections; all others, also new ones, keep asking.
+  0032: they ask through a PreToolUse hook; 0030's rules grew too large for auto mode's check.
   0031 extends 0024: any program of the owner (downloads, GitHub releases, PyPI, install scripts), its setup
   and secrets.
 - `docs/spikes/`: results of spikes S1–S9 (all passed; S7 phone stream deferred).
