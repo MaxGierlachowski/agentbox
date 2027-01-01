@@ -1,5 +1,13 @@
-Release candidate 24 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
+Release candidate 25 of agentbox v1: your own agentbox on one Ubuntu 24.04 VM. One install for
 self-hosting and for the hosted offer that is being built.
+
+Changes since rc.24:
+- **The box's browser with fingers:** the browser page (`/browser/`) can be zoomed and moved with fingers on a phone, a
+  button opens the on-screen keyboard, and text can be pasted. Known limits: emoji arrive broken, and there is no right
+  click by touch. Not tried on a real phone yet.
+- **Agentbox 0.41.0:** more air and larger type on a phone, tool calls grouped in one card with their status (running,
+  done, failed; the box tells it), and the box's browser inside the phone app (full screen) and the desktop app (a
+  window of its own). Not tried on a real phone or Mac yet.
 
 Changes since rc.23:
 - **Any command line program of your own:** the owner can add a program from npm, PyPI, a download, a GitHub release or
