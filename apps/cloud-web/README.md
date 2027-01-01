@@ -2,7 +2,8 @@
 
 Agentbox Cloud panel (`app.agentbox.mxgi.io`): Next.js static export served by the
 `agentbox-cloud` Worker (`apps/cloud`) as static assets. Plan: `docs/plan/cloud-saas.md` §4 to §9.
-Design: Doop canvas ANadttsXAf, frames `NEU · Cloud 2` to `Cloud 5`.
+Design: Doop canvas ANadttsXAf, page `main` (the frames `NEU · Cloud 2` to `Cloud 5` named in the
+plan and in code comments no longer exist).
 
 ```sh
 bun run --cwd apps/cloud-web build      # next build + scripts/headers.ts (out/_headers, per page CSP)

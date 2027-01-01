@@ -1,8 +1,9 @@
 # Agentbox Cloud auf Cloudflare: Umsetzungsplan SaaS
 
 Stand 2026-12-17 · ersetzt für die Control Plane die AWS Teile aus `cloud.md` §2, §3, §8 C (siehe ADR 0018).
-Design: Doop Canvas „Agentbox Setup · Design System“ (ANadttsXAf), Page `feature/onboarding-redesign`
-(l8zi1a5IV6), Frames `NEU · Cloud 2` bis `Cloud 5` und `NEU · Onboarding 0` bis `5`. Landing ist nicht Teil
+Design: Doop Canvas „Agentbox Setup“ (ANadttsXAf), Page `main`. Die frühere Page
+`feature/onboarding-redesign` (l8zi1a5IV6) mit den Frames `NEU · Cloud 2` bis `Cloud 5` und
+`NEU · Onboarding 0` bis `5` gibt es nicht mehr; die Frame Namen in diesem Plan sind historisch. Landing ist nicht Teil
 dieses Plans (eigener Thread, `apps/landing`, Domain `agentbox.mxgi.io`).
 
 ## 1. Ziel und Umfang
